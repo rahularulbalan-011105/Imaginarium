@@ -5,12 +5,15 @@ import { objectManager } from '../managers/ObjectManager.js'
 import { alignmentManager } from '../managers/AlignmentManager.js'
 import { wireManager } from '../managers/WireManager.js'
 import { patchManager } from '../managers/PatchManager.js'
+import { surfaceMountManager, isSurfaceMountable, PART_DRAG_MIME } from '../managers/SurfaceMountManager.js'
 import { recordSnapshot } from '../managers/history/editorDispatch.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
+import { useGameStore } from '../stores/gameStore.js'
+import { useCombatStore } from '../stores/combatStore.js'
 import { vec3FromObject } from '../utils/helpers.js'
 import { attachPointEvents } from './PropertiesPanel.jsx'
 import { isBooleanCandidate } from './BooleanPanel.jsx'
@@ -23,6 +26,9 @@ import ExtrudePanel from './ExtrudePanel.jsx'
 import ViewGizmo from './ViewGizmo.jsx'
 import ViewportToolbox from './ViewportToolbox.jsx'
 import { WORKSPACE_PANELS } from './shell/nav.js'
+import CombatHUD from './combat/CombatHUD.jsx'
+import { frontIndicator } from '../managers/FrontIndicator.js'
+import { buildAssemblies } from '../utils/robotAssembly.js'
 import DrivePanel from './DrivePanel.jsx'
 import { useHistory } from '../hooks/useHistory.js'
 import { driveManager } from '../managers/DriveManager.js'
@@ -65,6 +71,15 @@ export default function Viewport() {
   const extrudeState      = useUiStore((s) => s.extrudeState)
   const simActive         = useUiStore((s) => s.simActive)
   const activePanel       = useUiStore((s) => s.activePanel)
+  const arenaActive       = useCombatStore((s) => s.arenaActive)   // Battle arena owns the viewport chrome
+  // FRONT arrow: on the selected robot root (an assembly of 2+ parts, or any
+  // root with an explicit front); hidden while simulation / battle run.
+  useEffect(() => {
+    frontIndicator.suppress(simActive || arenaActive)
+    const asm = selectedId ? buildAssemblies().find(a => a.rootId === selectedId) : null
+    const obj = selectedId ? objects.find(o => o.id === selectedId) : null
+    frontIndicator.select(asm && (asm.memberIds.length >= 2 || obj?.front !== undefined) ? selectedId : null)
+  }, [selectedId, objects, simActive, arenaActive])
   const patches           = useSurfaceStore((s) => s.patches)
   const selectedPatchIds  = useSurfaceStore((s) => s.selectedIds)
   const addPatch          = useSurfaceStore((s) => s.addPatch)
@@ -84,8 +99,16 @@ export default function Viewport() {
   const { snapshot } = useHistory()
 
   const [pickMode, setPickMode] = useState(null)         // objectId being picked, or null
+  const pickModeRef = useRef(null)
+  pickModeRef.current = pickMode
   const patchDrawingRef = useRef(false)                   // true while drawing a new patch
   const patchDownRef    = useRef(null)                    // screen point where a surface press began
+
+  // Surface-mount drag (library drag-in or re-mounting a selected weapon).
+  const [mountStatus, setMountStatus] = useState(null)   // { status, ok, text } | null
+  const [, setPlacing] = useState(false)                  // re-render hook for click-to-place
+  const mountDragRef = useRef(null)                       // { id, x, y, started } while pressed
+  const suppressClickRef = useRef(false)                  // swallow the click after a mount drag
 
   // Feature-pick joint mode: { picks: [feat, ...] }  (null = inactive)
   const [jointPick, setJointPick] = useState(null)
@@ -164,6 +187,7 @@ export default function Viewport() {
       const tc = sceneManager.transformControls
       const mesh = tc?.object
       if (!mesh) return
+      frontIndicator.update()
 
       // ── Smart alignment snap (translate only) ─────────────────────────────
       // Magnetically nudge mesh.position into alignment with nearby objects
@@ -185,44 +209,16 @@ export default function Viewport() {
       // Propagate rigid bonds — when moving the parent, drag the child with it.
       // Do NOT reverse-propagate when a bond-child is dragged directly; its
       // relativeMatrix is updated in onDraggingChanged after the drag ends.
-      // Rigid bonds move as ONE welded unit — grabbing either part moves both.
-      const allBonds = useRigidStore.getState().getBonds()
-
-      // Forward: dragging a parent drags its children (and their children).
-      for (const bond of allBonds) {
-        if (bond.parentId !== id) continue
-        const result = objectManager.propagateBond(id, bond.relativeMatrix, true, bond.childId)
-        if (result) updateObject(bond.childId, result)
-      }
-
-      // Reverse: dragging a child drags its parent up the chain, so the whole
-      // bonded group follows. parentWorld = childWorld · relativeMatrix⁻¹.
-      mesh.updateMatrixWorld(true)
-      let curId = id
-      let curWorld = mesh.matrixWorld.clone()
-      const seen = new Set([id])
-      for (let i = 0; i < 32; i++) {
-        const cb = allBonds.find(b => b.childId === curId && !seen.has(b.parentId))
-        if (!cb) break
-        const parentMesh = objectManager.getMesh(cb.parentId)
-        if (!parentMesh) break
-        const relInv = new THREE.Matrix4().fromArray(cb.relativeMatrix).invert()
-        const parentWorld = curWorld.clone().multiply(relInv)
-        const pPos = new THREE.Vector3(), pQuat = new THREE.Quaternion(), pScl = new THREE.Vector3()
-        parentWorld.decompose(pPos, pQuat, pScl)
-        const pe = new THREE.Euler().setFromQuaternion(pQuat)
-        updateObject(cb.parentId, { position: { x: pPos.x, y: pPos.y, z: pPos.z }, rotation: { x: pe.x, y: pe.y, z: pe.z } })
-        parentMesh.position.copy(pPos); parentMesh.quaternion.copy(pQuat); parentMesh.updateMatrixWorld(true)
-        // Forward-propagate from this parent to ITS other children (the dragged
-        // child's siblings) so they move too, this same frame.
-        for (const sib of allBonds) {
-          if (sib.parentId !== cb.parentId || sib.childId === curId) continue
-          const r = objectManager.propagateBond(cb.parentId, sib.relativeMatrix, true, sib.childId)
-          if (r) updateObject(sib.childId, r)
-        }
-        seen.add(cb.parentId)
-        curId = cb.parentId
-        curWorld = parentWorld
+      // A gizmo drag edits ONLY the dragged part (and whatever is mounted on it):
+      // moving / rotating / scaling an attached weapon, wheel or board never
+      // drags its parent. Its bond is re-derived from the new pose when the drag
+      // ends. To move the whole robot, drag its root (the chassis) — its bond
+      // children follow below.
+      // Forward: dragging a parent drags its children AND their children — mesh
+      // and store together, so a board on a plate on the chassis never keeps a
+      // stale logical pose.
+      for (const [cid, r] of objectManager.cascadeBondDescendants(id, useRigidStore.getState().getBonds())) {
+        updateObject(cid, r)
       }
     }
 
@@ -242,6 +238,11 @@ export default function Viewport() {
 
       // Drag released — fade the guides out.
       alignmentManager.endDrag()
+      // The browser fires `click` right after this release; without this it
+      // re-selects whatever is under the cursor (often the chassis behind a
+      // just-rotated weapon, or nothing → deselect).
+      suppressClickRef.current = true
+      setTimeout(() => { suppressClickRef.current = false }, 0)
 
       // ── Drag just ended → commit ONE undo step for the whole move/rotate/scale ──
       const tc = sceneManager.transformControls
@@ -255,11 +256,31 @@ export default function Viewport() {
         const allBonds = useRigidStore.getState().getBonds()
         for (const bond of allBonds) {
           if (bond.childId === objectId) {
-            const newRel = objectManager.computeChildRelativeMatrix(bond.parentId, movedObj.position, movedObj.rotation)
-            if (newRel) useRigidStore.getState().updateBond(bond.id, { relativeMatrix: newRel })
+            // From the RENDERED pose (what the user sees and just released), never
+            // the store copy — a click on an arrow with no movement fires no
+            // objectChange, so the store could still hold an older pose.
+            const newRel = objectManager.computeChildRelativeMatrix(bond.parentId, mesh.position, mesh.rotation)
+            if (newRel) {
+              const patch = { relativeMatrix: newRel }
+              // A surface mount's contact frame (parent-local point + normal: the
+              // mount anchor used by re-seating and battle damage) rides with the
+              // part, so the mount stays under the moved / turned weapon.
+              if (bond.contactLocalCenter && Array.isArray(bond.relativeMatrix)) {
+                const delta = new THREE.Matrix4().fromArray(newRel).multiply(new THREE.Matrix4().fromArray(bond.relativeMatrix).invert())
+                const c = new THREE.Vector3(bond.contactLocalCenter.x, bond.contactLocalCenter.y, bond.contactLocalCenter.z).applyMatrix4(delta)
+                patch.contactLocalCenter = { x: c.x, y: c.y, z: c.z }
+                if (bond.contactLocalNormal) {
+                  const n = new THREE.Vector3(bond.contactLocalNormal.x, bond.contactLocalNormal.y, bond.contactLocalNormal.z).transformDirection(delta)
+                  patch.contactLocalNormal = { x: n.x, y: n.y, z: n.z }
+                }
+              }
+              useRigidStore.getState().updateBond(bond.id, patch)
+            }
             break
           }
         }
+        // A rescaled host would leave its surface-mounted parts floating/sunk.
+        if (tc?.mode === 'scale') surfaceMountManager.reseatMountsOn(objectId)
       }
 
       // One canonical history entry for the entire drag. Captures the full document
@@ -282,6 +303,127 @@ export default function Viewport() {
     // By firing first (capture=true) and disabling orbit before OrbitControls
     // sees the event, we prevent the camera from spinning during wire drags.
     const canvas = canvasRef.current
+    surfaceMountManager.onStatus = setMountStatus
+
+    // ── Re-mount gesture: press on the SELECTED mountable part and drag ──────
+    // Only a selected part is grabbed (dragging anything else still orbits), and
+    // only after a few pixels of movement, so a plain click still just selects.
+    const endMountDrag = () => {
+      mountDragRef.current = null
+      window.removeEventListener('mousemove', onMountMove)
+      window.removeEventListener('mouseup', onMountUp)
+      if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = true
+    }
+    const onMountMove = (e) => {
+      const d = mountDragRef.current
+      if (!d || d.cancelled) return
+      if (!d.started) {
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return
+        d.started = surfaceMountManager.begin({ objectId: d.id, bounds: canvas.getBoundingClientRect() })
+        if (!d.started) { endMountDrag(); return }
+      }
+      surfaceMountManager.update(e.clientX, e.clientY)
+    }
+    const onMountUp = () => {
+      const d = mountDragRef.current
+      if (d?.started) {
+        if (!d.cancelled) surfaceMountManager.commit()
+        // The browser fires `click` right after this mouseup — don't let it
+        // re-select whatever is under the cursor.
+        suppressClickRef.current = true
+        setTimeout(() => { suppressClickRef.current = false }, 0)
+      }
+      endMountDrag()
+    }
+    // Esc cancels the preview; the press stays claimed until release so the
+    // release click doesn't re-select and the camera doesn't jump. Capture
+    // phase + stopPropagation: this Esc must not also run the global
+    // "Esc = deselect" shortcut.
+    const onMountKey = (e) => {
+      const d = mountDragRef.current
+      if (e.key === 'Escape' && d?.started && !d.cancelled) {
+        surfaceMountManager.cancel()
+        d.cancelled = true
+        e.stopPropagation()
+        return
+      }
+      // Pointer placement (click-to-place / re-mount drag): rotate the part
+      // before confirming. Captured so W/E/R/G/… editor shortcuts don't fire.
+      if (!surfaceMountManager.pointerSession) return
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
+      const fine = e.shiftKey
+      if (k === 'Escape') { surfaceMountManager.cancel(); setPlacing(false) }
+      else if (k === 'q') surfaceMountManager.rotate('spin', 1, fine)
+      else if (k === 'e') surfaceMountManager.rotate('spin', -1, fine)
+      else if (k === 'z') surfaceMountManager.rotate('tilt', 1, fine)
+      else if (k === 'c') surfaceMountManager.rotate('tilt', -1, fine)
+      else if (k === 'x') surfaceMountManager.rotate('reset')
+      else return
+      e.preventDefault(); e.stopPropagation()
+    }
+    window.addEventListener('keydown', onMountKey, { capture: true })
+
+    // ── Click-to-place session (a library card was clicked) ─────────────────
+    // The part follows the pointer; left-click confirms, right-click / Esc
+    // cancels, the wheel spins it. Capture phase so orbit/gizmo/selection
+    // never see these events while placing.
+    const onPlaceMove = (e) => { if (surfaceMountManager.placing) surfaceMountManager.update(e.clientX, e.clientY) }
+    const onPlaceLeave = () => { if (surfaceMountManager.placing) surfaceMountManager.hide() }
+    const onPlaceDown = (e) => {
+      if (!surfaceMountManager.placing) return
+      e.preventDefault(); e.stopImmediatePropagation()
+      if (e.button === 0) {
+        surfaceMountManager.update(e.clientX, e.clientY)
+        surfaceMountManager.commit().finally(() => setPlacing(false))
+      } else { surfaceMountManager.cancel(); setPlacing(false) }
+      suppressClickRef.current = true
+      setTimeout(() => { suppressClickRef.current = false }, 0)
+    }
+    const onPlaceWheel = (e) => {
+      if (!surfaceMountManager.pointerSession) return
+      e.preventDefault(); e.stopImmediatePropagation()
+      surfaceMountManager.rotate('spin', e.deltaY > 0 ? -1 : 1, e.shiftKey)
+    }
+    const onPlaceContext = (e) => { if (surfaceMountManager.placing) e.preventDefault() }
+    canvas.addEventListener('pointermove', onPlaceMove, { capture: true })
+    canvas.addEventListener('pointerleave', onPlaceLeave)
+    canvas.addEventListener('pointerdown', onPlaceDown, { capture: true })
+    canvas.addEventListener('wheel', onPlaceWheel, { capture: true, passive: false })
+    canvas.addEventListener('contextmenu', onPlaceContext)
+
+    const tryBeginMountDrag = (e, bounds) => {
+      if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false
+      if (surfaceToolRef.current || extrudeToolRef.current || jointPickRef.current || pickModeRef.current) return false
+      const ui = useUiStore.getState()
+      if (ui.simActive || ui.sliceToolActive) return false
+      if (useGameStore.getState().battleActive || useCombatStore.getState().arenaActive) return false
+      const tc = sceneManager.transformControls
+      // Gizmo handles win — except the translate gizmo's centre (free-move)
+      // handle, which covers a small part's body: for a mountable part, grabbing
+      // the body means "re-mount it", not "drag the whole welded robot".
+      if (tc?.dragging) return false
+      if (tc?.axis && !(tc.axis === 'XYZ' && tc.mode === 'translate')) return false
+      const selId = useSceneStore.getState().selectedId
+      const selObj = selId && useSceneStore.getState().objects.find(o => o.id === selId)
+      if (!selObj || !isSurfaceMountable(selObj.type)) return false
+      if (useElectronicsStore.getState().attachments[selId]) return false
+      if (sceneManager.pickObject(e, bounds)?.userData.id !== selId) return false
+      mountDragRef.current = { id: selId, x: e.clientX, y: e.clientY, started: false }
+      if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = false
+      window.addEventListener('mousemove', onMountMove)
+      window.addEventListener('mouseup', onMountUp)
+      return true
+    }
+    // Capture phase on the canvas runs before the gizmo's and orbit's own
+    // pointerdown listeners, so a claimed press never reaches them.
+    const capturePointerDown = (e) => {
+      if (!initialized.current || e.pointerType === 'touch') return
+      const bounds = canvas.getBoundingClientRect()
+      if (wireManager.isInteractiveAt(e, bounds)) return
+      if (tryBeginMountDrag(e, bounds)) e.stopImmediatePropagation()
+    }
+    canvas.addEventListener('pointerdown', capturePointerDown, { capture: true })
+
     const captureDown = (e) => {
       if (!initialized.current) return
       const bounds = canvas.getBoundingClientRect()
@@ -302,6 +444,16 @@ export default function Viewport() {
       ro.disconnect()
       canvas.removeEventListener('mousedown', captureDown, { capture: true })
       canvas.removeEventListener('mousemove', captureMove, { capture: true })
+      window.removeEventListener('keydown', onMountKey, { capture: true })
+      canvas.removeEventListener('pointermove', onPlaceMove, { capture: true })
+      canvas.removeEventListener('pointerleave', onPlaceLeave)
+      canvas.removeEventListener('pointerdown', onPlaceDown, { capture: true })
+      canvas.removeEventListener('wheel', onPlaceWheel, { capture: true })
+      canvas.removeEventListener('contextmenu', onPlaceContext)
+      canvas.removeEventListener('pointerdown', capturePointerDown, { capture: true })
+      endMountDrag()
+      surfaceMountManager.cancel()
+      surfaceMountManager.onStatus = null
       alignmentManager.dispose()
       sceneManager.dispose()
       initialized.current = false
@@ -415,6 +567,14 @@ export default function Viewport() {
       sceneManager.detachTransform()
       return
     }
+    // Battle arena: no editor gizmo, outline or selection tint on the fighting
+    // robots, however something got selected (e.g. the Objects list). Leaving
+    // the arena re-runs this effect and the editor selection shows again.
+    if (arenaActive) {
+      sceneManager.detachTransform()
+      objectManager.setSelectionHighlights(null, null)
+      return
+    }
     // Don't attach transform gizmo to objects riding a motor rotor
     if (selectedId && !attachments[selectedId]) {
       const mesh = objectManager.getMesh(selectedId)
@@ -423,7 +583,7 @@ export default function Viewport() {
       sceneManager.detachTransform()
     }
     objectManager.setSelectionHighlights(selectedId, secondaryId)
-  }, [selectedId, secondaryId, attachments, simActive])
+  }, [selectedId, secondaryId, attachments, simActive, arenaActive])
 
   // Sync grid/axes visibility
   useEffect(() => {
@@ -551,8 +711,29 @@ export default function Viewport() {
   const insertObject = useSceneStore((s) => s.insertObject)
   const [dropHighlight, setDropHighlight] = useState(false)
 
+  // Library part being dragged in (vs. a file from the OS).
+  const isPartDrag = (e) => Array.from(e.dataTransfer?.types ?? []).includes(PART_DRAG_MIME)
+
+  const handleViewportDragOver = useCallback((e) => {
+    e.preventDefault()
+    if (!isPartDrag(e)) { setDropHighlight(true); return }
+    e.dataTransfer.dropEffect = 'copy'
+    if (!surfaceMountManager.isActive && surfaceMountManager.pendingType) {
+      surfaceMountManager.begin({ type: surfaceMountManager.pendingType, bounds: canvasRef.current.getBoundingClientRect() })
+    }
+    surfaceMountManager.update(e.clientX, e.clientY)
+  }, [])
+
+  const handleViewportDragLeave = useCallback((e) => {
+    if (!isPartDrag(e)) { setDropHighlight(false); return }
+    // dragleave also fires when crossing into child overlays — only hide the
+    // preview when the pointer really left the viewport.
+    if (!containerRef.current?.contains(e.relatedTarget)) surfaceMountManager.hide()
+  }, [])
+
   const handleViewportDrop = useCallback(async (e) => {
     e.preventDefault()
+    if (isPartDrag(e)) { surfaceMountManager.commit(); return }
     setDropHighlight(false)
     const files = Array.from(e.dataTransfer.files)
     for (const file of files) {
@@ -584,6 +765,10 @@ export default function Viewport() {
   const handleClick = useCallback(
     (e) => {
       if (!initialized.current || dragging.current) return
+      if (suppressClickRef.current) { suppressClickRef.current = false; return }
+      // In a battle a click is a trigger pull, never an editor pick: selecting
+      // would hang the gizmo + selection outline on a fighting robot.
+      if (useCombatStore.getState().arenaActive || useGameStore.getState().battleActive) return
       if (wireManager.isDragging) return
       const bounds = canvasRef.current.getBoundingClientRect()
 
@@ -725,8 +910,8 @@ export default function Viewport() {
       ref={containerRef}
       data-tour="viewport"
       className="relative flex-1 overflow-hidden bg-white"
-      onDragOver={(e) => { e.preventDefault(); setDropHighlight(true) }}
-      onDragLeave={() => setDropHighlight(false)}
+      onDragOver={handleViewportDragOver}
+      onDragLeave={handleViewportDragLeave}
       onDrop={handleViewportDrop}
     >
       {glError && (
@@ -822,15 +1007,26 @@ export default function Viewport() {
         </div>
       )}
 
+      {/* Surface-mount drag status */}
+      {mountStatus && (
+        <div className={`absolute top-3 left-1/2 -translate-x-1/2 z-10 text-white text-xs px-3 py-1.5 rounded-full pointer-events-none select-none shadow-md border ${
+          mountStatus.ok ? 'bg-cyan-700/90 border-cyan-400' : 'bg-red-700/90 border-red-400'
+        }`}>
+          {mountStatus.text}
+        </div>
+      )}
+
       {/* Shift+click hint when one object is selected */}
-      {selectedId && !secondaryId && !wireDragging && (
+      {selectedId && !secondaryId && !wireDragging && !mountStatus && !arenaActive && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-indigo-600/90 border border-indigo-400 text-white text-xs px-3 py-1.5 rounded-full pointer-events-none select-none shadow-md">
-          Shift+click another object to enable Boolean operations
+          {isSurfaceMountable(objects.find(o => o.id === selectedId)?.type)
+            ? 'Drag it onto any robot surface to mount it there'
+            : 'Shift+click another object to enable Boolean operations'}
         </div>
       )}
 
       {/* Boolean ops active indicator */}
-      {hasBothSelected && bothBooleanReady && (
+      {hasBothSelected && bothBooleanReady && !arenaActive && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-purple-700/90 border border-purple-400 text-white text-xs px-3 py-1.5 rounded-full pointer-events-none select-none shadow-md">
           2 objects selected — use the Boolean panel on the right
         </div>
@@ -878,22 +1074,26 @@ export default function Viewport() {
       {/* Floating glass toolbox (top-left) — replaces the old docked left sidebar.
           Always mounted so the Simulate/Stop control (and its tutorial anchor)
           stays reachable during simulation. */}
-      <ViewportToolbox />
+      {!arenaActive && <ViewportToolbox />}
 
       {/* Interactive view cube + quick-view switcher (top-right corner) */}
-      {!simActive && !WORKSPACE_PANELS.has(activePanel) && <ViewGizmo />}
+      {!simActive && !arenaActive && !WORKSPACE_PANELS.has(activePanel) && <ViewGizmo />}
 
-      <DimensionOverlay />
+      {!arenaActive && <DimensionOverlay />}
       <SurfaceAttachPrompt />
       <ExtrudePanel />
 
       {simActive && <DrivePanel />}
 
-      {!simActive && (
+      {!simActive && !arenaActive && (
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 text-xs text-[#64748B] pointer-events-none select-none bg-white/60 px-2 py-0.5 rounded-full">
           Click to select · Shift+click 2nd object for booleans · Scroll to zoom · Middle-drag to orbit
         </div>
       )}
+
+      {/* BattleBot Arena HUD — lives INSIDE the viewport so it never covers the
+          header, the right panel or the status bar. */}
+      <CombatHUD />
     </div>
   )
 }

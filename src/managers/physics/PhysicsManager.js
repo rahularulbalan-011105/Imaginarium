@@ -10,6 +10,16 @@ async function getRapier() {
   return R
 }
 
+// Collision groups ((memberships << 16) | filter). Everything defaults to "all";
+// combat robots are group 0, loose combat debris is group 1. Debris collides with
+// the floor, walls and other debris but NOT robots (a part knocked off a chassis
+// top would otherwise land back on it and ride along, reading as still attached),
+// and raycast() ignores debris — wreckage never blocks shots, AI line of sight or
+// the chase camera.
+const ROBOT_GROUPS  = (0x0001 << 16) | 0xFFFF
+const DEBRIS_GROUPS = (0x0002 << 16) | 0xFFFE
+const QUERY_GROUPS  = 0xFFFFFFFD            // all memberships, filter = all but debris
+
 class PhysicsManager {
   constructor() {
     this.world   = null
@@ -168,12 +178,52 @@ class PhysicsManager {
       .setFriction(0.9)
       .setRestitution(0.25)
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
+      .setCollisionGroups(ROBOT_GROUPS)
     // Set real robot mass (class-based) so heavy robots physically shove light ones.
     if (Number.isFinite(mass) && mass > 0) col.setMass(mass)
     this.world.createCollider(col, body)
     this._bodies.set(id, body)
     this._idByHandle.set(body.handle, id)
     return body
+  }
+
+  /**
+   * A loose combat part (a component torn off a robot): a free dynamic box that
+   * tumbles, lands on the floor and is stopped by the arena walls. It never
+   * passes through robots, and is invisible to raycast() — wreckage must not block
+   * shots, AI line of sight or the chase camera. `mass` = the part's own share of
+   * its robot's mass, so a heavy wheel and a small board move differently.
+   */
+  createDebrisBody(id, position, halfExtents, mass = 0.35) {
+    if (!this.ready) return null
+    this.removeBody(id)
+    const R    = this._R
+    const desc = R.RigidBodyDesc.dynamic()
+      .setTranslation(position.x, position.y, position.z)
+      .setLinearDamping(0.2)
+      .setAngularDamping(1.2)
+      .setCcdEnabled(true)
+    const body = this.world.createRigidBody(desc)
+    const col  = R.ColliderDesc
+      .cuboid(Math.max(0.05, halfExtents.x), Math.max(0.05, halfExtents.y), Math.max(0.05, halfExtents.z))
+      .setFriction(0.8)
+      .setRestitution(0.3)
+      .setMass(mass)
+      .setCollisionGroups(DEBRIS_GROUPS)
+    this.world.createCollider(col, body)
+    this._bodies.set(id, body)
+    return body
+  }
+
+  /** Change a body's mass (its first collider), e.g. a robot that lost a part. */
+  setBodyMass(id, mass) {
+    const b = this._bodies.get(id)
+    if (!b || !(mass > 0)) return false
+    const c = b.collider(0)
+    if (!c?.setMass) return false
+    c.setMass(mass)
+    b.recomputeMassPropertiesFromColliders?.()   // the body keeps its old mass until recomputed
+    return true
   }
 
   /** Apply a linear impulse (scene-unit·mass) at the body's centre of mass. */
@@ -196,8 +246,16 @@ class PhysicsManager {
     if (!this.ready) return null
     const R   = this._R
     const ray = new R.Ray(origin, dir)
-    const excl = excludeId != null ? this._bodies.get(excludeId) : null
-    const hit = this.world.castRay(ray, maxToi, true, undefined, undefined, undefined, excl || undefined)
+    // excludeId: one id, or a list (a shot that passed THROUGH a robot's box
+    // without meeting its geometry continues, excluding shooter + that robot).
+    const list = Array.isArray(excludeId) ? excludeId.filter(x => x != null) : null
+    const excl = !list && excludeId != null ? this._bodies.get(excludeId) : (list && list.length === 1 ? this._bodies.get(list[0]) : null)
+    let pred
+    if (list && list.length > 1) {
+      const handles = new Set(list.map(id => this._bodies.get(id)?.handle).filter(h => h != null))
+      pred = (collider) => { const rb = collider.parent?.(); return !(rb && handles.has(rb.handle)) }
+    }
+    const hit = this.world.castRay(ray, maxToi, true, undefined, QUERY_GROUPS, undefined, excl || undefined, pred)
     if (!hit) return null
     const collider = hit.collider
     const rb = collider?.parent?.() ?? collider?.parent

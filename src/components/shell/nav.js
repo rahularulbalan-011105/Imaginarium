@@ -26,6 +26,7 @@ export const NAV = [
     { id: 'sim',     label: 'Simulator', panels: ['sim'] },
     { id: 'robot',   label: 'Robot',     panels: ['robot'] },
     { id: 'physics', label: 'Physics',   panels: ['physics'] },
+    { id: 'battle',  label: 'Battle',    panels: ['battle'] },
   ] },
   { id: 'settings', label: 'SETTINGS', icon: 'gear', tabs: [
     { id: 'settings', label: 'Settings', panels: ['settings'] },
