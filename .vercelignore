@@ -1,0 +1,18 @@
+# Vercel uploads the working directory, and does NOT reliably honour the
+# .gitignore entries for these folders — a deploy without this file ships the
+# sibling projects that live here (the landing app alone is ~600 MB of
+# node_modules) and dies with "File size limit exceeded (100 MB)".
+#
+# Nothing here is part of the editor build; public/ holds everything shipped.
+/LANDING PAE- CONSTURCTA/
+/CONSTRUCTA PRESETS/
+/AtumX Robot Forge/
+/constructa/
+/final-dashboard/
+/reports/
+/docs/analytics/
+/3dassets/
+/assets-src/
+/release/
+/dist/
+*.pdf
