@@ -226,9 +226,9 @@ function RobotSections({ obj, edit }) {
     <Section title="Locomotion">
       <Field label="Gait"><Sel value={rc.gait.type} options={['auto', ...GAIT_TYPES]} onChange={(v) => r(['gait', 'type'], v === 'auto' ? null : v, 'Physics: gait')} /></Field>
       <Field label="Cadence (Hz)" hint="Blank = per-gait default"><Num value={rc.gait.frequency} step={0.05} min={0.05} max={4} placeholder="auto" onCommit={(v) => r(['gait', 'frequency'], v, 'Physics: gait speed')} /></Field>
-      <Field label="Step height (su)"><Num value={rc.gait.stepHeight} step={0.1} min={0} onCommit={(v) => r(['gait', 'stepHeight'], v, 'Physics: step height')} /></Field>
-      <Field label="Stride length (su)"><Num value={rc.gait.strideLength} step={0.1} min={0} onCommit={(v) => r(['gait', 'strideLength'], v, 'Physics: stride')} /></Field>
-      <Field label="Max speed (su/s)"><Num value={rc.gait.maxSpeed} step={0.1} min={0} onCommit={(v) => r(['gait', 'maxSpeed'], v, 'Physics: max speed')} /></Field>
+      <Field label="Step height (cm)"><Num value={rc.gait.stepHeight} step={0.1} min={0} placeholder="auto" onCommit={(v) => r(['gait', 'stepHeight'], v, 'Physics: step height')} /></Field>
+      <Field label="Stride length (cm)"><Num value={rc.gait.strideLength} step={0.1} min={0} placeholder="auto" onCommit={(v) => r(['gait', 'strideLength'], v, 'Physics: stride')} /></Field>
+      <Field label="Max speed (cm/s)"><Num value={rc.gait.maxSpeed} step={0.1} min={0} placeholder="auto" onCommit={(v) => r(['gait', 'maxSpeed'], v, 'Physics: max speed')} /></Field>
       <Field label="Foot trajectory"><Sel value={rc.gait.trajectory} options={TRAJECTORY_TYPES} onChange={(v) => r(['gait', 'trajectory'], v, 'Physics: trajectory')} /></Field>
       <Field label="COM sway"><Check checked={rc.gait.comSway} onChange={(c) => r(['gait', 'comSway'], c, 'Physics: COM sway')} /></Field>
     </Section>

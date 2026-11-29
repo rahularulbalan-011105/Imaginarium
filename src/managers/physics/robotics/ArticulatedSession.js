@@ -21,6 +21,13 @@ import { L as SU_TO_M } from './units.js'
 
 const PUBLISH_INTERVAL = 0.1   // s — telemetry snapshots for the UI (10 Hz)
 
+// Contact stiffness for the app's robots. They are drawn at real size (1 unit =
+// 1 cm), so a humanoid's 37 g foot carries a 1.7 kg body through six joints;
+// with Rapier's 30 Hz default the iterative solver creeps and the robot slowly
+// rotates on its feet and falls although every joint holds. 60 Hz keeps it
+// standing at the same cost per step. (The engine's tests use the default.)
+const APP_CONTACT_HZ = 60
+
 export class ArticulatedSession {
   constructor({ scene, objectMgr, physicsManager, simulation }) {
     this.scene = scene
@@ -103,9 +110,10 @@ export class ArticulatedSession {
     this._publishInterval = worldConfig.telemetryHz ? 1 / worldConfig.telemetryHz : PUBLISH_INTERVAL
     const R = this.pm.R, world = this.pm.world, ground = this.pm.groundCollider
     this._groundSaved = ground ? { friction: ground.friction(), restitution: ground.restitution() } : null
+    try { this._contactHzSaved = world.integrationParameters.contact_natural_frequency } catch { this._contactHzSaved = null }
     this.runtime = new RoboticsRuntime({
       R, world, groundCollider: ground,
-      config: { timestep: worldConfig.timestep, solverIterations: worldConfig.solverIterations, gravity: gravityOf(worldConfig) },
+      config: { timestep: worldConfig.timestep, solverIterations: worldConfig.solverIterations, gravity: gravityOf(worldConfig), contactHz: APP_CONTACT_HZ },
     })
     this.runtime.setTerrain(worldConfig.terrain)
     try {
@@ -354,6 +362,7 @@ export class ArticulatedSession {
     if (this.runtime) {
       for (const b of this._obstacles) { try { this.pm.world.removeRigidBody(b) } catch { /* gone */ } }
       this.runtime.dispose()
+      if (this._contactHzSaved) { try { this.pm.world.integrationParameters.contact_natural_frequency = this._contactHzSaved } catch { /* read-only */ } }
     }
     this._obstacles = []
     // Put every mesh back under its original parent with its authored local pose.

@@ -17,10 +17,13 @@ export const DEFAULT_GAIT = {
   // a DC motor has no torque left, and the legs fold (as they would for real).
   frequency:     null,        // Hz, full cycle; null → per-gait default (FREQ)
   dutyFactor:    null,        // stance fraction; null → per-gait default
-  stepHeight:    0.8,         // su lifted during swing (4 cm)
-  strideLength:  2.0,         // su max foot travel per stance
+  // Sizes default to the robot's own leg length (null = auto): a 3 cm leg and a
+  // 30 cm leg both step in proportion. At the reference leg (REF_LEG, the
+  // built-in quadruped/hexapod) they are 0.8 / 2.0 / 2.5 — the tuned values.
+  stepHeight:    null,        // su lifted during swing
+  strideLength:  null,        // su max foot travel per stance
   trajectory:    'bezier',
-  maxSpeed:      2.5,         // su/s at full command
+  maxSpeed:      null,        // su/s at full command
   maxTurnRate:   0.6,         // rad/s at full command
   commandRamp:   0.5,         // s — time constant for starting/stopping
   // Quasi-static COM sway: before a leg lifts, shift the body over the legs that
@@ -33,6 +36,11 @@ export const DEFAULT_GAIT = {
   customOffsets: null,        // [phase per leg] for 'custom'
   standHeightOffset: 0,       // su: lower (−) / raise (+) the stance
 }
+
+/** Hip-to-foot height of the built-in reference legs, the gait defaults are tuned at. */
+export const REF_LEG = 3.337
+/** Scale for a robot whose hip-to-foot height is `legLength` (su). */
+export const legScale = (legLength) => (legLength > 0 ? legLength / REF_LEG : 1)
 
 // Duty factor (stance fraction) and cadence per gait. Crawl/wave keep ≥3 feet
 // down with 4-leg overlap phases in which the body can sway over the next
@@ -125,6 +133,10 @@ export class GaitController {
 
   setParams(params) {
     this.params = { ...DEFAULT_GAIT, ...params }
+    const k = legScale(this.params.legLength)
+    this.params.stepHeight   ??= 0.8 * k
+    this.params.strideLength ??= 2.0 * k
+    this.params.maxSpeed     ??= 2.5 * k
     const t = this.params.type === 'auto' ? autoGaitType(this.neutrals.length) : this.params.type
     this.type = GAIT_TYPES.includes(t) ? t : 'trot'
     this.legInfo = classifyLegs(this.neutrals, this.axes)

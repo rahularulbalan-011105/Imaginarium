@@ -26,7 +26,7 @@ class PhysicsManager {
     this._initPromise = getRapier().then(R => {
       this._R = R
       const earth = ENVIRONMENTS.earth
-      // Use scene-unit gravity (1 scene unit = 0.05 m → g = 9.81/0.05 ≈ 196 su/s²).
+      // Use scene-unit gravity (1 scene unit = 1 cm → g = 9.81/0.01 ≈ 981 su/s²).
       // Dynamic bodies need this to fall at the correct visual speed.
       // Kinematic bodies (wheeled robot) ignore gravity entirely, so this is safe.
       this.world  = new R.World({ x: 0.0, y: earth.gravity / SCENE_TO_M, z: 0.0 })

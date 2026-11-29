@@ -15,7 +15,7 @@ import { ServoActuator, servoDegToRad } from './ServoActuator.js'
 import { BatteryModel } from './BatteryModel.js'
 import { IMUSensor, EncoderSensor } from './sensors.js'
 import { KinematicChain } from './kinematics.js'
-import { GaitController } from './gait.js'
+import { GaitController, legScale } from './gait.js'
 import { BalanceController } from './balance.js'
 import { centerOfMass, analyzeSupport } from './stability.js'
 import { applyMaterialToDesc, getMaterial, pairFriction, DEFAULT_FOOT_MATERIAL } from './materials.js'
@@ -38,11 +38,6 @@ function dcMotorModel(spec = {}) {
     const g = gearSpecs(hasGearbox({ type: t }) ? ratioOf({ gearRatio: spec.gearRatio }) : undefined)
     m = { omega0: (g.rpm * 2 * Math.PI) / 60, stallNm: g.stallNm }
   }
-  // Parts are drawn at real size in centimetres (1 scene unit = 1 cm), while
-  // the physics world counts 1 unit as L metres. A wheel turning at the motor's
-  // real speed therefore already moves at its real cm/s on screen; its torque is
-  // scaled by L / 1 cm so the push at the ground is the real motor's push.
-  if (spec.wheelRadiusSU) m = { omega0: m.omega0, stallNm: m.stallNm * (L / 0.01) }
   return m
 }
 
@@ -319,6 +314,7 @@ export class ArticulatedRobot {
         id: leaf.id, footLinkId: leaf.id, jointIds: movable.map(j => j.id), actuatorIds, chain, ikOpts,
         neutral: new THREE.Vector3(foot.x - bo.x, foot.y - bo.y, foot.z - bo.z),
         footLocal, lastIK: null, target: null,
+        height: Math.max(0.05, movable[0].anchor.y - foot.y),
       })
       const L_ = this.links.get(leaf.id)
       if (L_) L_.isFoot = true
@@ -333,8 +329,12 @@ export class ArticulatedRobot {
       }
     }
     if (this.legs.length) {
-      this.gait = new GaitController(this.legs.map(l => l.neutral), this.axes, g.locomotion?.gait ?? {})
-      this.balance = new BalanceController(g.locomotion?.balance ?? {})
+      // Hip-to-foot height: gait, balance and stability sizes scale with it.
+      const legLength = this.legs.reduce((s, l) => s + l.height, 0) / this.legs.length
+      this.legLength = legLength
+      if (g.stabilityMargin == null) this.stabilityMargin = 0.3 * legScale(legLength)
+      this.gait = new GaitController(this.legs.map(l => l.neutral), this.axes, { legLength, ...(g.locomotion?.gait ?? {}) })
+      this.balance = new BalanceController({ legLength, ...(g.locomotion?.balance ?? {}) })
     }
   }
 
@@ -348,7 +348,7 @@ export class ArticulatedRobot {
    */
   walkability() {
     if (!this.legs.length) return { ok: false, reason: 'no feet found', legs: 0, stuckLegs: [] }
-    const lift = 0.5 * (this.gait?.params?.stepHeight ?? 0.8)
+    const lift = 0.5 * (this.gait?.params?.stepHeight ?? 0.8 * legScale(this.legLength))
     const stuck = []
     for (const leg of this.legs) {
       const tgt = leg.neutral.clone().addScaledVector(this.axes.up, lift)

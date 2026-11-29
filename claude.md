@@ -407,7 +407,7 @@ ESP32-WROOM-32 on the 30-pin header, as a third board target. **One pin table** 
 `arduino/sensorSim.js` = the single reusable reading interface (scene-driven or manual `electronicsStore.sensorValues`). `arduino/sensorLibs.js` = runtime LDR/DHT11/ColorSensor/RGB classes injected into sketches like `Servo`. `arduino/libraries/*` ships the **genuine Arduino sources** (Subo, LDR, DHT11, ColorSensor + examples) — the source of truth the sims mirror method-for-method.
 
 ### Physics simulation
-**Rapier WASM** (`PhysicsManager`) + kinematic fallback (`PhysicsIntegrator`) — inertia, drag, rolling friction, wind. `MassCalculator` = volume×density mass. Presets: Earth/Moon/Mars/Zero-G. Scale: 1 su = 5 cm. (`rapier3d-compat` inlines its WASM and does **not** need SharedArrayBuffer/COOP-COEP; it is a lazy chunk, idle-prefetched after boot.)
+**Rapier WASM** (`PhysicsManager`) + kinematic fallback (`PhysicsIntegrator`) — inertia, drag, rolling friction, wind. `MassCalculator` = volume×density mass. Presets: Earth/Moon/Mars/Zero-G. Scale: 1 su = 1 cm (parts are drawn at real size; STL export 10 mm per unit). The combat arena keeps the 5 cm gravity it was tuned for. (`rapier3d-compat` inlines its WASM and does **not** need SharedArrayBuffer/COOP-COEP; it is a lazy chunk, idle-prefetched after boot.)
 
 ### Robots — wheeled & legged
 Wheeled: auto-detect ≥2 motors → `DifferentialDrive`. **Legged: articulated physics** (next section) whenever the blueprint's locomotion is `legs`; the old kinematic `LeggedSystem` + `GaitEngine`/`IKSolver` (managers/robot/) is kept as the **fallback** (graph has no actuated joints, Rapier not ready, or Robot → Physics model = `kinematic`). `DrivePanel` HUD.
