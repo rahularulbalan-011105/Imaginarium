@@ -23,7 +23,9 @@ export async function startSimulation() {
   useUiStore.getState().setSimActive(true)
 }
 
+/** Stop the simulation (and its sketch). Returns true if one was running. */
 export function stopSimulation() {
+  const was = useUiStore.getState().simActive
   // Stopping the simulation stops the sketch too: otherwise it keeps running
   // unseen and the next project's Simulate drives with the OLD code and wiring.
   if (simulationManager.isRunning()) {
@@ -32,6 +34,7 @@ export function stopSimulation() {
     useElectronicsStore.getState().stopSimulation()
   }
   useUiStore.getState().setSimActive(false)
+  return was
 }
 
 /** { simActive, preparing, toggle } for any Simulate / Stop button. */

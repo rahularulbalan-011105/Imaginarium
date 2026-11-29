@@ -118,6 +118,7 @@ export class ArticulatedSession {
     this.runtime.setTerrain(worldConfig.terrain)
     try {
       this.robot = this.runtime.addRobot(graph, { blueprint })
+      this.walks = blueprint?.locomotion?.type !== 'wheels'   // a wheeled robot's servos are arms, not legs
     } catch (e) {
       console.error('[Articulated] build failed:', e)
       this.failReason = String(e?.message ?? e)
@@ -201,7 +202,8 @@ export class ArticulatedSession {
         return gj && { anchor: gj.anchor, axis: gj.axis, servo: A ? { name: nameOf(A.componentId), maxTorque: A.servo.spec.maxTorque } : null }
       }).filter(Boolean),
     }))
-    this.loads = servoLoads({ massKg, legs }, SU_TO_M)
+    // Wheels carry a wheeled robot: its servos hold arms, not the body's weight.
+    this.loads = this.walks ? servoLoads({ massKg, legs }, SU_TO_M) : []
     for (const i of weightIssues(massKg, this.loads)) this.onIssue?.(i)
   }
 

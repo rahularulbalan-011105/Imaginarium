@@ -957,7 +957,7 @@ class DriveManager {
     if (!ok) { this._articulatedFail = session.failReason || 'unknown reason'; return false }
     this._articulated = session
     this._lastTime = null
-    ps.setIsLeggedRobot((session.robot?.legs?.length ?? 0) > 0)   // the walk D-pad is for legs only
+    ps.setIsLeggedRobot(session.walks && (session.robot?.legs?.length ?? 0) > 0)   // the walk D-pad is for legs only
     return true
   }
 

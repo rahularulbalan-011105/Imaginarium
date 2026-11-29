@@ -42,7 +42,7 @@ function HistoryButton({ kind }) {
   )
 }
 import { useOverlay } from './ui/overlay.js'
-import { useSimToggle } from '../managers/simControl.js'
+import { useSimToggle, stopSimulation } from '../managers/simControl.js'
 import { WORLDS, currentWorldId, setWorld } from './worlds.jsx'
 import { v4 as uuidv4 } from 'uuid'
 
@@ -101,6 +101,10 @@ export default function Header() {
 
   // ── apply loaded / imported data to all stores ────────────────────────────
   const applyProjectData = useCallback(async (data) => {
+    // Never swap projects under a running simulation: stopping it later puts the
+    // OLD robot's parts back into the scene (they'd linger as ghosts).
+    // (the robot's meshes are restored on the next update, so give it a beat).
+    if (stopSimulation()) await new Promise((r) => setTimeout(r, 100))
     // Models load on demand: fetch exactly the GLBs this project uses before its
     // objects are created (pins anchor to real board geometry). The app shell is
     // already interactive; this shows its own project-loading progress.
@@ -188,6 +192,11 @@ export default function Header() {
   // ── new project ───────────────────────────────────────────────────────────
   const handleNewProject = () => {
     if (partCount() > 0 && !confirm('Start a new project? What is on screen now will be closed (it stays in File → Open if you saved it).')) return
+    // See applyProjectData: no project swap under a running simulation.
+    if (stopSimulation()) { setTimeout(handleNewProjectNow, 100); return }
+    handleNewProjectNow()
+  }
+  const handleNewProjectNow = () => {
     clearScene()
     clearAttachments()
     // Everything else the old project owned, or it leaks into the new one

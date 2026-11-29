@@ -48,7 +48,7 @@ const files = readdirSync(join('public', 'presets')).filter((f) => f.endsWith('.
       const r = box.getBoundingSphere(new THREE.Sphere()).radius
       const cam = sceneManager.camera
       // Robots face −Z: a few starters read best from the front.
-      const FRONT = ['robot-dog', 'humanoid']
+      const FRONT = ['robot-dog', 'humanoid', 'k-1000', 'solarvision-rover']
       const dir = new THREE.Vector3(1, 0.85, FRONT.includes(file) ? -1.2 : 1.2).normalize()
       // The picture is 1.6:1, so a tall robot needs the camera further back to fit its height.
       const size = box.getSize(new THREE.Vector3())
