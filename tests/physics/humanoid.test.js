@@ -77,4 +77,21 @@ describe('humanoid (6-DOF legs)', () => {
     expect(r.bodyGroundContact).toBe(false)
     expect(Math.abs(r.imu.trueRoll)).toBeLessThan(0.3)
   })
+
+  it('the IMU ankle balance makes it walk further (same steps, same time)', async () => {
+    const walkFor = async (ankleBalance) => {
+      const { rt } = await makeWorld({ contactHz: 60 })
+      const g = humanoid(); g.locomotion.balance = { ankleBalance }
+      const r = rt.addRobot(g)
+      r.setMode('gait'); r.setCommand({ forward: 0, turn: 0, strafe: 0 })
+      rt.run(seconds(rt, 1))
+      const start = { ...r.basePose().p }
+      r.setCommand({ forward: 1, turn: 0, strafe: 0 })
+      rt.run(seconds(rt, 12))
+      return { d: forwardProgress(r, start), down: r.bodyGroundContact }
+    }
+    const withImu = await walkFor(0.3), without = await walkFor(0)
+    expect(withImu.down).toBe(false)
+    expect(withImu.d).toBeGreaterThan(without.d)
+  })
 })
