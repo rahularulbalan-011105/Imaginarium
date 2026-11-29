@@ -24,14 +24,14 @@ export const DEFAULT_GAIT = {
   strideLength:  null,        // su max foot travel per stance
   trajectory:    'bezier',
   maxSpeed:      null,        // su/s at full command
-  maxTurnRate:   0.6,         // rad/s at full command
+  maxTurnRate:   null,        // rad/s at full command (null → 0.6; 0.3 for a biped)
   commandRamp:   0.5,         // s — time constant for starting/stopping
   // Quasi-static COM sway: before a leg lifts, shift the body over the legs that
   // stay planted (essential for crawl/walk; ≈0 for trot/pace where the support
   // centroid is the body centre).
   comSway:       true,
   swayLookahead: 0.2,         // fraction of a cycle — legs lifting sooner don't count as support
-  swayGain:      1.0,
+  swayGain:      null,        // null → 1.0 (0.7 for a biped)
   swayTime:      0.3,         // s — sway filter time constant (a body can't be flung over its feet)
   customOffsets: null,        // [phase per leg] for 'custom'
   standHeightOffset: 0,       // su: lower (−) / raise (+) the stance
@@ -134,9 +134,23 @@ export class GaitController {
   setParams(params) {
     this.params = { ...DEFAULT_GAIT, ...params }
     const k = legScale(this.params.legLength)
+    if (this.neutrals.length === 2 && this.params.legLength) {
+      // Biped: it balances on ONE foot for part of every step, so small, slow,
+      // careful steps (measured on an 18-servo humanoid: 30 s of walking and
+      // turning without a fall). Sizes follow the hip-to-foot length.
+      const Lg = this.params.legLength
+      this.params.stepHeight   ??= 0.052 * Lg
+      this.params.strideLength ??= 0.17 * Lg
+      this.params.maxSpeed     ??= 0.1 * Lg
+      this.params.frequency    ??= 0.4
+      this.params.swayGain     ??= 0.7
+      this.params.maxTurnRate  ??= 0.3
+    }
     this.params.stepHeight   ??= 0.8 * k
     this.params.strideLength ??= 2.0 * k
     this.params.maxSpeed     ??= 2.5 * k
+    this.params.swayGain     ??= 1.0
+    this.params.maxTurnRate  ??= 0.6
     const t = this.params.type === 'auto' ? autoGaitType(this.neutrals.length) : this.params.type
     this.type = GAIT_TYPES.includes(t) ? t : 'trot'
     this.legInfo = classifyLegs(this.neutrals, this.axes)
@@ -179,6 +193,26 @@ export class GaitController {
         sw.divideScalar(cnt).sub(this._c0).multiplyScalar(p.swayGain)
         sw.addScaledVector(ax.up, -sw.dot(ax.up))
       } else sw.set(0, 0, 0)
+    }
+    // Biped: with one foot about to lift, the body must already be over the
+    // OTHER foot (sideways only), or the robot tips the moment the foot leaves
+    // the ground. Both feet planted → back to the middle.
+    if (p.comSway && !standing && this.neutrals.length === 2) {
+      const planted = []
+      for (let i = 0; i < 2; i++) {
+        const ph = (this.time * this.frequency + this.offsets[i]) % 1
+        if (ph < this.duty - p.swayLookahead) planted.push(i)
+      }
+      // A foot that is due down but hasn't touched yet can't take the weight:
+      // keep the body over the other foot until it lands.
+      const fc = this.footContact
+      let over = planted.length === 1 ? planted[0] : -1
+      if (fc && planted.length === 2 && fc[0] !== fc[1]) over = fc[0] ? 0 : 1
+      if (fc && over >= 0 && !fc[over] && fc[1 - over]) over = 1 - over
+      if (over >= 0) {
+        const side = this.neutrals[over].clone().sub(this._c0).dot(ax.right)
+        sw.copy(ax.right).multiplyScalar(side * p.swayGain)
+      }
     }
     this.sway.lerp(sw, 1 - Math.exp(-h / Math.max(1e-3, p.swayTime)))
 

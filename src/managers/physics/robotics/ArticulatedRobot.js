@@ -496,6 +496,9 @@ export class ArticulatedRobot {
   // shared by every module implementation).
   computeFootTargets(h) {
     if (!this.gait || this.mode !== 'gait') return null
+    // Which feet are really on the ground (a biped only shifts its weight onto a
+    // foot that has landed — see GaitController's biped sway).
+    this.gait.footContact = this.legs.map(l => !!this.feet.get(l.footLinkId)?.contact)
     return this.gait.step(h, this.command)
   }
 

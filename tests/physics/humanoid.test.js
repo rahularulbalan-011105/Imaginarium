@@ -4,7 +4,7 @@
 // yaw ~90° and tipped its feet, and fell over before any code ran. Legs with 5+
 // joints now also hold the foot's authored orientation (flat, facing forward).
 import { describe, it, expect } from 'vitest'
-import { makeWorld, seconds } from './helpers.js'
+import { makeWorld, seconds, forwardProgress } from './helpers.js'
 
 const Y = { x: 0, y: 1, z: 0 }, FWD = { x: 0, y: 0, z: -1 }, RIGHT = { x: 1, y: 0, z: 0 }
 const box = (hx, hy, hz, mass, p = { x: 0, y: 0, z: 0 }, material) => ({ shape: 'box', halfExtents: { x: hx * S, y: hy * S, z: hz * S }, offset: { p: { x: p.x * S, y: p.y * S, z: p.z * S } }, mass, ...(material ? { material } : {}) })
@@ -59,5 +59,22 @@ describe('humanoid (6-DOF legs)', () => {
     expect(Math.abs(r.imu.trueRoll)).toBeLessThan(0.2)
     expect(r.basePose().p.y).toBeGreaterThan(r.graph.standHeight * 0.85)
     expect(r.bodyGroundContact).toBe(false)
+  })
+
+  it('walks forward and turns on the gait without falling (app contacts)', async () => {
+    const { rt } = await makeWorld({ contactHz: 60 })
+    const r = rt.addRobot(humanoid())
+    r.setMode('gait'); r.setCommand({ forward: 0, turn: 0, strafe: 0 })
+    rt.run(seconds(rt, 1))
+    const start = { ...r.basePose().p }
+    r.setCommand({ forward: 1, turn: 0, strafe: 0 })
+    rt.run(seconds(rt, 15))
+    expect(forwardProgress(r, start)).toBeGreaterThan(3)
+    expect(r.bodyGroundContact).toBe(false)
+    expect(Math.abs(r.imu.trueRoll)).toBeLessThan(0.3)
+    r.setCommand({ forward: 0, turn: 1, strafe: 0 })
+    rt.run(seconds(rt, 8))
+    expect(r.bodyGroundContact).toBe(false)
+    expect(Math.abs(r.imu.trueRoll)).toBeLessThan(0.3)
   })
 })
