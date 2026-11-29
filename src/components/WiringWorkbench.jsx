@@ -5,15 +5,21 @@ import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 import ConnectionMenu from './ConnectionMenu.jsx'
 import Icon from './ui/Icon.jsx'
-import { ELEC_TYPES, PIN_DEFS, pinRole, wireStyle, isDuplicate, ROLE_COLORS } from '../utils/wiring.js'
+import TrixIcon from './ui/TrixIcon.jsx'
+import { objectManager } from '../managers/ObjectManager.js'
+import { ELEC_TYPES, PIN_DEFS, pinRole, wireStyle, isDuplicate, friendlyPin, ROLE_COLORS, ROLE_LABEL } from '../utils/wiring.js'
 import { ESP32_PINS } from '../utils/esp32Board.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Wiring Workbench — every electronics part drawn as a 2D component (board,
-// servo, motor, LED, sensor module…) with its real pins on its edges. Drag from
-// one pin to another to wire them; wires attach to the actual pin positions.
+// servo, motor, LED, sensor module…) with its real pins on its edges, on a
+// Tinkercad-Circuits-style white grid with pan + zoom.
+// Wire it like Tinkercad: click a pin, click empty space to add bends, click
+// another pin to finish (dragging pin → pin still works). Click a wire to select
+// it → colour / straighten / delete in the inspector; double-click adds a bend,
+// bend handles drag. Bends live on the connection as `points` (world coords).
 // Reads/writes the single electronicsStore.connections list — the same wires as
-// Pick a Pin and the 3D view. Right-click (or click) a wire → Edit / Delete.
+// Pick a Pin and the 3D view. Right-click a wire → Edit / Reconnect / Delete.
 // Lives in the main workspace (CenterWorkspace) when Build → Wiring → Workbench.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -345,37 +351,69 @@ export function shapeOf(type) {
   return SHAPES.module(type)
 }
 
-// Card positions survive leaving and re-opening the Workbench (session only).
+// Card positions + the camera survive leaving and re-opening the Workbench (session only).
 const savedPos = new Map()
+let savedView = null
 const LABEL_PAD = 22   // room for pin labels outside the body
+const GRID = 20        // minor grid step (world px); major lines every 5
+const ZMIN = 0.25, ZMAX = 3
+const clampK = (k) => Math.min(ZMAX, Math.max(ZMIN, k))
+const snap = (v) => Math.round(v / 10) * 10
+
+// Tinkercad-style wire palette (Inspector). `null` = automatic role colour.
+const WIRE_COLORS = [
+  ['#ef4444', 'Red'], ['#1f2937', 'Black'], ['#f97316', 'Orange'], ['#eab308', 'Yellow'],
+  ['#22c55e', 'Green'], ['#14b8a6', 'Turquoise'], ['#3b82f6', 'Blue'], ['#a855f7', 'Purple'],
+  ['#ec4899', 'Pink'], ['#92400e', 'Brown'], ['#9ca3af', 'Grey'], ['#ffffff', 'White'],
+]
+// The canvas is always white (like Tinkercad), so text drawn ON it uses fixed ink,
+// not the theme tokens (same rule as the 3D canvas).
+const INK = { label: '#334155', name: '#0f172a', hint: '#64748b' }
+
+const polyPath = (pts) => pts.map((p, i) => `${i ? 'L' : 'M'} ${p.x} ${p.y}`).join(' ')
+function distToSeg(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy
+  const t = L ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)) : 0
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+}
 
 export default function WiringWorkbench({ onClose, embedded = false }) {
   const objects     = useSceneStore(s => s.objects)
   const connections = useElectronicsStore(s => s.connections)
   const addWire     = useElectronicsStore(s => s.addWireConnection)
   const updateWire  = useElectronicsStore(s => s.updateWireConnection)
+  const removeWire  = useElectronicsStore(s => s.removeWireConnection)
   const { snapshot } = useHistory()
 
   const comps = useMemo(() => objects.filter(o => ELEC_TYPES.has(o.type)), [objects])
   const shapes = useMemo(() => Object.fromEntries(comps.map(c => [c.id, shapeOf(c.type)])), [comps])
+  const compById = useMemo(() => Object.fromEntries(comps.map(c => [c.id, c])), [comps])
 
   const surfRef = useRef(null)
-  const drag    = useRef(null)      // { type:'card'|'wire', … }
+  const drag    = useRef(null)      // { type:'card'|'wire'|'pan'|'bend', … }
   const [pos, setPos] = useState(() => Object.fromEntries(savedPos))
-  const [tmp, setTmp] = useState(null)        // live wire { x1,y1,x2,y2 }
-  const [menu, setMenu] = useState(null)      // { connId, x, y }
-  const [reconnect, setReconnect] = useState(null)   // { connId, end }
+  const [view, setViewState] = useState(() => savedView ?? { x: 0, y: 0, k: 1 })
+  const viewRef = useRef(view)
+  const setView = (v) => {
+    const nv = typeof v === 'function' ? v(viewRef.current) : v
+    viewRef.current = nv; savedView = nv; setViewState(nv)
+  }
+  const [draft, setDraft]       = useState(null)   // wire being drawn { fromPinId, points[], cursor }
+  const [selWire, setSelWire]   = useState(null)   // selected connection id
+  const [hoverPin, setHoverPin] = useState(null)   // { compId, pin }
+  const [panning, setPanning]   = useState(false)
+  const [menu, setMenu] = useState(null)           // { connId, x, y }
+  const [reconnect, setReconnect] = useState(null) // { connId, end }
 
   // Auto-layout: boards on the left, parts flowing to the right.
   useEffect(() => {
     setPos(prev => {
       const next = { ...prev }
-      const boards = comps.filter(c => c.type === 'arduino' || c.type === 'subo')
-      const parts  = comps.filter(c => c.type !== 'arduino' && c.type !== 'subo')
+      const boards = comps.filter(c => c.type === 'arduino' || c.type === 'subo' || c.type === 'esp32')
+      const parts  = comps.filter(c => !boards.includes(c))
       let by = 60
       for (const c of boards) if (!next[c.id]) { next[c.id] = { x: 50, y: by }; by += shapes[c.id].h + 110 }
-      // Parts flow left → right by their real width (a 16-channel driver is wider
-      // than a servo), wrapping into rows; only unplaced cards take the slot.
+      // Parts flow left → right by their real width, wrapping into rows.
       let x = 450, y = 60, rowH = 0
       for (const c of parts) {
         const { w, h } = shapes[c.id]
@@ -388,36 +426,135 @@ export default function WiringWorkbench({ onClose, embedded = false }) {
     })
   }, [comps, shapes])
 
+  // A wire that was deleted elsewhere can't stay selected.
+  useEffect(() => { if (selWire && !connections[selWire]) setSelWire(null) }, [connections, selWire])
+
   const pinXY = (compId, pin) => {
     const s = shapes[compId], p = pos[compId]
     const def = s?.pins.find(q => q.pin === pin)
     if (!def || !p) return null
     return { x: p.x + LABEL_PAD + def.x, y: p.y + LABEL_PAD + def.y, side: def.side }
   }
+  const pinIdXY = (pinId) => { const [c, p] = (pinId ?? '').split(':'); return pinXY(c, p) }
 
-  const relXY = (e) => {
-    const r = surfRef.current.getBoundingClientRect()
-    return { x: e.clientX - r.left + surfRef.current.scrollLeft, y: e.clientY - r.top + surfRef.current.scrollTop }
+  // Screen ↔ world (the parts layer is translated + scaled by `view`).
+  const toWorld = (e) => {
+    const r = surfRef.current.getBoundingClientRect(), v = viewRef.current
+    return { x: (e.clientX - r.left - v.x) / v.k, y: (e.clientY - r.top - v.y) / v.k }
+  }
+  const zoomAt = (f, sx, sy) => setView(v => {
+    const k = clampK(v.k * f), r = k / v.k
+    return { k, x: sx - (sx - v.x) * r, y: sy - (sy - v.y) * r }
+  })
+  const zoomCenter = (f) => { const el = surfRef.current; if (el) zoomAt(f, el.clientWidth / 2, el.clientHeight / 2) }
+
+  // Zoom to fit every part (Tinkercad's "Zoom to fit").
+  const fit = () => {
+    const el = surfRef.current; if (!el) return
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const [id, p] of Object.entries(pos)) {
+      const s = shapes[id]; if (!s) continue
+      x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y)
+      x1 = Math.max(x1, p.x + s.w + 2 * LABEL_PAD); y1 = Math.max(y1, p.y + s.h + 2 * LABEL_PAD + 24)
+    }
+    for (const c of Object.values(connections)) for (const q of c.points ?? []) {
+      x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y)
+    }
+    if (!isFinite(x0)) { setView({ x: 0, y: 0, k: 1 }); return }
+    const W = el.clientWidth, H = el.clientHeight, m = 48
+    const k = clampK(Math.min((W - 2 * m) / (x1 - x0), (H - 2 * m) / (y1 - y0), 1.25))
+    setView({ k, x: (W - (x1 - x0) * k) / 2 - x0 * k, y: (H - (y1 - y0) * k) / 2 - y0 * k })
+  }
+  const fitted = useRef(!!savedView)
+  useEffect(() => {
+    if (!fitted.current && comps.length && comps.every(c => pos[c.id])) { fitted.current = true; fit() }
+  })   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Wheel: mouse wheel / pinch zooms at the cursor, two-finger trackpad scroll pans.
+  useEffect(() => {
+    const el = surfRef.current; if (!el) return
+    const onWheel = (e) => {
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      const mouseWheel = e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50)
+      if (e.ctrlKey || e.metaKey || mouseWheel) zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top)
+      else setView(v => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  const focusSurface = () => surfRef.current?.focus({ preventScroll: true })
+
+  // ── wiring ────────────────────────────────────────────────────────────────
+  const finish = (toPinId) => {
+    if (!draft) return
+    const from = draft.fromPinId
+    if (from !== toPinId && !isDuplicate(connections, from, toPinId)) {
+      const id = uuidv4()
+      addWire(from, toPinId, id, draft.points.length ? { points: draft.points } : undefined)
+      snapshot('wire')
+      setSelWire(id)
+    }
+    setDraft(null)
   }
 
+  const deleteWire = (id) => {
+    objectManager.removeWire?.(id)
+    removeWire(id)
+    snapshot('delete wire')
+    setSelWire(null)
+  }
+
+  const setWirePoints = (id, points, label) => {
+    updateWire(id, { points: points.length ? points : undefined })
+    if (label) snapshot(label)
+  }
+
+  // ── pointer handling ──────────────────────────────────────────────────────
   const onMove = (e) => {
-    const d = drag.current; if (!d) return
-    const { x, y } = relXY(e)
-    if (d.type === 'card') {
-      const np = { x: Math.max(0, x - d.ox), y: Math.max(0, y - d.oy) }
+    const d = drag.current
+    if (d?.type === 'pan') { setView(v => ({ ...v, x: d.vx + e.clientX - d.sx, y: d.vy + e.clientY - d.sy })); return }
+    const w = toWorld(e)
+    if (d?.type === 'card') {
+      const np = { x: w.x - d.ox, y: w.y - d.oy }
       savedPos.set(d.id, np)
       setPos(p => ({ ...p, [d.id]: np }))
-    } else if (d.type === 'wire') setTmp(t => t && { ...t, x2: x, y2: y })
+    } else if (d?.type === 'bend') {
+      const c = useElectronicsStore.getState().connections[d.connId]; if (!c) return
+      const pts = [...(c.points ?? [])]; pts[d.idx] = { x: snap(w.x), y: snap(w.y) }
+      setWirePoints(d.connId, pts); d.moved = true
+    } else if (d?.type === 'wire' && !d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6) d.moved = true
+    if (draft) setDraft(dr => dr && { ...dr, cursor: w })
   }
-  const onUp = () => { if (drag.current?.type === 'wire') setTmp(null); drag.current = null }
+  const onUp = () => {
+    const d = drag.current; drag.current = null
+    setPanning(false)
+    if (d?.type === 'wire' && d.moved) setDraft(null)        // dragged off a pin and let go on nothing
+    if (d?.type === 'bend' && d.moved) snapshot('move wire bend')
+  }
+
+  const onSurfaceDown = (e) => {
+    focusSurface()
+    if (drag.current || e.button === 2) return                // a card / pin / handle took it
+    if (draft && e.button === 0) {                            // drawing: click empty space = bend point
+      const w = toWorld(e)
+      setDraft(dr => ({ ...dr, points: [...dr.points, { x: snap(w.x), y: snap(w.y) }] }))
+      return
+    }
+    setSelWire(null)
+    drag.current = { type: 'pan', sx: e.clientX, sy: e.clientY, vx: viewRef.current.x, vy: viewRef.current.y }
+    setPanning(true)
+  }
 
   const startCard = (id) => (e) => {
-    if (e.button !== 0) return
-    const { x, y } = relXY(e)
-    drag.current = { type: 'card', id, ox: x - pos[id].x, oy: y - pos[id].y }
+    if (e.button !== 0 || draft) return                       // while drawing, a click on a part = bend point
+    const w = toWorld(e)
+    drag.current = { type: 'card', id, ox: w.x - pos[id].x, oy: w.y - pos[id].y }
   }
+
   const pinDown = (compId, pin) => (e) => {
-    e.stopPropagation()
+    e.stopPropagation(); focusSurface()
     if (e.button !== 0) return
     const pinId = `${compId}:${pin}`
     if (reconnect) {
@@ -427,36 +564,74 @@ export default function WiringWorkbench({ onClose, embedded = false }) {
       setReconnect(null)
       return
     }
+    if (draft) { finish(pinId); return }                      // click-mode: second pin ends the wire
     const pp = pinXY(compId, pin); if (!pp) return
-    drag.current = { type: 'wire', fromPinId: pinId }
-    setTmp({ x1: pp.x, y1: pp.y, x2: pp.x, y2: pp.y })
+    drag.current = { type: 'wire', from: pinId, sx: e.clientX, sy: e.clientY, moved: false }
+    setSelWire(null)
+    setDraft({ fromPinId: pinId, points: [], cursor: { x: pp.x, y: pp.y } })
   }
   const pinUp = (compId, pin) => (e) => {
     e.stopPropagation()
     const d = drag.current
-    if (d?.type === 'wire') {
-      const from = d.fromPinId, to = `${compId}:${pin}`
-      if (from !== to && !isDuplicate(connections, from, to)) { addWire(from, to, uuidv4()); snapshot('wire') }
-      drag.current = null; setTmp(null)
-    }
+    if (d?.type !== 'wire') { onUp(); return }
+    drag.current = null
+    const to = `${compId}:${pin}`
+    if (to !== d.from) finish(to)                             // drag-mode: released on another pin
+    // released on the same pin → stay in click-mode, the wire follows the cursor
   }
 
-  const openMenu = (connId) => (e) => { e.preventDefault(); e.stopPropagation(); setMenu({ connId, x: e.clientX, y: e.clientY }) }
+  const wireDown = (id) => (e) => {
+    if (draft || e.button !== 0) return                       // while drawing, let it become a bend point
+    e.stopPropagation(); focusSurface()
+    setSelWire(id)
+  }
+  const addBend = (id, a, b) => (e) => {
+    e.stopPropagation()
+    const w = toWorld(e), c = connections[id], pts = c?.points ?? []
+    const chain = [a, ...pts, b]
+    let best = 0, bd = Infinity
+    for (let i = 0; i < chain.length - 1; i++) { const d = distToSeg(w, chain[i], chain[i + 1]); if (d < bd) { bd = d; best = i } }
+    const np = [...pts]; np.splice(best, 0, { x: snap(w.x), y: snap(w.y) })
+    setWirePoints(id, np, 'add wire bend')
+    setSelWire(id)
+  }
+  const openMenu = (connId) => (e) => { e.preventDefault(); e.stopPropagation(); setSelWire(connId); setMenu({ connId, x: e.clientX, y: e.clientY }) }
 
+  const onKey = (e) => {
+    const stop = () => { e.preventDefault(); e.stopPropagation() }
+    if (e.key === 'Escape') { stop(); if (draft) setDraft(null); else if (reconnect) setReconnect(null); else setSelWire(null); return }
+    if (draft && e.key === 'Backspace') { stop(); setDraft(dr => dr.points.length ? { ...dr, points: dr.points.slice(0, -1) } : null); return }
+    if (selWire && (e.key === 'Delete' || e.key === 'Backspace')) { stop(); deleteWire(selWire); return }
+    if (e.ctrlKey || e.metaKey || e.altKey) return             // undo/redo etc. stay with the editor
+    if (e.key === '+' || e.key === '=') { stop(); zoomCenter(1.2) }
+    else if (e.key === '-' || e.key === '_') { stop(); zoomCenter(1 / 1.2) }
+    else if (e.key === 'f' || e.key === 'F') { stop(); fit() }
+  }
+
+  // ── render helpers ────────────────────────────────────────────────────────
   const connList = Object.entries(connections)
-  // Canvas size so scrolling reaches every card.
+  // Size of the wire layer so every stroke stays hit-testable.
   const extent = Object.entries(pos).reduce((m, [id, p]) => {
     const s = shapes[id]; if (!s) return m
     return { w: Math.max(m.w, p.x + s.w + 2 * LABEL_PAD + 60), h: Math.max(m.h, p.y + s.h + 2 * LABEL_PAD + 60) }
-  }, { w: 0, h: 0 })
+  }, { w: 400, h: 300 })
+  for (const [, c] of connList) for (const q of c.points ?? []) { extent.w = Math.max(extent.w, q.x + 60); extent.h = Math.max(extent.h, q.y + 60) }
 
-  // Wire path: leave each pin along its edge's outward normal, then curve.
-  const wirePath = (a, b) => {
+  // No bends: leave each pin along its edge's outward normal, then curve.
+  // With bends: straight runs through the bend points (Tinkercad style).
+  const wirePath = (a, b, pts) => {
+    if (pts?.length) return polyPath([a, ...pts, b])
     const k = 50
     const n = (s) => ({ top: [0, -k], bottom: [0, k], left: [-k, 0], right: [k, 0] }[s] ?? [0, 0])
     const [ax, ay] = n(a.side), [bx, by] = n(b.side)
     return `M ${a.x} ${a.y} C ${a.x + ax} ${a.y + ay}, ${b.x + bx} ${b.y + by}, ${b.x} ${b.y}`
   }
+
+  const wiresAt = (pinId) => connList.filter(([, c]) => c.fromPinId === pinId || c.toPinId === pinId).length
+  const sel = selWire ? connections[selWire] : null
+  const selA = sel && pinIdXY(sel.fromPinId), selB = sel && pinIdXY(sel.toPinId)
+  const hp = hoverPin && pinXY(hoverPin.compId, hoverPin.pin)
+  const gridMinor = GRID * view.k, gridMajor = GRID * 5 * view.k
 
   return (
     <div className={`${embedded ? 'absolute' : 'fixed z-50'} inset-0 flex flex-col`} style={{ background: 'rgb(var(--g-950))' }}>
@@ -465,49 +640,56 @@ export default function WiringWorkbench({ onClose, embedded = false }) {
         <span className="flex items-center gap-1.5 text-sm font-bold" style={{ color: 'rgb(var(--g-100))' }}>
           <span style={{ color: 'rgb(var(--a-600))' }}><Icon name="zap" size={15} /></span> Workbench
         </span>
-        <span className="text-[11px] hidden lg:inline" style={{ color: 'rgb(var(--g-400))' }}>
-          {reconnect ? 'Click the new pin for this wire (Esc to cancel)' : 'Drag from a pin to another pin to wire · drag a part to move it · right-click a wire to edit or delete'}
+        <span className="text-[11px] hidden lg:inline truncate min-w-0 flex-1" style={{ color: 'rgb(var(--g-400))' }}>
+          {reconnect ? 'Click the new pin for this wire (Esc to cancel)'
+            : draft ? 'Click empty space to bend the wire · click a pin to finish · Backspace removes a bend · Esc cancels'
+            : 'Click a pin to start a wire · drag a part to move it · drag the background to pan · scroll to zoom'}
         </span>
-        <div className="flex-1" />
-        <span className="flex items-center gap-3 text-[10px]" style={{ color: 'rgb(var(--g-400))' }}>
+        <div className="flex-1 lg:hidden" />
+        <span className="hidden xl:flex items-center gap-3 text-[10px] shrink-0" style={{ color: 'rgb(var(--g-400))' }}>
           <Dot c={ROLE_COLORS.power} l="Power" /><Dot c={ROLE_COLORS.gnd} l="GND" /><Dot c="#f97316" l="Signal" />
         </span>
-        <span className="text-[11px]" style={{ color: 'rgb(var(--g-400))' }}>{comps.length} parts · {connList.length} wires</span>
+        <span className="text-[11px] whitespace-nowrap shrink-0" style={{ color: 'rgb(var(--g-400))' }}>{comps.length} parts · {connList.length} wires</span>
         <button onClick={onClose} className="ui-btn ui-btn-primary">Done</button>
       </div>
 
-      {/* Canvas */}
+      {/* Canvas — white engineering grid, pan + zoom */}
       <div
         ref={surfRef}
-        className="relative flex-1 overflow-auto select-none"
-        style={{ backgroundImage: 'radial-gradient(rgb(var(--g-600) / 0.35) 1px, transparent 1px)', backgroundSize: '22px 22px' }}
+        className="relative flex-1 overflow-hidden select-none outline-none"
+        style={{
+          backgroundColor: '#ffffff',
+          backgroundImage: 'linear-gradient(#d5dde8 1px, transparent 1px), linear-gradient(90deg, #d5dde8 1px, transparent 1px), linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px)',
+          backgroundSize: `${gridMajor}px ${gridMajor}px, ${gridMajor}px ${gridMajor}px, ${gridMinor}px ${gridMinor}px, ${gridMinor}px ${gridMinor}px`,
+          backgroundPosition: `${view.x}px ${view.y}px`,
+          cursor: panning ? 'grabbing' : draft || reconnect ? 'crosshair' : 'default',
+        }}
+        onMouseDown={onSurfaceDown}
         onMouseMove={onMove}
         onMouseUp={onUp}
         onMouseLeave={onUp}
-        onKeyDown={(e) => { if (e.key === 'Escape') { setReconnect(null); onUp() } }}
+        onContextMenu={(e) => { e.preventDefault(); if (draft) setDraft(null) }}
+        onKeyDown={onKey}
         tabIndex={-1}
       >
-        <div style={{ width: extent.w, height: extent.h, position: 'relative' }}>
-          {comps.length === 0 && (
-            <div className="absolute inset-0 flex items-center justify-center text-sm pointer-events-none" style={{ color: 'rgb(var(--g-500))', width: '100%', minHeight: 300 }}>
-              Add electronics (Arduino, motors, sensors…) from Build → Electronics to wire them here.
-            </div>
-          )}
-
+        <div style={{ position: 'absolute', left: 0, top: 0, width: extent.w, height: extent.h, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transformOrigin: '0 0' }}>
           {/* Parts */}
           {comps.map(c => {
             const p = pos[c.id], s = shapes[c.id]; if (!p || !s) return null
             return (
               <div key={c.id} className="absolute" style={{ left: p.x, top: p.y, width: s.w + 2 * LABEL_PAD, height: s.h + 2 * LABEL_PAD }}>
-                <svg width={s.w} height={s.h} style={{ position: 'absolute', left: LABEL_PAD, top: LABEL_PAD, overflow: 'visible', cursor: 'grab', filter: 'drop-shadow(0 3px 6px rgb(15 23 42 / 0.18))' }}
+                <svg width={s.w} height={s.h} style={{ position: 'absolute', left: LABEL_PAD, top: LABEL_PAD, overflow: 'visible', cursor: draft ? 'crosshair' : 'move', filter: 'drop-shadow(0 3px 6px rgb(15 23 42 / 0.18))' }}
                   onMouseDown={startCard(c.id)} role="img" aria-label={`${c.name} (${s.title})`}>
                   {s.art}
                 </svg>
-                <div className="absolute text-[10px] font-semibold truncate pointer-events-none" style={{ left: LABEL_PAD, top: LABEL_PAD + s.h + (s.pins.some(q => q.side === 'bottom') ? 26 : 6), width: s.w, textAlign: 'center', color: 'rgb(var(--g-300))' }}>
+                <div className="absolute text-[10px] font-semibold truncate pointer-events-none" style={{ left: LABEL_PAD, top: LABEL_PAD + s.h + (s.pins.some(q => q.side === 'bottom') ? 26 : 6), width: s.w, textAlign: 'center', color: INK.name }}>
                   {c.name}
                 </div>
                 {s.pins.map(({ pin, x, y, side, label }) => {
                   const role = pinRole(pin)
+                  const pinId = `${c.id}:${pin}`
+                  const hot = hoverPin?.compId === c.id && hoverPin?.pin === pin
+                  const target = (draft && draft.fromPinId !== pinId) || reconnect
                   const lx = side === 'left' ? -4 : side === 'right' ? 4 : 0
                   const ly = side === 'top' ? -11 : side === 'bottom' ? 11 : 0
                   return (
@@ -515,20 +697,24 @@ export default function WiringWorkbench({ onClose, embedded = false }) {
                       <button
                         onMouseDown={pinDown(c.id, pin)}
                         onMouseUp={pinUp(c.id, pin)}
-                        title={`${c.name} · ${pin} — drag to another pin to connect`}
-                        aria-label={`${c.name} pin ${pin}`}
-                        className="absolute rounded-full transition-transform hover:scale-125"
+                        onMouseEnter={() => setHoverPin({ compId: c.id, pin })}
+                        onMouseLeave={() => setHoverPin(h => (h?.compId === c.id && h?.pin === pin ? null : h))}
+                        aria-label={`${c.name} pin ${label ?? pin}`}
+                        className="absolute rounded-[3px] transition-transform"
                         style={{
                           left: LABEL_PAD + x - 6, top: LABEL_PAD + y - 6, width: 12, height: 12,
-                          background: ROLE_DOT[role], border: '2px solid #fff', cursor: 'crosshair',
-                          boxShadow: reconnect ? '0 0 0 3px rgb(var(--a-600) / 0.45)' : '0 1px 3px rgb(0 0 0 / 0.35)',
+                          background: hot ? '#22c55e' : ROLE_DOT[role], border: '2px solid #fff', cursor: 'crosshair',
+                          transform: hot ? 'scale(1.35)' : 'none',
+                          boxShadow: draft?.fromPinId === pinId ? '0 0 0 3px #22c55e'
+                            : target ? '0 0 0 3px rgb(34 197 94 / 0.35)'
+                            : '0 1px 3px rgb(0 0 0 / 0.35)',
                         }}
                       />
                       <span className="absolute text-[8.5px] font-mono font-semibold pointer-events-none whitespace-nowrap"
                         style={{
                           left: LABEL_PAD + x + lx, top: LABEL_PAD + y + ly,
                           transform: side === 'left' ? 'translate(-100%, -50%)' : side === 'right' ? 'translate(0, -50%)' : 'translate(-50%, -50%)',
-                          color: 'rgb(var(--g-300))',
+                          color: INK.label,
                         }}>
                         {label ?? pin}
                       </span>
@@ -542,24 +728,127 @@ export default function WiringWorkbench({ onClose, embedded = false }) {
           {/* Wires — above the parts, clickable only on the stroke */}
           <svg className="absolute inset-0" width={extent.w} height={extent.h} style={{ pointerEvents: 'none', overflow: 'visible' }}>
             {connList.map(([id, c]) => {
-              const [fa, fp] = (c.fromPinId ?? '').split(':')
-              const [ta, tp] = (c.toPinId ?? '').split(':')
-              const a = pinXY(fa, fp), b = pinXY(ta, tp)
+              const a = pinIdXY(c.fromPinId), b = pinIdXY(c.toPinId)
               if (!a || !b) return null
               const st = wireStyle(id, c)
-              const d = wirePath(a, b)
+              const d = wirePath(a, b, c.points)
+              const on = id === selWire
               return (
-                <g key={id} style={{ pointerEvents: 'stroke', cursor: 'pointer' }} onClick={openMenu(id)} onContextMenu={openMenu(id)}>
-                  <title>{`${st.label} wire — click or right-click to edit / delete`}</title>
+                <g key={id} style={{ pointerEvents: draft ? 'none' : 'stroke', cursor: 'pointer' }}
+                  onMouseDown={wireDown(id)} onDoubleClick={addBend(id, a, b)} onContextMenu={openMenu(id)}>
+                  <title>{`${st.label} wire — click to select · double-click to add a bend · right-click for more`}</title>
                   <path d={d} fill="none" stroke="transparent" strokeWidth="14" />
-                  <path d={d} fill="none" stroke="#fff" strokeWidth="5.5" strokeOpacity="0.85" />
-                  <path d={d} fill="none" stroke={st.color} strokeWidth="3" strokeLinecap="round" />
+                  {on && <path d={d} fill="none" stroke="#22c55e" strokeOpacity="0.35" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />}
+                  <path d={d} fill="none" stroke="#0f172a" strokeOpacity="0.22" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d={d} fill="none" stroke={st.color} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
                 </g>
               )
             })}
-            {tmp && <path d={`M ${tmp.x1} ${tmp.y1} L ${tmp.x2} ${tmp.y2}`} fill="none" stroke="rgb(var(--a-600))" strokeWidth="2.5" strokeDasharray="6 4" />}
+
+            {/* Selected wire: its ends + draggable bend handles */}
+            {sel && selA && selB && (
+              <g>
+                {[selA, selB].map((q, i) => <circle key={i} cx={q.x} cy={q.y} r="8" fill="none" stroke="#22c55e" strokeWidth="2" />)}
+                {(sel.points ?? []).map((q, i) => (
+                  <circle key={i} cx={q.x} cy={q.y} r="5.5" fill="#fff" stroke="#22c55e" strokeWidth="2.5"
+                    style={{ pointerEvents: 'all', cursor: 'move' }}
+                    onMouseDown={(e) => { e.stopPropagation(); if (e.button === 0) drag.current = { type: 'bend', connId: selWire, idx: i, moved: false } }}
+                    onDoubleClick={(e) => { e.stopPropagation(); setWirePoints(selWire, sel.points.filter((_, j) => j !== i), 'remove wire bend') }}>
+                    <title>Drag to move this bend · double-click to remove it</title>
+                  </circle>
+                ))}
+              </g>
+            )}
+
+            {/* Wire being drawn: pin → bends → cursor */}
+            {draft && (() => {
+              const a = pinIdXY(draft.fromPinId); if (!a) return null
+              const pts = [a, ...draft.points, draft.cursor]
+              return (
+                <g>
+                  <path d={polyPath(pts)} fill="none" stroke="#22c55e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="7 5" />
+                  {draft.points.map((q, i) => <circle key={i} cx={q.x} cy={q.y} r="4" fill="#22c55e" />)}
+                </g>
+              )
+            })()}
           </svg>
         </div>
+
+        {/* Empty state */}
+        {comps.length === 0 && (
+          <div className="absolute inset-0 flex items-center justify-center text-sm pointer-events-none" style={{ color: INK.hint }}>
+            Add electronics (Arduino, motors, sensors…) from Build → Electronics to wire them here.
+          </div>
+        )}
+
+        {/* Pin tooltip (screen space, so it stays readable at any zoom) */}
+        {hp && !panning && (() => {
+          const c = compById[hoverPin.compId]
+          const def = shapes[hoverPin.compId]?.pins.find(q => q.pin === hoverPin.pin)
+          const role = pinRole(hoverPin.pin)
+          const n = wiresAt(`${hoverPin.compId}:${hoverPin.pin}`)
+          return (
+            <div className="absolute pointer-events-none px-2 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap shadow-lg"
+              style={{ left: hp.x * view.k + view.x, top: hp.y * view.k + view.y - 14, transform: 'translate(-50%, -100%)', background: '#0f172a', color: '#fff', zIndex: 5 }}>
+              {c?.name}: <span className="font-mono">{def?.label ?? hoverPin.pin}</span>
+              <span className="ml-1.5 font-normal" style={{ color: ROLE_DOT[role] === ROLE_COLORS.gnd ? '#94a3b8' : ROLE_DOT[role] }}>{ROLE_LABEL[role]}</span>
+              {n > 0 && <span className="ml-1.5 font-normal" style={{ color: '#94a3b8' }}>· {n} wire{n > 1 ? 's' : ''}</span>}
+            </div>
+          )
+        })()}
+
+        {/* Zoom controls (bottom-left, like Tinkercad) */}
+        <div className="absolute left-3 bottom-3 flex flex-col items-center gap-1.5" style={{ zIndex: 6 }}
+          onMouseDown={(e) => e.stopPropagation()}>
+          {[
+            [{ glyph: 'fit' }, 'Zoom to fit (F)', fit],
+            [{ name: 'zoomIn' }, 'Zoom in (+)', () => zoomCenter(1.2)],
+            [{ name: 'zoomOut' }, 'Zoom out (−)', () => zoomCenter(1 / 1.2)],
+          ].map(([ic, label, fn]) => (
+            <button key={label} onClick={fn} title={label} aria-label={label}
+              className="w-9 h-9 flex items-center justify-center rounded-full transition-transform hover:scale-110 active:scale-95">
+              <TrixIcon {...ic} shape="circle" size={30} style={{ '--trix-ink': '#000' }} />
+            </button>
+          ))}
+          <div className="text-[10px] text-center font-bold" style={{ color: INK.hint }}>{Math.round(view.k * 100)}%</div>
+        </div>
+
+        {/* Wire inspector (top-right, like Tinkercad's wire colour panel) */}
+        {sel && !menu && (
+          <div className="absolute top-3 right-3 w-64 rounded-2xl p-3 shadow-2xl" style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700) / 0.6)', zIndex: 6 }}
+            onMouseDown={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2 mb-2">
+              <span className="w-3 h-3 rounded-full shrink-0" style={{ background: wireStyle(selWire, sel).color, border: '1px solid rgb(0 0 0 / 0.2)' }} />
+              <span className="text-xs font-bold flex-1" style={{ color: 'rgb(var(--g-100))' }}>Wire</span>
+              <button onClick={() => setSelWire(null)} aria-label="Close" className="ui-icon-btn w-6 h-6 flex items-center justify-center rounded-md" style={{ color: 'rgb(var(--g-400))' }}><Icon name="close" size={13} /></button>
+            </div>
+            <div className="text-[11px] font-medium truncate" style={{ color: 'rgb(var(--g-100))' }}>{friendlyPin(sel.fromPinId, objects)}</div>
+            <div className="text-[11px] truncate mb-3" style={{ color: 'rgb(var(--g-400))' }}>→ {friendlyPin(sel.toPinId, objects)}</div>
+
+            <div className="text-[9px] font-bold uppercase tracking-wider mb-1.5" style={{ color: 'rgb(var(--g-500))' }}>Colour</div>
+            <div className="flex flex-wrap gap-1.5 mb-3">
+              <button onClick={() => { updateWire(selWire, { color: undefined }); snapshot('wire colour') }}
+                title="Automatic — red for power, black for GND, a signal colour otherwise"
+                className="h-6 px-2 rounded-full text-[10px] font-semibold border"
+                style={!sel.color ? { borderColor: 'rgb(var(--a-600))', color: 'rgb(var(--a-600))' } : { borderColor: 'rgb(var(--g-700))', color: 'rgb(var(--g-400))' }}>
+                Auto
+              </button>
+              {WIRE_COLORS.map(([c, name]) => (
+                <button key={c} onClick={() => { updateWire(selWire, { color: c }); snapshot('wire colour') }} title={name} aria-label={`${name} wire`}
+                  className="w-6 h-6 rounded-full"
+                  style={{ background: c, boxShadow: sel.color === c ? '0 0 0 2px rgb(var(--g-900)), 0 0 0 4px rgb(var(--a-600))' : '0 0 0 1px rgb(0 0 0 / 0.25)' }} />
+              ))}
+            </div>
+
+            <div className="flex gap-1.5">
+              <button className="ui-btn flex-1 !px-1" disabled={!sel.points?.length}
+                onClick={() => setWirePoints(selWire, [], 'straighten wire')} title="Remove every bend">Straighten</button>
+              <button className="ui-btn flex-1 !px-1 flex items-center justify-center gap-1" style={{ color: '#dc2626' }}
+                onClick={() => deleteWire(selWire)} title="Delete wire (Del)"><Icon name="trash" size={13} /> Delete</button>
+            </div>
+            <div className="text-[10px] mt-2" style={{ color: 'rgb(var(--g-500))' }}>Double-click the wire to add a bend · drag a bend to route it</div>
+          </div>
+        )}
       </div>
 
       {menu && <ConnectionMenu {...menu} onClose={() => setMenu(null)} onReconnect={(connId, end) => setReconnect({ connId, end })} />}

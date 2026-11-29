@@ -8,6 +8,14 @@ const loadPerf = () => {
 }
 const savePerf = (p) => { try { localStorage.setItem(PERF_KEY, JSON.stringify(p)) } catch { /* private mode */ } }
 
+// Tool names under the toolbar tiles (per-device; ON by default — icons alone are
+// hard to guess for beginners, NN/g "Icon Usability"; experts can turn it off).
+const LABELS_KEY = 'constructa.toolLabels'
+const loadToolLabels = () => { try { return localStorage.getItem(LABELS_KEY) !== '0' } catch { return true } }
+// Drop-to-attach (managers/attach.js): parts stick to what they're dropped on.
+const STICK_KEY = 'constructa.autoStick'
+const loadAutoStick = () => { try { return localStorage.getItem(STICK_KEY) !== '0' } catch { return true } }
+
 export const useUiStore = create((set, get) => ({
   // Performance: 'auto' | 'low' | 'medium' | 'high' + advanced overrides
   // { renderScale, shadows, antialias, physicsQuality, effects, telemetryHz }.
@@ -36,6 +44,8 @@ export const useUiStore = create((set, get) => ({
   // Smart alignment guides (Phase 5). `smartGuides` is the master toggle; the
   // two snap modes can be enabled independently (grid snap is `snapTranslate`).
   smartGuides: true,
+  toolLabels: loadToolLabels(),
+  autoStick: loadAutoStick(),
   snapObject: true,    // center + edge alignment to other objects
   snapSurface: true,   // face / stacking (one object's face onto another's)
 
@@ -51,7 +61,27 @@ export const useUiStore = create((set, get) => ({
   extrudeState: null,
 
   // Opening any panel also opens the context panel (it can be closed from its header).
-  setActivePanel: (panel) => set({ activePanel: panel, panelOpen: true }),
+  // Design → Edit / Joints no longer have a tab: their settings live in the
+  // selection card next to the part. Old callers that open them expand the card.
+  setActivePanel: (panel) => {
+    if (panel === 'properties' || panel === 'joints') {
+      const cur = get().activePanel
+      return set({ inspectorMore: true, inspectorJoints: panel === 'joints', panelOpen: true,
+        activePanel: cur === 'library' || cur === 'mechanical' ? cur : 'library' })
+    }
+    // Simulate has no side section: its settings drop down from the Simulate button.
+    if (panel === 'sim' || panel === 'physics' || panel === 'robot' || panel === 'simhome') {
+      return set({ simMenuOpen: true, simMenuTab: panel === 'robot' ? 'robot' : 'controls', activePanel: panel, panelOpen: false })
+    }
+    // Wiring is the Workbench only (the Pin list was removed).
+    set({ activePanel: panel === 'wiring' ? 'workbench' : panel, panelOpen: true })
+  },
+  inspectorMore: false,
+  simMenuOpen: false,
+  simMenuTab: 'controls',
+  setSimMenuOpen: (v, tab) => set({ simMenuOpen: v, ...(tab ? { simMenuTab: tab } : {}) }),
+  inspectorJoints: false,
+  setInspectorMore: (v) => set({ inspectorMore: v, ...(v ? {} : { inspectorJoints: false }) }),
   panelOpen: true,
   setPanelOpen: (v) => set({ panelOpen: v }),
 
@@ -99,6 +129,8 @@ export const useUiStore = create((set, get) => ({
   setPrintBedVisible: (v) => set({ printBedVisible: v }),
   setPrintBedSizeMm: (v) => set({ printBedSizeMm: v }),
   setSmartGuides: (v) => set({ smartGuides: v }),
+  setAutoStick: (v) => { try { localStorage.setItem(STICK_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ autoStick: v }) },
+  setToolLabels: (v) => { try { localStorage.setItem(LABELS_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ toolLabels: v }) },
   setSnapObject:  (v) => set({ snapObject: v }),
   setSnapSurface: (v) => set({ snapSurface: v }),
 }))

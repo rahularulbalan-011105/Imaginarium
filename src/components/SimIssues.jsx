@@ -17,7 +17,7 @@ const ORDER = { error: 0, warning: 1 }
 function panelFor(issue) {
   if (issue.category === 'electronics') return 'wiring'
   if (issue.category === 'code') return 'code'
-  return /Physics →/.test(issue.fix) ? 'physics' : 'objects'
+  return /Physics →/.test(issue.fix) ? 'physics' : 'properties'   // Design → Edit (the Objects tab was removed)
 }
 
 export function SimModeBadge() {

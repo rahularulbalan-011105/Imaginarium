@@ -26,7 +26,7 @@ import { PIN_DEFS } from '../utils/electronicsFactory.js'
 export const useHandleDrag = create(() => ({ label: null }))
 
 const WHITE = 0xffffff, ORANGE = 0xf97316, INK = 0x1f2937
-const noResize = (o) => !!PIN_DEFS[o.type] || ['subo', 'esp32', 'wheel', 'caster'].includes(o.type) || o.type.startsWith('weapon_')
+export const noResize = (o) => !!PIN_DEFS[o.type] || ['subo', 'esp32', 'wheel', 'caster'].includes(o.type) || o.type.startsWith('weapon_')
 
 function mat(color) {
   return new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true, opacity: 1 })

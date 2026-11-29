@@ -22,10 +22,30 @@ import { applyMaterialToDesc, getMaterial, pairFriction, DEFAULT_FOOT_MATERIAL }
 import { validateGraph, topology, jointPathTo, linkLowestPoint } from './PhysicsGraph.js'
 import { L, torqueToSU, forceToN, inertiaToSI } from './units.js'
 import { ModuleHost } from '../../../robot/ModuleHost.js'
+import { gearSpecs, hasGearbox, ratioOf, DEFAULT_WHEEL_RADIUS_M } from '../../../utils/gearMotor.js'
 
 const SLIP_SPEED_SU = 0.2      // 1 cm/s — stick/slip threshold for foot friction
 const MOTOR_OFF_DAMPING = 1e-9 // effectively zero force (see _applyServo)
 const FOOT_HEIGHT_FRACTION = 0.3
+
+/** DC motor output-shaft model: no-load speed ω₀ (rad/s) and stall torque (N·m). */
+function dcMotorModel(spec = {}) {
+  const t = spec.motorType
+  let m
+  if (t === 'servo_cr') m = { omega0: (110 * 2 * Math.PI) / 60, stallNm: 0.15 }            // FS90R-class 360° servo
+  else {
+    const g = gearSpecs(hasGearbox({ type: t }) ? ratioOf({ gearRatio: spec.gearRatio }) : undefined)
+    m = { omega0: (g.rpm * 2 * Math.PI) / 60, stallNm: g.stallNm }
+  }
+  // Drawn wheels are often bigger than the real 65 mm TT wheel: keep the force
+  // at the ground and the top speed of the real motor + wheel (k = drawn / real).
+  const rM = spec.wheelRadiusSU ? spec.wheelRadiusSU * L : null
+  if (rM && rM > 1e-3) {
+    const k = rM / DEFAULT_WHEEL_RADIUS_M
+    m = { omega0: m.omega0 / k, stallNm: m.stallNm * k }
+  }
+  return m
+}
 
 function twistAngle(qRel, axis) {
   const d = qRel.x * axis.x + qRel.y * axis.y + qRel.z * axis.z
@@ -142,8 +162,16 @@ export class ArticulatedRobot {
 
     for (const js of graph.joints ?? []) this._createJoint(js)
 
+    this.motors = new Map()            // componentId → DC motor driving a continuous joint
+    this.motorCmd = new Map()          // componentId → signed PWM −255…255 (from the sketch)
     for (const as of graph.actuators ?? []) {
       const j = this.joints.get(as.jointId)
+      if (as.kind === 'motor') {
+        if (!j) continue
+        j.motorId = as.componentId
+        this.motors.set(as.componentId, { spec: as, joint: j, model: dcMotorModel(as.spec) })
+        continue
+      }
       // The servo's electrical travel (spec.minAngle/maxAngle, default ±90°) is
       // independent of the mechanism's hard stops (joint.limits): commanded past a
       // stop, a servo pushes into it and stalls — exactly as a real one does.
@@ -265,7 +293,9 @@ export class ArticulatedRobot {
     for (const leaf of leaves) {
       const path = jointPathTo(g, leaf.id, topo)
       if (!path || path.length === 0) continue
-      const movable = path.filter(j => j.type === 'revolute' || j.type === 'continuous' || j.type === 'prismatic')
+      // A wheel on a motor (continuous joint) rolls; it is never a leg.
+      if (path.some(j => j.type === 'continuous')) continue
+      const movable = path.filter(j => j.type === 'revolute' || j.type === 'prismatic')
       if (movable.length === 0) continue
       const foot = leaf.footPoint ?? linkLowestPoint(leaf)
       const isFoot = leaf.isFoot ?? (foot.y - minY <= footBand)
@@ -406,6 +436,54 @@ export class ArticulatedRobot {
 
   control(h) {
     this.host.step(h, { robot: this })
+    if (this.motors.size) this.driveMotors(h)
+  }
+
+  /** Firmware path: the sketch's signed motor speed (−255…255) for motor `componentId`. */
+  setMotorCommand(componentId, pwm) {
+    if (this.motors.has(componentId)) this.motorCmd.set(componentId, Math.max(-255, Math.min(255, Number(pwm) || 0)))
+  }
+
+  /**
+   * DC motors: torque = stall·(u − ω/ω₀) — the motor's straight torque–speed
+   * line — handed to the joint solver as a velocity motor (target u·ω₀, damping
+   * stall/ω₀), which is exactly that line, solved implicitly (stable even on a
+   * light wheel). The wheel's grip on the ground is what moves the robot.
+   */
+  driveMotors() {
+    if (!this._fwdSigns) this._fwdSigns = this._motorForwardSigns()
+    const supply = this.battery?.brownout ? 0 : (this.battery?.supplyScale ?? 1)
+    for (const [cid, M] of this.motors) {
+      const J = M.joint
+      const u = ((this.motorCmd.get(cid) ?? 0) / 255) * supply
+      const sign = this._fwdSigns.get(cid) ?? 1
+      const c = torqueToSU(M.model.stallNm / M.model.omega0)
+      // Driven: follow the line. Released (speed 0): coast with a little back-EMF drag.
+      J.joint.configureMotor(0, sign * u * M.model.omega0, 0, u === 0 ? c * 0.15 : c)
+    }
+  }
+
+  /**
+   * Which way each motor must turn so a positive speed drives the robot
+   * FORWARD (like a real car whose left and right motors are mounted mirrored
+   * and wired so "both forward" goes straight). A wheel turning +axis rolls
+   * along axis × up.
+   */
+  _motorForwardSigns() {
+    const up = new THREE.Vector3(0, 1, 0)
+    const fwdCfg = new THREE.Vector3(this.graph.forward?.x ?? 0, 0, this.graph.forward?.z ?? -1)
+    const roll = []
+    for (const [cid, M] of this.motors) {
+      const a = new THREE.Vector3(M.joint.spec.axis.x, M.joint.spec.axis.y, M.joint.spec.axis.z)
+      roll.push([cid, a.cross(up)])
+    }
+    // Forward = the configured forward if the wheels can roll that way, else the first wheel's roll direction.
+    let fwd = fwdCfg.lengthSq() > 0 ? fwdCfg.normalize() : null
+    if (!fwd || roll.every(([, r]) => Math.abs(r.dot(fwd)) < 0.3 * Math.max(r.length(), 1e-6))) {
+      const first = roll.find(([, r]) => r.lengthSq() > 1e-6)
+      fwd = first ? first[1].clone().normalize() : new THREE.Vector3(0, 0, -1)
+    }
+    return new Map(roll.map(([cid, r]) => [cid, r.dot(fwd) >= 0 ? 1 : -1]))
   }
 
   // Stage helpers the ModuleHost modules call (kept here so they're testable and
@@ -473,7 +551,7 @@ export class ArticulatedRobot {
   /** Passive (un-actuated) joints: viscous damping + Coulomb friction. */
   passiveJoints(h) {
     for (const J of this.joints.values()) {
-      if (J.actuatorId || J.spec.type === 'fixed' || J.spec.type === 'ball') continue
+      if (J.actuatorId || J.motorId || J.spec.type === 'fixed' || J.spec.type === 'ball') continue
       const c = J.spec.damping ?? 0, f = J.spec.friction ?? 0
       if (c === 0 && f === 0) continue
       this.measureJoint(J)

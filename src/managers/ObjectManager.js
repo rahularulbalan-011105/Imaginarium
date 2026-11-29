@@ -96,7 +96,7 @@ const ROUND_PART_SPECS = {
     { part: 'ball', colorKey: 'ballColor', defaultColor: CASTER_BALL_COLOR, fixedMaterial: 'steel' },
   ],
 }
-function buildRoundGroup(obj) {
+export function buildRoundGroup(obj) {
   const g = new THREE.Group()
   fillRoundGroup(g, obj, roundParts(obj))
   g.userData._roundKey = roundPartKey(obj)
@@ -972,6 +972,9 @@ class ObjectManager {
   animateMotor(id, speed) {
     const o = this.objects.get(id)
     if (!o) return
+    // Real physics turns the wheel itself (its rotor is a physics joint) — adding
+    // a visual spin on top would double it.
+    if (this._servoRouter) return
     const clamped = Math.max(-255, Math.min(255, speed))
     const radsPerFrame = (clamped / 255) * (Math.PI * 2 * 4) / 60
     const axis = o.userData.rotorAxis ?? 'y'

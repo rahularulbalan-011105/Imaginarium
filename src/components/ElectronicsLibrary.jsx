@@ -96,8 +96,6 @@ function PartThumb({ type, label }) {
 
 export default function ElectronicsLibrary() {
   const addObject = useSceneStore((s) => s.addObject)
-  const [cat, setCat] = useState('all')
-  const [query, setQuery] = useState('')
   // Click picks the part up; a click on the grid places it (managers/placement.js).
   // Models load on demand: the GLB starts loading when the part is picked up and
   // is awaited before creating it, so its pins anchor to the real board.
@@ -115,33 +113,11 @@ export default function ElectronicsLibrary() {
     }, pendingKey)
   }
 
-  const q = query.trim().toLowerCase()
-  const match = (it) => !q || `${it.label} ${it.desc} ${it.usage} ${it.type}`.toLowerCase().includes(q)
-  const groups = CATEGORIES
-    .filter((c) => cat === 'all' || c.key === cat)
-    .map((c) => ({ ...c, items: c.items.filter(match) }))
-    .filter((c) => c.items.length)
+  const groups = CATEGORIES.filter((c) => c.items.length)
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="px-3 pt-3 pb-2 flex flex-col gap-2 shrink-0" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
-        <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Part category"
-          className="h-8 px-2 rounded-md text-[13px] font-medium focus:outline-none"
-          style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-600))' }}>
-          <option value="all">All parts</option>
-          {CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-        </select>
-        <label className="flex items-center gap-2 h-8 px-2 rounded-md" style={{ background: 'rgb(var(--g-800))', border: '1px solid rgb(var(--g-700))' }}>
-          <Icon name="search" size={14} style={{ color: 'rgb(var(--g-500))' }} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search parts"
-            aria-label="Search parts" className="flex-1 min-w-0 bg-transparent text-[13px] focus:outline-none" />
-        </label>
-      </div>
-
       <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-4">
-        {groups.length === 0 && (
-          <div className="px-2 py-6 text-[12px]" style={{ color: 'rgb(var(--g-500))' }}>No parts match “{query}”.</div>
-        )}
         {groups.map((g) => (
           <section key={g.key}>
             <div className="ui-lib-head">{g.label}</div>
@@ -165,7 +141,7 @@ export default function ElectronicsLibrary() {
             </div>
           </section>
         ))}
-        {cat === 'all' && !q && (
+        {(
           <div className="mt-4 px-2 flex flex-col gap-1">
             {SOON.map((c) => (
               <div key={c.key} className="text-[12px]" style={{ color: 'rgb(var(--g-500))' }}>

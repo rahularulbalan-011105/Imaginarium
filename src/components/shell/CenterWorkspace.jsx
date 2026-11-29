@@ -1,6 +1,8 @@
-import { memo, lazy, Suspense, useRef, useCallback } from 'react'
+import { memo, lazy, Suspense, useRef, useCallback, useState, useEffect } from 'react'
 import { useUiStore } from '../../stores/uiStore.js'
 import { useElectronicsStore } from '../../stores/electronicsStore.js'
+import { useSceneStore } from '../../stores/sceneStore.js'
+import { useShallow } from 'zustand/react/shallow'
 import Icon from '../ui/Icon.jsx'
 import CodeEditor from '../CodeEditor.jsx'
 import WiringWorkbench from '../WiringWorkbench.jsx'
@@ -16,6 +18,43 @@ const BlocksPanel = lazy(() => import('../BlocksPanel.jsx'))
  */
 const COLLAPSED_W = 40          // px — width of the collapsed edge strip
 const MIN_PCT = 25, MAX_PCT = 80 // split-mode drag limits (% of the workspace)
+
+// The controller the code runs on comes from the design (no board picker).
+const CONTROLLERS = { arduino: 'Arduino Uno', esp32: 'ESP32 DevKit V1', subo: 'SUBO' }
+
+const useControllerNames = () => useSceneStore(useShallow((s) => s.objects.filter((o) => CONTROLLERS[o.type]).map((o) => CONTROLLERS[o.type])))
+
+function ControllerTag() {
+  const names = useControllerNames()
+  if (!names.length) return null
+  return (
+    <div className="code-controller" title="The controller in your design — the code runs on it">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="2" /><path d="M8 6V3M12 6V3M16 6V3M8 21v-3M12 21v-3M16 21v-3" /></svg>
+      {names[0]}{names.length > 1 && <span style={{ color: 'rgb(var(--g-500))' }}>+{names.length - 1}</span>}
+    </div>
+  )
+}
+
+/** In the code area (Blocks and C++): a closable note when the design has no controller. */
+function NoControllerNote() {
+  const none = useControllerNames().length === 0
+  const setActivePanel = useUiStore((s) => s.setActivePanel)
+  const [closed, setClosed] = useState(false)
+  useEffect(() => { if (!none) setClosed(false) }, [none])   // shows again if the controller is removed later
+  if (!none || closed) return null
+  return (
+    <div className="no-controller-note" role="status">
+      <div className="min-w-0">
+        <div className="font-semibold" style={{ color: 'rgb(var(--g-50))' }}>Add a controller</div>
+        <div style={{ color: 'rgb(var(--g-400))' }}>Your design has no Arduino, ESP32 or SUBO, so this code has nothing to run on.</div>
+      </div>
+      <button className="ui-btn ui-btn-primary !h-8 shrink-0" onClick={() => setActivePanel('electronics')}>Add controller</button>
+      <button className="w-7 h-7 flex items-center justify-center ui-icon-btn shrink-0" onClick={() => setClosed(true)} aria-label="Close" title="Close">
+        <Icon name="close" size={14} />
+      </button>
+    </div>
+  )
+}
 
 /** Arrow tab on the pane's right edge: collapse ↔ expand. */
 function EdgeTab({ collapsed, onClick }) {
@@ -33,7 +72,6 @@ function EdgeTab({ collapsed, onClick }) {
 
 function CenterWorkspace() {
   const activePanel = useUiStore((s) => s.activePanel)
-  const codeLayout  = useUiStore((s) => s.codeLayout)
   const codePane    = useUiStore((s) => s.codePane)
   const setCodePane = useUiStore((s) => s.setCodePane)
   const setActivePanel = useUiStore((s) => s.setActivePanel)
@@ -66,7 +104,7 @@ function CenterWorkspace() {
 
   if (activePanel === 'code' || activePanel === 'blocks') {
     // 'split' keeps the 3D view visible on the right (watch the robot run).
-    const split = codeLayout === 'split'
+    const split = false   // code always uses the full width (the Full / Split switch was removed)
     const collapsed = codePane.collapsed
     const toggle = () => setCodePane({ collapsed: !collapsed })
     const width = collapsed ? COLLAPSED_W : split ? `${codePane.splitPct}%` : '100%'
@@ -74,8 +112,24 @@ function CenterWorkspace() {
     return (
       <div ref={paneRef} className="absolute top-0 left-0 bottom-0 z-[25] flex flex-col"
         style={{ width, background: 'rgb(var(--g-900))', borderRight: (split || collapsed) ? '1px solid rgb(var(--g-700))' : 'none' }}>
+        {/* Code switches (Code has no side panel): Blocks ↔ C++, and the design's controller. */}
+        {!collapsed && (
+          <div className="shrink-0 flex items-stretch gap-3 pl-2 pr-3 h-11" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
+            <nav className="code-nav" role="tablist" aria-label="Code">
+              {[['blocks', 'Blocks', 'blocks'], ['code', 'C++', 'cpp']].map(([id, label, icon]) => (
+                <button key={id} role="tab" aria-selected={activePanel === id} onClick={() => setActivePanel(id)}>
+                  <img className="only-light" src={`${import.meta.env.BASE_URL}icons/${icon}_light.svg`} alt="" draggable={false} />
+                  <img className="only-dark" src={`${import.meta.env.BASE_URL}icons/${icon}_dark.svg`} alt="" draggable={false} />
+                  {label}
+                </button>
+              ))}
+            </nav>
+            <div className="self-center min-w-0"><ControllerTag /></div>
+          </div>
+        )}
         {/* Kept MOUNTED while collapsed: the serial log + editor state live inside. */}
-        <div className="flex-1 min-h-0 flex flex-col" style={{ display: collapsed ? 'none' : 'flex' }}>
+        <div className="relative flex-1 min-h-0 flex flex-col" style={{ display: collapsed ? 'none' : 'flex' }}>
+          <NoControllerNote />
           {activePanel === 'code'
             ? <PanelErrorBoundary label="C++ Coding"><CodeEditor full /></PanelErrorBoundary>
             : <PanelErrorBoundary label="Block Coding">
@@ -110,7 +164,7 @@ function CenterWorkspace() {
   if (activePanel === 'workbench') {
     return (
       <div className="absolute inset-0 z-[25]">
-        <WiringWorkbench embedded onClose={() => setActivePanel('wiring')} />
+        <WiringWorkbench embedded onClose={() => setActivePanel('electronics')} />
       </div>
     )
   }

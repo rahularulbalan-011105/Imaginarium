@@ -19,6 +19,7 @@ import HelpMenu from './onboarding/HelpMenu.jsx'
 import { useOnboardingStore } from '../onboarding/onboardingStore.js'
 import { getTheme, toggleTheme } from '../theme/theme.js'
 import Icon from './ui/Icon.jsx'
+import TrixIcon from './ui/TrixIcon.jsx'
 import { useHistoryStore } from '../stores/historyStore.js'
 import { undo as historyUndo, redo as historyRedo } from '../managers/history/editorDispatch.js'
 
@@ -34,14 +35,15 @@ function HistoryButton({ kind }) {
       disabled={!label}
       title={label ? `${name} ${label} (${keys})` : `Nothing to ${name.toLowerCase()} (${keys})`}
       aria-label={name}
-      className="w-8 h-8 rounded-lg flex items-center justify-center ui-icon-btn disabled:opacity-35 disabled:pointer-events-none"
+      className="w-8 h-8 rounded-full flex items-center justify-center transition-transform hover:scale-110 disabled:opacity-35 disabled:grayscale disabled:pointer-events-none"
     >
-      <Icon name={kind} size={16} />
+      <TrixIcon name={kind} size={26} mono />
     </button>
   )
 }
 import { useOverlay } from './ui/overlay.js'
 import { useSimToggle } from '../managers/simControl.js'
+import { WORLDS, currentWorldId, setWorld } from './worlds.jsx'
 import { v4 as uuidv4 } from 'uuid'
 
 // Reopen-last-project runs once per page load (not per Header mount).
@@ -211,6 +213,21 @@ export default function Header() {
     setSavedProjects(projects.sort((a, b) => new Date(b.modified) - new Date(a.modified)))
     setShowOpenDlg(true)
   }
+  // ⌘S / Ctrl+S saves the project and ⌘O / Ctrl+O opens one (before this the
+  // browser's own "Save page as…" fired). Refs keep the latest handlers.
+  const saveRef = useRef(null); saveRef.current = handleSave
+  const openRef = useRef(null); openRef.current = handleOpenDialog
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      const k = e.key.toLowerCase()
+      if (k === 's') { e.preventDefault(); saveRef.current?.() }
+      else if (k === 'o') { e.preventDefault(); openRef.current?.() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
 
   const handleLoadProject = async (id) => {
     const data = await storageManager.loadProject(id)
@@ -290,8 +307,12 @@ export default function Header() {
     <>
       <header data-tour="header" className="flex items-center gap-2 pl-4 pr-3 h-12 shrink-0 relative z-40"
         style={{ background: 'rgb(var(--g-900))', borderBottom: '1px solid rgb(var(--g-700))' }}>
-        {/* Logo */}
-        <span className="text-[15px] font-extrabold tracking-tight mr-3" style={{ color: 'rgb(var(--a-600))' }}>Constructa</span>
+        {/* Logo = Home: opens the start screen (starter projects / empty / guided).
+            Nothing on screen changes unless you pick something; Esc closes it. */}
+        <button onClick={() => useOnboardingStore.getState().openWelcome()} title="Home" aria-label="Constructa home"
+          className="brand-home mr-2">
+          <img src={`${import.meta.env.BASE_URL}constructa-mark.png`} alt="" draggable={false} />
+        </button>
 
         {/* Project name — looks like text until you hover or click it */}
         <input
@@ -312,18 +333,10 @@ export default function Header() {
 
         <div className="flex-1" />
 
-        {/* Autosave status — reflects the 30s IndexedDB autosave + manual saves */}
-        {autosave && (
-          <span
-            title="Your project saves itself in this browser about every 30 seconds"
-            className="text-[12px] whitespace-nowrap mr-1"
-            style={{ color: autosave.state === 'error' ? '#dc2626' : 'rgb(var(--g-500))' }}
-          >
-            {autosave.state === 'saving'
-              ? 'Saving…'
-              : autosave.state === 'error'
-                ? 'Couldn’t save'
-                : 'Saved ' + relAgo(autosave.at)}
+        {/* Autosave runs quietly; only a failure is shown (so work is never lost silently). */}
+        {autosave?.state === 'error' && (
+          <span title="Your project could not be saved in this browser" className="text-[12px] whitespace-nowrap mr-1" style={{ color: '#dc2626' }}>
+            Couldn’t save
           </span>
         )}
 
@@ -355,27 +368,15 @@ export default function Header() {
               <div className="absolute right-0 top-full mt-1 w-52 rounded-lg z-20 py-1"
                 style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))', boxShadow: '0 8px 24px rgb(0 0 0 / 0.12)' }}>
                 <MenuItem onClick={handleNewProject}  label="New project" />
-                <MenuItem onClick={handleOpenDialog}  label="Open…" />
+                <MenuItem onClick={() => { setShowMenu(false); handleSave() }} label="Save" keys={isMac ? '⌘S' : 'Ctrl+S'} />
+                <MenuItem onClick={handleOpenDialog}  label="Open…" keys={isMac ? '⌘O' : 'Ctrl+O'} />
                 <div className="my-1" style={{ borderTop: '1px solid rgb(var(--g-700))' }} />
-                <MenuItem onClick={handleImportClick} label="Import project file…" />
-                <MenuItem onClick={handleExportJSON}  label="Download project file" />
                 <MenuItem onClick={handleExportSTL}   label="Download STL for 3D printing" />
-                <div className="my-1" style={{ borderTop: '1px solid rgb(var(--g-700))' }} />
-                <MenuItem onClick={handleShareLink}   label="Copy share link" />
               </div>
             </>
           )}
         </div>
 
-        {/* Save — secondary: the project also saves itself every ~30 s */}
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="ui-btn disabled:opacity-60"
-          style={{ minWidth: 60 }}
-        >
-          {saving ? 'Saving…' : saveFlash ? 'Saved' : 'Save'}
-        </button>
 
         <span className="w-px h-6 mx-1" style={{ background: 'rgb(var(--g-700))' }} aria-hidden="true" />
 
@@ -475,28 +476,68 @@ export default function Header() {
 
 function SimulateButton() {
   const { simActive, preparing, toggle } = useSimToggle()
+  const open = useUiStore((s) => s.simMenuOpen)
+  const tab = useUiStore((s) => s.simMenuTab)
+  const setOpen = useUiStore((s) => s.setSimMenuOpen)
+  const ref = useRef(null)
+  // Pressing Simulate first asks which world to run in; picking one starts it.
+  const [picking, setPicking] = useState(false)
+  useOverlay('sim-menu', open || picking)
+  useEffect(() => {
+    if (!open && !picking) return
+    const close = () => { setOpen(false); setPicking(false) }
+    const off = (e) => { if (!ref.current?.contains(e.target)) close() }
+    const esc = (e) => { if (e.key === 'Escape') close() }
+    document.addEventListener('mousedown', off); window.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', off); window.removeEventListener('keydown', esc) }
+  }, [open, picking, setOpen])
+  const onMain = () => {
+    if (simActive || preparing) { toggle(); return }
+    setOpen(false); setPicking((p) => !p)
+  }
+  const startIn = (id) => { setWorld(id); setPicking(false); toggle() }
+  const primary = !simActive
   return (
-    <button
-      data-tour="simulate-header"
-      onClick={toggle}
-      disabled={preparing}
-      title={simActive ? 'Stop the simulation and go back to editing' : 'Run your robot with real physics'}
-      className={simActive ? 'ui-btn' : 'ui-btn ui-btn-primary'}
-      style={{ minWidth: 118, ...(simActive ? { color: '#b91c1c', borderColor: 'rgb(220 38 38 / 0.45)' } : null) }}
-    >
-      <Icon name={simActive ? 'stop' : 'play'} size={13} />
-      {preparing ? 'Starting…' : simActive ? 'Stop' : 'Simulate'}
-    </button>
+    <div className="relative flex" ref={ref}>
+      <button
+        data-tour="simulate-header"
+        onClick={onMain}
+        aria-expanded={!simActive ? picking : undefined}
+        disabled={preparing}
+        title={simActive ? 'Stop the simulation and go back to editing' : 'Run your robot with real physics'}
+        className={primary ? 'ui-btn ui-btn-primary' : 'ui-btn'}
+        style={{ minWidth: 112, fontWeight: 700, ...(simActive ? { borderColor: 'var(--trix-ink)', borderWidth: 2 } : null) }}
+      >
+        {/* Simulate is the primary action, so it alone keeps the accent colour. */}
+        <TrixIcon glyph={simActive ? 'stop' : 'play'} shape="circle" size={18} flat mono={simActive}
+          selected={!simActive} color={simActive ? undefined : 'rgb(var(--a-600))'} />
+        {preparing ? 'Starting…' : simActive ? 'Stop' : 'Simulate'}
+      </button>
+      {picking && (
+        <div className="sim-menu sim-worlds" role="dialog" aria-label="Choose a world">
+          <div className="sim-worlds-title">Choose a world</div>
+          <div className="grid grid-cols-3 gap-2">
+            {WORLDS.map((w) => (
+              <button key={w.id} className="world-card" aria-pressed={currentWorldId() === w.id} title={w.blurb} onClick={() => startIn(w.id)}>
+                <svg viewBox="0 0 64 40" aria-hidden="true">{w.art}</svg>
+                <span>{w.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
-function MenuItem({ onClick, label }) {
+function MenuItem({ onClick, label, keys }) {
   return (
     <button
       onClick={onClick}
-      className="w-full text-left px-3 py-1.5 text-[13px] text-gray-300 hover:bg-gray-800 hover:text-gray-50 transition-colors"
+      className="w-full flex items-center gap-4 text-left px-3 py-1.5 text-[13px] text-gray-300 hover:bg-gray-800 hover:text-gray-50 transition-colors"
     >
-      {label}
+      <span className="flex-1">{label}</span>
+      {keys && <kbd className="text-[11px] font-sans" style={{ color: 'rgb(var(--g-500))' }}>{keys}</kbd>}
     </button>
   )
 }

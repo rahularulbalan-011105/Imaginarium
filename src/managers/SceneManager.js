@@ -3,6 +3,7 @@ import { bootProgress } from '../utils/bootProgress.js'
 import { readCapabilities, classify, resolveQuality, AdaptiveResolution, setCurrentQuality } from '../utils/devicePerformance.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { objectManager } from './ObjectManager.js'
 import { wireManager } from './WireManager.js'
 import { setOutlineResolution } from '../utils/selectionOutline.js'
@@ -70,20 +71,33 @@ class SceneManager {
     this.renderer.shadowMap.autoUpdate = false
     this._shadowsDirty = true
     bootProgress.mark('renderer')
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.2
+    // Studio look: Neutral tone mapping keeps bright plastic colours saturated
+    // (ACES washed purples/oranges out to grey), and a soft studio environment
+    // (procedural RoomEnvironment, prefiltered once — no network, ~1 ms) gives
+    // every part the gentle gradients + highlights of a product render.
+    this.renderer.toneMapping = THREE.NeutralToneMapping
+    this.renderer.toneMappingExposure = 1.0
+    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    this._envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    pmrem.dispose()
+    this.scene.environment = this._envMap
+    this.scene.environmentIntensity = 0.55
 
     this.camera = new THREE.PerspectiveCamera(60, width / height, 0.01, 10000)
     this.camera.position.set(12, 10, 12)
     this.camera.lookAt(0, 0, 0)
 
-    // Lights
-    const ambient = new THREE.AmbientLight(0xffffff, 0.5)
-    this.scene.add(ambient)
+    // Lights — sky/ground bounce + a warm key light with soft shadows
+    // (the environment above does most of the fill).
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xd9dde6, 0.75)
+    this.scene.add(hemi)
 
-    const sun = new THREE.DirectionalLight(0xfff4e0, 1.0)
-    sun.position.set(15, 25, 15)
+    const sun = new THREE.DirectionalLight(0xfff6ea, 1.9)
+    sun.position.set(14, 26, -10)   // high, back-right: shadows fall toward the viewer (visible), like a product shot
     sun.castShadow = true
+    sun.shadow.bias = -0.0004
+    sun.shadow.normalBias = 0.02
+    sun.shadow.radius = 3
     // 1024² shadow map — half the memory/fill of 2048² and visually near-identical
     // at this scene scale; a meaningful per-frame saving on integrated GPUs.
     sun.shadow.mapSize.set(1024, 1024)
@@ -101,9 +115,25 @@ class SceneManager {
     this.applyQuality()
     this._unsubPerf = useUiStore.subscribe((st, prev) => { if (st.perf !== prev.perf) this.applyQuality() })
 
-    const fill = new THREE.DirectionalLight(0x8090cc, 0.4)
+    const fill = new THREE.DirectionalLight(0xdfe8ff, 0.35)
     fill.position.set(-10, 5, -15)
     this.scene.add(fill)
+
+    // Shadow catcher: an invisible floor that shows only the soft shadows parts
+    // cast on the workplane, so they sit ON the ground instead of floating.
+    // Not pickable (raycast is a no-op) and not part of the scene store/physics.
+    const catcher = new THREE.Mesh(
+      new THREE.PlaneGeometry(200, 200),
+      new THREE.ShadowMaterial({ color: 0x1b2a4a, opacity: 0.34, depthWrite: false }),
+    )
+    catcher.rotation.x = -Math.PI / 2
+    catcher.position.y = -0.002
+    catcher.receiveShadow = true
+    catcher.raycast = () => {}
+    catcher.userData.isShadowCatcher = true
+    catcher.renderOrder = -1
+    this.scene.add(catcher)
+    this.shadowCatcher = catcher
 
     // Grid
     this.grid = new THREE.GridHelper(60, 60, 0x7aa0d4, 0xc9d7ea)

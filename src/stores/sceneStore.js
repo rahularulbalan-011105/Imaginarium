@@ -8,7 +8,7 @@ import { WHEEL_DEFAULTS, CASTER_DEFAULTS, WHEEL_RIM_COLOR, WHEEL_TYRE_COLOR, CAS
 // Default object names for parts whose type id isn't their real name.
 const PART_NAMES = { l298n: 'L298N', uln2003: 'ULN2003', esp32: 'ESP32', servo_cr: 'ContServo', motor_enc: 'EncMotor', pca9685: 'PCA9685', gripper: 'Gripper', tft28: 'TFT28' }
 
-const PALETTE = ['#ef4444','#f97316','#eab308','#22c55e','#3b82f6','#8b5cf6','#ec4899','#06b6d4']
+const PALETTE = ['#8726F6','#FF2191','#19BCCF','#FF7104','#1ECE21','#2926DC','#FFC21A','#0E9AAA']
 let paletteIdx = 0
 
 // ── Multi-selection ──────────────────────────────────────────────────────────

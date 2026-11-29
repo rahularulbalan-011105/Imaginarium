@@ -1,4 +1,6 @@
 import * as Blockly from 'blockly'
+import { BLOCK_COLOURS, trixCategory } from './trixTheme.js'
+import { PART_BLOCKS, MOTOR_CATEGORY, SERVO_EXTRAS, SENSOR_EXTRAS, LIGHTS_CATEGORY, SCREEN_CATEGORY, ROBOT_CATEGORY, TIMING_EXTRAS, LOGIC_EXTRAS, LOOP_EXTRAS, MATH_EXTRAS } from './partBlocks.js'
 
 // ──────────────────────────────────────────────────────────────────────────
 // Custom Arduino blocks for the visual coding workspace.
@@ -6,15 +8,16 @@ import * as Blockly from 'blockly'
 // built-in set; here we add the Arduino-specific hardware blocks and a toolbox.
 // ──────────────────────────────────────────────────────────────────────────
 
-const C_IO     = '#e67e22'   // pins / IO
-const C_TIME   = '#16a085'   // timing
-const C_SERIAL = '#2c98f0'   // serial
-const C_SERVO  = '#9b59b6'   // servo
-const C_SENSOR = '#27ae60'   // sensors
-const C_SUBO   = '#8e44ad'   // SUBO board
+// Trix palette (blockly/trixTheme.js) — one colour per category, shared with the toolbox.
+const C_IO     = BLOCK_COLOURS.io
+const C_TIME   = BLOCK_COLOURS.timing
+const C_SERIAL = BLOCK_COLOURS.serial
+const C_SERVO  = BLOCK_COLOURS.servo
+const C_SENSOR = BLOCK_COLOURS.sensor
+const C_SUBO   = BLOCK_COLOURS.subo
 
 const pinField = (name = 'PIN', def = 13) => ({
-  type: 'field_number', name, value: def, min: 0, max: 19, precision: 1,
+  type: 'field_number', name, value: def, min: 0, max: 48, precision: 1,
 })
 
 const CUSTOM_BLOCKS = [
@@ -27,7 +30,7 @@ const CUSTOM_BLOCKS = [
       { type: 'input_statement', name: 'SETUP' },
       { type: 'input_statement', name: 'LOOP' },
     ],
-    colour: '#34495e',
+    colour: BLOCK_COLOURS.setup,
     tooltip: 'Runs setup once, then loop repeatedly — the program entry point.',
   },
   {
@@ -180,7 +183,7 @@ const CUSTOM_BLOCKS = [
 let _registered = false
 export function defineArduinoBlocks() {
   if (_registered) return
-  Blockly.defineBlocksWithJsonArray(CUSTOM_BLOCKS)
+  Blockly.defineBlocksWithJsonArray([...CUSTOM_BLOCKS, ...PART_BLOCKS])
   _registered = true
 }
 
@@ -189,7 +192,16 @@ export const ARDUINO_TOOLBOX = {
   kind: 'categoryToolbox',
   contents: [
     {
-      kind: 'category', name: 'Pins / IO', colour: C_IO,
+      // The everyday blocks, first: the program shape, waiting, printing.
+      kind: 'category', name: 'Basic', ...trixCategory('basic'),
+      contents: [
+        { kind: 'block', type: 'arduino_setup_loop' },
+        { kind: 'block', type: 'arduino_delay', inputs: { MS: { shadow: { type: 'math_number', fields: { NUM: 1000 } } } } },
+        { kind: 'block', type: 'arduino_serial_print', inputs: { VALUE: { shadow: { type: 'text', fields: { TEXT: 'Hello' } } } } },
+      ],
+    },
+    {
+      kind: 'category', name: 'Pins / IO', ...trixCategory('io'),
       contents: [
         { kind: 'block', type: 'arduino_pinmode' },
         { kind: 'block', type: 'arduino_digitalwrite' },
@@ -201,27 +213,33 @@ export const ARDUINO_TOOLBOX = {
         { kind: 'block', type: 'arduino_analogread' },
       ],
     },
+    MOTOR_CATEGORY,
     {
-      kind: 'category', name: 'Servo', colour: C_SERVO,
+      kind: 'category', name: 'Servo', ...trixCategory('servo'),
       contents: [
         { kind: 'block', type: 'arduino_servo_attach' },
         {
           kind: 'block', type: 'arduino_servo_write',
           inputs: { ANGLE: { shadow: { type: 'math_number', fields: { NUM: 90 } } } },
         },
+        ...SERVO_EXTRAS,
       ],
     },
     {
-      kind: 'category', name: 'Sensors', colour: C_SENSOR,
+      kind: 'category', name: 'Sensors', ...trixCategory('sensor'),
       contents: [
         { kind: 'block', type: 'arduino_read_ldr' },
         { kind: 'block', type: 'arduino_dht_temperature' },
         { kind: 'block', type: 'arduino_dht_humidity' },
         { kind: 'block', type: 'arduino_read_color' },
+        ...SENSOR_EXTRAS,
       ],
     },
+    LIGHTS_CATEGORY,
+    SCREEN_CATEGORY,
+    ROBOT_CATEGORY,
     {
-      kind: 'category', name: 'SUBO', colour: C_SUBO,
+      kind: 'category', name: 'SUBO', ...trixCategory('subo'),
       contents: [
         { kind: 'block', type: 'subo_matrix_init' },
         {
@@ -246,31 +264,32 @@ export const ARDUINO_TOOLBOX = {
       ],
     },
     {
-      kind: 'category', name: 'Timing', colour: C_TIME,
+      kind: 'category', name: 'Timing', ...trixCategory('timing'),
       contents: [{
         kind: 'block', type: 'arduino_delay',
         inputs: { MS: { shadow: { type: 'math_number', fields: { NUM: 500 } } } },
-      }],
+      }, ...TIMING_EXTRAS],
     },
     {
-      kind: 'category', name: 'Serial', colour: C_SERIAL,
+      kind: 'category', name: 'Serial', ...trixCategory('serial'),
       contents: [
         { kind: 'block', type: 'arduino_serial_begin' },
         { kind: 'block', type: 'arduino_serial_print' },
       ],
     },
     {
-      kind: 'category', name: 'Logic', colour: '210',
+      kind: 'category', name: 'Logic', ...trixCategory('logic'),
       contents: [
         { kind: 'block', type: 'controls_if' },
         { kind: 'block', type: 'logic_compare' },
         { kind: 'block', type: 'logic_operation' },
         { kind: 'block', type: 'logic_negate' },
         { kind: 'block', type: 'logic_boolean' },
+        ...LOGIC_EXTRAS,
       ],
     },
     {
-      kind: 'category', name: 'Loops', colour: '120',
+      kind: 'category', name: 'Loops', ...trixCategory('loops'),
       contents: [
         {
           kind: 'block', type: 'controls_repeat_ext',
@@ -278,24 +297,26 @@ export const ARDUINO_TOOLBOX = {
         },
         { kind: 'block', type: 'controls_whileUntil' },
         { kind: 'block', type: 'controls_for' },
+        ...LOOP_EXTRAS,
       ],
     },
     {
-      kind: 'category', name: 'Math', colour: '230',
+      kind: 'category', name: 'Math', ...trixCategory('math'),
       contents: [
         { kind: 'block', type: 'math_number' },
         { kind: 'block', type: 'math_arithmetic' },
+        ...MATH_EXTRAS,
       ],
     },
     {
-      kind: 'category', name: 'Text', colour: '160',
+      kind: 'category', name: 'Text', ...trixCategory('text'),
       contents: [
         { kind: 'block', type: 'text' },
         { kind: 'block', type: 'text_print' },
       ],
     },
     {
-      kind: 'category', name: 'Variables', colour: '330', custom: 'VARIABLE',
+      kind: 'category', name: 'Variables', ...trixCategory('variables'), custom: 'VARIABLE',
     },
   ],
 }

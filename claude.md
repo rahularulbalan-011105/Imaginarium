@@ -325,7 +325,7 @@ The app is **viewport-first**. `App.jsx` renders a vertical shell:
 - **Right workspace** = full-height section panel + slim grouped **icon rail** (drag-resizable 224–560 px). One section at a time.
 
 **Right-panel sections** (`shell/nav.js`; rail label → tabs → panel ids):
-Design → Library · Edit (`properties`) · Combine (`boolean`) · Objects — Build → Electronics · Mechanical (+ joints) · Wiring (Workbench / Pin list) — Code → Blocks · C++ — Simulate → Run (`sim`) · Robot · Physics — Settings. Internal ids (`cad`, `elec`, panel ids, `data-tour` anchors) are unchanged; only labels changed. Basic shapes get a fixed colour per type (`utils/shapeColors.js`) so they match their picture.
+Design → Library (shapes + Mechanical parts) · Edit (`properties`, + Joints) · Combine (`boolean`) — Build → Electronics · Wiring (Workbench / Pin list) — Code → Blocks · C++ — Simulate → Run (`sim`) · Robot · Physics — Settings. Internal ids (`cad`, `elec`, panel ids, `data-tour` anchors) are unchanged; only labels changed. Basic shapes get a fixed colour per type (`utils/shapeColors.js`) so they match their picture.
 The **⊕ Boolean** section is injected only when two boolean-capable objects are selected.
 
 ---

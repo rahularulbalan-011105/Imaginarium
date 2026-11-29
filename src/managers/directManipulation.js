@@ -11,6 +11,7 @@ import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { sceneManager } from './SceneManager.js'
 import { objectManager } from './ObjectManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
+import { attachEnabled, carriedBy, otherBoxes, restOnSurface, stickAfterDrop } from './attach.js'
 
 export const DRAG_THRESHOLD_PX = 4
 
@@ -81,7 +82,9 @@ export function beginSlide(e, bounds, hitId) {
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y)
   const from = planeHit(e, bounds, plane)
   if (!from) return false
-  drag = { ids, plane, from, starts: new Map(ids.map((id) => [id, { ...byId.get(id).position }])) }
+  // Everything that moves with the dragged parts — so they never "land" on themselves.
+  const carried = new Set(); for (const r of ids) for (const c of carriedBy(r)) carried.add(c)
+  drag = { ids, plane, from, starts: new Map(ids.map((id) => [id, { ...byId.get(id).position }])), others: otherBoxes(carried) }
   if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = false
   return true
 }
@@ -102,6 +105,8 @@ export function updateSlide(e, bounds) {
     if (m) { m.position.set(pos.x, pos.y, pos.z); m.updateMatrixWorld(true) }
     propagateFrom(id)
   }
+  // Drop-to-attach: the part rides up onto (or down off) whatever is under it.
+  if (attachEnabled()) { restOnSurface(drag.ids, drag.others); for (const id of drag.ids) propagateFrom(id) }
   sceneManager.requestRender?.(200)
 }
 
@@ -109,11 +114,15 @@ export function endSlide() {
   if (!drag) return false
   const moved = drag.ids.some((id) => {
     const a = drag.starts.get(id), b = useSceneStore.getState().objects.find((o) => o.id === id)?.position
-    return b && (a.x !== b.x || a.z !== b.z)
+    return b && (a.x !== b.x || a.y !== b.y || a.z !== b.z)
   })
+  const ids = drag.ids
   drag = null
   if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = true
-  if (moved) recordSnapshot('Move')
+  if (moved) {
+    if (ids.length === 1) stickAfterDrop(ids[0])   // one undo step covers the move + the stick
+    recordSnapshot('Move')
+  }
   return true
 }
 export const isSliding = () => !!drag

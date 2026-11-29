@@ -20,10 +20,10 @@ const base = process.env.DEV_URL ?? 'http://localhost:5173/Imaginarium/'
   const page = await browser.newPage()
   page.on('console', (m) => { if (m.type() === 'error') console.error('[page]', m.text()) })
   await page.goto(`${base}tools/thumbs/thumbRender.js`, { waitUntil: 'domcontentloaded' })
-  const thumbs = await page.evaluate(async (base) => {
+  const thumbs = await page.evaluate(async ({ base, only }) => {
     const { renderThumbs } = await import(`${base}tools/thumbs/thumbRender.js`)
-    return renderThumbs(160)
-  }, base)
+    return renderThumbs(160, only)
+  }, { base, only: process.env.ONLY ? process.env.ONLY.split(',') : null })
   await browser.close()
   const dir = join('public', 'thumbs')
   mkdirSync(dir, { recursive: true })

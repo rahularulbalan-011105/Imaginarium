@@ -433,6 +433,7 @@ function GuidedCoachActive() {
         const min = d.min || 2.6            // default cylinder longest dim = 2; >2.6 ≈ scaled ≥1.3×
         let n = 0
         for (const o of objects) {
+          if (o.type === 'wheel') { n++; continue }   // a Mechanical Robot Wheel counts as-is
           if (o.type !== 'cylinder') continue
           const mesh = objectManager.getMesh(o.id)
           if (!mesh) continue

@@ -104,16 +104,57 @@ function objectPoints(mesh, max = 256) {
   return pts
 }
 
+/**
+ * Points of a wheel about local X: a 32-sided prism with a crowned (rounded)
+ * tyre — edges 6 % smaller than the middle — so it touches the floor near its
+ * centre line like a real tyre (a flat full-width tread would resist turning).
+ */
+function tyrePoints(r, hx, N = 32) {
+  const pts = []
+  for (let k = 0; k < N; k++) {
+    const t = (k / N) * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t)
+    pts.push(-hx, 0.94 * r * c, 0.94 * r * sn, 0, r * c, r * sn, hx, 0.94 * r * c, 0.94 * r * sn)
+  }
+  return pts
+}
+
+// Shapes the user builds are 3D-printed (or cut) parts: walls + infill weigh
+// about a quarter of a solid block. Electronics and wheels have real weights.
+const PRINT_FILL = 0.25
+const REAL_WEIGHT_TYPES = new Set(['wheel', 'caster'])
+function printedMass(obj) {
+  const m = getMassForObject(obj)
+  return isElectronicsLike(obj) || REAL_WEIGHT_TYPES.has(obj.type) ? m : Math.max(0.001, m * PRINT_FILL)
+}
+const isElectronicsLike = (o) => /^(arduino|subo|esp32|motor|servo|led|ultrasonic|ir_sensor|gas_sensor|color_sensor|ldr_sensor|dht11|oled|buzzer|tft28|l298n|stepper|uln2003|pca9685|gripper|weapon_)/.test(o.type)
+
 function colliderFor(obj, mesh, origin, material) {
   const phys = resolveObjectPhysics(obj)
   const obb = objectOBB(mesh)
-  const mass = phys.mass ?? getMassForObject(obj)
+  const mass = phys.mass ?? printedMass(obj)
   const rel = (p) => ({ x: p.x - origin.x, y: p.y - origin.y, z: p.z - origin.z })
   const q = { x: obb.quat.x, y: obb.quat.y, z: obb.quat.z, w: obb.quat.w }
   let shape = phys.collider
-  if (shape === 'auto') shape = obj.type === 'sphere' ? 'sphere' : obj.type === 'cylinder' ? 'cylinder' : obj.type === 'capsule' ? 'capsule' : 'box'
+  if (shape === 'auto') shape = obj.type === 'sphere' ? 'sphere' : obj.type === 'cylinder' ? 'cylinder' : obj.type === 'capsule' ? 'capsule'
+    : obj.type === 'wheel' ? 'wheel' : obj.type === 'caster' ? 'caster' : 'box'
   const base = { objectId: obj.id, mass, material: phys.material ?? material, offset: { p: rel(obb.center), q } }
   const h = obb.half
+  // A wheel is a round cylinder about its axle (local X) so it ROLLS on the
+  // ground; rubber tyre grip unless the author chose a material.
+  if (shape === 'wheel') {
+    // A 32-sided prism about the axle (local X): polygon faces give the solver a
+    // steady multi-point contact (a true cylinder's single contact point jitters
+    // and makes a free-rolling car creep away).
+    const r = Math.max(0.05, Math.max(h.y, h.z)), hx = Math.max(0.02, h.x), pts = tyrePoints(r, hx)
+    return { ...base, material: phys.material ?? 'rubber', shape: 'convex', points: pts, radius: r, halfHeight: hx, wheel: true }
+  }
+  // A ball caster: its ball is a slippery sphere at the bottom (it rolls freely
+  // in a real caster, which a fixed collider can only approximate with low grip).
+  if (shape === 'caster') {
+    const r = Math.max(0.05, Math.min(h.x, h.z))
+    const c = obb.center.clone(); c.y = obb.aabb.min.y + r
+    return { ...base, material: phys.material ?? 'ice', shape: 'sphere', radius: r, offset: { p: rel(c), q } }
+  }
   switch (shape) {
     case 'sphere':   return { ...base, shape, radius: Math.max(h.x, h.y, h.z) }
     case 'cylinder': return { ...base, shape, radius: Math.max(h.x, h.z), halfHeight: h.y }
@@ -126,6 +167,35 @@ function colliderFor(obj, mesh, origin, material) {
       return { ...base, shape, points: pts }
     }
     default:         return { ...base, shape: 'box', halfExtents: { x: h.x, y: h.y, z: h.z } }
+  }
+}
+
+/**
+ * A part on a DC motor's shaft (a wheel of any kind — Wheel part, wheel model,
+ * cylinder, home-made) rolls: a 32-sided prism about the SHAFT axis, sized from
+ * the part's extent around and along that axis. Light, like a real wheel.
+ * Returns { collider, radius }.
+ */
+function rollerCollider(obj, mesh, origin, axis, material) {
+  const phys = resolveObjectPhysics(obj)
+  const obb = objectOBB(mesh)
+  const a = new THREE.Vector3(axis.x, axis.y, axis.z).normalize()
+  const e = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)].map(v => v.applyQuaternion(obb.quat))
+  const hh = [obb.half.x, obb.half.y, obb.half.z]
+  const along = (d) => e.reduce((s, ei, i) => s + Math.abs(d.dot(ei)) * hh[i], 0)
+  const u = Math.abs(a.y) < 0.9 ? new THREE.Vector3(0, 1, 0).cross(a).normalize() : new THREE.Vector3(1, 0, 0).cross(a).normalize()
+  const v = a.clone().cross(u).normalize()
+  const r = Math.max(0.05, along(u), along(v)), hx = Math.max(0.02, along(a))
+  const pts = tyrePoints(r, hx)
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), a)
+  const est = getMassForObject(obj)
+  const mass = phys.mass ?? (obj.type === 'wheel' ? est : Math.min(est, 0.08))   // a printed / model wheel is not a solid block
+  return {
+    radius: r,
+    collider: {
+      objectId: obj.id, mass, material: phys.material ?? material ?? 'rubber', shape: 'convex', points: pts, radius: r, halfHeight: hx, wheel: true,
+      offset: { p: { x: obb.center.x - origin.x, y: obb.center.y - origin.y, z: obb.center.z - origin.z }, q: { x: q.x, y: q.y, z: q.z, w: q.w } },
+    },
   }
 }
 
@@ -264,7 +334,7 @@ export function buildGraphFromScene(opts) {
     return { anchor: p, axis: a, pivot: pv }
   }
 
-  const links = [], linkNodes = new Map()
+  const links = [], linkNodes = new Map(), rollerRadius = new Map()
   for (const [k, g] of groups) {
     const lid = linkIdOfGroup.get(k)
     let origin
@@ -280,6 +350,14 @@ export function buildGraphFromScene(opts) {
       // A part buried under the floor (flagged by DriveManager) is not matter
       // the robot can stand on — its collider would also break foot detection.
       if (mesh?.userData?.simBuried) continue
+      const host = g.rotorOf && hostOf.get(i) === g.rotorOf ? byId.get(g.rotorOf) : null
+      const pf = host && MOTOR_TYPES.has(host.type) ? pivotFrame(g.rotorOf) : null
+      if (pf) {
+        const { collider, radius } = rollerCollider(obj, mesh, origin, pf.axis)
+        colliders.push(collider)
+        rollerRadius.set(g.rotorOf, Math.max(rollerRadius.get(g.rotorOf) ?? 0, radius))
+        continue
+      }
       colliders.push(colliderFor(obj, mesh, origin, undefined))
     }
     links.push({ id: lid, name: lid, origin: { x: origin.x, y: origin.y, z: origin.z }, colliders, objectIds: [...g.ids] })
@@ -312,9 +390,14 @@ export function buildGraphFromScene(opts) {
         encoder: encoder?.enabled === false ? false : encoder,
       })
     } else {
-      // DC motor with a wheel/rotor: a free continuous joint (driven by the
-      // wheeled path, not by this articulated model yet).
+      // DC motor (or 360° servo) with a wheel/rotor: a continuous joint driven
+      // by a DC-motor model from the sketch's motor speed (ArticulatedRobot).
       gjoints.push({ id: jid, type: 'continuous', parent: parentLink, child: childLink, anchor: pf.anchor, axis: pf.axis, damping: 0.0005, friction: 0.001 })
+      // The wheel on this shaft (its size, scene units) — the motor model pushes
+      // like the real motor on its standard wheel, whatever size is drawn.
+      const wheelR = rollerRadius.get(hostId) ?? null
+      actuators.push({ id: `mot_${hostId}`, jointId: jid, kind: 'motor', componentId: hostId,
+        spec: { motorType: host.type, gearRatio: host.gearRatio ?? null, wheelRadiusSU: wheelR } })
     }
   }
   for (const j of joints) {
@@ -342,7 +425,8 @@ export function buildGraphFromScene(opts) {
       links, joints: gjoints, actuators,
       imu: robotConfig.imu?.enabled === false ? false : { linkId: imuLink, spec: robotConfig.imu },
       power: robotConfig.power,
-      locomotion: { type: 'legs', gait: robotConfig.gait, balance: robotConfig.balance },
+      // Servos make joints that can walk; without any it is a wheeled/static body.
+      locomotion: { type: actuators.some(a => a.kind === 'servo') ? 'legs' : 'wheels', gait: robotConfig.gait, balance: robotConfig.balance },
     },
     linkNodes, warnings, loose,
   }

@@ -103,4 +103,10 @@ export const useOnboardingStore = create((set) => ({
     safeSet(LS.hints, JSON.stringify(next))
     return { dismissedHints: next }
   }),
+  // "Hide all tips" — one click instead of dismissing a banner in every tab.
+  dismissAllHints: () => set((s) => {
+    const next = { ...s.dismissedHints, __all: true }
+    safeSet(LS.hints, JSON.stringify(next))
+    return { dismissedHints: next }
+  }),
 }))

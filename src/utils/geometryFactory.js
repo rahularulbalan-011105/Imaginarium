@@ -592,17 +592,18 @@ export function createScrewGroup(color = '#aaaaaa') {
 }
 
 export function createMaterial(color = '#3b82f6', materialType = 'standard') {
+  // Lit by the scene's studio environment (SceneManager), so these read like a
+  // product render: satin plastic by default, true metals that reflect.
   switch (materialType) {
     case 'metallic':
-      return new THREE.MeshStandardMaterial({ color, metalness: 0.8, roughness: 0.2 })
+      return new THREE.MeshStandardMaterial({ color, metalness: 0.9, roughness: 0.28 })
     case 'transparent':
-      return new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.45, roughness: 0.3 })
-    // Polished steel for small parts (caster ball). Deliberately NOT fully
-    // metallic: the scene has no environment map, and a metalness≈1 surface
-    // with nothing to reflect renders almost black.
+      return new THREE.MeshPhysicalMaterial({ color, transparent: true, opacity: 0.5, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.1 })
+    // Polished steel for small parts (caster ball).
     case 'steel':
-      return new THREE.MeshStandardMaterial({ color, metalness: 0.45, roughness: 0.18 })
+      return new THREE.MeshStandardMaterial({ color, metalness: 0.95, roughness: 0.16 })
     default:
-      return new THREE.MeshStandardMaterial({ color, metalness: 0.05, roughness: 0.65 })
+      // Satin moulded plastic: soft broad highlight + a thin clear top coat.
+      return new THREE.MeshPhysicalMaterial({ color, metalness: 0, roughness: 0.48, clearcoat: 0.35, clearcoatRoughness: 0.4 })
   }
 }

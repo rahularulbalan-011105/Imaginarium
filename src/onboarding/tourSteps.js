@@ -15,7 +15,7 @@ export const TOUR_STEPS = [
     title: 'Edit tools',
     what: 'The toolbar at the top-left of the 3D view: move, rotate, resize, attach, extrude, slice, snapping and grid. Hover a button to see its name.',
     does: 'Switch Move / Rotate / Scale, use Surface / Extrude / Slice, and toggle grid, axes and snapping.',
-    when: 'Use it while shaping objects. Add new objects from Design → Library and Build → Electronics / Mechanical.',
+    when: 'Use it while shaping objects. Add new objects from Design → Library (shapes + mechanical parts) and Build → Electronics.',
   },
   {
     selector: 'viewport',
@@ -26,26 +26,10 @@ export const TOUR_STEPS = [
   },
   {
     selector: 'panel',
-    panel: 'properties',
-    title: 'Design → Edit',
-    what: 'Attach and Edit for whatever object is selected.',
-    does: 'Attach: bond it to a surface or a motor. Edit: change its name, position, rotation, scale, color, material, bend, fillet and more.',
-    when: 'Use it right after selecting an object to fine-tune it precisely.',
-  },
-  {
-    selector: 'panel',
-    panel: 'objects',
-    title: 'Design → Objects',
-    what: 'A list of everything in your scene.',
-    does: 'Click any item to select it, toggle its visibility, or delete it. Shift-click a second object, then use Design → Combine.',
-    when: 'Use it when the scene gets busy and clicking in 3D is fiddly.',
-  },
-  {
-    selector: 'panel',
     panel: 'wiring',
     title: 'Build → Wiring',
     what: 'The electronics connector — a 2D Workbench and a Pin list, sharing the same wires.',
-    does: 'Drag from one pin to another (or pick two pins) to run a wire. Right-click a wire to change its colour or delete it.',
+    does: 'Click a pin, then another pin, to run a wire (click empty space on the way to bend it). Click a wire to change its colour or delete it.',
     when: 'Use it after adding electronics and before writing code.',
   },
   {
@@ -66,8 +50,8 @@ export const TOUR_STEPS = [
   },
   {
     selector: 'simulate-header',
-    title: 'Simulate → Run',
-    what: 'The Simulate button in the top bar (also in Simulate → Run).',
+    title: 'Simulate',
+    what: 'The Simulate button in the top bar (also on the Simulate section’s first page).',
     does: 'Enters simulation mode and brings your robot to life with physics — then you can drive it around. Robot and Physics settings sit in the neighbouring Simulate tabs.',
     when: 'Use it once your build is wired up and programmed.',
   },

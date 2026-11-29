@@ -94,7 +94,7 @@ export class ArticulatedSession {
     const errs = validateGraph(graph)
     if (errs.length || graph.actuators.length === 0) {
       if (errs.length) console.warn('[Articulated] graph rejected:', errs)
-      this.failReason = errs.length ? errs.join('; ') : 'no servo-driven joints found'
+      this.failReason = errs.length ? errs.join('; ') : 'no motor or servo joints found'
       this._restorePivots()
       return false
     }
@@ -123,8 +123,11 @@ export class ArticulatedSession {
     // the robot stays on the real engine anyway — walk()/arrows then can't
     // fake a walk, Servo.write() still moves the joints for real, and the user
     // is told why (a CAD issue) instead of being handed a scripted walk.
-    this.walk = this.robot.legs.length ? this.robot.walkability() : { ok: true }
-    if (!this.walk.ok) {
+    // A robot with drive motors moves on its wheels: its servos just follow
+    // their angles (a claw, a turning sensor) — no walking gait.
+    const drives = (this.robot.motors?.size ?? 0) > 0
+    this.walk = drives ? { ok: false, wheeled: true } : this.robot.legs.length ? this.robot.walkability() : { ok: true }
+    if (!this.walk.ok && !this.walk.wheeled) {
       console.warn(`[Articulated] ${this.walk.reason} — the gait can't step this robot (strict physics: it won't walk)`)
       this.onIssue?.(walkabilityIssue(this.walk))
     }
@@ -222,6 +225,12 @@ export class ArticulatedSession {
       r.setMode('hold')                        // the gait can't work these legs: servos just hold
     }
 
+    // DC motors: the sketch's signed speed per motor (stopped code → motors off).
+    if (r.motors?.size) {
+      const speeds = sim?.motorSpeeds ?? {}
+      for (const id of r.motors.keys()) r.setMotorCommand(id, codeOn ? (speeds[id] ?? 0) : 0)
+    }
+
     const alpha = this.runtime.advance(dt)
     for (const [lid, g] of this.linkGroups) {
       if (this.runtime.interpolatedPose(r, lid, alpha, this._p, this._q)) {
@@ -271,7 +280,9 @@ export class ArticulatedSession {
     const directCmd = r.mode === 'direct' && this._directT > 0
 
     // A sketch that never commands anything.
-    if (codeOn && !this.sim._leggedCmd && !this.sim.actuatorCalls) {
+    // (Driving motors counts: a wheeled robot moves on its motors, not servos.)
+    const motorsOn = !!r.motors?.size && [...r.motorCmd.values()].some(v => v !== 0)
+    if (codeOn && !this.sim._leggedCmd && !this.sim.actuatorCalls && !motorsOn) {
       this._idleT += dt
       if (this._idleT > 3 && !this._idleSent) { this._idleSent = true; this.onIssue?.(idleCodeIssue()) }
     } else if (this._idleSent) { this._idleSent = false; this._idleT = 0; this.onResolve?.('code:idle') }

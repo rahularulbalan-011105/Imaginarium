@@ -3,14 +3,16 @@ import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { patchManager } from '../managers/PatchManager.js'
-import Icon from './ui/Icon.jsx'
+import TrixIcon, { TRIX } from './ui/TrixIcon.jsx'
+import ToolPopover from './ui/ToolPopover.jsx'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ViewportToolbox — the editing toolbar docked at the top-left of the 3D view
 // (Tinkercad-style: one quiet row of icon buttons, grouped by hairlines, names
 // in tooltips). It holds only the tools used constantly while modeling:
 //
-//   Select (Tinkercad handles) · Move · Rotate · Scale | Attach · Extrude · Slice | Snap · Turn snap · Guides | Grid · Axes
+//   Select (Tinkercad handles) · Move · Rotate · Scale | Attach · Extrude · Slice | Snap ▾
+//   (the Snap menu holds move/turn snap steps, guides, grid, axes and tool names)
 //
 // PRESENTATION ONLY: every control calls the same store action it always did.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -25,20 +27,48 @@ const TRANSFORM_MODES = [
 const TRANSLATE_STEPS = [0, 0.5, 1, 2]
 const ROTATE_STEPS    = [0, 15, 45, 90]
 const cycle = (arr, cur) => arr[(arr.indexOf(cur) + 1) % arr.length] ?? arr[0]
-function Tool({ icon, onClick, title, active, dataTour, badge, setting }) {
+// Trix-style tool tile, black & white: a black tile with a white glyph; the
+// active tool / a switched-on setting flips to the Trix "selected" look
+// (white tile, black glyph, black rim).
+// `label` = the short name shown under the tile when "Show tool names" is on;
+// `title` = the tooltip (hover AND keyboard focus), which names the shortcut.
+function Tool({ icon, label, color, onClick, title, active, dataTour, badge, setting, labels }) {
   return (
-    <button onClick={onClick} title={title} aria-label={title} aria-pressed={!!active} data-tour={dataTour}
-      className={setting ? 'ui-tool ui-tool-setting' : 'ui-tool'}>
-      <Icon name={icon} size={18} />
-      {badge != null && (
-        <span className="absolute bottom-0.5 right-0.5 text-[8.5px] font-semibold leading-none px-0.5 rounded"
-          style={{ background: 'rgb(var(--g-900))', color: 'rgb(var(--a-700))' }}>{badge}</span>
-      )}
+    <button onClick={onClick} data-tip={title} aria-label={title} aria-pressed={!!active} data-tour={dataTour}
+      data-labeled={labels ? 'true' : undefined} data-setting={setting ? '' : undefined} className="trix-tool">
+      {/* Current tool = accent; settings (snap/grid…) = black when on, grey when off. */}
+      <TrixIcon glyph={icon} color={color} size={labels ? 24 : 27}
+        mono selected={!setting && !!active} muted={!!setting && !active} />
+      {labels && <span className="trix-tool-label">{label}</span>}
+      {badge != null && <span className="trix-badge">{badge}</span>}
     </button>
   )
 }
 
-const Sep = () => <span className="ui-tool-sep" aria-hidden="true" />
+const Sep = () => <span className="trix-tool-sep" aria-hidden="true" />
+
+// Snap menu rows: a step picker and an on/off switch.
+function MenuSeg({ label, value, steps, fmt, onChange }) {
+  return (
+    <div>
+      <div className="tool-popover-label">{label}</div>
+      <div className="ui-seg" role="radiogroup" aria-label={label}>
+        {steps.map((v) => (
+          <button key={v} role="radio" aria-checked={value === v} aria-selected={value === v} onClick={() => onChange(v)}>{fmt(v)}</button>
+        ))}
+      </div>
+    </div>
+  )
+}
+function MenuToggle({ label, keys, on, onClick }) {
+  return (
+    <button className="tool-popover-row" role="switch" aria-checked={!!on} onClick={onClick}>
+      <span className="flex-1 text-left">{label}</span>
+      {keys && <kbd>{keys}</kbd>}
+      <span className="tool-switch" data-on={on ? 'true' : undefined} aria-hidden="true" />
+    </button>
+  )
+}
 
 function ViewportToolbox() {
   const gridVisible       = useSceneStore((s) => s.gridVisible)
@@ -60,6 +90,8 @@ function ViewportToolbox() {
   const smartGuides       = useUiStore((s) => s.smartGuides)
   const setSmartGuides    = useUiStore((s) => s.setSmartGuides)
   const patchCount        = Object.keys(useSurfaceStore((s) => s.patches)).length
+  const labels            = useUiStore((s) => s.toolLabels)
+  const setLabels         = useUiStore((s) => s.setToolLabels)
 
   const handleSurfaceTool = () => {
     if (!surfaceToolActive) { setExtrudeTool(false); setSliceTool(false); patchManager.clearExtrudeHover() }
@@ -80,33 +112,37 @@ function ViewportToolbox() {
       data-tour="toolbar"
       role="toolbar"
       aria-label="Edit tools"
-      className="absolute z-20 top-3 left-3 flex items-center gap-0.5 p-1 rounded-lg pointer-events-auto"
-      style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))', boxShadow: '0 1px 3px rgb(0 0 0 / 0.08)' }}
+      className="trix-tray absolute z-[25] top-3 left-3 pointer-events-auto"
     >
       {TRANSFORM_MODES.map(({ mode, label, icon, key, desc }) => (
-        <Tool key={mode} dataTour={`mode-${mode}`} icon={icon} active={transformMode === mode}
+        <Tool key={mode} dataTour={`mode-${mode}`} icon={icon} label={label} labels={labels} color={TRIX.purple} active={transformMode === mode}
           onClick={() => setTransformMode(mode)} title={`${label} (${key}): ${desc}`} />
       ))}
       <Sep />
-      <Tool icon="surface" active={surfaceToolActive} onClick={handleSurfaceTool} dataTour="tool-surface"
+      <Tool icon="surface" label="Attach" labels={labels} color={TRIX.pink} active={surfaceToolActive} onClick={handleSurfaceTool} dataTour="tool-surface"
         badge={patchCount > 0 ? patchCount : null}
         title={surfaceToolActive ? 'Stop attaching' : 'Attach: click a face on each part to stick them together'} />
-      <Tool icon="extrude" active={extrudeToolActive} onClick={handleExtrudeTool}
+      <Tool icon="extrude" label="Extrude" labels={labels} color={TRIX.pink} active={extrudeToolActive} onClick={handleExtrudeTool}
         title={extrudeToolActive ? 'Stop extruding' : 'Extrude: click a face and pull it out'} />
-      <Tool icon="slice" active={sliceToolActive} onClick={handleSliceTool}
+      <Tool icon="slice" label="Slice" labels={labels} color={TRIX.pink} active={sliceToolActive} onClick={handleSliceTool}
         title={sliceToolActive ? 'Stop slicing' : 'Slice: draw a line across a shape to cut it in two'} />
       <Sep />
-      <Tool icon="magnet" setting active={snapTranslate > 0} badge={snapTranslate > 0 ? snapTranslate : null}
-        onClick={() => setSnapTranslate(cycle(TRANSLATE_STEPS, snapTranslate))}
-        title={`Move snap: ${snapTranslate > 0 ? snapTranslate + ' units' : 'off'} (click to change)`} />
-      <Tool icon="rotate" setting active={snapRotateDeg > 0} badge={snapRotateDeg > 0 ? snapRotateDeg + '°' : null}
-        onClick={() => setSnapRotateDeg(cycle(ROTATE_STEPS, snapRotateDeg))}
-        title={`Turn snap: ${snapRotateDeg > 0 ? snapRotateDeg + '°' : 'off'} (click to change)`} />
-      <Tool icon="guides" setting active={smartGuides} onClick={() => setSmartGuides(!smartGuides)}
-        title={smartGuides ? 'Alignment guides: on' : 'Alignment guides: off'} />
-      <Sep />
-      <Tool icon="grid" setting active={gridVisible} onClick={toggleGrid} title="Show grid (G)" />
-      <Tool icon="axes" setting active={axesVisible} onClick={toggleAxes} title="Show axes (A)" />
+      <ToolPopover id="snap-menu" width={252} button={(open, toggle) => (
+        <Tool icon="magnet" label="Snap" labels={labels} active={open}
+          badge={snapTranslate > 0 ? snapTranslate : null} onClick={toggle}
+          title="Snap, guides, grid and axes" />
+      )}>
+        <div className="flex flex-col gap-3">
+          <MenuSeg label="Move snap" value={snapTranslate} steps={TRANSLATE_STEPS} fmt={(v) => (v ? `${v}` : 'Off')} onChange={setSnapTranslate} />
+          <MenuSeg label="Turn snap" value={snapRotateDeg} steps={ROTATE_STEPS} fmt={(v) => (v ? `${v}°` : 'Off')} onChange={setSnapRotateDeg} />
+          <div className="flex flex-col">
+            <MenuToggle label="Alignment guides" on={smartGuides} onClick={() => setSmartGuides(!smartGuides)} />
+            <MenuToggle label="Grid" keys="G" on={gridVisible} onClick={toggleGrid} />
+            <MenuToggle label="Axes" keys="A" on={axesVisible} onClick={toggleAxes} />
+            <MenuToggle label="Tool names" on={labels} onClick={() => setLabels(!labels)} />
+          </div>
+        </div>
+      </ToolPopover>
     </div>
   )
 }

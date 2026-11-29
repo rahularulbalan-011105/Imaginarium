@@ -23,7 +23,8 @@ export const usePhysicsStore = create((set, get) => ({
     terrain:          { ...DEFAULT_WORLD_CONFIG.terrain },
   },
   // Debug-overlay layers (UI preference; not saved with the project).
-  debugLayers: { ...DEBUG_LAYERS },
+  // The simulator shows no debug drawings (the Debug overlay section was removed).
+  debugLayers: Object.fromEntries(Object.keys(DEBUG_LAYERS).map((k) => [k, false])),
 
   /** Config handed to the physics runtime at simulation start. */
   worldPhysicsConfig() {

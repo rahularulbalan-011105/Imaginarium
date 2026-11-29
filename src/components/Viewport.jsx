@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback, useState } from 'react'
+import { stickAfterDrop, stickSelection, useAttachToast, hideAttachToast, mountPair, mountSelection } from '../managers/attach.js'
 import * as THREE from 'three'
 import { sceneManager } from '../managers/SceneManager.js'
 import { objectManager } from '../managers/ObjectManager.js'
@@ -23,10 +24,9 @@ import ExtrudePanel from './ExtrudePanel.jsx'
 import ViewGizmo from './ViewGizmo.jsx'
 import SelectionInspector from './SelectionInspector.jsx'
 import EditBar from './EditBar.jsx'
-import { handlesManager, useHandleDrag } from '../managers/HandlesManager.js'
+import { handlesManager, useHandleDrag, noResize } from '../managers/HandlesManager.js'
 import * as edit from '../managers/editActions.js'
 import { applyMouseMapping, beginSlide, updateSlide, endSlide, isSliding, boxSelect, DRAG_THRESHOLD_PX } from '../managers/directManipulation.js'
-import ViewControls from './ViewControls.jsx'
 import { usePlacement, placeAt, groundPointFromEvent, showMarkerAt, hideMarker, cancelPlacement, viewCenterPoint } from '../managers/placement.js'
 import ViewportToolbox from './ViewportToolbox.jsx'
 import { WORKSPACE_PANELS } from './shell/nav.js'
@@ -280,6 +280,10 @@ export default function Viewport() {
         }
       }
 
+      // Drop-to-attach: a moved part sticks to what it now touches (or snaps onto a
+      // shaft); pulled clear of its old parent, it unsticks. Same undo step.
+      if (objectId && useUiStore.getState().transformMode === 'translate') stickAfterDrop(objectId)
+
       // One canonical history entry for the entire drag. Captures the full document
       // (objects + attachments + bonds + patches + joints) — fixes the old bug where
       // a bare objects-array was pushed and undoing a drag wiped the whole scene.
@@ -470,8 +474,8 @@ export default function Viewport() {
   useEffect(() => {
     if (!initialized.current) return
     const selObj = objects.find(o => o.id === selectedId)
-    const ELEC = ['arduino', 'subo', 'motor', 'motor_bo', 'motor_dc', 'led']
-    const mode = (selObj && ELEC.includes(selObj.type) && transformMode === 'scale')
+    // Same rule as the Tinkercad handles: boards, sensors and motors never resize.
+    const mode = (selObj && noResize(selObj) && transformMode === 'scale')
       ? 'translate'
       : transformMode
     if (mode !== 'handles') sceneManager.setTransformMode(mode)   // handles mode has no gizmo
@@ -483,6 +487,7 @@ export default function Viewport() {
   const handlesRef = useRef(null)       // (e, bounds) → true when a Tinkercad handle took the press
   const placing = usePlacement((s) => s.pending)
   const handleLabel = useHandleDrag((s) => s.label)
+  const attachToast = useAttachToast((s) => s.toast)
   const downAt = useRef(null)   // mouse-down position: a click that moved is an orbit, not a placement
 
   const handleMouseDown = useCallback((e) => {
@@ -818,7 +823,9 @@ export default function Viewport() {
   const hasBothSelected = selectedId && secondaryId
   // Both objects must be solid/electronics shapes for a Boolean — a wheel, sensor,
   // etc. can't be combined, so don't promise a panel that won't appear.
-  const bothBooleanReady = !!(
+  // A board / sensor / motor with another part: offer Mount instead of Group.
+  const mountReady = hasBothSelected ? mountPair([objects.find((o) => o.id === selectedId), objects.find((o) => o.id === secondaryId)].filter(Boolean)) : null
+  const bothBooleanReady = !mountReady && !!(
     hasBothSelected &&
     isBooleanCandidate(objects.find((o) => o.id === selectedId)) &&
     isBooleanCandidate(objects.find((o) => o.id === secondaryId))
@@ -828,7 +835,7 @@ export default function Viewport() {
     <div
       ref={containerRef}
       data-tour="viewport"
-      className="relative flex-1 overflow-hidden bg-white"
+      className="relative flex-1 min-w-0 overflow-clip bg-white"
       onDragOver={(e) => {
         e.preventDefault()
         if (usePlacement.getState().pending) { showMarkerAt(groundPointFromEvent(e, canvasRef.current.getBoundingClientRect())); return }
@@ -896,7 +903,9 @@ export default function Viewport() {
           : pickMode          ? { text: 'Click the exact spot where the motor shaft should connect.', action: 'Cancel', onAction: () => setPickMode(null) }
           : extrudeToolActive && !extrudeState ? { text: 'Extrude: click a face to pull it outward.', action: 'Done', onAction: () => ui.setExtrudeTool(false) }
           : wireDragging      ? { text: 'Drop on a pin to connect. Esc cancels.' }
-          : hasBothSelected && bothBooleanReady  ? { text: 'Group joins the selected shapes into one. Set a shape to Hole first to cut it out instead.', action: 'Group', onAction: () => edit.groupSelection() }
+          : attachToast       ? { text: attachToast.text, actions: [...attachToast.actions.map((a) => ({ ...a, onClick: () => { hideAttachToast(); a.onClick() } })), { label: 'OK', onClick: hideAttachToast }] }
+          : mountReady ? { text: `Mount puts ${mountReady.mover.name} on ${mountReady.base.name} and sticks it there.`, actions: [{ label: 'Mount', onClick: () => mountSelection() }] }
+          : hasBothSelected && bothBooleanReady  ? { text: 'Group joins the selected shapes into one, or Stick keeps them separate but joined. Set a shape to Hole first to cut it out.', actions: [{ label: 'Group', onClick: () => edit.groupSelection() }, { label: 'Stick', onClick: () => stickSelection() }] }
           : null
         if (!hint) return null
         return (
@@ -929,7 +938,6 @@ export default function Viewport() {
           stays reachable during simulation. */}
       <ViewportToolbox />
       {!WORKSPACE_PANELS.has(activePanel) && <EditBar />}
-      {!WORKSPACE_PANELS.has(activePanel) && <ViewControls />}
 
       {/* Interactive view cube + quick-view switcher (top-right corner) */}
       {!simActive && !WORKSPACE_PANELS.has(activePanel) && <ViewGizmo />}
@@ -944,8 +952,9 @@ export default function Viewport() {
       {simActive && <DrivePanel />}
 
       {!simActive && (
-        <div className="absolute bottom-2 left-3 text-[11px] text-[#9CA3AF] pointer-events-none select-none">
-          Drag a part to move it · Drag empty space to select · Right-drag to orbit · Middle-drag to pan · Scroll to zoom
+        <div className="absolute bottom-2 left-3 right-3 w-fit max-w-full truncate px-2 py-0.5 rounded-md text-[12px] font-medium text-[#4B5563] pointer-events-none select-none"
+          style={{ background: 'rgb(255 255 255 / 0.82)' }}>
+          Drag a part to move it · Right-drag to orbit · Middle-drag to pan · Scroll to zoom
         </div>
       )}
     </div>

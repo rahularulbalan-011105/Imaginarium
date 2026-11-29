@@ -370,7 +370,6 @@ export default function DrivePanel() {
               <div className="text-red-400 text-[10px] font-mono break-all">{error}</div>
             ) : running ? (
               <div className="text-[10px] text-gray-400 space-y-0.5">
-                <div>Motors spin · robot drives based on <code className="text-green-400">analogWrite(pin, speed)</code></div>
                 {serialLog && (
                   <div className="font-mono text-cyan-400/80 truncate">{serialLog.slice(-120)}</div>
                 )}
@@ -379,19 +378,10 @@ export default function DrivePanel() {
               <div className="text-[10px] text-gray-500 space-y-0.5">
                 {!hasMotors && <div className="text-yellow-500/80">⚠ No motors — add motor_bo or motor_dc</div>}
                 {hasMotors && !hasConnections && <div className="text-yellow-500/80">⚠ Motors not wired to Arduino</div>}
-                {hasMotors && hasConnections && <div>Write Arduino code · click <b>Run code</b></div>}
-                <div className="text-gray-600">Both motors forward → straight · one faster → turn</div>
               </div>
             )}
           </div>
 
-          <div className="shrink-0 text-[9px] font-mono text-slate-600 text-right space-y-0.5 border-l border-gray-700/50 pl-4">
-            <div className="text-gray-500 font-sans font-medium mb-1">Quick reference</div>
-            <div><span className="text-blue-400">analogWrite</span>(pin, <span className="text-green-400">255</span>);  <span className="text-gray-600">// full fwd</span></div>
-            <div><span className="text-blue-400">analogWrite</span>(pin, <span className="text-yellow-400">128</span>);  <span className="text-gray-600">// half</span></div>
-            <div><span className="text-blue-400">analogWrite</span>(pin,   <span className="text-red-400">0</span>);  <span className="text-gray-600">// stop</span></div>
-            <div><span className="text-blue-400">delay</span>(<span className="text-orange-400">2000</span>);         <span className="text-gray-600">// 2 s</span></div>
-          </div>
         </div>
       )}
     </div>

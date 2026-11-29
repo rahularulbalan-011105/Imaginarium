@@ -89,80 +89,37 @@ export const COACH_STEPS = [
     detect: { type: 'objectType', any: ['motor', 'motor_bo', 'motor_dc'], count: 2 },
   },
   {
-    // Arrow → the "Connect Surfaces" bond button once 2 surfaces are picked;
-    // otherwise → the Surface tool.
-    id: 'bond-motor', selector: 'surface-bond', fallback: 'tool-surface', icon: '🧲',
+    // Drop-to-attach (managers/attach.js): a part dropped onto another sticks to it.
+    id: 'bond-motor', selector: 'mode-handles', fallback: 'viewport', icon: '🧲',
     title: 'Step 4 — Bolt my motors on',
-    why: "My motors are just resting there — one bump and they're gone! Bond them to my body.",
-    how: 'Turn on the Surface tool, then: 1) click a face on the CHASSIS, 2) click the touching face on the MOTOR, 3) hit ⊕ Connect Surfaces. Do this for BOTH motors.',
-    toolTip: { tool: 'Surface', text: 'Bonds parts together — pick a face on each part, then Connect Surfaces.' },
-    cta: 'Chassis face → motor face → Connect Surfaces. Both motors.',
+    why: "My motors are just resting there — one bump and they're gone! Stick them to my body.",
+    how: 'Drag each motor onto me and let go: it sticks (you’ll see “stuck to …”). Already touching? Select a motor and me, then press Stick.',
+    cta: 'Drag both motors onto the chassis.',
     success: "Locked on. We're one robot now. 🧲",
     detect: { type: 'bond', count: 2 },
   },
   {
-    // Arrow points at the Cylinder button until 2 cylinders exist, then at the
-    // Scale tool (this step's real goal is scaling them into wheels).
     id: 'add-wheels', icon: '⭕', exitTools: true,
-    // Three-phase arrow:
-    //   < 2 cylinders            → Cylinder button (fallback: Library tab)
-    //   2 cylinders ON chassis   → Move tool (drag them clear first)
-    //   2 cylinders OFF chassis  → Scale tool (resize into wheels)
-    selector: (s) => {
-      const cyls = s.objects.filter((o) => o.type === 'cylinder')
-      if (cyls.length < 2) return 'shape-cylinder'
-      const box = s.objects.find((o) => o.type === 'box')
-      if (!box) return 'mode-scale'
-      // AABB overlap in XZ: box base half-extent = scale (BoxGeometry half = 1);
-      // cylinder radius = max(scale.x, scale.z) (CylinderGeometry radius = 1).
-      const clear = (c) => {
-        const bhx = Math.abs(box.scale.x), bhz = Math.abs(box.scale.z)
-        const cr  = Math.max(Math.abs(c.scale.x), Math.abs(c.scale.z))
-        const overX = Math.abs(c.position.x - box.position.x) < bhx + cr
-        const overZ = Math.abs(c.position.z - box.position.z) < bhz + cr
-        return !(overX && overZ)   // clear = not overlapping the chassis footprint
-      }
-      return cyls.every(clear) ? 'mode-scale' : 'mode-translate'
-    },
-    fallback: 'tab-library',
+    selector: 'lib-mechanical', fallback: 'tab-library',
     title: 'Step 5 — I need wheels',
-    why: 'Motors with nothing to spin?! Give me two chunky wheels — cylinders, scaled up nice and big.',
-    how: 'Click Cylinder, then click the grid next to a motor. Do it twice (one per motor), then Scale each up to ~1.5–2×.',
-    cta: 'Move both cylinders off the chassis, then scale them into wheels.',
+    why: 'Motors with nothing to spin?! Give me two chunky wheels.',
+    how: 'Open Design → Library, scroll to Mechanical parts, click Robot Wheel, then click the grid next to a motor. Do it twice.',
+    cta: 'Add two Robot Wheels.',
     detect: { type: 'bigWheels', count: 2, min: 2.6 },
     success: 'Look at those wheels. 😍⭕⭕',
   },
   {
-    id: 'attach-both', selector: 'pick-attach', fallback: 'tab-properties', icon: '◎',
-    title: 'Step 6 — Mark where my wheels go',
-    why: 'Each wheel needs to know exactly where it meets my motor shaft. Open Design → Edit and mark the spot.',
-    how: 'Select a wheel, open Design → Edit (Attach), click ◎ Pick Attachment Point, then click the exact spot on the wheel. Do both.',
-    cta: 'Select the circle, then pick a point — on both wheels.',
-    success: 'X marks the spot — twice! ◎◎',
-    detect: { type: 'attachPointPicked', count: 2 },
-  },
-  {
-    id: 'attach-wheels', selector: 'attach-motor', fallback: 'tab-properties', icon: '🔩',
-    title: 'Step 7 — Pop my wheels on',
+    id: 'attach-wheels', selector: 'mode-handles', fallback: 'viewport', icon: '🔩',
+    title: 'Step 6 — Pop my wheels on',
     why: "Now snap those wheels onto my shafts — this is when I finally look like a real robot!",
-    how: 'With a wheel selected, click “Attach to Motor…” (or the ✓ Attach prompt). Do both wheels.',
+    how: 'Drag each wheel to the end of a motor’s shaft and let go: it snaps on, lined up. Do both wheels.',
     cta: 'Attach both wheels to their motors.',
     success: 'Wheels on! I can taste the open road. 🔩🚗',
     detect: { type: 'attached', count: 2 },
   },
   {
-    // Corrective aside (un-numbered, ack) — fix a wheel that mounted inside the body.
-    id: 'fix-wheel-y', selector: 'shaft-pos-y', fallback: 'tab-properties', icon: '🩹',
-    title: 'Wheel stuck inside me?',
-    why: "If a wheel ended up sunk into my body, no worries — just nudge it out along the Y axis.",
-    how: 'Click the sunken wheel, then in Design → Edit → Fine position, lower its Y until the wheel sits clear of the chassis. (Skip if both wheels already look right.)',
-    cta: 'Fixed it (or all good)? — Continue →',
-    success: 'Wheels sitting pretty. 🩹',
-    detect: { type: 'ack' },
-  },
-  {
     id: 'add-brain', selector: 'elec-arduino', fallback: 'tab-electronics', icon: '🧠',
-    title: 'Step 8 — Give me a brain',
+    title: 'Step 7 — Give me a brain',
     why: "I've got no thoughts in my head — mostly because I have no head. Drop an Arduino on me!",
     how: 'In Build → Electronics, click Arduino, then click on my chassis to place it.',
     cta: 'Add an Arduino.',
@@ -188,7 +145,7 @@ export const COACH_STEPS = [
       if (draft.mode === 'source')  return `pin-${rep.arduino.id}:${next.arduPin}` // motor picked → Arduino pin
       return `pin-${next.motor}`                                          // start → the correct motor terminal
     },
-    title: 'Step 9 — Wire me up',
+    title: 'Step 8 — Wire me up',
     why: "My brain can't reach my motors yet — connect us! Each motor needs a signal pin AND a ground.",
     how: 'Follow the arrow: click a motor TERM, then the Arduino pin, then ⚡ Connect. BOTH motors: TERM_A → D3, TERM_B → GND. Wire it wrong and I’ll flag it — the arrow will point at the wire — click it, then Delete.',
     cta: 'TERM A → pin → Connect, then TERM B → GND → Connect — both motors.',
@@ -197,7 +154,7 @@ export const COACH_STEPS = [
   },
   {
     id: 'open-code', selector: 'tab-code', icon: '{ }',
-    title: 'Step 10 — Teach me',
+    title: 'Step 9 — Teach me',
     why: "I'm built and wired… and standing perfectly still, because nobody told me what to DO!",
     how: 'Open Code → C++. (Prefer no typing? Block Coding works too.)',
     cta: 'Open Code → C++.',
@@ -206,7 +163,7 @@ export const COACH_STEPS = [
   },
   {
     id: 'run-code', selector: 'code-run', icon: '▶',
-    title: 'Step 11 — Upload my orders',
+    title: 'Step 10 — Upload my orders',
     why: 'Give me a program telling my D3 motors how fast to spin — then hit Run!',
     how: 'Load the "Motor ramp" Template (it uses pin 3) — or write analogWrite(3, 200); — then click ▶ Run.',
     cta: 'Load the motor template and click ▶ Run.',
@@ -215,7 +172,7 @@ export const COACH_STEPS = [
   },
   {
     id: 'drive-it', selector: 'simulate-header', fallback: 'simulate', icon: '🚗',
-    title: 'Step 12 — Bring me to life',
+    title: 'Step 11 — Bring me to life',
     why: "This is the moment! Start the simulation, grab the controls, and let's GO!",
     how: 'Click Simulate in the top bar, and steer me with the arrow keys!',
     cta: 'Click Simulate and drive me!',
