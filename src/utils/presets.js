@@ -9,7 +9,7 @@ export const PRESETS = [
   { file: '4-wheel-chassis', label: '4-wheel robot car', blurb: 'Four-wheel drive on a bigger base.' },
   { file: 'mars-rover',      label: 'Mars rover',        blurb: 'Four mecanum wheels, a robot arm with a claw and a camera mast.' },
   { file: 'robot-dog',       label: 'Robot dog',         blurb: 'Twelve-servo walking dog that wags its tail when it sees you.' },
-  { file: 'humanoid',        label: 'Humanoid robot',    blurb: '18 servos and an IMU: it walks swinging its arms, and stops to wave when it sees you.' },
+  { file: 'humanoid',        label: 'Humanoid robot',    blurb: 'Monitor-head humanoid: 18 servos and an IMU. It walks swinging its clawed arms, and stops to wave when it sees you.' },
   { file: 'simple-claw',     label: 'Robot claw',        blurb: 'A servo-driven gripper that opens and closes.' },
   { file: 'single-leg',      label: 'Robot leg',         blurb: 'One jointed leg, the start of a walking robot.' },
   { file: 'robotic-head',    label: 'Robot head',        blurb: 'A head that turns on a servo.' },
@@ -17,7 +17,7 @@ export const PRESETS = [
   { file: 'name-plate',      label: 'Name plate',        blurb: 'A 3D-printable sign with your name.' },
 ]
 
-export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_${file}.webp?v=5`
+export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_${file}.webp?v=6`
 
 /** Fetch a starter project and load it as the current project. */
 export async function openPreset({ file, label }) {
