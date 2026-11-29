@@ -24,17 +24,6 @@ const CONTROLLERS = { arduino: 'Arduino Uno', esp32: 'ESP32 DevKit V1', subo: 'S
 
 const useControllerNames = () => useSceneStore(useShallow((s) => s.objects.filter((o) => CONTROLLERS[o.type]).map((o) => CONTROLLERS[o.type])))
 
-function ControllerTag() {
-  const names = useControllerNames()
-  if (!names.length) return null
-  return (
-    <div className="code-controller" title="The controller in your design — the code runs on it">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="2" /><path d="M8 6V3M12 6V3M16 6V3M8 21v-3M12 21v-3M16 21v-3" /></svg>
-      {names[0]}{names.length > 1 && <span style={{ color: 'rgb(var(--g-500))' }}>+{names.length - 1}</span>}
-    </div>
-  )
-}
-
 /** In the code area (Blocks and C++): a closable note when the design has no controller. */
 function NoControllerNote() {
   const none = useControllerNames().length === 0
@@ -124,7 +113,6 @@ function CenterWorkspace() {
                 </button>
               ))}
             </nav>
-            <div className="self-center min-w-0"><ControllerTag /></div>
           </div>
         )}
         {/* Kept MOUNTED while collapsed: the serial log + editor state live inside. */}

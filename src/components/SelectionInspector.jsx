@@ -1,16 +1,16 @@
 import { memo, useEffect, useState } from 'react'
-import { useSceneStore } from '../stores/sceneStore.js'
+import { useSceneStore, selectedIdsOf } from '../stores/sceneStore.js'
+import { useShallow } from 'zustand/react/shallow'
 import { useUiStore } from '../stores/uiStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 import { useAnyOverlay } from './ui/overlay.js'
 import { SHAPE_COLORS } from '../utils/shapeColors.js'
 import Icon from './ui/Icon.jsx'
 import * as edit from '../managers/editActions.js'
-import { PIN_DEFS } from '../utils/electronicsFactory.js'
 import { locatePanel } from './shell/nav.js'
 import { useRigidStore } from '../stores/rigidStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
-import { attachmentOf, unstick } from '../managers/attach.js'
+import { attachmentOf, unstick, isElectronicPart } from '../managers/attach.js'
 import PropertiesPanel from './PropertiesPanel.jsx'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -19,16 +19,77 @@ import PropertiesPanel from './PropertiesPanel.jsx'
 // most often — rename, colour, material, solid/hole (boards, sensors and
 // motors are never resized) —
 // and "More settings" opens every other part setting + Joints inside the card
-// (Design has no Edit tab). Actions (copy/clone/delete/lock/hide/save…) live
-// ONLY in the edit row of the toolbar: nothing here repeats them. Hidden while simulating, outside Design and under any popup/overlay.
+// (Design has no Edit tab). Mirror, lock and hide live here (not in the edit
+// row); copy / duplicate / delete are keyboard shortcuts. Nothing is repeated. Hidden while simulating, outside Design and under any popup/overlay.
 // Every control calls the same store action the Edit tab uses.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Parts (not shapes) that still have settings of their own in More settings.
+const PART_SETTINGS = new Set(['caster', 'stepper', 'pca9685', 'gripper', 'motor_bo', 'motor_enc', 'gear'])
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '')
+const K = isMac ? '⌘' : 'Ctrl+'
+// Parts that aren't shapes but are still printed/painted: they keep Colour + Material.
+const COLOURED_PARTS = new Set(['wheel', 'caster'])
 const MATERIALS = [['standard', 'Plastic'], ['metallic', 'Metal'], ['transparent', 'Glass']]
 const SWATCHES = ['#8726F6', '#FF2191', '#FF2C11', '#FF7104', '#FFC21A', '#1ECE21', '#0E9AAA', '#19BCCF', '#2FADE7', '#2926DC', '#f4f4f5', '#27272a']
 
 // Types that are plain geometry (colour + solid/hole make sense for them).
 const isShapeType = (t) => t in SHAPE_COLORS || t === 'csg' || t === 'text' || t === 'gear' || t === 'model'
+
+const cardStyle = (labels, hidden) => ({
+  maxHeight: `calc(100% - ${labels ? 152 : 136}px)`,
+  zIndex: 25, opacity: hidden ? 0 : 1, transition: 'opacity 150ms ease',
+  visibility: hidden ? 'hidden' : 'visible',
+  background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))', boxShadow: '0 6px 20px rgb(0 0 0 / 0.10)',
+})
+
+/** Two or more parts selected: one Colour + Material for every paintable one. */
+function MultiCard({ labels, hidden }) {
+  const objs = useSceneStore(useShallow((s) => selectedIdsOf(s).map((id) => s.objects.find((o) => o.id === id)).filter(Boolean)))
+  const updateObject = useSceneStore((s) => s.updateObject)
+  const { snapshot } = useHistory()
+  const paintable = objs.filter((o) => (isShapeType(o.type) && !o.isHole) || COLOURED_PARTS.has(o.type))
+  if (!paintable.length) return null
+  const same = (k, d) => { const v = paintable[0][k] ?? d; return paintable.every((o) => (o[k] ?? d) === v) ? v : null }
+  const color = (same('color', '') ?? '').toLowerCase(), material = same('material', 'standard')
+  const setAll = (patch, record = true) => { for (const o of paintable) updateObject(o.id, patch); if (record) snapshot() }
+  return (
+    <div role="dialog" aria-label={`${objs.length} parts settings`}
+      className={`absolute right-3 w-[232px] rounded-lg pointer-events-auto flex flex-col overflow-y-auto overscroll-contain ${labels ? 'top-[140px]' : 'top-[124px]'}`}
+      style={cardStyle(labels, hidden)} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="flex items-center px-2.5 h-10 text-[13px] font-semibold" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
+        {objs.length} parts selected
+      </div>
+      <div className="p-2.5 flex flex-col gap-2.5">
+        <div>
+          <div className="text-[11px] mb-1.5" style={{ color: 'rgb(var(--g-500))' }}>Colour{paintable.length < objs.length ? ` (${paintable.length} of ${objs.length} parts)` : ''}</div>
+          <div className="grid grid-cols-6 gap-1.5">
+            {SWATCHES.map((c) => {
+              const on = color === c
+              return (
+                <button key={c} onClick={() => setAll({ color: c })} title={c} aria-label={`Colour ${c}`} aria-pressed={on}
+                  className="h-6 rounded-md"
+                  style={{ background: c, boxShadow: on ? '0 0 0 2px rgb(var(--g-900)), 0 0 0 4px rgb(var(--a-600))' : 'inset 0 0 0 1px rgb(0 0 0 / 0.12)' }} />
+              )
+            })}
+          </div>
+          <label className="mt-2 flex items-center gap-2 text-[11px] cursor-pointer" style={{ color: 'rgb(var(--g-500))' }}>
+            <input type="color" value={color || '#888888'} onChange={(e) => setAll({ color: e.target.value }, false)}
+              onBlur={() => snapshot()} className="w-6 h-6 rounded border-0 p-0 bg-transparent cursor-pointer" />
+            Pick any colour
+          </label>
+          <div className="text-[11px] mt-2.5 mb-1.5" style={{ color: 'rgb(var(--g-500))' }}>Material</div>
+          <div className="ui-seg" role="radiogroup" aria-label="Material">
+            {MATERIALS.map(([m, label]) => (
+              <button key={m} role="radio" aria-checked={material === m} aria-selected={material === m}
+                onClick={() => { if (material !== m) setAll({ material: m }) }}>{label}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function SelectionInspector() {
   const obj = useSceneStore((s) => s.objects.find((o) => o.id === s.selectedId))
@@ -45,13 +106,13 @@ function SelectionInspector() {
   // Re-render when what this part is stuck to changes.
   useRigidStore((s) => s.bonds)
   useElectronicsStore((s) => s.attachments)
-  const setActivePanel = useUiStore((s) => s.setActivePanel)
   const anyOverlay = useAnyOverlay()
   const { snapshot } = useHistory()
   const [name, setName] = useState('')
   useEffect(() => { setName(obj?.name ?? '') }, [obj?.id, obj?.name])
 
-  if (!obj || simActive || twoSelected || otherSection) return null
+  if (!obj || simActive || otherSection) return null
+  if (twoSelected) return <MultiCard labels={labels} hidden={anyOverlay} />
   const shape = isShapeType(obj.type)
 
   const commitName = () => {
@@ -66,12 +127,7 @@ function SelectionInspector() {
       // Below the View Cube AND the two toolbar rows, so it can never cover a tool
       // on a narrow window (it used to sit over Hide / Show / Names).
       className={`absolute right-3 ${more ? 'w-[300px]' : 'w-[232px]'} rounded-lg pointer-events-auto flex flex-col overflow-y-auto overscroll-contain ${labels ? 'top-[140px]' : 'top-[124px]'}`}
-      style={{
-        maxHeight: `calc(100% - ${labels ? 152 : 136}px)`,
-        zIndex: 25, opacity: anyOverlay ? 0 : 1, transition: 'opacity 150ms ease',
-        visibility: anyOverlay ? 'hidden' : 'visible',
-        background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))', boxShadow: '0 6px 20px rgb(0 0 0 / 0.10)',
-      }}
+      style={cardStyle(labels, anyOverlay)}
       onPointerDown={(e) => e.stopPropagation()}
     >
       {/* Name + quick actions */}
@@ -101,10 +157,10 @@ function SelectionInspector() {
       })()}
 
       <div className="p-2.5 flex flex-col gap-2.5">
-        {shape && (
+        {(shape || COLOURED_PARTS.has(obj.type)) && (
           <>
             {/* Solid / Hole — the Tinkercad idea: a hole cuts itself out of what it's grouped with */}
-            {obj.type !== 'model' && <div className="ui-seg" role="tablist" aria-label="Solid or hole">
+            {shape && obj.type !== 'model' && <div className="ui-seg" role="tablist" aria-label="Solid or hole">
               <button role="tab" aria-selected={!obj.isHole} onClick={() => { if (obj.isHole) { toggleHole(obj.id); snapshot() } }}>Solid</button>
               <button role="tab" aria-selected={!!obj.isHole} onClick={() => { if (!obj.isHole) { toggleHole(obj.id); snapshot() } }}
                 title="A hole cuts itself out of the shapes you group it with">Hole</button>
@@ -138,20 +194,29 @@ function SelectionInspector() {
             )}
           </>
         )}
-        {!shape && PIN_DEFS[obj.type] && (
-          <div className="text-[12px] leading-snug" style={{ color: 'rgb(var(--g-500))' }}>
-            Drag the arrows to place it. Connect its pins in <button className="underline hover:no-underline" style={{ color: 'rgb(var(--g-200))' }}
-              onClick={() => setActivePanel('workbench')}>Build → Wiring</button>.
-          </div>
-        )}
-        <button onClick={() => setMore(!more)} className="ui-btn w-full" aria-expanded={more}>
+        {/* Mirror (not boards/sensors: their pins would end up mirrored), lock, hide */}
+        <div className={`grid ${isElectronicPart(obj) ? 'grid-cols-2' : 'grid-cols-3'} gap-1`}>
+          {!isElectronicPart(obj) && (
+            <button className="ui-btn !h-8 text-[12px]" onClick={() => edit.mirrorSelection('x')} title="Mirror: flip it left ↔ right">
+              <Icon name="mirror" size={14} />Mirror
+            </button>
+          )}
+          <button className="ui-btn !h-8 text-[12px]" aria-pressed={!!obj.locked} onClick={edit.toggleLockSelection}
+            title={obj.locked ? `Unlock (${K}L)` : `Lock (${K}L): stops it being moved or resized`}>
+            <Icon name={obj.locked ? 'unlock' : 'lock'} size={14} />{obj.locked ? 'Unlock' : 'Lock'}
+          </button>
+          <button className="ui-btn !h-8 text-[12px]" onClick={edit.hideSelection} title={`Hide (${K}Shift+H). Show it again with Show all.`}>
+            <Icon name="eyeOff" size={14} />Hide
+          </button>
+        </div>
+        {(shape || PART_SETTINGS.has(obj.type)) && <button onClick={() => setMore(!more)} className="ui-btn w-full" aria-expanded={more}>
           {more ? 'Fewer settings' : 'More settings'}
           <Icon name={more ? 'chevronDown' : 'chevronRight'} size={13} />
-        </button>
+        </button>}
       </div>
       {/* The rest of this part's settings (rotation, part options, edges,
           bend, text) — Design has no Edit tab. */}
-      {more && (
+      {more && (shape || PART_SETTINGS.has(obj.type)) && (
         <div className="inspector-more">
           <PropertiesPanel />
         </div>

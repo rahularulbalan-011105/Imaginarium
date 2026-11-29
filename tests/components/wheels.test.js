@@ -25,8 +25,8 @@ describe('wheel geometry', () => {
     const s = size(createWheelGeometry({ diameter: WHEEL_DEFAULTS.wheelDiameter, width: WHEEL_DEFAULTS.wheelWidth }))
     expect(s.x).toBeCloseTo(WHEEL_DEFAULTS.wheelWidth, 3)
     // flat-topped tread blocks → a polygon outline, within 1% of the nominal ⌀
-    expect(s.y).toBeCloseTo(3.4, 1)
-    expect(s.z).toBeCloseTo(3.4, 1)
+    expect(s.y).toBeCloseTo(WHEEL_DEFAULTS.wheelDiameter, 1)
+    expect(s.z).toBeCloseTo(WHEEL_DEFAULTS.wheelDiameter, 1)
   })
 
   it('tyre and rim are each wound outward (not black, inside-out parts)', () => {
@@ -96,8 +96,9 @@ describe('wheel size → drive speed', () => {
 
   it('default wheel drives exactly as before; double diameter → double radius', () => {
     expect(sideDriveRadius(['m1'], { w: 'm1' }, scene(wheel('w', WHEEL_DEFAULTS.wheelDiameter)))).toBeCloseTo(DEFAULT_DRIVE_RADIUS, 9)
-    expect(sideDriveRadius(['m1'], { w: 'm1' }, scene(wheel('w', 6.8)))).toBeCloseTo(DEFAULT_DRIVE_RADIUS * 2, 9)
-    expect(wheelSpeedFactor(wheelWorldRadius(wheel('w', 1.7)))).toBeCloseTo(0.5, 9)
+    const D = WHEEL_DEFAULTS.wheelDiameter
+    expect(sideDriveRadius(['m1'], { w: 'm1' }, scene(wheel('w', 2 * D)))).toBeCloseTo(DEFAULT_DRIVE_RADIUS * 2, 9)
+    expect(wheelSpeedFactor(wheelWorldRadius(wheel('w', D / 2)))).toBeCloseTo(0.5, 9)
   })
 
   it('scale counts (Y/Z, the radial axes)', () => {
@@ -105,7 +106,7 @@ describe('wheel size → drive speed', () => {
   })
 
   it('side average: a motor without a Wheel part keeps the default', () => {
-    const r = sideDriveRadius(['m1', 'm2'], { w: 'm1' }, scene(wheel('w', 6.8)))
+    const r = sideDriveRadius(['m1', 'm2'], { w: 'm1' }, scene(wheel('w', 2 * WHEEL_DEFAULTS.wheelDiameter)))
     expect(r).toBeCloseTo((DEFAULT_DRIVE_RADIUS * 2 + DEFAULT_DRIVE_RADIUS) / 2, 9)
   })
 

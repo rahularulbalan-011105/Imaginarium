@@ -2,8 +2,8 @@ import * as THREE from 'three'
 import { STLExporter } from 'three/addons/exporters/STLExporter.js'
 import { objectManager } from '../managers/ObjectManager.js'
 
-// 1 scene unit = 0.05 m = 50 mm (matches SCENE_TO_M in EnvironmentConfig).
-export const MM_PER_UNIT = 50
+// 1 scene unit = 1 cm = 10 mm (matches SCENE_TO_M in EnvironmentConfig).
+export const MM_PER_UNIT = 10
 
 const ELECTRONICS = new Set(['arduino', 'subo', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'ir_sensor', 'ultrasonic', 'buzzer', 'oled', 'tft28', 'gas_sensor', 'l298n', 'stepper', 'uln2003', 'servo_cr', 'motor_enc', 'pca9685', 'gripper'])
 

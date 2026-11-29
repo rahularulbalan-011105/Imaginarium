@@ -136,7 +136,8 @@ const SHAFT_MOTORS = new Set(['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'ser
 const AXLE = { wheel: 'x', cylinder: 'y' }   // the part's own axle in its local frame
 const REACH = { wheel: 3.0, cylinder: 1.4 }  // how close (scene units) to the shaft tip counts
 
-function tryShaft(o) {
+/** `onto` = a motor id: put the part on THAT motor's shaft wherever it is (Mount). */
+function tryShaft(o, onto = null) {
   const axle = AXLE[o.type]
   if (!axle) return null
   const mesh = objectManager.getMesh(o.id)
@@ -145,7 +146,7 @@ function tryShaft(o) {
   const center = visibleBox([o.id]).getCenter(new THREE.Vector3())
   let best = null
   for (const m of useSceneStore.getState().objects) {
-    if (!SHAFT_MOTORS.has(m.type) || taken.has(m.id)) continue
+    if (!SHAFT_MOTORS.has(m.type) || taken.has(m.id) || (onto && m.id !== onto)) continue
     const mm = objectManager.getMesh(m.id), rotor = mm?.userData.rotorGroup
     if (!rotor) continue
     mm.updateMatrixWorld(true)
@@ -162,7 +163,7 @@ function tryShaft(o) {
     }
     const tip = origin.clone().addScaledVector(dir, reach)
     const d = tip.distanceTo(center)
-    if (d <= REACH[o.type] && (!best || d < best.d)) best = { id: m.id, d, mm, rotor, axis, reach }
+    if ((onto || d <= REACH[o.type]) && (!best || d < best.d)) best = { id: m.id, d, mm, rotor, axis, reach }
   }
   if (!best) return null
 
@@ -200,6 +201,8 @@ export function stickAfterDrop(id, { quiet = false } = {}) {
   const s = useSceneStore.getState()
   const o = s.objects.find((x) => x.id === id)
   if (!o || o.locked || useElectronicsStore.getState().attachments[id]) return null
+  // Electronics never sit INSIDE a shape: push the part out to the nearest face first.
+  if (isElectronicPart(o)) separateFromShapes(id)
 
   const motor = tryShaft(o)
   if (motor) {
@@ -322,10 +325,14 @@ function restingRotation(o, mesh) {
   return { x: e.x, y: e.y, z: e.z }
 }
 
-/** The two-part selection Mount can act on: { mover, base } or null. */
+/** The two-part selection Mount can act on: { mover, base, shaft? } or null.
+ *  A wheel (or round part) + a motor → the wheel goes on the motor's shaft. */
 export function mountPair(objs) {
   if (objs.length !== 2) return null
   const [a, b] = objs
+  const onShaft = (w, m) => useElectronicsStore.getState().attachments[w.id] === m.id
+  if (AXLE[a.type] && SHAFT_MOTORS.has(b.type)) return onShaft(a, b) ? null : { mover: a, base: b, shaft: true }
+  if (AXLE[b.type] && SHAFT_MOTORS.has(a.type)) return onShaft(b, a) ? null : { mover: b, base: a, shaft: true }
   const ea = isElectronicPart(a), eb = isElectronicPart(b)
   if (!ea && !eb) return null
   if (ea && eb) {   // both electronic (a sensor on a board): the smaller one moves
@@ -346,7 +353,14 @@ export function mountSelection() {
   if (!pair) return false
   const { mover, base } = pair
   const el = useElectronicsStore.getState()
-  if (mover.locked) { showAttachToast(`${mover.name} is locked. Unlock it to mount it.`); return false }
+  if (mover.locked) {
+    showAttachToast(`${mover.name} is locked, so it can’t be moved onto ${base.name}.`, [{ label: 'Unlock and mount', onClick: () => {
+      useSceneStore.getState().updateObject(mover.id, { locked: false })
+      mountSelection()
+    } }])
+    return false
+  }
+  if (pair.shaft) return mountOnShaft(mover, base)
   if (el.attachments[mover.id]) { showAttachToast(`${mover.name} is on a shaft. Take it off first.`); return false }
   if (carriedBy(mover.id).has(base.id)) { showAttachToast(`${base.name} is stuck to ${mover.name}. Unstick it first.`); return false }
 
@@ -396,4 +410,61 @@ export function mountSelection() {
   const where = axis === 'y' ? 'on top of' : 'on the side of'
   showAttachToast(`${mover.name} is mounted ${where} ${base.name}.`, [{ label: 'Unmount', onClick: () => unstick([mover.id]) }])
   return true
+}
+
+/** Mount a wheel on a motor's shaft: lined up with the axle, at the shaft tip. */
+function mountOnShaft(wheel, motor) {
+  const el = useElectronicsStore.getState()
+  if (el.attachments[wheel.id] === motor.id) { showAttachToast(`${wheel.name} is already on ${motor.name}’s shaft.`); return false }
+  const holder = Object.keys(el.attachments).find((k) => el.attachments[k] === motor.id)
+  if (holder) { showAttachToast(`${motor.name}’s shaft already has ${nameOf(holder)} on it. Take that off first.`); return false }
+  if (el.attachments[wheel.id]) unstick([wheel.id])      // move it from another motor
+  if (!tryShaft(wheel, motor.id)) { showAttachToast(`Couldn’t put ${wheel.name} on ${motor.name}.`); return false }
+  // Keep the stored position where the wheel now is (on the shaft), not where it was.
+  const wm = objectManager.getMesh(wheel.id)
+  if (wm) {
+    const p = wm.getWorldPosition(new THREE.Vector3())
+    useSceneStore.getState().updateObject(wheel.id, { position: { x: p.x, y: p.y, z: p.z } })
+  }
+  recordSnapshot('Mount')
+  showAttachToast(`${wheel.name} is on ${motor.name}’s shaft.`, [{ label: 'Take off', onClick: () => unstick([wheel.id]) }])
+  return true
+}
+
+/**
+ * Push an electronic part out of any 3D shape it has sunk into (boards,
+ * sensors and motors can't pass through a chassis): along the axis of least
+ * overlap, to that shape's nearest face. Box-based, a few passes. Returns the
+ * distance moved.
+ */
+export function separateFromShapes(id) {
+  const s = useSceneStore.getState()
+  const o = s.objects.find((x) => x.id === id)
+  if (!o) return 0
+  const carried = carriedBy(id)
+  const shapes = otherBoxes(carried).filter(({ id: oid }) => !isElectronicPart(s.objects.find((x) => x.id === oid)))
+  const EPS = 0.02
+  let moved = 0
+  for (let pass = 0; pass < 4; pass++) {
+    const self = visibleBox([...carried])
+    if (self.isEmpty()) break
+    let best = null
+    for (const { box: b } of shapes) {
+      const ov = ['x', 'y', 'z'].map((k) => Math.min(self.max[k], b.max[k]) - Math.max(self.min[k], b.min[k]))
+      if (ov.some((v) => v <= EPS)) continue
+      const i = ov.indexOf(Math.min(...ov)), k = 'xyz'[i]
+      const dir = (self.min[k] + self.max[k]) / 2 >= (b.min[k] + b.max[k]) / 2 ? 1 : -1
+      const d = (ov[i] + 0.001) * dir
+      if (!best || Math.abs(d) > Math.abs(best.d)) best = { k, d }
+    }
+    if (!best) break
+    const cur = useSceneStore.getState().objects.find((x) => x.id === id)
+    const pos = { ...cur.position, [best.k]: cur.position[best.k] + best.d }
+    useSceneStore.getState().updateObject(id, { position: pos })
+    const m = objectManager.getMesh(id)
+    if (m) { m.position.set(pos.x, pos.y, pos.z); m.updateMatrixWorld(true) }
+    moved += Math.abs(best.d)
+  }
+  if (moved) sceneManager.requestRender?.(400)
+  return moved
 }

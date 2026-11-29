@@ -193,7 +193,10 @@ function rollerCollider(obj, mesh, origin, axis, material) {
   return {
     radius: r,
     collider: {
-      objectId: obj.id, mass, material: phys.material ?? material ?? 'rubber', shape: 'convex', points: pts, radius: r, halfHeight: hx, wheel: true,
+      // Mecanum rollers slide sideways (that's what lets them turn / strafe), so
+      // they grip far less than a rubber tyre; the engine has no per-direction
+      // friction, so they get a low-grip roller surface overall.
+      objectId: obj.id, mass, material: phys.material ?? material ?? (obj.wheelStyle === 'mecanum' ? 'plastic' : 'rubber'), shape: 'convex', points: pts, radius: r, halfHeight: hx, wheel: true,
       offset: { p: { x: obb.center.x - origin.x, y: obb.center.y - origin.y, z: obb.center.z - origin.z }, q: { x: q.x, y: q.y, z: q.z, w: q.w } },
     },
   }

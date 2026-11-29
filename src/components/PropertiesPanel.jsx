@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import * as THREE from 'three'
 import { useSceneStore } from '../stores/sceneStore.js'
-import { effectiveMass, totalMass } from '../managers/physics/MassCalculator.js'
+import { effectiveMass } from '../managers/physics/MassCalculator.js'
 import { usePhysicsStore } from '../stores/physicsStore.js'
-import { GEAR_RATIOS, gearSpecs, ratioOf, rollingLoadNm, loadFactor, maxSlopeDeg, DEFAULT_WHEEL_RADIUS_M, GRIP_SLOPE_DEG } from '../utils/gearMotor.js'
+import { GEAR_RATIOS, gearSpecs, ratioOf } from '../utils/gearMotor.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
 import { useGearStore } from '../stores/gearStore.js'
+import { isElectronicPart } from '../managers/attach.js'
 import { useAssetStore } from '../stores/assetStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 import { objectManager } from '../managers/ObjectManager.js'
@@ -245,7 +246,7 @@ function RoundPartControls({ obj, objects, attachedTo, update, snapshot }) {
           <input type="color" value={obj.tyreColor ?? WHEEL_TYRE_COLOR}
             onChange={(e) => update({ tyreColor: e.target.value })} onBlur={snapshot}
             className="w-8 h-5 rounded border border-gray-700 bg-transparent cursor-pointer" title="Tyre colour (the rim uses the main Colour)" />
-          <span className="text-[9px] text-gray-500">rim = main Colour</span>
+          <span className="text-[9px] text-gray-500">rim = Colour above</span>
         </div>
         <div className="text-[9px] text-gray-400 mt-1">
           Drive speed <span className="text-gray-100 font-semibold">×{factor.toFixed(2)}</span> vs the default wheel — a bigger wheel covers more ground per turn.
@@ -504,24 +505,10 @@ function PcaControls({ obj, objects, update, snapshot }) {
 }
 
 // BO motor gearbox: the same motor behind 1:48 … 1:220 gears. Shows the
-// speed/torque trade-off and what it means for THIS robot (utils/gearMotor.js).
-const DRIVE_TYPES = new Set(['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo_cr'])
-function GearboxControls({ obj, objects, update, snapshot }) {
-  const attachments = useElectronicsStore((s) => s.attachments)
-  const gravity = usePhysicsStore((s) => s.gravity)
-  const rollingFriction = usePhysicsStore((s) => s.rollingFriction)
-  const standalone = useSceneStore((s) => s.standaloneIds)
+// speed/torque trade-off (utils/gearMotor.js).
+function GearboxControls({ obj, update, snapshot }) {
   const ratio = ratioOf(obj)
   const spec = gearSpecs(ratio)
-  // This robot: everything not detached as an obstacle (as the simulator does).
-  const robot = objects.filter((o) => !standalone.includes(o.id) && !o.loose)
-  const massKg = Math.max(0.1, totalMass(robot))
-  const driveMotors = Math.max(1, robot.filter((o) => DRIVE_TYPES.has(o.type)).length)
-  const wheel = objects.find((o) => o.type === 'wheel' && attachments[o.id] === obj.id)
-  const wheelRadiusM = wheel ? ((wheel.wheelDiameter ?? 3.4) / 2) * Math.max(Math.abs(wheel.scale?.y ?? 1), Math.abs(wheel.scale?.z ?? 1)) / 100 : DEFAULT_WHEEL_RADIUS_M
-  const env = { massKg, gravity, rollingFriction, wheelRadiusM, driveMotors }
-  const lf = loadFactor(spec.stallNm, rollingLoadNm(env))
-  const slope = maxSlopeDeg({ ...env, stallNm: spec.stallNm })
   const pick = (r) => { if (r !== ratio) { update({ gearRatio: r }); snapshot() } }
   return (
     <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
@@ -538,24 +525,12 @@ function GearboxControls({ obj, objects, update, snapshot }) {
         <span className="text-gray-400">Speed (no load)</span><span className="text-gray-100 font-semibold text-right">{Math.round(spec.rpm)} RPM</span>
         <span className="text-gray-400">Stall torque</span><span className="text-gray-100 font-semibold text-right">{spec.stallKgCm.toFixed(1)} kg·cm</span>
       </div>
-      <div className="text-[9px] text-gray-400 border-t border-gray-700/60 pt-1.5">
-        On this robot ({massKg.toFixed(2)} kg, {driveMotors} drive motor{driveMotors === 1 ? '' : 's'}):
-        <div className={lf <= 0 ? 'text-red-400 font-semibold' : lf < 0.5 ? 'text-yellow-500' : 'text-gray-200'}>
-          {lf <= 0 ? '✕ Stalls — too weak to move it' : `runs at ${Math.round(lf * 100)} % of its no-load speed`}
-        </div>
-        <div className="text-gray-200">
-          {slope >= GRIP_SLOPE_DEG
-            ? `could climb about ${Math.round(GRIP_SLOPE_DEG)}° — then the tyres slip, not the motors`
-            : `could climb a slope of about ${Math.round(slope)}° (motor torque is the limit)`}
-        </div>
-      </div>
       {obj.type === 'motor_enc' && (
         <div className="text-[9px] text-gray-400 border-t border-gray-700/60 pt-1.5 mt-1.5">
           Encoder: {ENC_PPR} pulses per motor turn × 1:{ratio} = <span className="text-gray-100 font-semibold">{pulsesPerWheelTurn(ratio)}</span> per wheel turn
           (A rising edges; {pulsesPerWheelTurn(ratio) * 4} with 4× counting / the Encoder library).
         </div>
       )}
-      <div className="text-[9px] text-gray-500 mt-1">Higher ratio = slower but stronger. Typical TT-motor values; real ones vary ±20 %.</div>
     </div>
   )
 }
@@ -646,6 +621,8 @@ export default function PropertiesPanel() {
   const MOTOR_TYPES  = ['motor', 'motor_bo', 'motor_dc', 'motor_enc']
   const SHAFT_TYPES  = ['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo', 'servo_cr', 'stepper']
   const isMotor      = obj && MOTOR_TYPES.includes(obj.type)
+  // Real parts (electronics, wheels, casters) are not shapes: no shape tools for them.
+  const isPart = !!obj && (isElectronicPart(obj) || obj.type === 'wheel' || obj.type === 'caster' || obj.type === 'gripper')
   const isElectronics = obj && (SHAFT_TYPES.includes(obj.type) || obj.type === 'arduino' || obj.type === 'subo' || obj.type === 'led' || obj.type === 'uln2003' || obj.type === 'pca9685' || obj.type === 'gripper')
 
   // Secondary selection: shift-click on a motor or servo → direct Attach button
@@ -855,9 +832,10 @@ export default function PropertiesPanel() {
   return (
     <div className="flex flex-col">
       {/* ════════ EDIT ════════ */}
-      <DesignSection title="Shape">
-      {/* Transform — hidden while attached (position is managed by Three.js parenting) */}
-      {!attachedMotor && (
+      <DesignSection title={isPart ? 'Part settings' : 'Shape'}>
+      {/* Transform — hidden while attached (position is managed by Three.js parenting).
+          Electronics and wheels are not shapes: no rotation numbers / straighten. */}
+      {!attachedMotor && !isPart && (
         <>
           <Vec3Input
             label="Rotation (°)"
@@ -896,7 +874,7 @@ export default function PropertiesPanel() {
       {obj.type === 'pca9685' && <PcaControls obj={obj} objects={objects} update={update} snapshot={snapshot} />}
       {obj.type === 'gripper' && <GripperControls obj={obj} objects={objects} update={update} snapshot={snapshot} />}
       {!isElectronics && !attachedMotor && <LooseToggle obj={obj} update={update} snapshot={snapshot} />}
-      {(obj.type === 'motor_bo' || obj.type === 'motor_enc') && <GearboxControls obj={obj} objects={objects} update={update} snapshot={snapshot} />}
+      {(obj.type === 'motor_bo' || obj.type === 'motor_enc') && <GearboxControls obj={obj} update={update} snapshot={snapshot} />}
 
       {/* Gear parameters — only for gear objects */}
       {obj.type === 'gear' && (() => {
@@ -1160,7 +1138,7 @@ export default function PropertiesPanel() {
       })()}
 
       {/* Bend / Deform — only for primitive geometry */}
-      {!isElectronics && obj.type !== 'csg' && (
+      {!isElectronics && !isPart && obj.type !== 'csg' && (
         <div className="mb-3">
           <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1.5">Bend</div>
           {/* Axis selector */}
@@ -1241,8 +1219,8 @@ export default function PropertiesPanel() {
         </div>
       )}
 
-      {/* ── Fillet / Bevel (boxes use Edge style above instead) ──────────────── */}
-      {!isElectronics && obj.type !== 'box' && obj.type !== 'rectprism' && (
+      {/* ── Fillet / Bevel (boxes use Edge style above instead; never parts) ─── */}
+      {!isPart && obj.type !== 'box' && obj.type !== 'rectprism' && (
         <details className="mb-3 group">
           <summary className="text-[10px] text-gray-400 uppercase tracking-wider cursor-pointer hover:text-indigo-400 flex items-center gap-1 select-none">
             <span className="text-gray-600 group-open:text-indigo-400">▶</span>

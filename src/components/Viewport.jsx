@@ -904,7 +904,7 @@ export default function Viewport() {
           : extrudeToolActive && !extrudeState ? { text: 'Extrude: click a face to pull it outward.', action: 'Done', onAction: () => ui.setExtrudeTool(false) }
           : wireDragging      ? { text: 'Drop on a pin to connect. Esc cancels.' }
           : attachToast       ? { text: attachToast.text, actions: [...attachToast.actions.map((a) => ({ ...a, onClick: () => { hideAttachToast(); a.onClick() } })), { label: 'OK', onClick: hideAttachToast }] }
-          : mountReady ? { text: `Mount puts ${mountReady.mover.name} on ${mountReady.base.name} and sticks it there.`, actions: [{ label: 'Mount', onClick: () => mountSelection() }] }
+          : mountReady ? { text: mountReady.shaft ? `Mount puts ${mountReady.mover.name} on ${mountReady.base.name}’s shaft.` : `Mount puts ${mountReady.mover.name} on ${mountReady.base.name} and sticks it there.`, actions: [{ label: 'Mount', onClick: () => mountSelection() }] }
           : hasBothSelected && bothBooleanReady  ? { text: 'Group joins the selected shapes into one, or Stick keeps them separate but joined. Set a shape to Hole first to cut it out.', actions: [{ label: 'Group', onClick: () => edit.groupSelection() }, { label: 'Stick', onClick: () => stickSelection() }] }
           : null
         if (!hint) return null

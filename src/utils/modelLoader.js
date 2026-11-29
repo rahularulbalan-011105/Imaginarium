@@ -52,19 +52,20 @@ export const MODEL_SCALE_TARGET = {
   // NOTE: 'l298n' has NO entry either — l298n.glb is generated from
   // tools/models/l298n.model.js in scene units (4.3 cm board, same frame as
   // L298N_PINS), so it is used as authored and the pins line up exactly.
-  motor_bo: 5.0,
-  motor_dc: 5.0,
+  // Real-life sizes (longest side, cm = scene units for electronics):
+  motor_bo: 7.0,      // TT / BO gear motor: 70 × 22.5 × 18.8 mm
+  motor_dc: 3.5,      // 130-size DC motor: 25 mm can + 10 mm shaft
   led:      1.2,
-  servo:    4.0,
-  free_wheels: 8.0,
-  ir_sensor:  3.0,
-  ultrasonic: 3.5,
+  servo:    3.2,      // SG90: 23 × 12.2 mm body, 32 mm across the mounting tabs
+  free_wheels: 6.5,   // TT robot wheel: 65 mm across
+  ir_sensor:  3.1,    // FC-51 IR obstacle module: 31 × 14 mm
+  ultrasonic: 4.5,    // HC-SR04: 45 × 20 mm
   buzzer:     2.2,
-  oled:       3.2,
-  gas_sensor: 3.2,
-  color_sensor: 3.2,
-  ldr_sensor:   2.2,
-  dht11:        2.6,
+  oled:       2.7,    // 0.96" I2C OLED module: 27 × 27 mm
+  gas_sensor: 3.2,    // MQ-2 module: 32 × 22 mm
+  color_sensor: 2.8,  // TCS3200 colour module: 28 × 28 mm
+  ldr_sensor:   3.0,  // LDR light-sensor module: 30 × 14 mm
+  dht11:        2.8,  // DHT11 module: 28 × 12 mm
 }
 
 const BASE = import.meta.env.BASE_URL

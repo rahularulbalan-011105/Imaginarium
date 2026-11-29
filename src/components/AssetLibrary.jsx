@@ -297,5 +297,5 @@ export default function AssetLibrary() {
 function ShapeThumb({ type }) {
   const [failed, setFailed] = useState(false)
   if (failed || type === 'text') return <Icon name={ICON_NAMES.includes(GLYPH[type] ?? type) ? (GLYPH[type] ?? type) : 'cube'} size={34} />
-  return <img src={`${import.meta.env.BASE_URL}thumbs/shape_${type}.webp`} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />
+  return <img src={`${import.meta.env.BASE_URL}thumbs/shape_${type}.webp?v=trix2`} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />
 }

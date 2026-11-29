@@ -796,8 +796,10 @@ class ObjectManager {
       const d = box.distanceToPoint(origin)   // 0 if origin is inside the box
       if (d >= best) continue
       if (d > 0.001) {
-        // Reject objects outside the forward cone (direction to the object's centre).
-        dir.copy(box.getCenter(center)).sub(origin).normalize()
+        // Reject objects outside the forward cone. Aim at the object's NEAREST
+        // point (where a real echo returns from), not its centre — a wide wall
+        // whose centre is off to one side must still echo straight ahead.
+        dir.copy(box.clampPoint(origin, center)).sub(origin).normalize()
         if (dir.dot(fwd) < CONE_COS) continue
       }
       best = d

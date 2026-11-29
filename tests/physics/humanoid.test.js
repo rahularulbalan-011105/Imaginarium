@@ -1,0 +1,62 @@
+// A humanoid leg has 6 servos (hip yaw, hip roll, hip pitch, knee, ankle
+// pitch, ankle roll) — more freedom than placing the foot needs. Regression:
+// the gait solved the foot's POSITION only, so a standing humanoid spun its hip
+// yaw ~90° and tipped its feet, and fell over before any code ran. Legs with 5+
+// joints now also hold the foot's authored orientation (flat, facing forward).
+import { describe, it, expect } from 'vitest'
+import { makeWorld, seconds } from './helpers.js'
+
+const Y = { x: 0, y: 1, z: 0 }, FWD = { x: 0, y: 0, z: -1 }, RIGHT = { x: 1, y: 0, z: 0 }
+const box = (hx, hy, hz, mass, p = { x: 0, y: 0, z: 0 }, material) => ({ shape: 'box', halfExtents: { x: hx, y: hy, z: hz }, offset: { p }, mass, ...(material ? { material } : {}) })
+
+/** Body + two 6-DOF legs, standing straight on flat feet (scene units). */
+function humanoid() {
+  const HIP = 5.0, KNEE = 2.8, ANKLE = 0.7, FOOT_H = 0.1
+  const links = [{ id: 'base', origin: { x: 0, y: HIP + 1.4, z: 0 }, colliders: [box(1.5, 1.2, 0.8, 0.6, { x: 0, y: 0, z: 0 }, 'plastic')] }]
+  const joints = [], actuators = []
+  for (const [s, side] of [[-1, 'L'], [1, 'R']]) {
+    const x = 0.8 * s
+    const chain = [
+      ['yaw',   Y,     { x, y: HIP + 0.1, z: 0 }, box(0.25, 0.1, 0.3, 0.03)],
+      ['roll',  FWD,   { x, y: HIP, z: 0 },       box(0.25, 0.2, 0.25, 0.04)],
+      ['pitch', RIGHT, { x, y: HIP, z: 0 },       box(0.2, (HIP - KNEE) / 2, 0.25, 0.05, { x: 0, y: -(HIP - KNEE) / 2, z: 0 })],
+      ['knee',  RIGHT, { x, y: KNEE, z: 0 },      box(0.2, (KNEE - ANKLE) / 2, 0.25, 0.05, { x: 0, y: -(KNEE - ANKLE) / 2, z: 0 })],
+      ['ankleP', RIGHT, { x, y: ANKLE, z: 0 },    box(0.2, 0.15, 0.2, 0.03, { x: 0, y: -0.2, z: 0 })],
+      ['ankleR', FWD,  { x, y: ANKLE, z: 0 },     null],
+    ]
+    let parent = 'base'
+    for (const [name, axis, anchor, col] of chain) {
+      const id = `${side}_${name}`
+      const isFoot = name === 'ankleR'
+      links.push(isFoot
+        ? { id, origin: anchor, colliders: [box(0.7, FOOT_H, 1.2, 0.06, { x: 0, y: FOOT_H - ANKLE, z: -0.2 }, 'rubber')], isFoot: true, footPoint: { x, y: 0, z: -0.2 } }
+        : { id, origin: anchor, colliders: [col] })
+      joints.push({ id: `j_${id}`, type: 'revolute', parent, child: id, anchor, axis, limits: { min: -1.4, max: 1.4 }, damping: 0.001, friction: 0.002 })
+      actuators.push({ id: `s_${id}`, jointId: `j_${id}`, kind: 'servo', componentId: `s_${id}`, spec: { preset: 'ds3218' } })
+      parent = id
+    }
+  }
+  return { id: 'humanoid', baseLinkId: 'base', forward: FWD, links, joints, actuators, imu: { linkId: 'base' }, locomotion: { type: 'legs', gait: {}, balance: {} }, standHeight: HIP + 1.4 }
+}
+
+describe('humanoid (6-DOF legs)', () => {
+  it('the gait can work its legs', async () => {
+    const { rt } = await makeWorld()
+    expect(rt.addRobot(humanoid()).walkability()).toMatchObject({ ok: true })
+  })
+
+  it('stands on the gait without spinning its hips or tipping its feet', async () => {
+    const { rt } = await makeWorld()
+    const r = rt.addRobot(humanoid())
+    r.setMode('gait'); r.setCommand({ forward: 0, turn: 0, strafe: 0 })
+    rt.run(seconds(rt, 3))
+    for (const side of ['L', 'R']) {
+      expect(Math.abs(r.joints.get(`j_${side}_yaw`).angle)).toBeLessThan(0.1)   // was ~1.55 rad
+      expect(Math.abs(r.joints.get(`j_${side}_ankleR`).angle)).toBeLessThan(0.15)
+    }
+    expect(Math.abs(r.imu.truePitch)).toBeLessThan(0.2)
+    expect(Math.abs(r.imu.trueRoll)).toBeLessThan(0.2)
+    expect(r.basePose().p.y).toBeGreaterThan(r.graph.standHeight * 0.85)
+    expect(r.bodyGroundContact).toBe(false)
+  })
+})

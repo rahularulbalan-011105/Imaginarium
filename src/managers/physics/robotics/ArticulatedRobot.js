@@ -22,11 +22,12 @@ import { applyMaterialToDesc, getMaterial, pairFriction, DEFAULT_FOOT_MATERIAL }
 import { validateGraph, topology, jointPathTo, linkLowestPoint } from './PhysicsGraph.js'
 import { L, torqueToSU, forceToN, inertiaToSI } from './units.js'
 import { ModuleHost } from '../../../robot/ModuleHost.js'
-import { gearSpecs, hasGearbox, ratioOf, DEFAULT_WHEEL_RADIUS_M } from '../../../utils/gearMotor.js'
+import { gearSpecs, hasGearbox, ratioOf } from '../../../utils/gearMotor.js'
 
 const SLIP_SPEED_SU = 0.2      // 1 cm/s — stick/slip threshold for foot friction
 const MOTOR_OFF_DAMPING = 1e-9 // effectively zero force (see _applyServo)
 const FOOT_HEIGHT_FRACTION = 0.3
+const IDENTITY_Q = { x: 0, y: 0, z: 0, w: 1 }   // a foot's authored orientation (chain zero pose)
 
 /** DC motor output-shaft model: no-load speed ω₀ (rad/s) and stall torque (N·m). */
 function dcMotorModel(spec = {}) {
@@ -37,13 +38,11 @@ function dcMotorModel(spec = {}) {
     const g = gearSpecs(hasGearbox({ type: t }) ? ratioOf({ gearRatio: spec.gearRatio }) : undefined)
     m = { omega0: (g.rpm * 2 * Math.PI) / 60, stallNm: g.stallNm }
   }
-  // Drawn wheels are often bigger than the real 65 mm TT wheel: keep the force
-  // at the ground and the top speed of the real motor + wheel (k = drawn / real).
-  const rM = spec.wheelRadiusSU ? spec.wheelRadiusSU * L : null
-  if (rM && rM > 1e-3) {
-    const k = rM / DEFAULT_WHEEL_RADIUS_M
-    m = { omega0: m.omega0 / k, stallNm: m.stallNm * k }
-  }
+  // Parts are drawn at real size in centimetres (1 scene unit = 1 cm), while
+  // the physics world counts 1 unit as L metres. A wheel turning at the motor's
+  // real speed therefore already moves at its real cm/s on screen; its torque is
+  // scaled by L / 1 cm so the push at the ground is the real motor's push.
+  if (spec.wheelRadiusSU) m = { omega0: m.omega0, stallNm: m.stallNm * (L / 0.01) }
   return m
 }
 
@@ -309,8 +308,15 @@ export class ArticulatedRobot {
       })), { x: foot.x - bo.x, y: foot.y - bo.y, z: foot.z - bo.z })
       const actuatorIds = movable.map(j => this.joints.get(j.id)?.actuatorId ?? null)
       const footLocal = { x: foot.x - leaf.origin.x, y: foot.y - leaf.origin.y, z: foot.z - leaf.origin.z }
+      // A leg with 5+ joints (a humanoid's hip yaw/roll/pitch, knee, ankle
+      // pitch/roll) has more freedom than the foot's position needs: solving
+      // position alone lets it spin the hip yaw and tip the foot. Such legs also
+      // hold the foot's AUTHORED orientation (flat, facing forward, relative to
+      // the body): the chain's zero pose, i.e. the identity quaternion.
+      const reach = Math.hypot(foot.x - movable[0].anchor.x, foot.y - movable[0].anchor.y, foot.z - movable[0].anchor.z)
+      const ikOpts = movable.length >= 5 ? { orientation: IDENTITY_Q, orientationWeight: Math.max(0.5, reach * 0.5) } : {}
       this.legs.push({
-        id: leaf.id, footLinkId: leaf.id, jointIds: movable.map(j => j.id), actuatorIds, chain,
+        id: leaf.id, footLinkId: leaf.id, jointIds: movable.map(j => j.id), actuatorIds, chain, ikOpts,
         neutral: new THREE.Vector3(foot.x - bo.x, foot.y - bo.y, foot.z - bo.z),
         footLocal, lastIK: null, target: null,
       })
@@ -346,7 +352,7 @@ export class ArticulatedRobot {
     const stuck = []
     for (const leg of this.legs) {
       const tgt = leg.neutral.clone().addScaledVector(this.axes.up, lift)
-      const res = leg.chain.ik(tgt, leg.jointIds.map(() => 0), { tolerance: 0.01, maxIterations: 60 })
+      const res = leg.chain.ik(tgt, leg.jointIds.map(() => 0), { tolerance: 0.01, maxIterations: 60, ...leg.ikOpts })
       if (!(res.error <= lift * 0.25)) stuck.push(leg.id)
     }
     if (stuck.length) {
@@ -360,7 +366,7 @@ export class ArticulatedRobot {
       const shift = 0.5
       for (const leg of this.legs) {
         const tgt = leg.neutral.clone().addScaledVector(this.axes.right, shift)
-        const res = leg.chain.ik(tgt, leg.jointIds.map(() => 0), { tolerance: 0.01, maxIterations: 60 })
+        const res = leg.chain.ik(tgt, leg.jointIds.map(() => 0), { tolerance: 0.01, maxIterations: 60, ...leg.ikOpts })
         if (!(res.error <= shift * 0.25)) stuck.push(leg.id)
       }
       if (stuck.length) {
@@ -517,7 +523,7 @@ export class ArticulatedRobot {
         const A = aid && this.actuators.get(aid)
         return A?.encoder ? A.encoder.angle : (this.joints.get(leg.jointIds[k])?.angle ?? 0)
       })
-      const res = leg.chain.ik(targets[i], seed, { tolerance: 0.02, maxIterations: 25 })
+      const res = leg.chain.ik(targets[i], seed, { tolerance: 0.02, maxIterations: leg.ikOpts.orientation ? 40 : 25, ...leg.ikOpts })
       leg.lastIK = res
       leg.target = targets[i].clone()
       res.theta.forEach((th, k) => { const aid = leg.actuatorIds[k]; if (aid) this.jointTargets.set(aid, th) })
