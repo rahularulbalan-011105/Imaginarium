@@ -48,9 +48,12 @@ const files = readdirSync(join('public', 'presets')).filter((f) => f.endsWith('.
       const r = box.getBoundingSphere(new THREE.Sphere()).radius
       const cam = sceneManager.camera
       // Robots face −Z: a few starters read best from the front.
-      const FRONT = ['robot-dog']
+      const FRONT = ['robot-dog', 'humanoid']
       const dir = new THREE.Vector3(1, 0.85, FRONT.includes(file) ? -1.2 : 1.2).normalize()
-      cam.position.copy(center).addScaledVector(dir, r / Math.sin((cam.fov * Math.PI) / 360) * 0.85)
+      // The picture is 1.6:1, so a tall robot needs the camera further back to fit its height.
+      const size = box.getSize(new THREE.Vector3())
+      const tall = Math.max(1, size.y / Math.max(size.x, size.z) * 0.75)
+      cam.position.copy(center).addScaledVector(dir, r / Math.sin((cam.fov * Math.PI) / 360) * 0.85 * tall)
       sceneManager.orbitControls.target.copy(center)
       sceneManager.orbitControls.update()
       sceneManager.requestRender?.(500)
