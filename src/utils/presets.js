@@ -15,7 +15,7 @@ export const PRESETS = [
   { file: 'name-plate',      label: 'Name plate',        blurb: 'A 3D-printable sign with your name.' },
 ]
 
-export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_${file}.webp?v=2`
+export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_${file}.webp?v=3`
 
 /** Fetch a starter project and load it as the current project. */
 export async function openPreset({ file, label }) {
