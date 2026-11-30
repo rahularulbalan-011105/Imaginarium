@@ -30,7 +30,10 @@ export function flattenToGeometry(object3d) {
   })
   if (!geos.length) return null
   if (geos.length === 1) return geos[0]
-  const merged = mergeGeometries(geos, false)
+  // Indexed and non-indexed pieces can't be merged as they are (that used to
+  // keep only the first piece of the model).
+  const mixed = geos.some((g) => g.index) && geos.some((g) => !g.index)
+  const merged = mergeGeometries(mixed ? geos.map((g) => (g.index ? g.toNonIndexed() : g)) : geos, false)
   return merged || geos[0]
 }
 
@@ -349,7 +352,7 @@ function normalizeGeometry(geo) {
 export async function loadGLTFFromFile(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
-    new GLTFLoader().load(url, (gltf) => {
+    loader.load(url, (gltf) => {   // the shared loader also reads meshopt-compressed files
       URL.revokeObjectURL(url)
       const root = gltf.scene
 
@@ -375,6 +378,14 @@ export async function loadGLTFFromFile(file) {
       // local transform set to identity.  The Group itself stays at origin/scale-1.
       const group = new THREE.Group()
       for (const { worldMatrix, geometry } of pairs) {
+        // Compressed files store positions as small integers: writing scaled
+        // values back into those would crush the shape, so work in floats.
+        const src = geometry.attributes.position
+        const xyz = new Float32Array(src.count * 3)
+        for (let i = 0; i < src.count; i++) xyz.set([src.getX(i), src.getY(i), src.getZ(i)], i * 3)
+        geometry.setAttribute('position', new THREE.BufferAttribute(xyz, 3))
+        geometry.deleteAttribute('normal')          // rebuilt below
+        geometry.deleteAttribute('tangent')
         geometry.applyMatrix4(worldMatrix)          // local → world
         geometry.translate(-center.x, -center.y, -center.z)  // center
         geometry.scale(s, s, s)                     // normalize to ~10 units

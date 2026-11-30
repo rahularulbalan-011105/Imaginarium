@@ -19,6 +19,8 @@ import { jointPickEvents } from './JointPanel.jsx'
 import { jointManager } from '../managers/JointManager.js'
 import DimensionOverlay from './DimensionOverlay.jsx'
 import SlicePolylineOverlay from './SlicePolylineOverlay.jsx'
+import HolePanel from './HolePanel.jsx'
+import { holeClick } from '../managers/holeTool.js'
 import SurfaceAttachPrompt from './SurfaceAttachPrompt.jsx'
 import ExtrudePanel from './ExtrudePanel.jsx'
 import ViewGizmo from './ViewGizmo.jsx'
@@ -29,11 +31,14 @@ import * as edit from '../managers/editActions.js'
 import { applyMouseMapping, beginSlide, updateSlide, endSlide, isSliding, boxSelect, DRAG_THRESHOLD_PX } from '../managers/directManipulation.js'
 import { usePlacement, placeAt, groundPointFromEvent, showMarkerAt, hideMarker, cancelPlacement, viewCenterPoint } from '../managers/placement.js'
 import ViewportToolbox from './ViewportToolbox.jsx'
+import { importPose } from '../managers/importPose.js'
+import { frameRequests, requestFrame, fitIntoRect, screenRect, overlaps } from '../managers/viewFit.js'
+import { visibleBox } from '../managers/attach.js'
 import { WORKSPACE_PANELS } from './shell/nav.js'
 import DrivePanel from './DrivePanel.jsx'
 import { useHistory } from '../hooks/useHistory.js'
 import { driveManager } from '../managers/DriveManager.js'
-import { loadGLTFFromFile, loadSTLFromFile, loadModel, isModelLoaded, modelKeysFor } from '../utils/modelLoader.js'
+import { loadGLTFFromFile, loadSTLFromFile, flattenToGeometry, loadModel, isModelLoaded, modelKeysFor } from '../utils/modelLoader.js'
 import { storeImportedGeometry } from '../managers/ObjectManager.js'
 import { v4 as uuidv4 } from 'uuid'
 const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
@@ -73,6 +78,7 @@ export default function Viewport() {
   const surfaceToolActive = useUiStore((s) => s.surfaceToolActive)
   const extrudeToolActive = useUiStore((s) => s.extrudeToolActive)
   const sliceToolActive   = useUiStore((s) => s.sliceToolActive)
+  const holeToolActive    = useUiStore((s) => s.holeToolActive)
   const extrudeState      = useUiStore((s) => s.extrudeState)
   const simActive         = useUiStore((s) => s.simActive)
   const activePanel       = useUiStore((s) => s.activePanel)
@@ -348,7 +354,8 @@ export default function Viewport() {
 
     for (const [id, prevObj] of prev) {
       if (!curr.has(id)) {
-        if (id === selectedId) sceneManager.detachTransform()
+        const doomed = objectManager.getMesh(id)
+        if (doomed && sceneManager.transformControls?.object === doomed) sceneManager.detachTransform()
         // When a motor is deleted, clean up all its rotor attachments in the store
         if (['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo_cr', 'stepper'].includes(prevObj.type)) {
           const elStore = useElectronicsStore.getState()
@@ -484,6 +491,7 @@ export default function Viewport() {
 
 
   const [wireDragging, setWireDragging] = useState(false)
+  const uncoverRef = useRef(null)
   const rightDown = useRef(null)        // where a right-press started (orbit vs. right-click)
   const handlesRef = useRef(null)       // (e, bounds) → true when a Tinkercad handle took the press
   const placing = usePlacement((s) => s.pending)
@@ -495,6 +503,8 @@ export default function Viewport() {
     if (!initialized.current) return
     const bounds = canvasRef.current.getBoundingClientRect()
     downAt.current = { x: e.clientX, y: e.clientY }
+    // A drag released outside the canvas gets no click — don't let it eat this one.
+    suppressClick.current = false
     if (e.button === 2) rightDown.current = { x: e.clientX, y: e.clientY }
     if (usePlacement.getState().pending) return   // placing: orbit still works, nothing else starts
 
@@ -526,10 +536,16 @@ export default function Viewport() {
     //    while simulating, and not when the press lands on the gizmo / a handle.
     const ui = useUiStore.getState()
     if (e.button !== 0 || e.altKey || ui.simActive || extrudeToolRef.current || ui.sliceToolActive || jointPickRef.current || pickModeRef.current) return
-    if (sceneManager.transformControls?.axis) return          // pressing the move/rotate/scale gizmo
-    if (handlesRef.current?.(e, bounds)) return                // pressing a Tinkercad handle
+    if (sceneManager.transformControls?.axis) {               // pressing the move/rotate/scale gizmo
+      suppressClick.current = true   // releasing it is not a click on whatever is under the cursor
+      return
+    }
+    if (handlesRef.current?.(e, bounds)) { trackDragRef.current?.(); return }   // pressing a Tinkercad handle
     const hit = sceneManager.pickObject(e, bounds)
+    // Hole tool: a press on the model being cut places a hole; it must not slide the model.
+    if (ui.holeToolActive && hit?.userData.id === ui.holeTargetId) return
     gesture.current = { kind: hit ? 'part' : 'empty', id: hit?.userData.id, x: e.clientX, y: e.clientY, shift: e.shiftKey, active: false }
+    trackDragRef.current?.()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleMouseMove = useCallback((e) => {
@@ -606,6 +622,9 @@ export default function Viewport() {
       return
     }
 
+    // After a drag, once the release (and its click) is done: uncover the part.
+    if (gesture.current?.active || handlesManager.active) setTimeout(() => uncoverRef.current?.(), 60)
+
     if (handlesManager.pointerUp()) { suppressClick.current = true; gesture.current = null; return }
 
     const g = gesture.current
@@ -626,8 +645,36 @@ export default function Viewport() {
     setWireDragging(false)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // While a part, box-select or handle drag is on, follow the mouse on the whole
+  // window: passing over a floating card (or off the view) must not cut the drag.
+  const trackDragRef = useRef(null)
+  const stopTracking = useRef(null)
+  trackDragRef.current = () => {
+    stopTracking.current?.()
+    let last = { clientX: downAt.current?.x ?? 0, clientY: downAt.current?.y ?? 0 }
+    const stop = () => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      window.removeEventListener('blur', blur)
+      stopTracking.current = null
+    }
+    const up = (e) => { stop(); handleMouseUp(e) }
+    const move = (e) => {
+      if (!(e.buttons & 1)) { up(e); return }   // the release happened where we couldn't see it
+      last = e
+      handleMouseMove(e)
+    }
+    const blur = () => up(last)
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+    window.addEventListener('blur', blur)
+    stopTracking.current = stop
+  }
+  useEffect(() => () => stopTracking.current?.(), [])
+
   const handleMouseLeave = useCallback(() => {
     hideMarker()
+    if (stopTracking.current) return   // the window listeners own this drag
     if (gesture.current?.active) { if (isSliding()) endSlide(); setMarquee(null) }
     handlesManager.pointerUp()
     gesture.current = null
@@ -657,6 +704,9 @@ export default function Viewport() {
       return
     }
     const files = Array.from(e.dataTransfer.files)
+    // Read now: the event's position is gone once a file has been awaited.
+    const dropPoint = groundPointFromEvent(e, canvasRef.current.getBoundingClientRect())
+    let first = true
     for (const file of files) {
       const ext  = file.name.split('.').pop().toLowerCase()
       const name = file.name.replace(/\.[^.]+$/, '')
@@ -669,19 +719,87 @@ export default function Viewport() {
       if (!geometry) continue
       const objId = uuidv4()
       storeImportedGeometry(objId, geometry)
-      const geometryJSON = geometry.isBufferGeometry ? geometry.toJSON() : null
+      // Always keep a serialisable copy (a GLB group is merged), so the model
+      // survives undo, duplicate and reload instead of turning into a box.
+      let geometryJSON = null
+      try { geometryJSON = (geometry.isBufferGeometry ? geometry : flattenToGeometry(geometry))?.toJSON() ?? null }
+      catch (err) { console.warn('[Import] could not serialize model geometry:', err) }
       insertObject({
         id: objId, name, type: 'model',
         geometryJSON,
-        position: { x: 0, y: 1, z: 0 },
+        position: importPose(geometry, first ? dropPoint : null),   // more files line up beside it
         rotation: { x: 0, y: 0, z: 0 },
         scale:    { x: 1, y: 1, z: 1 },
         color: '#a8c8e8', material: 'standard', visible: true,
         metadata: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
       })
       snapshot()
+      first = false
+      requestFrame(objId)
     }
   }, [insertObject, snapshot])
+
+  // Bring a part wholly into view, clear of the properties card on the right.
+  // `force` (a newly imported model) always fits it; otherwise the view only
+  // moves when the card is actually covering the selected part.
+  const keepInView = useCallback((id, force) => {
+    const canvas = canvasRef.current
+    if (!initialized.current || !canvas || useUiStore.getState().simActive) return
+    const box = visibleBox([id])
+    if (box.isEmpty()) return
+    const view = canvas.getBoundingClientRect()
+    const el = containerRef.current.querySelector('[data-inspector]')
+    const card = el && getComputedStyle(el).visibility !== 'hidden' ? el.getBoundingClientRect() : null
+    const camera = sceneManager.camera, oc = sceneManager.orbitControls
+    if (!force) {
+      if (!card) return
+      const r = screenRect(camera, box, view.width, view.height)
+      // Zoomed in so far that the part is bigger than the view: leave it be.
+      if (!r || r.right - r.left > view.width || r.bottom - r.top > view.height) return
+      const covered = { left: card.left - view.left, top: card.top - view.top, right: card.right - view.left, bottom: card.bottom - view.top }
+      if (!overlaps(r, covered)) return
+    }
+    const right = card ? card.left - view.left - 16 : view.width - 24
+    const free = {
+      left: 24,
+      top: view.height > 420 ? 132 : 16,          // below the toolbar rows
+      right: right > 220 ? right : view.width - 24,   // a very narrow window has no clear side
+      bottom: view.height - 48,
+    }
+    if (fitIntoRect(camera, oc.target, box, free, view.width, view.height, oc.maxDistance)) {
+      oc.update()
+      sceneManager.requestRender?.(600, true)
+    }
+  }, [])
+
+  useEffect(() => {
+    let raf = 0
+    const onFrame = (e) => {
+      const { id } = e.detail
+      let tries = 0
+      const wait = () => {   // the mesh and the card appear on the next renders
+        if (objectManager.getMesh(id) && tries > 1) keepInView(id, true)
+        else if (++tries < 60) raf = requestAnimationFrame(wait)
+      }
+      raf = requestAnimationFrame(wait)
+    }
+    frameRequests.addEventListener('frame', onFrame)
+    return () => { frameRequests.removeEventListener('frame', onFrame); cancelAnimationFrame(raf) }
+  }, [keepInView])
+
+  // Selecting a part (or widening its card) must not leave it under the card.
+  // Never while the mouse is dragging: the view would move under the cursor.
+  const inspectorMore = useUiStore((s) => s.inspectorMore)
+  const uncover = useCallback(() => {
+    const s = useSceneStore.getState()
+    // Not while placing holes: the view must hold still between clicks.
+    if (s.selectedId && !s.secondaryId && !stopTracking.current && !useUiStore.getState().holeToolActive) keepInView(s.selectedId, false)
+  }, [keepInView])
+  uncoverRef.current = uncover
+  useEffect(() => {
+    const t = setTimeout(uncover, 60)
+    return () => clearTimeout(t)
+  }, [selectedId, inspectorMore, uncover])
 
   const handleClick = useCallback(
     (e) => {
@@ -804,6 +922,17 @@ export default function Viewport() {
         return
       }
 
+      // ── Hole tool: click the model to place a hole, click a hole to select it ──
+      if (useUiStore.getState().holeToolActive && !useUiStore.getState().simActive && !e.shiftKey) {
+        const d = downAt.current
+        if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return   // that was a drag
+        const ray = new THREE.Raycaster()
+        ray.setFromCamera(new THREE.Vector2(
+          ((e.clientX - bounds.left) / bounds.width) * 2 - 1,
+          -((e.clientY - bounds.top) / bounds.height) * 2 + 1), sceneManager.camera)
+        if (holeClick(ray)) return
+      }
+
       const hit = sceneManager.pickObject(e, bounds)
 
       // Shift+click adds a part to the selection (or takes it out again).
@@ -868,11 +997,11 @@ export default function Viewport() {
       <canvas
         ref={canvasRef}
         className={`block w-full h-full ${
-          placing || surfaceToolActive || extrudeToolActive || jointPick ? 'cursor-crosshair' : pickMode ? 'cursor-cell' : 'cursor-default'
+          placing || surfaceToolActive || extrudeToolActive || holeToolActive || jointPick ? 'cursor-crosshair' : pickMode ? 'cursor-cell' : 'cursor-default'
         }`}
         onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
+        onMouseMove={(e) => { if (!stopTracking.current) handleMouseMove(e) }}
+        onMouseUp={(e) => { if (!stopTracking.current) handleMouseUp(e) }}
         onMouseLeave={handleMouseLeave}
         onContextMenu={handleContextMenu}
         onClick={handleClick}
@@ -880,6 +1009,8 @@ export default function Viewport() {
 
       {/* Slice tool — editable cut-line overlay */}
       {sliceToolActive && <SlicePolylineOverlay containerRef={containerRef} />}
+
+      {holeToolActive && !simActive && <HolePanel />}
 
       {marquee && (
         <div className="absolute z-20 pointer-events-none rounded-sm"
@@ -908,7 +1039,7 @@ export default function Viewport() {
           : mountReady ? { text: mountReady.shaft ? `Mount puts ${mountReady.mover.name} on ${mountReady.base.name}’s shaft.` : `Mount puts ${mountReady.mover.name} on ${mountReady.base.name} and sticks it there.`, actions: [{ label: 'Mount', onClick: () => mountSelection() }] }
           : hasBothSelected && bothBooleanReady  ? { text: 'Group joins the selected shapes into one, or Stick keeps them separate but joined. Set a shape to Hole first to cut it out.', actions: [{ label: 'Group', onClick: () => edit.groupSelection() }, { label: 'Stick', onClick: () => stickSelection() }] }
           : null
-        if (!hint) return null
+        if (!hint || ui.holeToolActive) return null   // the hole tool has its own bar
         return (
           <div className="absolute bottom-10 left-1/2 -translate-x-1/2 z-20 pointer-events-none select-none max-w-[min(560px,90%)]">
             <div className="flex items-center gap-3 pl-4 pr-1.5 py-1.5 rounded-lg text-[12px] text-white"

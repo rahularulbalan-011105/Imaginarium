@@ -79,7 +79,7 @@ const nameOf = (id) => useSceneStore.getState().objects.find((o) => o.id === id)
 export function otherBoxes(excludeIds) {
   const out = []
   for (const o of useSceneStore.getState().objects) {
-    if (excludeIds.has(o.id) || o.visible === false) continue
+    if (excludeIds.has(o.id) || o.visible === false || o.isHole) continue   // a hole is empty space
     if (useElectronicsStore.getState().attachments[o.id]) continue   // wheels on shafts ride with their motor
     const b = visibleBox([o.id])
     if (!b.isEmpty()) out.push({ id: o.id, box: b })
@@ -90,7 +90,8 @@ export function otherBoxes(excludeIds) {
 /**
  * The surface a part lands on: the highest part under its CENTRE (like
  * Tinkercad, which drops a part where you point). If nothing is under the
- * centre, a part that covers at least a third of its footprint; else the ground.
+ * centre, a part overlapping at least a third of the smaller of the two
+ * footprints; else the ground.
  */
 export function surfaceUnder(box, others) {
   const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2
@@ -103,7 +104,10 @@ export function surfaceUnder(box, others) {
     }
     const ox = Math.min(box.max.x, b.max.x) - Math.max(box.min.x, b.min.x)
     const oz = Math.min(box.max.z, b.max.z) - Math.max(box.min.z, b.min.z)
-    if (ox > 0 && oz > 0 && (ox * oz) / area >= 0.33 && (!cover || b.max.y > cover.top)) cover = { id, top: b.max.y }
+    // A third of EITHER footprint: a big part dragged over a small one lands on
+    // it instead of sliding through and swallowing it.
+    const smaller = Math.max(1e-6, Math.min(area, (b.max.x - b.min.x) * (b.max.z - b.min.z)))
+    if (ox > 0 && oz > 0 && (ox * oz) / smaller >= 0.33 && (!cover || b.max.y > cover.top)) cover = { id, top: b.max.y }
   }
   return center ?? cover ?? { id: null, top: 0 }
 }
@@ -114,6 +118,10 @@ export function surfaceUnder(box, others) {
  * them, or on the ground. Returns the dy applied.
  */
 export function restOnSurface(rootIds, others) {
+  // A hole is meant to sink INTO solids: it keeps its height while it slides.
+  const holes = new Set(useSceneStore.getState().objects.filter((o) => o.isHole).map((o) => o.id))
+  rootIds = rootIds.filter((id) => !holes.has(id))
+  if (!rootIds.length) return 0
   const carried = new Set(); for (const r of rootIds) for (const id of carriedBy(r)) carried.add(id)
   const self = visibleBox([...carried])
   if (self.isEmpty()) return 0
@@ -200,7 +208,7 @@ export function stickAfterDrop(id, { quiet = false } = {}) {
   if (!attachEnabled()) return null
   const s = useSceneStore.getState()
   const o = s.objects.find((x) => x.id === id)
-  if (!o || o.locked || useElectronicsStore.getState().attachments[id]) return null
+  if (!o || o.locked || o.isHole || useElectronicsStore.getState().attachments[id]) return null
   // Electronics never sit INSIDE a shape: push the part out to the nearest face first.
   if (isElectronicPart(o)) separateFromShapes(id)
 

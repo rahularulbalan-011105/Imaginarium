@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { csgLib } from './csgLib.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { objectManager } from '../managers/ObjectManager.js'
+import { extractGeometry } from './csg.js'
 
 // ── Slice tool ───────────────────────────────────────────────────────────────
 // "Knife through view": the user draws a screen-space polyline across a shape.
@@ -14,32 +14,8 @@ import { objectManager } from '../managers/ObjectManager.js'
 
 let _evaluator = null   // created on first use (the CSG engine loads on demand)
 function evaluatorOf(L) {
-  if (!_evaluator) { _evaluator = new L.Evaluator(); _evaluator.useGroups = false }   // geometry only
+  if (!_evaluator) { _evaluator = new L.Evaluator(); _evaluator.useGroups = false; _evaluator.attributes = ['position', 'normal'] }   // geometry only
   return _evaluator
-}
-
-// World-space geometry of a mesh or group (transforms baked in).
-function worldGeometry(object3d) {
-  if (!object3d) return null
-  if (object3d.isMesh && object3d.geometry) {
-    const g = object3d.geometry.clone()
-    object3d.updateMatrixWorld(true)
-    g.applyMatrix4(object3d.matrixWorld)
-    return g
-  }
-  const geos = []
-  object3d.updateMatrixWorld(true)
-  object3d.traverse(c => {
-    if (!c.isMesh || !c.geometry) return
-    c.updateMatrixWorld(true)
-    const g = c.geometry.clone(); g.applyMatrix4(c.matrixWorld)
-    const out = new THREE.BufferGeometry()
-    if (g.attributes.position) out.setAttribute('position', g.attributes.position)
-    if (g.attributes.normal)   out.setAttribute('normal', g.attributes.normal)
-    geos.push(out)
-  })
-  if (!geos.length) return null
-  return geos.length === 1 ? geos[0] : mergeGeometries(geos, false)
 }
 
 // Centre a CSG result at its bounding-box midpoint and return the gizmo-correct
@@ -105,7 +81,7 @@ export function sliceByScreenPolyline(objectId, screenPts, camera, rect) {
   const mesh = objectManager.getMesh(objectId)
   if (!mesh || !camera || !rect || screenPts.length < 2) return null
 
-  const baseGeo = worldGeometry(mesh)
+  const baseGeo = extractGeometry(mesh)
   if (!baseGeo) return null
 
   mesh.updateMatrixWorld(true)
@@ -173,7 +149,9 @@ export function sliceByScreenPolyline(objectId, screenPts, camera, rect) {
   cutterGeo.applyMatrix4(basis)
   cutterGeo.computeVertexNormals()
 
-  const color = '#' + (mesh.material?.color?.getHexString?.() ?? '3b82f6')
+  let sourceColor = null   // first mesh's colour (a group has no material of its own)
+  mesh.traverse((c) => { if (c.isMesh && !sourceColor) sourceColor = [].concat(c.material)[0]?.color })
+  const color = '#' + (sourceColor?.getHexString() ?? '3b82f6')
   const mat = new THREE.MeshStandardMaterial()
   const mkBrush = (g) => { const b = new Brush(g, mat); b.updateMatrixWorld(true); return b }
 

@@ -8,6 +8,10 @@ import { v4 as uuidv4 } from 'uuid'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useAssetStore } from '../stores/assetStore.js'
 import { useHistory } from '../hooks/useHistory.js'
+import { freeSpot } from '../stores/sceneStore.js'
+import { BufferGeometryLoader, Vector3 } from 'three'
+import { importPose } from '../managers/importPose.js'
+import { requestFrame } from '../managers/viewFit.js'
 import { loadGLTFFromFile, loadSTLFromFile, flattenToGeometry } from '../utils/modelLoader.js'
 import { storeImportedGeometry } from '../managers/ObjectManager.js'
 import { svgTextToGeometry } from '../utils/svgImport.js'
@@ -92,7 +96,8 @@ export default function AssetLibrary() {
           const svg = await file.text()
           const geo = svgTextToGeometry(svg)
           if (!geo) { setImportErr('No filled shapes found in that SVG.'); continue }
-          const svgObj = addCSGObject(name, geo.toJSON(), '#22c55e', { x: 0, y: 1, z: 0 })
+          const svgObj = addCSGObject(name, geo.toJSON(), '#22c55e', importPose(geo))
+          requestFrame(svgObj.id)
           snapshot()
           keepImport(svgObj)
           continue
@@ -118,7 +123,7 @@ export default function AssetLibrary() {
           name,
           type:        'model',
           geometryJSON,
-          position:    { x: 0, y: 1, z: 0 },
+          position:    importPose(geometry),
           rotation:    { x: 0, y: 0, z: 0 },
           scale:       { x: 1, y: 1, z: 1 },
           color:       '#a8c8e8',
@@ -128,6 +133,7 @@ export default function AssetLibrary() {
         }
         insertObject(imported)
         snapshot()
+        requestFrame(objId)
         if (geometryJSON) keepImport(imported)
         else setImportErr(`${file.name} was added, but it can't be kept in My parts.`)
       }
@@ -166,16 +172,27 @@ export default function AssetLibrary() {
   }
 
   const handleAddSaved = (asset) => {
+    const id = uuidv4()
+    // A saved model sits wholly above the grid, like a fresh import.
+    let position = null
+    if (asset.type === 'model' && asset.geometryJSON) {
+      try {
+        const geo = new BufferGeometryLoader().parse(asset.geometryJSON)
+        const s = asset.scale ?? { x: 1, y: 1, z: 1 }
+        position = importPose(geo.scale(...new Vector3(s.x, s.y, s.z).toArray()))
+      } catch { /* unreadable geometry: place it like any other part */ }
+    }
     insertObject({
       ...JSON.parse(JSON.stringify(asset)),
-      id:       uuidv4(),
+      id,
       name:     asset._imported ? asset.name : asset.name + '_copy',
-      position: { x: 0, y: 1, z: 0 },
+      position: position ?? freeSpot(useSceneStore.getState().objects, { x: 0, y: 1, z: 0 }),
       metadata: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
       _savedId: undefined,
       _imported: undefined,
     })
     snapshot()
+    if (asset.type === 'model') requestFrame(id)
   }
 
   return (

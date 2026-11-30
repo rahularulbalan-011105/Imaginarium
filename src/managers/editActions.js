@@ -10,6 +10,7 @@ import { recordSnapshot } from './history/editorDispatch.js'
 import { objectManager } from './ObjectManager.js'
 import { loadCSG } from '../utils/csgLib.js'
 import { PIN_DEFS } from '../utils/electronicsFactory.js'
+import { showAttachToast } from './attach.js'
 
 const scene = () => useSceneStore.getState()
 const now = () => new Date().toISOString()
@@ -104,7 +105,9 @@ export function deleteSelection() {
   const sel = selectedObjects()
   if (!sel.length) return
   const s = scene()
-  for (const o of sel) s.removeObject(o.id)
+  const doomed = new Set(sel.map((o) => o.id))
+  for (const o of s.objects) if (o.isHole && doomed.has(o.holeFor)) doomed.add(o.id)
+  for (const id of doomed) s.removeObject(id)
   s.clearSelection()
   recordSnapshot('Delete')
 }
@@ -114,16 +117,33 @@ export async function groupSelection() {
   const sel = selectedObjects()
   if (sel.length < 2) return false
   await loadCSG()
-  const s = scene()
+  // Solids join first and holes cut last, whatever order they were picked in —
+  // so every hole cuts the whole result, not just the parts picked before it.
+  const solids = sel.filter((o) => !o.isHole), holes = sel.filter((o) => o.isHole)
+  if (solids.length && holes.length) {
+    const boxes = solids.map((o) => worldBox(o.id)).filter(Boolean)
+    const cuts = (b) => boxes.some((a) => ['x', 'y', 'z'].every((k) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]) > 1e-4))
+    if (!holes.some((h) => { const b = worldBox(h.id); return b && cuts(b) })) {
+      showAttachToast('The hole doesn’t overlap a solid. Move it into the shape, then Group.')
+      return false
+    }
+  }
+  const ordered = [...solids, ...holes]
+  const before = scene().objects
   // Fold the selection into one group, two at a time (the CSG step is pairwise).
-  let acc = sel[0].id
-  for (const o of sel.slice(1)) {
-    s.setSelectionList([acc, o.id])
-    const g = s.groupSelected()
-    if (!g) break
+  let acc = ordered[0].id
+  for (const o of ordered.slice(1)) {
+    scene().setSelectionList([acc, o.id])
+    const g = scene().groupSelected()
+    if (!g) {
+      scene().setObjects(before)
+      scene().setSelectionList(sel.map((p) => p.id))
+      showAttachToast(solids.length && holes.length ? 'Couldn’t group: the holes would leave nothing of the shape.' : 'Couldn’t group these shapes.')
+      return false
+    }
     acc = g.id
   }
-  s.selectObject(acc)
+  scene().selectObject(acc)
   recordSnapshot('Group')
   return true
 }

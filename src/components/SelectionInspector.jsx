@@ -54,7 +54,7 @@ function MultiCard({ labels, hidden }) {
   const color = (same('color', '') ?? '').toLowerCase(), material = same('material', 'standard')
   const setAll = (patch, record = true) => { for (const o of paintable) updateObject(o.id, patch); if (record) snapshot() }
   return (
-    <div role="dialog" aria-label={`${objs.length} parts settings`}
+    <div role="dialog" aria-label={`${objs.length} parts settings`} data-inspector
       className={`absolute right-3 w-[232px] rounded-lg pointer-events-auto flex flex-col overflow-y-auto overscroll-contain ${labels ? 'top-[140px]' : 'top-[124px]'}`}
       style={cardStyle(labels, hidden)} onPointerDown={(e) => e.stopPropagation()}>
       <div className="flex items-center px-2.5 h-10 text-[13px] font-semibold" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
@@ -123,7 +123,7 @@ function SelectionInspector() {
 
   return (
     <div
-      role="dialog" aria-label={`${obj.name} settings`}
+      role="dialog" aria-label={`${obj.name} settings`} data-inspector
       // Below the View Cube AND the two toolbar rows, so it can never cover a tool
       // on a narrow window (it used to sit over Hide / Show / Names).
       className={`absolute right-3 ${more ? 'w-[300px]' : 'w-[232px]'} rounded-lg pointer-events-auto flex flex-col overflow-y-auto overscroll-contain ${labels ? 'top-[140px]' : 'top-[124px]'}`}
