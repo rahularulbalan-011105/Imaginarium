@@ -9,6 +9,8 @@ import { robotOptions, assemblyMembers } from '../utils/robotAssembly.js'
 import { useCombatStore } from '../stores/combatStore.js'
 import { assessMatch } from '../combat/arenaReadiness.js'
 import { SIDES as ARMOUR_SIDES } from '../combat/armorSides.js'
+import { storageManager } from '../managers/StorageManager.js'
+import { isReplayBundle, replayFileName } from '../combat/replay.js'
 import { readJSONFile } from '../utils/export.js'
 import { trackEvent } from '../utils/utmTracking.js'
 import { FRONTS as ROBOT_FRONTS, FRONT_LABEL } from '../combat/robotFront.js'
@@ -200,6 +202,15 @@ function ArenaSetup({ candidates }) {
   const remaining = useCombatStore(s => s.remaining)
   const enemyId = useCombatStore(s => s.enemyId)
   const [refOpen, setRefOpen] = useState(false)
+  const lastReplayId = useCombatStore(s => s.lastReplayId)
+  // Replay list state. These MUST sit with the other hooks, above the
+  // `if (arenaActive) return` below: hooks declared after a conditional
+  // return are skipped on the renders that take it, and React tears the
+  // panel down with "rendered fewer hooks than expected".
+  const [replays, setReplays] = useState([])
+  const [replayErr, setReplayErr] = useState(null)
+  const refreshReplays = () => storageManager.listReplays(12).then(setReplays).catch(() => setReplays([]))
+  useEffect(() => { if (!arenaActive) refreshReplays() }, [arenaActive, lastReplayId])   // eslint-disable-line react-hooks/exhaustive-deps
   const elapsed = useCombatStore(s => s.elapsed)
   const [playerId, setPlayerId] = useState(null)
   const [opponentId, setOpponentId] = useState('stock')
@@ -332,6 +343,36 @@ function ArenaSetup({ candidates }) {
     )
   }
 
+  // ── Saved replays ─────────────────────────────────────────────────────────
+  // Every match is recorded automatically, so this is a list of fights that
+  // already happened rather than something you have to remember to switch on.
+
+  const watch = async (id) => {
+    setReplayErr(null)
+    try {
+      const bundle = await storageManager.getReplay(id)
+      if (!isReplayBundle(bundle)) { setReplayErr('That replay could not be read.'); return }
+      // Playback re-stages the match the way it was started (meta.start), so a
+      // stock opponent is spawned fresh rather than looked up by an id that no
+      // longer exists. Your own robot does still have to be in this scene.
+      const mine = bundle.meta?.start?.ids?.[0]
+      if (!mine || !candidates.some(c => c.id === mine)) {
+        setReplayErr('That robot is not in this scene — open the project it was built in.')
+        return
+      }
+      if (!combatManager.playReplay(bundle)) setReplayErr('That replay is missing its match setup and cannot be staged.')
+    } catch (e) { setReplayErr(e?.message || 'Could not open that replay.') }
+  }
+
+  const exportReplay = async (id) => {
+    const bundle = await storageManager.getReplay(id)
+    if (!bundle) return
+    const blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob); a.download = replayFileName(bundle); a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+  }
+
   const pr = match.player
   const level = LEVEL_UI[match.level]
   return (
@@ -431,6 +472,37 @@ function ArenaSetup({ candidates }) {
         Drive with <b>WASD</b> (rebind below) · <b>LMB</b> fires the mounted weapon · <b>RMB</b> melee · <b>Esc</b> pauses · <b>F1–F4</b> camera views.
         Damage is per-part and physical: a weapon only comes off once its mount is shot through. Your saved design is never changed by a fight.
       </div>
+      {/* ── Replays ─────────────────────────────────────────────────────────
+          Every match is recorded automatically, so this is a list of fights
+          that already happened rather than a thing to remember to switch on. */}
+      {replays.length > 0 && (
+        <div className="mt-1" data-testid="replay-list">
+          <div className="text-[10px] uppercase tracking-wider text-gray-400 mb-1.5">Replays</div>
+          <div className="flex flex-col gap-1">
+            {replays.slice(0, 6).map(rp => (
+              <div key={rp.id} className="flex items-center gap-1 rounded bg-gray-800/60 px-2 py-1">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[11px] text-gray-200 truncate">
+                    {(rp.robots || []).map(r => r.name).join(' vs ') || 'Match'}
+                  </span>
+                  <span className="block text-[9px] text-gray-500 truncate">
+                    {rp.result?.method || 'match'} · {Math.floor((rp.duration || 0) / 60)}:{String(Math.floor((rp.duration || 0) % 60)).padStart(2, '0')}
+                    {rp.result?.winnerName ? ` · ${rp.result.winnerName} won` : ''}
+                  </span>
+                </span>
+                <button onClick={() => watch(rp.id)} title="Watch this match again"
+                  className="px-2 py-1 rounded text-[10px] font-semibold bg-indigo-700 hover:bg-indigo-600 text-white">▶ Watch</button>
+                <button onClick={() => exportReplay(rp.id)} title="Save this replay as a file"
+                  className="px-2 py-1 rounded text-[10px] font-semibold bg-gray-700 hover:bg-gray-600 text-gray-200">⬇</button>
+                <button onClick={() => storageManager.deleteReplay(rp.id).then(refreshReplays)} title="Delete this replay"
+                  className="px-2 py-1 rounded text-[10px] font-semibold bg-gray-700 hover:bg-red-700 text-gray-300">✕</button>
+              </div>
+            ))}
+          </div>
+          {replayErr && <div className="mt-1 text-[10px] text-amber-300 leading-snug">{replayErr}</div>}
+        </div>
+      )}
+
       <ControlsEditor slot="p1" title="Your keys (arena + sumo P1)" accent="#22c55e" />
     </div>
   )

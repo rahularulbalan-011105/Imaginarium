@@ -270,9 +270,33 @@ Read this before planning an event around it.
 | Wanted | Status |
 |---|---|
 | **Spinner / hammer / flipper / wedge** weapons | Not implemented. All five current weapons are shooters or melee; contact weapons are a different physics problem |
-| **Online multiplayer** for the arena | **Not implemented.** The existing PeerJS netcode drives the *arcade Robo-Sumo*, not this Rapier arena. No server, matchmaking, reconnect, replays or spectator view |
+| **Online multiplayer** for the arena | **Not implemented.** The existing PeerJS netcode drives the *arcade Robo-Sumo*, not this Rapier arena. No signalling server, matchmaking, reconnect or live spectating. When it is built it will use **split authority** (each client simulates its own robot and streams state), not deterministic lockstep — see below |
+| **Replays** | **Implemented.** Every match is recorded automatically and saved to IndexedDB. Watch it back in the arena with play / pause / speed / scrub, and switch which robot the camera follows. Export to JSON. Poses are recorded, not re-simulated — see below |
 | **Battle report** (damage heat-map, what broke first, tips) | Only the plain result screen: outcome, time, damage dealt/taken |
 | **Real sound effects** | Placeholder synthesised WebAudio, not sourced SFX |
+
+---
+
+### Why replays record poses, not inputs
+
+A replay stores **where each robot actually was**, thirty times a second, plus
+the inputs that were given. It does not re-simulate the match from the inputs.
+
+That is deliberate. Re-simulating requires the physics to produce bit-identical
+results from identical inputs, and this build — `@dimforge/rapier3d-compat` —
+makes no such promise: Rapier only claims cross-platform determinism in its
+`enhanced-determinism` build, which is not published for the compat package.
+The arena also steps Rapier with a **variable** dt. Recording poses means a
+replay shows what happened rather than an approximation that drifts, and it is
+why the same decision rules out deterministic lockstep for online play.
+
+The match **seed** and the inputs are stored anyway, so a future deterministic
+re-simulation has everything it needs.
+
+One thing that bit us and is worth remembering: the recorder originally
+accumulated `dt`, which the sim clamps to 50 ms a frame. On a slow machine that
+timeline fell behind the wall clock — a 12-second match recorded as 2.4 seconds
+and played back five times too fast. It records real elapsed time now.
 
 ---
 
@@ -361,4 +385,4 @@ of the fight. Finish it off to win — a disable alone does not end the match.
 
 ---
 
-**Last updated:** 2026-11-30 · Deployed build `constructa-battles` @ `a33ec41`
+**Last updated:** 2026-11-30 (replays) · Deployed build `constructa-battles` @ `a33ec41`

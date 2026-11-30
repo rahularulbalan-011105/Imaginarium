@@ -64,6 +64,10 @@ export const useCombatStore = create((set) => ({
   paused: false,
   elapsed: 0,          // whole seconds of fighting (updated once a second, not per frame)
   remaining: 180,      // seconds left on the 3:00 match clock
+  // Replay: the id of the match just recorded, and the live playback state
+  // when the arena is replaying rather than fighting.
+  lastReplayId: null,
+  replay: null,        // { playing, t, duration, speed, name } while playing back
   difficulty: 'normal',
   // { outcome, method: 'KNOCKOUT'|'RING-OUT'|"JUDGE'S DECISION"|'REFEREE DECISION',
   //   winnerName, elapsed, stats: { [id]: {hits,dealt,taken,partsLost} },
@@ -91,6 +95,6 @@ export const useCombatStore = create((set) => ({
   reset: () => set({
     arenaActive: false, status: 'idle', message: '', winnerTeam: null, actors: {},
     playerId: null, enemyId: null, hitMarkerAt: 0, cameraMode: 'default',
-    paused: false, elapsed: 0, remaining: 180, result: null, notices: [],
+    paused: false, elapsed: 0, remaining: 180, result: null, notices: [], replay: null,
   }),
 }))

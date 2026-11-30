@@ -352,6 +352,61 @@ function ResultOverlay({ result }) {
   )
 }
 
+// ── Replay controls ──────────────────────────────────────────────────────────
+// Shown instead of the live match furniture when the arena is replaying. Play /
+// pause, a speed picker, a scrubbable timeline, and a switch for which robot
+// the camera follows — the spectator controls, reused here.
+function ReplayBar({ replay, robots, followId }) {
+  const pct = replay.duration > 0 ? (replay.t / replay.duration) * 100 : 0
+  const fmt = (v) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`
+  return (
+    <div data-hud-ui data-testid="replay-bar" style={{
+      position: 'absolute', left: '50%', bottom: 18, transform: 'translateX(-50%)',
+      pointerEvents: 'auto', width: 'min(560px, 82vw)', padding: '10px 14px', borderRadius: 12,
+      background: 'rgba(16,20,26,.93)', border: '1px solid rgba(148,163,184,.3)',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 7 }}>
+        <span style={{ fontSize: 9, fontWeight: 900, letterSpacing: '.12em', color: '#38bdf8' }}>REPLAY</span>
+        <span style={{ fontSize: 11, color: 'rgb(var(--g-300))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{replay.name}</span>
+        <span style={{ marginLeft: 'auto', fontSize: 11, fontVariantNumeric: 'tabular-nums', color: 'rgb(var(--g-400))' }}>
+          {fmt(replay.t)} / {fmt(replay.duration)}
+        </span>
+      </div>
+
+      <input
+        type="range" min={0} max={Math.max(0.01, replay.duration)} step={0.01} value={replay.t}
+        data-testid="replay-scrub"
+        onChange={(e) => combatManager.replayControl({ seek: Number(e.target.value) })}
+        style={{ width: '100%', accentColor: '#38bdf8' }}
+      />
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7 }}>
+        <button data-testid="replay-play" onClick={() => combatManager.replayControl({ playing: !replay.playing })}
+          style={btn('rgb(var(--a-600))')}>{replay.playing ? '❚❚ Pause' : '▶ Play'}</button>
+        {[0.5, 1, 2].map(v => (
+          <button key={v} onClick={() => combatManager.replayControl({ speed: v })}
+            style={{ ...btn(replay.speed === v ? '#38bdf8' : 'rgb(var(--g-700))'), padding: '5px 9px', fontSize: 10 }}>
+            {v}×
+          </button>
+        ))}
+        {/* Follow: a replay is watched, so the camera is yours to point. */}
+        {robots.length > 1 && (
+          <span style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+            {robots.map((r, i) => (
+              <button key={r.id} data-testid={`replay-follow-${i}`} onClick={() => combatManager.followRobot(r.id)}
+                title={`Follow ${r.name}`}
+                style={{ ...btn(followId === r.id ? '#38bdf8' : 'rgb(var(--g-700))'), padding: '5px 9px', fontSize: 10, maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {r.name}
+              </button>
+            ))}
+          </span>
+        )}
+        <button onClick={() => combatManager.stop()} style={{ ...btn('rgb(var(--g-700))'), padding: '5px 9px', fontSize: 10 }}>Exit</button>
+      </div>
+    </div>
+  )
+}
+
 export default function CombatHUD() {
   const arenaActive = useCombatStore((s) => s.arenaActive)
   const actors = useCombatStore((s) => s.actors)
@@ -362,6 +417,7 @@ export default function CombatHUD() {
   const paused = useCombatStore((s) => s.paused)
   const elapsed = useCombatStore((s) => s.elapsed)
   const remaining = useCombatStore((s) => s.remaining)
+  const replay = useCombatStore((s) => s.replay)
   const difficulty = useCombatStore((s) => s.difficulty)
   const result = useCombatStore((s) => s.result)
   const keys = useGameStore((s) => s.controls.p1)
@@ -378,8 +434,9 @@ export default function CombatHUD() {
       <div style={{ position: 'absolute', top: 14, left: 14 }}>{player && <CombatantCard a={player} side="left" />}</div>
       <div style={{ position: 'absolute', top: 14, right: 14 }}>{enemy && <CombatantCard a={enemy} side="right" />}</div>
 
-      {/* Match clock + difficulty + camera mode (top-centre) */}
-      <div style={{ position: 'absolute', top: 14, left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
+      {/* Match clock + difficulty + camera mode (top-centre). A replay shows
+          its own timeline on the replay bar, so this would just be wrong. */}
+      {!replay && <div style={{ position: 'absolute', top: 14, left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
         {/* Counts DOWN from 3:00. Turns amber under 30s and red under 10s, so
             the last of the round reads at a glance without a separate warning. */}
         <div style={{
@@ -395,10 +452,10 @@ export default function CombatHUD() {
         <div style={{ fontSize: 9, color: 'rgb(var(--g-400))', marginTop: 4, background: 'rgb(var(--g-900) / 0.6)', padding: '2px 8px', borderRadius: 6, display: 'inline-block' }}>
           AI {difficulty} · 📷 {CAM_LABELS[cameraMode] || 'Combat'} · F1–F4
         </div>
-      </div>
+      </div>}
 
       {/* Crosshair on the real aim point (only while fighting and not paused) */}
-      <Crosshair active={fighting && !paused} />
+      <Crosshair active={fighting && !paused && !replay} />
 
       {/* Player overheat vignette */}
       {player?.overheated && (
@@ -443,12 +500,14 @@ export default function CombatHUD() {
         )
       })()}
 
+      {replay && <ReplayBar replay={replay} robots={Object.values(actors)} followId={playerId} />}
+
       {status === 'loading' && <div style={bannerStyle}>Deploying…</div>}
 
       <Notices />
 
       {/* Bottom: weapons · controls · pause/exit (the pause / result sheets carry their own actions) */}
-      {!(paused && fighting) && status !== 'over' && <div style={{ position: 'absolute', bottom: 16, left: 0, right: 0, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', padding: '0 18px', gap: 12 }}>
+      {!replay && !(paused && fighting) && status !== 'over' && <div style={{ position: 'absolute', bottom: 16, left: 0, right: 0, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', padding: '0 18px', gap: 12 }}>
         <div data-hud-ui style={{ pointerEvents: 'auto' }}><WeaponSlots player={player} /></div>
         <div style={{ fontSize: 11, color: 'rgb(var(--g-400))', textAlign: 'center', alignSelf: 'center', background: 'rgb(var(--g-900) / 0.6)', padding: '4px 10px', borderRadius: 8 }}>
           <b style={kb}>{keyName(keys.up)}{keyName(keys.left)}{keyName(keys.down)}{keyName(keys.right)}</b> drive · <b style={kb}>Mouse</b> aim · <b style={kb}>LMB</b> fire · <b style={kb}>RMB</b> melee · <b style={kb}>Esc</b> pause

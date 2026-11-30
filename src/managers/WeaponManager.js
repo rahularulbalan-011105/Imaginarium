@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { combatRandom } from '../combat/rng.js'
 import { physicsManager } from './physics/PhysicsManager.js'
 import { sceneManager } from './SceneManager.js'
 import { getWeapon } from '../combat/weaponRegistry.js'
@@ -590,13 +591,17 @@ class WeaponManager {
 }
 
 // Random direction within a `spreadDeg` cone around `dir`.
+//
+// Drawn from the MATCH SEED, not Math.random: where a pellet actually goes
+// decides who wins, so it has to come out the same when the match is replayed.
+// (Sparks, smoke and audio stay on Math.random — they change nothing.)
 function perturb(dir, spreadDeg) {
   if (spreadDeg <= 0) return dir.clone()
   const rad = (spreadDeg * Math.PI) / 180
   const up = Math.abs(dir.y) < 0.9 ? UP : new THREE.Vector3(1, 0, 0)
   const right = new THREE.Vector3().crossVectors(dir, up).normalize()
   const tup = new THREE.Vector3().crossVectors(right, dir).normalize()
-  const a = (Math.random() - 0.5) * rad, b = (Math.random() - 0.5) * rad
+  const a = combatRandom.spread('weapon', rad / 2), b = combatRandom.spread('weapon', rad / 2)
   return dir.clone().addScaledVector(right, Math.tan(a)).addScaledVector(tup, Math.tan(b)).normalize()
 }
 

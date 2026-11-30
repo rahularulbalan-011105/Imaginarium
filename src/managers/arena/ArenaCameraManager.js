@@ -82,6 +82,21 @@ export class ArenaCameraManager {
   get mode() { return this._mode }
 
   // Called each frame from CombatManager.step BEFORE effects.
+  /**
+   * Point the camera at a different robot — how a spectator (or someone
+   * watching a replay) switches between the two fighters. Re-runs the same
+   * size-scaling the rig gets at the start of a match, so framing stays right
+   * whichever robot you follow.
+   */
+  follow(robotId, robot = null) {
+    if (!robotId) return false
+    this._playerId = robotId
+    const sz = robot?.size
+    const k = sz ? Math.min(2.5, Math.max(1, Math.pow(robotSizeMetric(sz) / REF_ROBOT_SIZE, 0.75))) : 1
+    this._rig.configure(this._camera, robotId, CAMERA_MODES[this._mode], k)
+    return true
+  }
+
   update(dt) {
     if (!this._active || !this._playerId) return
     const body = physicsManager.getBody(this._playerId)

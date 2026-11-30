@@ -19,6 +19,9 @@ import { armorProfile, sideOfHit, SIDES } from '../combat/armorSides.js'
 import { computeMassProperties, comHeightFraction, stanceRatio } from '../combat/massProperties.js'
 import { floorSlabs, catchSlab, isRingOut, overPit, PIT_SIZE, PIT_INNER } from '../combat/arenaLayout.js'
 import { judgeScore, makeTelemetry } from '../combat/judge.js'
+import { combatRandom, newSeed } from '../combat/rng.js'
+import { ReplayRecorder, ReplayPlayer } from '../combat/replay.js'
+import { storageManager } from './StorageManager.js'
 import { trackEvent } from '../utils/utmTracking.js'
 import { arenaCameraManager } from './arena/ArenaCameraManager.js'
 import { arenaEnvironment } from './arena/ArenaEnvironment.js'
@@ -390,6 +393,23 @@ class CombatManager {
     this._tel = {}
     for (const id in this._actors) this._tel[id] = makeTelemetry()
     this._firing = {}
+    // One seed per match: everything in the simulation that draws a random
+    // number (weapon spread) comes off it, so a recorded match can be
+    // reasoned about and, in time, re-simulated.
+    this._seed = this._config?.seed || newSeed()
+    combatRandom.reset(this._seed)
+    this._recorder = new ReplayRecorder({
+      seed: this._seed,
+      robots: this._robots.map(r => ({ id: r.id, name: this._actors[r.id]?.name })),
+      meta: {
+        difficulty: this._config?.difficulty, playerId: this._playerId, enemyId: this._enemyId,
+        // How to stage this match again. A stock opponent is spawned fresh
+        // and gets a NEW id every time, so replaying by recorded id can
+        // never work — playback re-runs the same start and maps robots by
+        // order instead.
+        start: { ids: [...(this._config?.ids || [])], stock: !!this._config?.stock, opponentData: this._config?.opponentData || null },
+      },
+    })
 
     this._hideNonCombatants()
     this._bindKeys()
@@ -418,6 +438,8 @@ class CombatManager {
       status: 'fighting', actors, message: '',
       playerId: this._playerId, enemyId: this._enemyId, cameraMode: arenaCameraManager.mode,
     })
+
+    this._attachReplay()          // if this start was a replay, take the wheel
 
     this._last = performance.now()
     this._startAt = this._last
@@ -581,6 +603,97 @@ class CombatManager {
     return robot
   }
 
+  // ── Replay playback ─────────────────────────────────────────────────────────
+  // The arena, driven from a recording instead of from players. Robots are POSED
+  // from the frames rather than simulated, which is why a replay shows what
+  // actually happened rather than a re-run that drifts.
+
+  /**
+   * Play a recorded match. Starts the arena exactly as a live match does (so the
+   * venue, cameras and HUD are the real ones), then takes the wheel.
+   */
+  playReplay(bundle) {
+    if (!bundle?.frames?.length) return false
+    const start = bundle.meta?.start
+    if (!start?.ids?.length) return false
+    this._pendingReplay = bundle
+    // Stage the match exactly as it was started — including re-spawning a stock
+    // opponent — then _build() attaches the recording to the robots it made.
+    this.startArena(start.ids, {
+      difficulty: bundle.meta?.difficulty,
+      stock: start.stock,
+      opponentData: start.opponentData || undefined,
+    })
+    return true
+  }
+
+  /** Called from _build once the robots exist: bind the recording to them. */
+  _attachReplay() {
+    const bundle = this._pendingReplay
+    this._pendingReplay = null
+    if (!bundle) return
+    this._player = new ReplayPlayer(bundle)
+    // Recorded ids belong to a match that is over (and a stock bot is rebuilt
+    // with a new id), so map by ORDER: robot 0 to robot 0, robot 1 to robot 1.
+    this._player.idMap = {}
+    ;(bundle.robots || []).forEach((rec, i) => {
+      const live = this._robots[i]
+      if (live) this._player.idMap[rec.id] = live.id
+    })
+    this._replayName = (bundle.robots || []).map(r => r.name).join(' vs ')
+    this._recorder = null          // never record a replay of a replay
+    this._syncReplay()
+  }
+
+  get isReplay() { return !!this._player }
+
+  replayControl({ playing, speed, seek } = {}) {
+    const p = this._player
+    if (!p) return
+    if (typeof playing === 'boolean') { p.playing = playing; if (playing && p.t >= p.duration) p.seek(0) }
+    if (Number.isFinite(speed)) p.speed = Math.max(0.1, Math.min(4, speed))
+    if (Number.isFinite(seek)) { p.seek(seek); p.playing = p.playing && p.t < p.duration }
+    this._syncReplay()
+  }
+
+  /** Which robot the camera follows — the spectator's control. */
+  followRobot(robotId) {
+    const r = this._robots.find(x => x.id === robotId)
+    if (!r) return false
+    this._playerId = robotId
+    arenaCameraManager.follow?.(robotId, r)
+    useCombatStore.getState().sync({ playerId: robotId })
+    return true
+  }
+
+  _syncReplay() {
+    const p = this._player
+    if (!p) return
+    useCombatStore.getState().sync({
+      replay: { playing: p.playing, t: p.t, duration: p.duration, speed: p.speed, name: this._replayName || 'Replay' },
+    })
+  }
+
+  /** One frame of playback: advance, pose every robot, run the camera. */
+  _stepReplay(dt) {
+    const p = this._player
+    p.advance(dt)
+    const poses = p.sample()
+    if (poses) {
+      const byLive = {}
+      for (const recId in poses) byLive[p.idMap?.[recId] || recId] = poses[recId]
+      for (const r of this._robots) {
+        const s = byLive[r.id]
+        if (s) this._poseMeshes(r, s.p, s.q)
+      }
+    }
+    arenaCameraManager.update(dt)
+    arenaEnvironment.update(sceneManager.camera)
+    this._effects.step(dt)
+    this._syncReplay()
+    sceneManager.requestRender()
+  }
+
   // ── Per-frame simulation ────────────────────────────────────────────────────
   step() {
     if (!this._active) { if (this._over) this._stepAftermath(); return }
@@ -590,6 +703,9 @@ class CombatManager {
     this._last = now
     if (dt <= 0) return
     if (dt > 0.05) dt = 0.05
+    // A replay drives the arena from its recording — no inputs, no physics, no
+    // rules; what happened is already decided.
+    if (this._player) { this._stepReplay(dt); return }
     const elapsed = Math.floor((now - this._startAt - this._pausedFor) / 1000)
     const remaining = Math.max(0, MATCH_SECONDS - elapsed)
     if (elapsed !== useCombatStore.getState().elapsed) {
@@ -622,6 +738,7 @@ class CombatManager {
       if (input.flip) this._selfFlip(r, now)
       fireInputs[r.id] = { primary: !!input.primary, secondary: !!input.secondary }
       this._firing[r.id] = !!input.primary || !!input.secondary
+      ;(this._lastInput ||= {})[r.id] = input
     })
 
     // 2. Step the world ONCE, then resolve ram damage from contact events.
@@ -672,6 +789,15 @@ class CombatManager {
     this._checkRingOut()
     this._checkKnockout(dt)
     if (remaining <= 0) { this._endByJudges(elapsed); return }
+
+    // 2e. Record the frame. Poses are the truth in a replay (this build of
+    // Rapier promises no cross-machine determinism), inputs ride along.
+    this._recorder?.tick((now - this._startAt - this._pausedFor) / 1000, () => this._robots.map((r) => {
+      const b = physicsManager.getBody(r.bodyId)
+      if (!b) return null
+      const t = b.translation(), q = b.rotation()
+      return { id: r.id, p: t, r: q, in: this._lastInput?.[r.id] || null }
+    }).filter(Boolean))
 
     // 3. Read bodies back → update chassis lean/sway/suspension, then place meshes.
     for (const r of this._robots) {
@@ -1232,6 +1358,17 @@ class CombatManager {
       },
     })
     trackEvent('arena_over', { outcome, elapsed, method })
+
+    // Keep the replay. Every match is recorded, so nobody has to remember to
+    // press record before the one fight worth watching again.
+    if (this._recorder) {
+      const bundle = this._recorder.finish({ outcome, method, winnerName: winner ? this._actors[winner.id]?.name : null, elapsed })
+      this._recorder = null
+      this.lastReplay = bundle
+      storageManager.saveReplay(bundle)
+        .then(() => useCombatStore.getState().sync({ lastReplayId: bundle.id }))
+        .catch((e) => console.warn('[Combat] replay not saved:', e?.message || e))
+    }
     this._releaseInput()
     this.aim.visible = false; this.aim.impactVisible = false
     this._setCursorHidden(false)
@@ -1273,8 +1410,15 @@ class CombatManager {
 
   // Rigidly place every captured part from the body's pose (+ subtle visual lean/bob).
   _applyMesh(r, body) {
-    const P = body.translation()
-    const rot = body.rotation()
+    this._poseMeshes(r, body.translation(), body.rotation())
+  }
+
+  /**
+   * Place a robot's parts from a position + rotation. Split out of _applyMesh so
+   * replay playback can pose the same robot from a recorded frame, with no
+   * physics body behind it, and get identical results.
+   */
+  _poseMeshes(r, P, rot) {
     this._q.set(rot.x, rot.y, rot.z, rot.w)
     const lean = r._lean
     let q = this._q, bob = 0
@@ -1403,6 +1547,8 @@ class CombatManager {
     this._arena = arenaEnvironment.group
   }
 
+  _clearReplay() { this._player = null; this._replayName = null; useCombatStore.getState().sync({ replay: null }) }
+
   _clearArena() {
     for (const wid of this._wallIds) physicsManager.removeBody(wid)
     this._wallIds = []
@@ -1447,6 +1593,8 @@ class CombatManager {
     this._active = false
     this._over = false
     this._aftermath = false
+    this._clearReplay()
+    this._recorder = null
     window.removeEventListener('keydown', this._onKeyDown)
     window.removeEventListener('keyup', this._onKeyUp)
     window.removeEventListener('mousedown', this._onMouseDown)
