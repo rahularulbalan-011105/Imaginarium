@@ -55,3 +55,5 @@ release/
 /CONSTRUCTA PRESETS/
 /reports/
 /docs/analytics/
+.vercel
+.env*
