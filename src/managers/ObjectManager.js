@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import { createFieldGroup } from '../utils/fieldMesh.js'
+import { fieldOf, inkAt, INKS, MAT_TOP } from '../utils/fields.js'
 import { BufferGeometryLoader } from 'three'
 import { WHEEL_DEFAULTS, CASTER_DEFAULTS, WHEEL_TYRE_COLOR, CASTER_BALL_COLOR } from '../utils/wheels.js'
-import { createGeometry, createMaterial, applyBendDeform, createSpurGearGeometry, createWheelParts, createCasterParts, createBoltGroup, createScrewGroup, createFilletedBoxGeometry, createPartialFilletedBoxGeometry, createTextGeometry } from '../utils/geometryFactory.js'
+import { createGeometry, createMaterial, applyBendDeform, createSpurGearGeometry, createWheelParts, createMecanumParts, createCasterParts, createBoltGroup, createScrewGroup, createFilletedBoxGeometry, createPartialFilletedBoxGeometry, createTextGeometry } from '../utils/geometryFactory.js'
 import { createArduinoGroup, createSuboGroup, createEsp32Group, createMotorGroup, createMotorBOGroup, createMotorDCGroup, createLEDGroup, createServoGroup, createIRSensorGroup, createUltrasonicGroup, createBuzzerGroup, createGasSensorGroup, createOLEDGroup, createColorSensorGroup, createLDRGroup, createDHT11Group, createL298NGroup, createStepperGroup, createUln2003Group, createContinuousServoGroup, createEncoderMotorGroup, createPca9685Group, createGripperGroup } from '../utils/electronicsFactory.js'
 import { cloneModel, loadWeaponModel } from '../utils/modelLoader.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
@@ -63,7 +65,7 @@ function applyHoleStyle(object3d, obj) {
 // Wheel / caster geometry from the object's size fields, stamped with a key so
 // updateMesh rebuilds only when a size actually changes.
 const roundPartKey = (obj) => obj.type === 'wheel'
-  ? `w:${obj.wheelDiameter ?? WHEEL_DEFAULTS.wheelDiameter}:${obj.wheelWidth ?? WHEEL_DEFAULTS.wheelWidth}`
+  ? `w:${obj.wheelDiameter ?? WHEEL_DEFAULTS.wheelDiameter}:${obj.wheelWidth ?? WHEEL_DEFAULTS.wheelWidth}:${obj.wheelStyle === 'mecanum' ? `m${obj.rollerHand ?? 'A'}` : ''}`
   : `c:${obj.casterHeight ?? CASTER_DEFAULTS.casterHeight}:${obj.casterBall ?? CASTER_DEFAULTS.casterBall}`
 // mesh → simpler geometry to draw its selection outline from (wheel tyre: the
 // smooth ring, not every tread-block edge). A WeakMap, not userData: three.js
@@ -80,12 +82,16 @@ const _outlineGeo = new WeakMap()
 // userData.colorKey / defaultColor / fixedMaterial tell updateMesh's colour pass
 // to treat a part differently from obj.color / obj.material.
 const roundParts = (obj) => obj.type === 'wheel'
-  ? createWheelParts({ diameter: obj.wheelDiameter ?? WHEEL_DEFAULTS.wheelDiameter, width: obj.wheelWidth ?? WHEEL_DEFAULTS.wheelWidth })
+  ? (obj.wheelStyle === 'mecanum'      // mecanum: rollers instead of a tyre (utils/mecanum.js)
+    ? createMecanumParts({ diameter: obj.wheelDiameter ?? WHEEL_DEFAULTS.wheelDiameter, width: obj.wheelWidth ?? WHEEL_DEFAULTS.wheelWidth, hand: obj.rollerHand ?? 'A' })
+    : createWheelParts({ diameter: obj.wheelDiameter ?? WHEEL_DEFAULTS.wheelDiameter, width: obj.wheelWidth ?? WHEEL_DEFAULTS.wheelWidth }))
   : createCasterParts({ height: obj.casterHeight ?? CASTER_DEFAULTS.casterHeight, ball: obj.casterBall ?? CASTER_DEFAULTS.casterBall })
 const ROUND_PART_SPECS = {
   wheel: [
     { part: 'tyre', colorKey: 'tyreColor', defaultColor: WHEEL_TYRE_COLOR, fixedMaterial: 'standard', outline: 'tyreOutline' },
     { part: 'rim' },
+    // mecanum only: the grey hub bushing (a plain wheel's hub is part of its rim)
+    { part: 'hub', colorKey: 'hubColor', defaultColor: '#b8bcc3', fixedMaterial: 'standard' },
   ],
   caster: [
     { part: 'body' },
@@ -93,9 +99,16 @@ const ROUND_PART_SPECS = {
   ],
 }
 function buildRoundGroup(obj) {
-  const geos = roundParts(obj)
   const g = new THREE.Group()
+  fillRoundGroup(g, obj, roundParts(obj))
+  g.userData._roundKey = roundPartKey(obj)
+  g.userData.shapeVersion = 0
+  return g
+}
+// One mesh per part this shape has (a plain wheel has no separate hub).
+function fillRoundGroup(g, obj, geos) {
   for (const spec of ROUND_PART_SPECS[obj.type]) {
+    if (!geos[spec.part]) continue
     const color = spec.colorKey ? (obj[spec.colorKey] ?? spec.defaultColor) : obj.color
     const m = new THREE.Mesh(geos[spec.part], createMaterial(color, spec.fixedMaterial ?? obj.material))
     m.userData.roundPart = spec.part
@@ -105,9 +118,6 @@ function buildRoundGroup(obj) {
     m.castShadow = true; m.receiveShadow = true
     g.add(m)
   }
-  g.userData._roundKey = roundPartKey(obj)
-  g.userData.shapeVersion = 0
-  return g
 }
 
 const ELECTRONICS  = new Set(['arduino', 'subo', 'esp32', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'ir_sensor', 'ultrasonic', 'buzzer', 'oled', 'gas_sensor', 'color_sensor', 'ldr_sensor', 'dht11', 'l298n', 'stepper', 'uln2003', 'servo_cr', 'motor_enc', 'pca9685', 'gripper'])
@@ -200,6 +210,9 @@ class ObjectManager {
       object3d = createContinuousServoGroup()  // servo body, spins like a motor (utils/continuousServo.js)
     } else if (obj.type === 'stepper') {
       object3d = createStepperGroup()  // 28BYJ-48 (utils/stepper.js has the logic)
+    } else if (obj.type === 'field') {
+      object3d = createFieldGroup(obj)  // test field: printed mat + walls (utils/fields.js)
+      object3d.userData.fieldKind = obj.fieldKind
     } else if (obj.type === 'gripper') {
       object3d = createGripperGroup()  // servo claw (utils/gripper.js, managers/GripperSystem.js)
     } else if (obj.type === 'pca9685') {
@@ -359,7 +372,7 @@ class ObjectManager {
     // Colour + material apply to ALL non-electronics objects — including attached
     // wheels and CSG/boolean results (these were previously skipped, which is why
     // recolouring them did nothing).
-    if (!ELECTRONICS.has(obj.type)) {
+    if (!ELECTRONICS.has(obj.type) && obj.type !== 'field') {   // a field keeps its printed mat + wall paint
       o.traverse(child => {
         if (!child.isMesh || !child.material?.color) return
         // A sub-part may take its colour from another field (wheel tyre →
@@ -395,7 +408,14 @@ class ObjectManager {
       if ((obj.type === 'wheel' || obj.type === 'caster') && o.isGroup && o.userData._roundKey !== roundPartKey(obj)) {
         const parts = roundParts(obj)
         const specs = ROUND_PART_SPECS[obj.type]
-        for (const c of o.children) {
+        // a different set of parts (plain ↔ mecanum): rebuild the meshes, not just their shapes
+        const have = o.children.map((c) => c.userData.roundPart).filter(Boolean).sort().join()
+        const want = specs.map((sp) => sp.part).filter((k) => parts[k]).sort().join()
+        if (have !== want) {
+          for (const c of [...o.children]) if (c.userData.roundPart) { o.remove(c); c.geometry.dispose() }
+          fillRoundGroup(o, obj, parts)
+        }
+        else for (const c of o.children) {
           const g = parts[c.userData.roundPart]
           if (!g) continue
           c.geometry.dispose()
@@ -746,40 +766,93 @@ class ObjectManager {
     else                       m.clear()   // 'clear' / 'init'
   }
 
-  // Distance (scene units) to the nearest obstacle in FRONT of a sensor — within a
-  // cone around the sensor's local +Z (its "face"), so things to the side or behind
-  // are ignored, like a real IR / ultrasonic beam. Aim the sensor with the blue (Z)
-  // gizmo arrow. Only physical SHAPES count (electronics / arena / the sensor's own
-  // bonded assembly are excluded). Returns null if nothing is in the beam.
+  // Distance (scene units) to the nearest obstacle in FRONT of a sensor, or null.
+  // The beam points along the sensor's local +Z (its "face" — aim it with the blue
+  // gizmo arrow): a fan of rays across ±15° (an HC-SR04's spread) cast at the real
+  // bounding boxes, so a long wall met at an angle is seen where the beam hits it.
+  // Only physical SHAPES count (electronics / arena / the sensor's own bonded
+  // assembly are excluded); a test field counts by its walls.
   senseDistance(sensorId, maxUnits = 200) {
     const mesh = this.objects.get(sensorId)
     if (!mesh || !this.scene) return null
     mesh.updateMatrixWorld(true)
     const origin = mesh.getWorldPosition(new THREE.Vector3())
     const quat   = mesh.getWorldQuaternion(new THREE.Quaternion())
-    const fwd    = new THREE.Vector3(0, 0, 1).applyQuaternion(quat).normalize()
-    const CONE_COS = Math.cos(THREE.MathUtils.degToRad(35))   // 35° half-angle beam
-
+    const rays = []
+    for (const yaw of [-15, -7.5, 0, 7.5, 15]) for (const pitch of [-6, 0, 6]) {
+      if (pitch && Math.abs(yaw) > 7.5) continue
+      const d = new THREE.Vector3(0, 0, 1)
+        .applyAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(pitch))
+        .applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(yaw))
+        .applyQuaternion(quat).normalize()
+      rays.push(new THREE.Ray(origin, d))
+    }
     const exclude = new Set(assemblyMembers(sensorId))   // self + bonded/attached parts
-    const box = new THREE.Box3()
-    const center = new THREE.Vector3()
-    const dir = new THREE.Vector3()
+    // While a robot is simulated, every part of it sits under the drive root — a
+    // sensor never sees its own robot, bonded or just placed on the chassis (a
+    // sideways sonar over the plate used to read 0 cm).
+    const rootOf = (o) => { for (let n = o; n; n = n.parent) if (n.userData?.isDriveRoot) return n; return null }
+    const ownRobot = rootOf(mesh)
+    const box = new THREE.Box3(), hit = new THREE.Vector3()
     let best = Infinity
+    const test = (m) => {
+      box.setFromObject(m)
+      if (box.isEmpty()) return
+      if (box.containsPoint(origin)) { best = 0; return }
+      if (box.distanceToPoint(origin) >= best) return
+      for (const r of rays) if (r.intersectBox(box, hit)) best = Math.min(best, hit.distanceTo(origin))
+    }
     for (const [id, m] of this.objects) {
       if (exclude.has(id) || m.userData?.isArena || m.userData?.isBattleProxy) continue
+      if (ownRobot && rootOf(m) === ownRobot) continue
       if (ELECTRONICS.has(m.userData?.type)) continue
-      box.setFromObject(m)
-      if (box.isEmpty()) continue
-      const d = box.distanceToPoint(origin)   // 0 if origin is inside the box
-      if (d >= best) continue
-      if (d > 0.001) {
-        // Reject objects outside the forward cone (direction to the object's centre).
-        dir.copy(box.getCenter(center)).sub(origin).normalize()
-        if (dir.dot(fwd) < CONE_COS) continue
-      }
-      best = d
+      // a test field: only its walls stand up (the mat lies on the floor)
+      if (m.userData?.isField) { for (const w of m.userData.fieldWalls) test(w); continue }
+      test(m)
     }
     return (best === Infinity || best > maxUnits) ? null : best
+  }
+
+  /**
+   * A downward-looking IR sensor: what's on the floor under it.
+   * @returns null when the sensor doesn't face down (it's an obstacle sensor),
+   *          else { reflectance 0…1, height above the floor (scene units) } —
+   *          a printed test-field mat when one is under it, else the plain floor.
+   */
+  senseFloor(sensorId) {
+    const mesh = this.objects.get(sensorId)
+    if (!mesh) return null
+    mesh.updateMatrixWorld(true)
+    const q = mesh.getWorldQuaternion(new THREE.Quaternion())
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q)
+    if (fwd.y > -0.7) return null                       // not looking at the floor
+    return this.floorUnder(sensorId)
+  }
+
+  /**
+   * What's on the floor straight under a part, whichever way it faces (the
+   * colour sensor and LDR read the floor below them).
+   * @returns { ink (null = plain floor), reflectance 0…1, height above it (scene units) } or null
+   */
+  floorUnder(sensorId) {
+    const mesh = this.objects.get(sensorId)
+    if (!mesh) return null
+    mesh.updateMatrixWorld(true)
+    const p = mesh.getWorldPosition(new THREE.Vector3())
+    let best = null
+    for (const [, m] of this.objects) {
+      if (!m.userData?.isField) continue
+      const field = fieldOf({ fieldKind: m.userData.fieldKind })
+      if (!field) continue
+      m.updateMatrixWorld(true)
+      const local = p.clone().applyMatrix4(m.matrixWorld.clone().invert())
+      const ink = inkAt(field, local.x, local.z)
+      if (ink == null) continue
+      const top = new THREE.Vector3(local.x, MAT_TOP, local.z).applyMatrix4(m.matrixWorld).y
+      if (!best || top > best.top) best = { ink, reflectance: INKS[ink].r, top }
+    }
+    const floor = best ?? { ink: null, reflectance: INKS.floor.r, top: 0 }  // the plain grey-white floor
+    return { ink: floor.ink, reflectance: floor.reflectance, height: p.y - floor.top }
   }
 
   // Get the current world-space position of any mesh (attached or not).

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { simulationManager } from '../managers/SimulationManager.js'
 import { objectManager } from '../managers/ObjectManager.js'
+import { classifyColor } from '../arduino/sensorSim.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useElectronicsStore, SENSOR_TYPES } from '../stores/electronicsStore.js'
@@ -405,7 +406,7 @@ export default function DrivePanel() {
 }
 
 // Live input control for a sensor — drives what digitalRead/analogRead/pulseIn return.
-// In Auto mode IR/ultrasonic are read-only (driven by scene raycast); gas is always manual.
+// In Auto mode IR/ultrasonic/LDR/colour are read-only (measured from the scene); gas is always manual.
 // Honest real-time indicator: appears only when this computer can't keep the
 // simulation at real speed (frames too slow → physics catch-up is capped → slow
 // motion). Polls DriveManager at 2 Hz; no per-frame React work.
@@ -431,7 +432,14 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
     return (
       <div className="flex flex-col">
         <div className="text-[9px] text-gray-500 mb-0.5">🔆 {obj.name} · <span className="text-yellow-300 font-mono">{raw}</span> <span className="text-gray-600">(0–1023)</span></div>
-        <input type="range" min="0" max="1023" value={raw} onChange={e => onChange(+e.target.value)} className="w-36 accent-yellow-500" />
+        {auto ? (
+          // measured from the scene: the floor under it when mounted low, else room light
+          <div className="w-36 h-2 rounded bg-gray-800 overflow-hidden" title="Auto: the floor under it when mounted low (≤ 15 cm), else room light">
+            <div className="h-full bg-yellow-400" style={{ width: `${(raw / 1023) * 100}%` }} />
+          </div>
+        ) : (
+          <input type="range" min="0" max="1023" value={raw} onChange={e => onChange(+e.target.value)} className="w-36 accent-yellow-500" />
+        )}
       </div>
     )
   }
@@ -462,29 +470,35 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
     ]
     return (
       <div className="flex flex-col">
-        <div className="text-[9px] text-gray-500 mb-0.5">🎨 {obj.name} · <span className="font-mono" style={{ color: `rgb(${rgb.r},${rgb.g},${rgb.b})` }}>■</span></div>
-        <div className="flex gap-1 flex-wrap">
+        <div className="text-[9px] text-gray-500 mb-0.5">🎨 {obj.name} · <span className="font-mono" style={{ color: `rgb(${rgb.r},${rgb.g},${rgb.b})` }}>■</span>
+          {' '}<span className="text-gray-300 font-semibold">{classifyColor(rgb)}</span>
+          <span className="text-gray-600 font-mono"> {rgb.r},{rgb.g},{rgb.b}</span></div>
+        {!auto && <div className="flex gap-1 flex-wrap">
           {swatches.map(([name, r, g, b]) => (
             <button key={name} title={name} onClick={() => setValue(`${obj.id}:rgb`, { r, g, b })}
               className="w-5 h-5 rounded border border-gray-600 hover:scale-110 transition-transform" style={{ background: `rgb(${r},${g},${b})` }} />
           ))}
-        </div>
+        </div>}
       </div>
     )
   }
   if (obj.type === 'ir_sensor') {
     const on = !!value
+    // facing the floor → a line sensor; facing forward → an obstacle sensor
+    const line = (values?.[`${obj.id}:mode`] ?? (objectManager.senseFloor(obj.id) ? 'line' : 'obstacle')) === 'line'
+    const label = line ? (on ? '⬛ Black line' : '⬜ White floor') : (on ? 'Object detected' : 'Clear')
+    const out = line ? (on ? 'HIGH' : 'LOW') : (on ? 'LOW' : 'HIGH')
     return (
       <div className="flex flex-col">
-        <div className="text-[9px] text-gray-500 mb-0.5">👁 {obj.name}</div>
+        <div className="text-[9px] text-gray-500 mb-0.5">👁 {obj.name} · <span className="font-mono text-gray-300">OUT {out}</span></div>
         {auto ? (
-          <div className={`px-2 py-1 rounded text-[10px] font-semibold ${on ? 'bg-green-700 text-white' : 'bg-gray-800 text-gray-500'}`}>
-            {on ? 'Object detected' : 'Clear'}
+          <div className={`px-2 py-1 rounded text-[10px] font-semibold ${on ? (line ? 'bg-gray-950 text-white border border-gray-600' : 'bg-green-700 text-white') : 'bg-gray-800 text-gray-400'}`}>
+            {label}
           </div>
         ) : (
           <button onClick={() => onChange(on ? 0 : 1)}
             className={`px-2 py-1 rounded text-[10px] font-semibold transition-colors ${on ? 'bg-green-700 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>
-            {on ? 'Object detected' : 'Clear (no object)'}
+            {label}
           </button>
         )}
       </div>

@@ -4,6 +4,7 @@ import { crMotorSpeed } from '../utils/continuousServo.js'
 import { encoderWiring, outputRpm, stepRpm, quadCount, UNO_INTERRUPT_PINS } from '../utils/encoderMotor.js'
 import { ratioOf } from '../utils/gearMotor.js'
 import { pcaWiring, pulseToAngle, hex, SERVO_MAX_HZ } from '../utils/pca9685.js'
+import { BLACK_BELOW, SENSE_MAX_HEIGHT, colorSeen, ldrSeen, LDR_DARK_BELOW } from '../utils/fields.js'
 
 // Parts that take a servo signal: servos, continuous servos, and the gripper's servo.
 const SERVO_LIKE = new Set(['servo', 'servo_cr', 'gripper'])
@@ -108,6 +109,9 @@ class SimulationManager {
     this._onServoAngle    = null
     this._onRuntimeError  = null
     this._onSerialOut     = null
+    // Simulated time (ms) while a robot is simulated — DriveManager advances it
+    // each frame; null otherwise. The sketch's delay()/millis() run on it.
+    this.simTimeMs        = null
     this._onOled          = null
     this._onBuzzer        = null
     this._audio           = null
@@ -358,23 +362,66 @@ class SimulationManager {
     // which Run button launched the sim (Code tab or Simulate bar).
     const _store  = () => useElectronicsStore.getState()
     const _report = (id, v) => { const st = _store(); if (st.sensorValues[id] !== v) st.setSensorValue(id, v) }
-    // Reading in display units: ultrasonic → cm, ir → 0|1, gas → 0-1023.
+    // Reading in display units: ultrasonic → cm, ir → 0|1 (1 = sees something:
+    // an object in front, or a black line under it), gas → 0-1023.
+    //
+    // An IR module is one of two sensors depending on how it's MOUNTED:
+    //   facing the floor → a line sensor (TCRT5000): it reads the floor under it
+    //     — a test field's printed mat (utils/fields.js) or the plain floor.
+    //     Black (or mounted too high to get light back) = no reflection.
+    //   facing forward   → an obstacle sensor (FC-51): anything within ~30 cm.
+    const IR_MAX_HEIGHT = SENSE_MAX_HEIGHT   // scene units: higher than this a line sensor gets no reflection back
+    const _irFloor = (s) => objectManager.senseFloor(s.id)
     const _read = (s) => {
       const st = _store()
       if (s.type === 'gas_sensor') return st.sensorValues[s.id] ?? 0   // gas: always manual
+      // LDR: the floor's brightness when mounted low, else room light (utils/fields.js).
+      if (s.type === 'ldr_sensor') {
+        if (st.autoSense) { const v = ldrSeen(objectManager.floorUnder(s.id)); _report(s.id, v); return v }
+        return st.sensorValues[s.id] ?? 512
+      }
+      // Colour sensor: the colour printed on the floor under it (read through the
+      // ColorSensor library, which takes <id>:rgb from the store). As an analog
+      // value it gives its overall brightness.
+      if (s.type === 'color_sensor') {
+        const key = `${s.id}:rgb`
+        if (st.autoSense) {
+          const c = colorSeen(objectManager.floorUnder(s.id)), old = st.sensorValues[key]
+          if (!old || old.r !== c.r || old.g !== c.g || old.b !== c.b) st.setSensorValue(key, c)
+        }
+        const c = _store().sensorValues[key] ?? { r: 120, g: 90, b: 60 }
+        return Math.round(((c.r + c.g + c.b) / 3) * (1023 / 255))
+      }
+      if (s.type === 'ir_sensor') {
+        const floor = _irFloor(s), mode = floor ? 'line' : 'obstacle'
+        if (st.sensorValues[`${s.id}:mode`] !== mode) st.setSensorValue(`${s.id}:mode`, mode)
+        if (st.autoSense) {
+          if (floor) { const v = (floor.height > IR_MAX_HEIGHT || floor.reflectance < BLACK_BELOW) ? 1 : 0; _report(s.id, v); return v }
+          const d = objectManager.senseDistance(s.id)
+          const v = (d != null && d * 5 <= 30) ? 1 : 0; _report(s.id, v); return v
+        }
+        return st.sensorValues[s.id] ?? 0
+      }
       if (st.autoSense) {
         const d  = objectManager.senseDistance(s.id)        // scene units, or null
         const cm = d == null ? null : Math.round(d * 5)     // 1 scene unit = 5 cm
         if (s.type === 'ultrasonic') { const v = cm == null ? 400 : Math.min(400, cm); _report(s.id, v); return v }
-        if (s.type === 'ir_sensor')  { const v = (cm != null && cm <= 30) ? 1 : 0;     _report(s.id, v); return v }
       }
       return st.sensorValues[s.id] ?? (s.type === 'ultrasonic' ? 100 : 0)
+    }
+    // The module's OUT pin, like the real boards: a line sensor is HIGH over
+    // black (no reflection), LOW over white; an obstacle sensor is active LOW —
+    // LOW when something is in front, HIGH when clear.
+    const _irOut = (s) => {
+      const seen = _read(s) ? 1 : 0
+      return _store().sensorValues[`${s.id}:mode`] === 'line' ? seen : 1 - seen
     }
     const digitalRead = (pin) => {
       const s = sensorMap[pin]
       if (s) {
-        if (s.type === 'ir_sensor')  return _read(s) ? 1 : 0
+        if (s.type === 'ir_sensor')  return _irOut(s)
         if (s.type === 'gas_sensor') return (_read(s) > 512) ? 1 : 0    // DO threshold
+        if (s.type === 'ldr_sensor') return (_read(s) < LDR_DARK_BELOW) ? 1 : 0   // DO: HIGH in the dark
         return 0
       }
       // SUBO on-board push buttons (GPIO 47 = right, 1 = left). Real hardware
@@ -395,8 +442,8 @@ class SimulationManager {
       const s = sensorMap[pin]
       if (!s) return 0
       const full = adcFull()
+      if (s.type === 'ir_sensor') return _irOut(s) ? full : 0     // its OUT pin is digital
       const v = _read(s)
-      if (s.type === 'ir_sensor') return v ? full : 0
       const scaled = this._board === 'esp32' ? v * (4095 / 1023) : v
       return Math.max(0, Math.min(full, Math.round(scaled)))   // gas / generic analog
     }
@@ -831,6 +878,7 @@ class SimulationManager {
       quad[id] = { a: w.pinA ?? -1, b: w.pinB ?? -1, count: quadCount(st.revs) }
     }
     return {
+      clock: this.simTimeMs,
       quad, uno: this._board === 'arduino',
       aread, dread, pulse, lib, enc, touch,
       imu: roboticsHardware.imu() ?? null,

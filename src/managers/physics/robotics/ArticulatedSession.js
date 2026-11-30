@@ -8,6 +8,7 @@
 //          or standing balance) → runtime.advance(dt) → sync render → debug.
 //   exit:  remove bodies, put every mesh back EXACTLY where it was authored.
 import * as THREE from 'three'
+import { obstacleBoxesOf } from '../../../utils/fieldMesh.js'
 import { RoboticsRuntime } from './RoboticsRuntime.js'
 import { buildGraphFromScene } from './sceneGraph.js'
 import { validateGraph } from './PhysicsGraph.js'
@@ -135,9 +136,8 @@ export class ArticulatedSession {
       if (o.loose) continue                         // a loose part is a gripper target, not an obstacle
       const m = this.objectMgr.getMesh(o.id)
       if (!m) continue
-      const box = new THREE.Box3().setFromObject(m)
-      const c = box.getCenter(new THREE.Vector3()), h = box.getSize(new THREE.Vector3()).multiplyScalar(0.5)
-      this._obstacles.push(this.runtime.addStaticBox(c, h, o.physics?.material ?? 'wood'))
+      // one box per part — or per wall of a test field (utils/fieldMesh.js)
+      for (const { center, half } of obstacleBoxesOf(m)) this._obstacles.push(this.runtime.addStaticBox(center, half, o.physics?.material ?? 'wood'))
     }
 
     // Render: one group per link, posed from its body; meshes keep their offset.

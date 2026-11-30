@@ -7,6 +7,7 @@ import { usePhysicsStore } from '../stores/physicsStore.js'
 import Icon from './ui/Icon.jsx'
 import { trackEvent } from '../utils/utmTracking.js'
 import { useSceneStore } from '../stores/sceneStore.js'
+import TestFieldPanel from './TestFieldPanel.jsx'
 // Lazy: the ESP32 section is only mounted when the scene actually has a board.
 const Esp32Panel = lazy(() => import('./Esp32Panel.jsx'))
 
@@ -105,6 +106,9 @@ export default function SimulationPanel() {
           Gravity: {gravity.toFixed(2)} m/s²
         </div>
       </div>
+
+      {/* ── Test field: line tracks, obstacle course, maze, sumo ring ───────── */}
+      <TestFieldPanel />
 
       {/* ── ESP32 (only when the scene has one) ───────────────────────────── */}
       {hasEsp32 && (

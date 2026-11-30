@@ -67,17 +67,23 @@ export function readColorRGB(store, id) {
   return { ...DEFAULTS.rgb }
 }
 
-// Classify an RGB triple into the nearest named colour (like a TCS3200 demo).
-const NAMED = [
-  ['Red',     255,   0,   0], ['Green',     0, 255,   0], ['Blue',    0,   0, 255],
-  ['Yellow',  255, 255,   0], ['Cyan',      0, 255, 255], ['Magenta', 255, 0, 255],
-  ['White',   255, 255, 255], ['Black',     0,   0,   0], ['Orange',  255, 140, 0],
-]
+// Classify an RGB triple into a named colour by its HUE, so a patch keeps its
+// name when it's lit more or less brightly (the sensor a little higher or
+// lower). Mirrors ColorSensor::readColor() in libraries/ColorSensor line for line.
 export function classifyColor({ r, g, b }) {
-  let best = 'Unknown', bestDist = Infinity
-  for (const [name, nr, ng, nb] of NAMED) {
-    const d = (nr - r) ** 2 + (ng - g) ** 2 + (nb - b) ** 2
-    if (d < bestDist) { bestDist = d; best = name }
-  }
-  return best
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b)
+  if (mx < 80) return 'Black'                        // too little light back
+  if (mx - mn < mx * 0.25) return 'White'            // no strong tint (white / grey)
+  let h                                              // hue, 0…360°
+  if (mx === r) h = (60 * (g - b)) / (mx - mn)
+  else if (mx === g) h = 120 + (60 * (b - r)) / (mx - mn)
+  else h = 240 + (60 * (r - g)) / (mx - mn)
+  if (h < 0) h += 360
+  if (h < 15 || h >= 330) return 'Red'
+  if (h < 40) return 'Orange'
+  if (h < 70) return 'Yellow'
+  if (h < 165) return 'Green'
+  if (h < 195) return 'Cyan'
+  if (h < 260) return 'Blue'
+  return 'Magenta'
 }

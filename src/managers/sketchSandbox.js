@@ -56,24 +56,61 @@ var IN = { aread:{}, dread:{}, pulse:{}, enc:{}, lib:{}, imu:null, battery:null,
            touch:{}, ctrl:{}, wifi:null, ble:null, net:null, serialIn:'' };
 var RUNNING = true;
 var send = function (f, a) { try { parent.postMessage({ t:'out', f:f, a:a }, '*') } catch (e) {} };
+// setup() waits for the first sensor snapshot, so the sketch's very first
+// reading is a real one (not an empty "nothing wired" value). Never longer than 500 ms.
+var __gotIn = null;
+var __firstIn = new Promise(function (res) { __gotIn = res; setTimeout(res, 500) });
+// Alive signal once a second. A sketch waiting in delay() keeps sending it (a
+// 10-second delay is not a hang); a loop that never yields starves this timer,
+// so the parent's watchdog still catches a real hang.
+if (typeof setInterval === 'function') setInterval(function () { try { parent.postMessage({ t: 'beat' }, '*') } catch (e) {} }, 1000);
 addEventListener('message', function (e) {
   var d = e.data;
   if (!d) return;
-  if (d.t === 'in') { IN = d.s; __encStep(); }
-  else if (d.t === 'stop') { RUNNING = false; }
+  if (d.t === 'in') { IN = d.s; __encStep(); if (__gotIn) { __gotIn(); __gotIn = null } __wake(); }
+  else if (d.t === 'stop') { RUNNING = false; __wake(); }
 });
 
 // ── timing ────────────────────────────────────────────────────────────────
+// While a robot is simulated, IN.clock is SIMULATED time (ms) and delay() /
+// millis() run on it: a computer that can't keep up slows the sketch down with
+// the robot, so a timed move goes as far as on real hardware. Without a robot
+// (IN.clock null) they run on the wall clock, as before.
+var __waiters = [];
+var __wake = function () {
+  if (!__waiters.length) return;
+  var c = IN.clock, keep = [];
+  for (var i = 0; i < __waiters.length; i++) {
+    var w = __waiters[i];
+    if (!RUNNING) w.rej(new Error('stopped'));
+    else if (c == null || c >= w.until) w.res();     // done (or the simulation ended: carry on)
+    else keep.push(w);
+  }
+  __waiters = keep;
+};
 var delay = function (ms) {
   return new Promise(function (res, rej) {
     if (!RUNNING) { rej(new Error('stopped')); return }
-    setTimeout(function () { RUNNING ? res() : rej(new Error('stopped')) }, Math.max(1, Number(ms) || 0));
+    ms = Math.max(1, Number(ms) || 0);
+    if (IN.clock != null) { __waiters.push({ until: IN.clock + ms, res: res, rej: rej }); return }
+    setTimeout(function () { RUNNING ? res() : rej(new Error('stopped')) }, ms);
   });
 };
 var __yield = function () { return new Promise(function (r) { setTimeout(r, 0) }) };
 var delayMicroseconds = function () {};
-var millis = function () { return Math.round(performance.now()) };
-var micros = function () { return Math.round(performance.now() * 1000) };
+// one continuous time line: switching between the two clocks never jumps back
+var __src = 'wall', __off = 0, __last = 0;
+var __now = function () {
+  var src = IN.clock == null ? 'wall' : 'sim';
+  var raw = src === 'sim' ? IN.clock : performance.now();
+  if (src !== __src) { __off = __last - raw; __src = src }
+  var t = raw + __off;
+  if (t < __last) t = __last;
+  __last = t;
+  return t;
+};
+var millis = function () { return Math.round(__now()) };
+var micros = function () { return Math.round(__now() * 1000) };
 
 // ── pins: writes go out, reads come from the snapshot ─────────────────────
 var pinMode = function () {};
@@ -539,6 +576,7 @@ ${consts}
 ${userJs}
 (async function () {
   try {
+    await __firstIn;
     if (typeof setup === 'function') await setup();
     var beat = 0;
     while (RUNNING) {
