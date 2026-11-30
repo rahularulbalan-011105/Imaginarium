@@ -56,6 +56,7 @@ export const useSceneStore = create((set, get) => ({
       : type === 'stepper'                ? { x: -12 - count * 5, y: 0,   z: -3 }
       : SENSOR_TYPES.includes(type)       ? { x: count * 4 - 6, y: 1.2,  z: -9 }
       // Wheel / caster: resting ON the grid (y = half their height), side by side.
+      : type === 'field'                  ? { x: 0, y: 0, z: 0 }   // a test field lies on the floor, centred
       : type === 'wheel'                  ? { x: count * 2 + 6, y: WHEEL_DEFAULTS.wheelDiameter / 2, z: 4 }
       : type === 'caster'                 ? { x: count * 3 + 6, y: CASTER_DEFAULTS.casterHeight / 2, z: 8 }
       // Primitives: step each new same-type shape along X so two of a kind (e.g.

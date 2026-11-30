@@ -14,11 +14,40 @@ import { ENCODER_EXAMPLE_SKETCH } from '../utils/encoderMotor.js'
 import { PCA_EXAMPLE_SKETCH } from '../utils/pca9685.js'
 import { GRIPPER_EXAMPLE_SKETCH, GRIPPER_ARM_SKETCH } from '../utils/gripper.js'
 import { MECANUM_EXAMPLE_SKETCH } from '../utils/mecanum.js'
+import { LINE_FOLLOWER_SKETCH, OBSTACLE_AVOIDER_SKETCH, COLOR_PATCH_SKETCH, LDR_EDGE_SKETCH, ULTRASONIC_AVOIDER_SKETCH, SUMO_EDGE_SKETCH, MAZE_WALL_SKETCH } from '../utils/fields.js'
 
 const TEMPLATES = [
   {
     label: 'L298N: 2 motors',
     code: L298N_EXAMPLE_SKETCH,
+  },
+  {
+    label: 'Line follower (2 IR sensors)',
+    code: LINE_FOLLOWER_SKETCH,
+  },
+  {
+    label: 'Obstacle avoider (3 IR)',
+    code: OBSTACLE_AVOIDER_SKETCH,
+  },
+  {
+    label: 'Obstacle avoider (ultrasonic)',
+    code: ULTRASONIC_AVOIDER_SKETCH,
+  },
+  {
+    label: 'Sumo: stay in the ring (2 IR)',
+    code: SUMO_EDGE_SKETCH,
+  },
+  {
+    label: 'Maze solver (2 ultrasonic)',
+    code: MAZE_WALL_SKETCH,
+  },
+  {
+    label: 'Colour patches (colour sensor)',
+    code: COLOR_PATCH_SKETCH,
+  },
+  {
+    label: 'LDR edge follower (1 light sensor)',
+    code: LDR_EDGE_SKETCH,
   },
   {
     label: 'Mecanum robot: forward, sideways, turn',

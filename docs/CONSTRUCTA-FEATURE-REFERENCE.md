@@ -451,8 +451,8 @@ pin AND that passes `isSensorPowered` — the sensor's `VCC` must reach a supply
 VCC/*_V`, `isSupplyPinName` `:204`) and `GND` must reach a ground rail (`GND\d*/G/*_G`,
 `isGroundPinName` `:209`). Missing power or ground → dead hardware (`electronicsStore.js:216-228`).
 
-`classifyColor` snaps an RGB triple to the nearest of 9 named colours (Red/Green/Blue/Yellow/Cyan/
-Magenta/White/Black/Orange) by squared distance (`sensorSim.js:71-83`).
+`classifyColor` names an RGB triple by its hue (Red/Orange/Yellow/Green/Cyan/Blue/Magenta), or Black (too dark) /
+White (no strong tint), so a patch keeps its name at any brightness; `ColorSensor::readColor()` uses the same rule (`sensorSim.js`).
 
 ### SUBO API + motor shims injected into sketches (`SimulationManager.js`)
 `SuboMatrixInit`, `setAllLED`, `setSingleLED`, `playLEDSeq`, `stripclear`, `playTone`,
