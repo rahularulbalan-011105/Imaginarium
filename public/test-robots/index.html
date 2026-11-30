@@ -107,5 +107,6 @@ function appBase() {
   return /^https?:/.test(location.protocol) && i >= 0 ? location.href.slice(0, i + 1) : LIVE
 }
 const base = appBase()
-for (const a of document.querySelectorAll('a.open')) a.href = base + '#share=' + a.dataset.payload
+// ?app=1: the live site sends every visit without it to the landing page (index.html's landing gate)
+for (const a of document.querySelectorAll('a.open')) a.href = base + '?app=1#share=' + a.dataset.payload
 </script></body></html>
