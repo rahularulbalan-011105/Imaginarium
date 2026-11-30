@@ -347,6 +347,7 @@ export class CombatEffectsManager {
   exitPoint(robotId, entry, dir) { return this._damage.exitPoint(robotId, entry, dir) }
   partHealthForMesh(robotId, mesh) { const p = this._damage.partForMesh(robotId, mesh); return p ? this._damage.partHealth(p) : 1 }
   driveState(robotId) { return this._damage.driveState(robotId) }
+  criticalState(robotId) { return this._damage.criticalState(robotId) }
   shieldFor(robotId, partId) { return this._damage.shieldFor(robotId, partId) }
   // What an opponent can SEE of a robot's components (position, visible
   // condition) — the AI's target picking reads only this.

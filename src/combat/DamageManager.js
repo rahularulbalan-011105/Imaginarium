@@ -28,16 +28,25 @@ class DamageManager {
     this._getActor = null
     this._onApplied = null
     this._friendly = null   // (sourceId, targetId) => bool "allow damage"
+    this._defense = null    // (evt) => { side, resist } | null
   }
 
-  configure({ getActor, onApplied, allowFriendlyFire = null }) {
+  /**
+   * `resolveDefense(evt)` is how DIRECTIONAL armour reaches the funnel: the host
+   * owns the geometry (which way the robot faces, where the hit came from — see
+   * combat/armorSides.js) and returns the side that was struck plus the damage
+   * multiplier its plating earns. This file stays pure arithmetic, so it is
+   * still the one place damage is applied and still trivially testable.
+   */
+  configure({ getActor, onApplied, allowFriendlyFire = null, resolveDefense = null }) {
     this._getActor = getActor
     this._onApplied = onApplied
     this._friendly = allowFriendlyFire
+    this._defense = resolveDefense
     return this
   }
 
-  reset() { this._getActor = this._onApplied = this._friendly = null }
+  reset() { this._getActor = this._onApplied = this._friendly = this._defense = null }
 
   // Apply one DamageEvent. Returns a result object (or null if dropped).
   apply(evt) {
@@ -52,13 +61,22 @@ class DamageManager {
 
     const amt = evt.amounts || {}
 
+    // Directional armour: the side this hit landed on, and what its plating is
+    // worth (1 = bare metal, lower = tougher). Plating blunts the blow before
+    // any layer sees it — armour AND the core damage behind it — so a steel
+    // front genuinely protects the robot, not just its outer layer. Stability
+    // and heat are unaffected: a plate stops damage, not a shove.
+    const def = (this._defense && (evt.hitDir || evt.hitPoint)) ? this._defense(evt) : null
+    const resist = Number.isFinite(def?.resist) ? Math.max(0, def.resist) : 1
+
     // Crit: hitting an already-exposed core does bonus core damage.
-    let coreDmg = amt.core || 0
-    if (evt.crit && actor.armor <= 0) coreDmg = Math.round(coreDmg * (evt.critMul || DEFAULT_CRIT_MUL))
+    let coreDmg = (amt.core || 0) * resist
+    if (evt.crit && actor.armor <= 0) coreDmg = coreDmg * (evt.critMul || DEFAULT_CRIT_MUL)
+    coreDmg = Math.round(coreDmg)
 
     // Armor layer absorbs first; overflow spills into core.
     let overflow = 0
-    const armorDmg = amt.armor || 0
+    const armorDmg = Math.round((amt.armor || 0) * resist)
     if (armorDmg > 0) {
       const before = actor.armor
       actor.armor = Math.max(0, actor.armor - armorDmg)
@@ -80,6 +98,9 @@ class DamageManager {
       armor: actor.armor, core: actor.core,
       stability: actor.stability, heat: actor.heat,
       coreDealt: coreTotal, armorDealt: armorDmg - overflow,
+      // Which side took it, and how much the plating absorbed — the HUD marks
+      // the side, and the effects layer plays a harder clang off thick armour.
+      side: def?.side ?? null, resist, deflected: resist < 0.995,
     }
     if (this._onApplied) this._onApplied(evt.targetId, result, evt)
     return result

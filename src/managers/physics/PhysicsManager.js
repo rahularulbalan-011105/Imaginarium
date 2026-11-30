@@ -161,16 +161,32 @@ class PhysicsManager {
    * Stability system in a later stage). Collision events are enabled so ram damage
    * can be resolved (see drainContactEvents).
    */
-  createCombatBody(id, position, rotation, halfExtents, mass = null) {
+  /**
+   * @param massProps optional real composite mass properties from the robot's
+   *   parts (combat/massProperties.js): { mass, com:{x,y,z}, inertia:{x,y,z} }
+   *   in the robot frame, origin = the collider's centre. When supplied the
+   *   body gets the REAL centre of mass and principal moments, so where the
+   *   weight sits decides how the robot corners and whether it tips. Without it
+   *   the old uniform-box behaviour is kept exactly.
+   * @param upright when true, pitch and roll are locked (the pre-tipping
+   *   behaviour). Default false: all three rotations are free and CombatManager
+   *   supplies an upright assist torque scaled by how top-heavy the robot is.
+   */
+  createCombatBody(id, position, rotation, halfExtents, mass = null, massProps = null, upright = false) {
     if (!this.ready) return null
     this.removeBody(id)
     const R    = this._R
     const desc = R.RigidBodyDesc.dynamic()
       .setTranslation(position.x, position.y, position.z)
       .setLinearDamping(0.6)
-      .setAngularDamping(4.0)
+      // Yaw-only damping of 4.0 was tuned when pitch/roll could not move at all.
+      // With them free that same value fights every tip and recovery, so the
+      // angular damping is lower and CombatManager's upright assist does the
+      // standing-up instead — a force that can be reasoned about and tuned per
+      // robot, rather than a blanket brake on all three axes.
+      .setAngularDamping(upright ? 4.0 : 1.6)
       .setCanSleep(false)
-      .enabledRotations(false, true, false)   // yaw only — stay upright (Stage 1)
+      .enabledRotations(!upright, true, !upright)
     if (rotation) desc.setRotation(rotation)
     const body = this.world.createRigidBody(desc)
     const col  = R.ColliderDesc
@@ -179,8 +195,20 @@ class PhysicsManager {
       .setRestitution(0.25)
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
       .setCollisionGroups(ROBOT_GROUPS)
-    // Set real robot mass (class-based) so heavy robots physically shove light ones.
-    if (Number.isFinite(mass) && mass > 0) col.setMass(mass)
+    const mp = massProps
+    if (mp && mp.mass > 0 && mp.com && mp.inertia) {
+      // Real mass distribution. The collider shape stays the bounding box (so
+      // collisions match what is drawn); only its mass properties move.
+      col.setMassProperties(
+        mp.mass,
+        { x: mp.com.x, y: mp.com.y, z: mp.com.z },
+        { x: mp.inertia.x, y: mp.inertia.y, z: mp.inertia.z },
+        { x: 0, y: 0, z: 0, w: 1 },
+      )
+    } else if (Number.isFinite(mass) && mass > 0) {
+      // Set real robot mass (class-based) so heavy robots physically shove light ones.
+      col.setMass(mass)
+    }
     this.world.createCollider(col, body)
     this._bodies.set(id, body)
     this._idByHandle.set(body.handle, id)
@@ -291,6 +319,27 @@ class PhysicsManager {
   }
 
   /** Create a static (fixed) collider for a world obstacle. */
+  /**
+   * Take the shared ground plane in or out of play.
+   *
+   * The 200x200 floor built in init() is used by EVERY mode — the editor's drive
+   * sim, the legged robotics runtime, falling debris. The arena needs a floor
+   * with holes in it, which it builds from its own slabs, so for the length of a
+   * match the shared one is switched off and switched straight back on after.
+   * Disabling the collider (rather than destroying it) means `groundCollider`
+   * stays the same object the robotics runtime already holds a reference to.
+   */
+  setGroundEnabled(on) {
+    if (!this.groundCollider) return false
+    try { this.groundCollider.setEnabled(!!on); return true }
+    catch { return false }
+  }
+
+  /** Is the shared ground currently colliding? */
+  groundEnabled() {
+    try { return this.groundCollider ? this.groundCollider.isEnabled() : false } catch { return false }
+  }
+
   createStaticObstacle(id, center, halfExtents) {
     if (!this.ready) return null
     this.removeBody(id)

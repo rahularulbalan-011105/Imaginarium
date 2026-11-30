@@ -99,7 +99,15 @@ const TUNE = {
 
 // Component roles (from the part's type, never its index or mesh names) and how
 // much of a hit each one's structure takes. Deterministic.
-const ELECTRONICS = /^(arduino|subo|led|oled|buzzer|ldr|dht11|ultrasonic|ir_sensor|gas_sensor|color_sensor|servo)$/
+// NOTE: `esp32` was missing and `ldr` never matched the real type `ldr_sensor`,
+// so both fell through to the `armor` fallback — an ESP32 on a robot soaked 60%
+// of every hit like a steel plate instead of passing damage to the core.
+const ELECTRONICS = /^(arduino|subo|esp32|led|oled|buzzer|ldr_sensor|dht11|ultrasonic|ir_sensor|gas_sensor|color_sensor|servo)$/
+// The robot's brain: lose it and nothing responds. These are the boards that
+// actually run the sketch, not every bit of electronics on the chassis.
+const CONTROLLER = /^(arduino|subo|esp32)$/
+// What an author may tag a part as in Properties (obj.critical).
+export const CRITICAL_KINDS = ['battery', 'controller', 'motor']
 const DRIVE = /^(motor|motor_bo|motor_dc)$/
 const ROLE_TOUGHNESS = { chassis: 0.85, armor: 0.8, drive: 1.0, weapon: 1.1, electronics: 1.25, part: 1.0 }
 // Functional health by component state / mount state (1 = full function).
@@ -164,8 +172,17 @@ export class RobotDamageView {
         const carriesWheel = mesh.userData.rotorGroup?.children?.length > 0
         const role = id === robot.id ? 'chassis' : isWeapon ? 'weapon' : (DRIVE.test(type) || carriesWheel) ? 'drive'
           : ELECTRONICS.test(type) ? 'electronics' : /wheel|tyre|tire|track/i.test(obj?.name || '') ? 'drive' : 'armor'
+        // Critical systems. The board IS the controller; motors are the drive.
+        // `obj.critical` lets an author tag ANY part — including a plain box on
+        // a robot built from shapes — as 'battery' | 'controller' | 'motor', so
+        // this works on designs that carry no Constructa electronics at all.
+        // Untagged legacy robots keep exactly the behaviour they had.
+        const critical = CRITICAL_KINDS.includes(obj?.critical) ? obj.critical
+          : CONTROLLER.test(type) ? 'controller'
+          : (DRIVE.test(type) || carriesWheel) ? 'motor'
+          : null
         parts.push({
-          mesh, id, meshes, vol, type, role,
+          mesh, id, meshes, vol, type, role, critical,
           toughness: ROLE_TOUGHNESS[role] ?? 1,
           breakable: obj?.breakable !== false,
           side: Math.sign(Math.round((mv.off?.x ?? 0) * 10) / 10),   // robot frame: +x = left of the nose
@@ -641,6 +658,42 @@ export class RobotDamageView {
     }
     if (!n) return { units: 0, left: 1, right: 1, mean: 1 }
     return { units: n, left: ln ? l / ln : sum / n, right: rn ? r / rn : sum / n, mean: sum / n }
+  }
+
+  /**
+   * The robot's critical systems: how much function is left in its power, its
+   * brain and its drive. 1 = untouched, 0 = gone.
+   *
+   *   power       battery parts. A robot with no battery part has `hasBattery`
+   *               false and is never power-killed — legacy robots and anything
+   *               built from plain shapes keep working exactly as before.
+   *   controller  the board running the sketch. Same rule: no board, no kill.
+   *   drive       the motors (same numbers driveState() already reports).
+   *
+   * A system is only counted as LOST when every part providing it is wrecked or
+   * torn off, so a robot carrying two boards keeps thinking after losing one.
+   */
+  criticalState(robotId) {
+    const view = this._views.get(robotId)
+    const out = {
+      power: 1, controller: 1, drive: 1,
+      hasBattery: false, hasController: false,
+      lostPower: false, lostController: false,
+    }
+    if (!view) return out
+    let bN = 0, bSum = 0, cN = 0, cSum = 0
+    for (const p of view.parts) {
+      if (!p.critical) continue
+      const h = this.partHealth(p)
+      if (p.critical === 'battery') { bN++; bSum += h }
+      else if (p.critical === 'controller') { cN++; cSum += h }
+    }
+    out.hasBattery = bN > 0
+    out.hasController = cN > 0
+    if (bN) { out.power = bSum / bN; out.lostPower = out.power <= 0.001 }
+    if (cN) { out.controller = cSum / cN; out.lostController = out.controller <= 0.001 }
+    out.drive = this.driveState(robotId).mean
+    return out
   }
 
   // ── Self-inflicted motion ───────────────────────────────────────────────────

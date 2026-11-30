@@ -1,10 +1,23 @@
 import * as THREE from 'three'
 import { SCENE_TO_M } from './EnvironmentConfig.js'
+import { MATERIALS } from './robotics/materials.js'
 import { objectManager } from '../ObjectManager.js'
 import { createGeometry } from '../../utils/geometryFactory.js'
 
 // kg/m³
 const DENSITY = { plastic: 1200, metal: 7800, rubber: 1200, default: 1000 }
+
+// A part's REAL material is `obj.physics.material` — the same field the
+// articulated-physics system uses, so one steel plate weighs the same to the
+// robotics runtime and to combat. `obj.material` is the RENDER material
+// ('standard' | 'metallic' | 'transparent'); it is not a substance and must not
+// pick a density, or every untouched part would silently change weight.
+// Unset → the legacy default (1000), exactly as before.
+function densityOf(o) {
+  const phys = o?.physics?.material
+  if (phys && MATERIALS[phys]?.density > 0) return MATERIALS[phys].density
+  return DENSITY[o?.material] ?? DENSITY.default
+}
 
 // Fixed masses for electronics (kg) — real module weights. A part listed here
 // never falls through to the volume estimate (which would treat it as a solid block).
@@ -30,6 +43,11 @@ function volumeM3(type, scale) {
     case 'rectprism':
     case 'csg':
       return (sx * 2 * m) * (sy * 2 * m) * (sz * 2 * m)
+    // A wedge is exactly half its bounding box. Only reached if the real mesh
+    // volume is unavailable, but falling through to `default` would weigh one
+    // as a solid cube — twice what it is.
+    case 'wedge':
+      return (sx * 2 * m) * (sy * 2 * m) * (sz * 2 * m) / 2
     case 'sphere':
       return (4 / 3) * Math.PI * Math.pow(sx * 1 * m, 3)
     case 'cylinder':
@@ -131,7 +149,7 @@ function baseVolumeSU3(type) {
 /** Mass in kg for a single scene object (type/scale only — no real-geometry lookup). */
 export function getMass(type, scale, material) {
   if (type in ELEC_MASS) return ELEC_MASS[type]
-  const density = DENSITY[material] ?? DENSITY.default
+  const density = (MATERIALS[material]?.density > 0 ? MATERIALS[material].density : null) ?? DENSITY[material] ?? DENSITY.default
   const base = type !== 'plane' && !String(type).startsWith('weapon_') ? baseVolumeSU3(type) : 0
   if (base > 0) return Math.max(0.001, base * Math.abs((scale?.x ?? 1) * (scale?.y ?? 1) * (scale?.z ?? 1)) * SCENE_TO_M ** 3 * density)
   return Math.max(0.001, volumeM3(type, scale) * density)
@@ -147,7 +165,7 @@ export function getMass(type, scale, material) {
 export function getMassForObject(o) {
   if (!o) return 0.001
   if (o.type in ELEC_MASS) return ELEC_MASS[o.type]
-  const density = DENSITY[o.material] ?? DENSITY.default
+  const density = densityOf(o)
   // Weapons keep their tuned block estimate (combat classes are balanced on it).
   if (o.type !== 'plane' && !String(o.type).startsWith('weapon_')) {
     const v = meshVolumeM3(o.id, o.scale)

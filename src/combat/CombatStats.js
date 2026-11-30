@@ -1,6 +1,10 @@
 import { totalMass } from '../managers/physics/MassCalculator.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
 import { useSceneStore } from '../stores/sceneStore.js'
+import { drivetrainOf } from './wheelSpec.js'
+import { armorProfile, SIDES, BARE_RESIST } from './armorSides.js'
+import { assessBudget } from './buildBudget.js'
+import { isWeaponType, weaponForType } from './weaponRegistry.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CombatStats — derive a robot's combat stat block from its REAL mass.
@@ -38,6 +42,7 @@ export function computeRobotStats(rootId) {
   const objs = assemblyMembers(rootId).map(id => byId.get(id)).filter(Boolean)
   const mass = Math.max(0.3, totalMass(objs))          // kg
   const cls  = classForMass(mass)
+  const drive = drivetrainOf(rootId)
   const armorBase = Math.round(clamp(40 + mass * 12, 40, 400))
   const coreBase  = Math.round(clamp(60 + mass * 8,  60, 300))
 
@@ -54,11 +59,81 @@ export function computeRobotStats(rootId) {
     stabilityMax: 100,
     // Mobility: heavier robots are slower and turn lazier — but all robots turn
     // noticeably faster than before (responsive steering while keeping weight).
-    maxSpeed:  clamp(20 - mass * 0.7, 9, 20),           // su/s
-    accelGain: clamp(0.66 - mass * 0.01, 0.4, 0.66),    // velocity-error correction/frame
-    turnRate:  clamp(5.4 - mass * 0.09, 3.2, 5.4),      // rad/s target yaw rate (was 1.6–3.2)
+    // The drivetrain then scales all three: wheel size, tread grip and gearing
+    // (wheelSpec.js). An unconfigured robot gets 1.0 and is unchanged.
+    maxSpeed:  clamp((20 - mass * 0.7) * drive.speed, 6, 26),      // su/s
+    accelGain: clamp((0.66 - mass * 0.01) * drive.accel, 0.3, 0.95),
+    turnRate:  clamp((5.4 - mass * 0.09) * drive.turn, 2.2, 7.2),  // rad/s target yaw rate
+    drive,                                              // { wheels, configured, speed, accel, turn, grip }
     // Resistances (0..1): heavier robots resist knockback + explosions (Stage 4+).
     recoilResist:    clamp(mass / 20, 0.05, 0.9),
     explosionResist: clamp(mass / 25, 0.05, 0.85),
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Builder stats card — the five numbers the editor shows while you build.
+//
+// Deliberately 0..1 bars rather than raw units: a child comparing two designs
+// needs "more armour, less speed", not 418 HP. The raw value rides alongside
+// each bar for anyone who wants it.
+//
+//   weight     mass against the budget cap
+//   speed      top speed, including gearing
+//   armor      robot armour layer + how well the five sides are plated
+//   power      firepower: what the mounted weapons can put out per second
+//   stability  how hard this robot is to shove, stagger or tip
+// ─────────────────────────────────────────────────────────────────────────────
+
+const norm = (v, lo, hi) => clamp((v - lo) / (hi - lo), 0, 1)
+
+/** Damage-per-second a mounted weapon puts out, for the Power bar. */
+function weaponDps(def) {
+  if (!def) return 0
+  const d = def.damage || {}
+  const perShot = (d.armor || 0) + (d.core || 0)
+  const shots = (def.pellets || 1) * (def.fireRateHz || 1)
+  // Reload steals time from sustained output.
+  const cycle = def.magSize > 0 ? def.magSize / Math.max(0.01, def.fireRateHz) : Infinity
+  const duty = Number.isFinite(cycle) ? cycle / (cycle + (def.reloadMs || 0) / 1000) : 1
+  return perShot * shots * duty
+}
+
+/**
+ * The five builder stats for an assembly. Safe to call while the user is
+ * dragging: everything it reads is already in the stores.
+ */
+export function builderStats(rootId) {
+  const stats = computeRobotStats(rootId)
+  const budget = assessBudget(rootId)
+  const armor = armorProfile(rootId)
+
+  // Armour: the robot layer, plus a bonus for actually plating your sides.
+  // A side left bare pulls the average down, which is the point.
+  const plated = SIDES.reduce((n, s) => n + (BARE_RESIST - armor.sides[s].resist), 0) / SIDES.length
+  const armorScore = clamp(norm(stats.armorMax, 100, 900) * 0.65 + norm(plated, 0, 0.45) * 0.35, 0, 1)
+
+  const byId = new Map(useSceneStore.getState().objects.map(o => [o.id, o]))
+  let dps = 0
+  for (const id of assemblyMembers(rootId)) {
+    const o = byId.get(id)
+    if (o && isWeaponType(o.type)) dps += weaponDps(weaponForType(o.type))
+  }
+
+  // Stability: mass resists being shoved, grip keeps you planted, and a low,
+  // wide robot is harder to tip than a tall one.
+  const grip = stats.drive?.grip ?? 1
+  const stability = clamp(norm(stats.mass, 0.5, 14) * 0.55 + norm(grip, 0.7, 1.3) * 0.2 + norm(stats.stabilityMax, 50, 100) * 0.25, 0, 1)
+
+  return {
+    stats, budget, armor,
+    bars: {
+      weight:    { value: stats.mass,     frac: clamp(budget.massFrac, 0, 1), unit: 'kg', over: budget.over.includes('mass') },
+      speed:     { value: stats.maxSpeed, frac: norm(stats.maxSpeed, 6, 26),  unit: 'su/s' },
+      armor:     { value: stats.armorMax, frac: armorScore,                   unit: 'HP' },
+      power:     { value: dps,            frac: norm(dps, 0, 90),             unit: 'dps', over: budget.over.includes('points') },
+      stability: { value: Math.round(stability * 100), frac: stability,       unit: '%' },
+    },
+    dps,
   }
 }

@@ -228,8 +228,14 @@ export class ArenaAIController {
 
   // Compute this frame's input for `self` fighting `targetRobot`.
   update(dt, self, selfActor, targetRobot, now, weapons, intel = null) {
-    const out = { fwd: 0, turn: 0, primary: false, secondary: false, aim: null }
+    const out = { fwd: 0, turn: 0, primary: false, secondary: false, aim: null, flip: false }
     if (!self || !targetRobot || !selfActor || selfActor.state === 'destroyed') return out
+
+    // Tipped over: stop fighting and try to get back on its wheels. The flip
+    // itself is cooldown-gated in CombatManager, so asking every frame while
+    // over is the same as asking at the allowed rate — and an AI that kept
+    // driving and shooting while lying on its roof would look broken.
+    if ((self.tilt ?? 0) > 1.05) { out.flip = true; return out }
     const body = physicsManager.getBody(self.bodyId)
     const tgtBody = physicsManager.getBody(targetRobot.bodyId)
     if (!body || !tgtBody) return out

@@ -4,8 +4,8 @@ import { create } from 'zustand'
 // `front`: +z (default) | +x | -z | -x — fixes "W drives sideways" when the
 // robot's modelled front isn't its +Z face.
 const DEFAULT_CONTROLS = {
-  p1: { up: 'w', down: 's', left: 'a', right: 'd', front: '+z', fire: ' ' },
-  p2: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', front: '+z', fire: 'Enter' },
+  p1: { up: 'w', down: 's', left: 'a', right: 'd', front: '+z', fire: ' ', flip: 'r' },
+  p2: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', front: '+z', fire: 'Enter', flip: 'Shift' },
 }
 const CTRL_KEY = 'subo.controls'
 function loadControls() {
@@ -14,6 +14,8 @@ function loadControls() {
     if (s?.p1 && s?.p2) {
       s.p1.fire = s.p1.fire || ' '        // backfill fire for pre-arena saved configs
       s.p2.fire = s.p2.fire || 'Enter'
+      s.p1.flip = s.p1.flip || 'r'        // self-right, added with tipping
+      s.p2.flip = s.p2.flip || 'Shift'
       return s
     }
   } catch (_) {}
