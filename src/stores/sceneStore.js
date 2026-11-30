@@ -6,7 +6,8 @@ import { trackEvent } from '../utils/utmTracking.js'
 import { WHEEL_DEFAULTS, CASTER_DEFAULTS, WHEEL_RIM_COLOR, WHEEL_TYRE_COLOR, CASTER_BODY_COLOR, CASTER_BALL_COLOR } from '../utils/wheels.js'
 
 // Default object names for parts whose type id isn't their real name.
-const PART_NAMES = { l298n: 'L298N', uln2003: 'ULN2003', esp32: 'ESP32', servo_cr: 'ContServo', motor_enc: 'EncMotor', pca9685: 'PCA9685', gripper: 'Gripper', tft28: 'TFT28' }
+// Names match what the library calls the part (a Cube is Cube_1, not Box_1).
+const PART_NAMES = { box: 'Cube', rectprism: 'LongBox', prism: 'TrianglePrism', hexagon: 'HexPrism', pentpyramid: 'Pyramid5', motor_bo: 'WheelMotor', motor_dc: 'DCMotor', ultrasonic: 'DistanceSensor', ir_sensor: 'IRSensor', ldr_sensor: 'LightSensor', color_sensor: 'ColourSensor', gas_sensor: 'GasSensor', dht11: 'DHT11', oled: 'OLED', led: 'LED', l298n: 'L298N', uln2003: 'ULN2003', esp32: 'ESP32', servo_cr: 'ContServo', motor_enc: 'EncMotor', pca9685: 'PCA9685', gripper: 'Gripper', tft28: 'TFT28' }
 
 const PALETTE = ['#8726F6','#FF2191','#19BCCF','#FF7104','#1ECE21','#2926DC','#FFC21A','#0E9AAA']
 let paletteIdx = 0

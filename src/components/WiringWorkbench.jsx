@@ -7,7 +7,7 @@ import ConnectionMenu from './ConnectionMenu.jsx'
 import Icon from './ui/Icon.jsx'
 import TrixIcon from './ui/TrixIcon.jsx'
 import { objectManager } from '../managers/ObjectManager.js'
-import { ELEC_TYPES, PIN_DEFS, pinRole, wireStyle, isDuplicate, friendlyPin, ROLE_COLORS, ROLE_LABEL } from '../utils/wiring.js'
+import { ELEC_TYPES, PIN_DEFS, pinRole, wireStyle, isDuplicate, friendlyPin, ROLE_COLORS, ROLE_LABEL, SIGNAL_COLORS } from '../utils/wiring.js'
 import { ESP32_PINS } from '../utils/esp32Board.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -647,7 +647,7 @@ export default function WiringWorkbench({ onClose, embedded = false }) {
         </span>
         <div className="flex-1 lg:hidden" />
         <span className="hidden xl:flex items-center gap-3 text-[10px] shrink-0" style={{ color: 'rgb(var(--g-400))' }}>
-          <Dot c={ROLE_COLORS.power} l="Power" /><Dot c={ROLE_COLORS.gnd} l="GND" /><Dot c="#f97316" l="Signal" />
+          <Dot c={ROLE_COLORS.power} l="Power" /><Dot c={ROLE_COLORS.gnd} l="GND" /><Dot c={`linear-gradient(90deg, ${SIGNAL_COLORS.slice(0, 4).join(", ")})`} l="Signal (one colour each)" />
         </span>
         <span className="text-[11px] whitespace-nowrap shrink-0" style={{ color: 'rgb(var(--g-400))' }}>{comps.length} parts · {connList.length} wires</span>
         <button onClick={onClose} className="ui-btn ui-btn-primary">Done</button>

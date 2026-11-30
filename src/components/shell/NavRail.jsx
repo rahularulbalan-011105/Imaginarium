@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import TrixIcon, { TRIX } from '../ui/TrixIcon.jsx'
 import { useUiStore } from '../../stores/uiStore.js'
+import { useElectronicsStore, isHandWrittenCode } from '../../stores/electronicsStore.js'
 import { NAV, locatePanel, defaultPanelOf } from './nav.js'
 
 // Remembers the last panel used under each parent, so returning to CAD lands
@@ -18,6 +19,8 @@ function NavRail() {
     const ui = useUiStore.getState()
     // Clicking the section you're already in keeps it open (closing is the panel's ×).
     if (p.id === activeParent.id && ui.panelOpen) return
+    // Code opens where the program lives: C++ when it was written in C++.
+    if (p.id === 'code' && isHandWrittenCode(useElectronicsStore.getState())) { ui.setActivePanel('code'); return }
     ui.setActivePanel(lastPanelOf[p.id] ?? defaultPanelOf(p))
   }
 

@@ -36,6 +36,7 @@ import { driveManager } from '../managers/DriveManager.js'
 import { loadGLTFFromFile, loadSTLFromFile, loadModel, isModelLoaded, modelKeysFor } from '../utils/modelLoader.js'
 import { storeImportedGeometry } from '../managers/ObjectManager.js'
 import { v4 as uuidv4 } from 'uuid'
+const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 
 // Surface tool: pointer travel (px) below which a press is a click on a face,
 // not the start of drawing a custom patch.
@@ -954,7 +955,10 @@ export default function Viewport() {
       {!simActive && (
         <div className="absolute bottom-2 left-3 right-3 w-fit max-w-full truncate px-2 py-0.5 rounded-md text-[12px] font-medium text-[#4B5563] pointer-events-none select-none"
           style={{ background: 'rgb(255 255 255 / 0.82)' }}>
-          Drag a part to move it · Right-drag to orbit · Middle-drag to pan · Scroll to zoom
+          {/* Copy / duplicate / delete are keyboard-only, so say so while a part is selected. */}
+          {selectedId
+            ? <>Delete removes it · {MOD}+D duplicates · {MOD}+C / {MOD}+V copy · F frames it</>
+            : <>Drag a part to move it · Right-drag to orbit · Middle-drag to pan · Scroll to zoom · F frames everything</>}
         </div>
       )}
     </div>

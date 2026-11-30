@@ -15,7 +15,7 @@ export const TOUR_STEPS = [
     title: 'Edit tools',
     what: 'The toolbar at the top-left of the 3D view: move, rotate, resize, attach, extrude, slice, snapping and grid. Hover a button to see its name.',
     does: 'Switch Move / Rotate / Scale, use Surface / Extrude / Slice, and toggle grid, axes and snapping.',
-    when: 'Use it while shaping objects. Add new objects from Design → Library (shapes + mechanical parts) and Build → Electronics.',
+    when: 'Use it while shaping objects. Add new parts from Design (shapes and mechanical parts) and Build → Electronics.',
   },
   {
     selector: 'viewport',
@@ -58,7 +58,7 @@ export const TOUR_STEPS = [
   {
     selector: 'panel',
     panel: 'library',
-    title: 'Design → Library',
+    title: 'Design',
     what: 'A catalog of parts and models.',
     does: 'Add extra shapes, drop in your own GLB / GLTF / STL models, and reuse parts you saved earlier.',
     when: 'Start here to add shapes, text and models to your design.',

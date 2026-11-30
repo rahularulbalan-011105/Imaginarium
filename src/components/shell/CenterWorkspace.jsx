@@ -60,6 +60,8 @@ function EdgeTab({ collapsed, onClick }) {
 }
 
 function CenterWorkspace() {
+  // Each project gets its own block workspace (blocks never carry over).
+  const projectId = useSceneStore((s) => s.projectId)
   const activePanel = useUiStore((s) => s.activePanel)
   const codePane    = useUiStore((s) => s.codePane)
   const setCodePane = useUiStore((s) => s.setCodePane)
@@ -122,7 +124,7 @@ function CenterWorkspace() {
             ? <PanelErrorBoundary label="C++ Coding"><CodeEditor full /></PanelErrorBoundary>
             : <PanelErrorBoundary label="Block Coding">
                 <Suspense fallback={<div className="p-4 text-xs" style={{ color: 'rgb(var(--g-500))' }}>Loading Block Coding…</div>}>
-                  <BlocksPanel workspace />
+                  <BlocksPanel workspace key={projectId} />
                 </Suspense>
               </PanelErrorBoundary>}
         </div>

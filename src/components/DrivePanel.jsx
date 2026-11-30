@@ -156,6 +156,21 @@ export default function DrivePanel() {
   const hasMotors = objects.some(o =>
     o.type === 'motor' || o.type === 'motor_bo' || o.type === 'motor_dc' || o.type === 'motor_enc' || o.type === 'servo_cr')
 
+  // Simulate runs the robot's program too: one click from editing to a moving
+  // robot, instead of Simulate → Run code. Only when a board is wired up and no
+  // program is already running (Code → Run starts its own).
+  const autoRan = useRef(false)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (autoRan.current || simulationManager.isRunning()) return
+      const hasBoard = objects.some(o => o.type === 'arduino' || o.type === 'subo' || o.type === 'esp32')
+      if (!hasBoard || !hasConnections || !code?.trim()) return
+      autoRan.current = true
+      handleRun()
+    }, 400)
+    return () => clearTimeout(t)
+  }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+
   // Legged robot info from driveManager
   const legCount  = isLeggedRobot ? (driveManager._leggedSystem?.numLegs ?? 0)  : 0
   const gaitLabel = isLeggedRobot ? (driveManager._leggedSystem?.gaitType ?? '') : ''

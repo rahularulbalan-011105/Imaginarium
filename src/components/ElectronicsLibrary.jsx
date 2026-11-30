@@ -43,12 +43,12 @@ export const CATEGORIES = [
   {
     key: 'actuators', label: 'Motors & outputs', color: '#22c55e', icon: '⚙', blurb: 'Create movement, light or sound.',
     items: [
-      { type: 'servo',    label: 'Servo', icon: '🔩', desc: 'Angle control actuator', purpose: 'Rotates to a specified angle (0–180°).', usage: 'robot arms · steering · camera gimbals' },
+      { type: 'servo',    label: 'Servo', spec: '2.2 kg·cm', icon: '🔩', desc: 'Angle control actuator', purpose: 'Rotates to a specified angle (0–180°).', usage: 'robot arms · steering · camera gimbals' },
       // Variant: a `servo` with the SG90's size, mass and torque (utils/componentVariants.js).
-      { type: 'servo', variant: 'sg90', label: 'Micro servo', icon: '🔩', desc: 'Small · 9 g · 1.8 kg·cm', purpose: 'The classic blue micro servo. Light and cheap but weak — fine for small arms and grippers, too weak for walking-robot legs.', usage: 'pan/tilt · small grippers · flaps' },
-      { type: 'servo', variant: 'mg996r', label: 'Strong servo', icon: '🔩', desc: 'Metal gear · 55 g · 11 kg·cm', purpose: 'A standard-size metal-gear servo, about 6× stronger than an SG90. The usual choice for robot-arm joints and small walking-robot legs.', usage: 'robot arms · quadruped legs · steering' },
-      { type: 'servo', variant: 'ds3218', label: 'Extra-strong servo', icon: '🔩', desc: 'High torque · 60 g · 21 kg·cm', purpose: 'A high-torque digital servo, about twice as strong as an MG996R. For heavy legs and arm shoulders that carry the most load.', usage: 'heavy legs · arm shoulders · lifting' },
-      { type: 'servo', variant: 'ds3235', label: 'Super-strong servo', icon: '🔩', desc: 'High torque · 66 g · 35 kg·cm', purpose: 'The strongest standard-size servo here, about 1.7× a DS3218. For humanoid hips, knees and ankles that carry the whole robot.', usage: 'humanoid legs · big arms · heavy lifting' },
+      { type: 'servo', variant: 'sg90', label: 'Micro servo', spec: '1.8 kg·cm', icon: '🔩', desc: 'Small · 9 g · 1.8 kg·cm', purpose: 'The classic blue micro servo. Light and cheap but weak — fine for small arms and grippers, too weak for walking-robot legs.', usage: 'pan/tilt · small grippers · flaps' },
+      { type: 'servo', variant: 'mg996r', label: 'Strong servo', spec: '11 kg·cm', icon: '🔩', desc: 'Metal gear · 55 g · 11 kg·cm', purpose: 'A standard-size metal-gear servo, about 6× stronger than an SG90. The usual choice for robot-arm joints and small walking-robot legs.', usage: 'robot arms · quadruped legs · steering' },
+      { type: 'servo', variant: 'ds3218', label: 'Extra-strong servo', spec: '21 kg·cm', icon: '🔩', desc: 'High torque · 60 g · 21 kg·cm', purpose: 'A high-torque digital servo, about twice as strong as an MG996R. For heavy legs and arm shoulders that carry the most load.', usage: 'heavy legs · arm shoulders · lifting' },
+      { type: 'servo', variant: 'ds3235', label: 'Super-strong servo', spec: '35 kg·cm', icon: '🔩', desc: 'High torque · 66 g · 35 kg·cm', purpose: 'The strongest standard-size servo here, about 1.7× a DS3218. For humanoid hips, knees and ankles that carry the whole robot.', usage: 'humanoid legs · big arms · heavy lifting' },
       { type: 'motor_dc', label: 'DC motor',    icon: '🔧', desc: 'Continuous rotation',     purpose: 'Spins continuously at a set speed.', usage: 'wheels · fans · propellers' },
       { type: 'motor_bo', label: 'Wheel motor', icon: '⚙',  desc: 'BO geared motor',      purpose: 'A geared DC motor — high torque at low speed.', usage: 'driving robot wheels' },
       { type: 'motor_enc', label: 'Motor + encoder', icon: '🎯', desc: 'TT gear motor + Hall encoder', purpose: 'A yellow TT gear motor with a magnetic encoder on its back. Besides turning, it reports how far and how fast it really turned: two outputs, A and B, pulse 11 times per motor turn (528 per wheel turn on the 1:48 gearbox). Count them with attachInterrupt() or the Encoder library.', usage: 'exact distances · matching wheel speeds · PID speed control' },
@@ -123,7 +123,7 @@ export default function ElectronicsLibrary() {
           <section key={g.key}>
             <div className="ui-lib-head">{g.label}</div>
             <div className="grid grid-cols-3 gap-0.5">
-              {g.items.map(({ type, variant, label, desc, purpose, usage }) => {
+              {g.items.map(({ type, variant, label, spec, desc, purpose, usage }) => {
                 const key = variant ?? type
                 return (
                   <button
@@ -136,6 +136,7 @@ export default function ElectronicsLibrary() {
                   >
                     <span className="ui-lib-glyph"><PartThumb type={type} label={label} /></span>
                     <span className="ui-lib-label">{label}</span>
+                    {spec && <span className="ui-lib-spec">{spec}</span>}
                   </button>
                 )
               })}

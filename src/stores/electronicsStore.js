@@ -40,8 +40,11 @@ export const useElectronicsStore = create((set, get) => ({
 
   code: DEFAULT_CODE,
 
-  // Serialized Blockly workspace (JSON) for the visual code editor
+  // Serialized Blockly workspace (JSON) for the visual code editor, and the
+  // C++ those blocks last wrote. code === blocksCode → the program came from
+  // the blocks; otherwise it was written in C++ and the blocks must not touch it.
   blocksJson: null,
+  blocksCode: null,
 
   simulation: {
     running: false,
@@ -163,6 +166,9 @@ export const useElectronicsStore = create((set, get) => ({
   // ── code ─────────────────────────────────────────────────────────────────
   setCode: (code) => set({ code }),
   setBlocksJson: (blocksJson) => set({ blocksJson }),
+  setBlocksCode: (blocksCode) => set({ blocksCode }),
+  /** A project's blocks (saved with it), or none: never carry blocks across projects. */
+  loadBlocks: (blocksJson = null, blocksCode = null) => set({ blocksJson, blocksCode }),
 
   // ── simulation ───────────────────────────────────────────────────────────
   setMotorSpeed: (motorId, speed) =>
@@ -344,4 +350,10 @@ export function buildPinToMotorMap(connections) {
     }
   }
   return map
+}
+
+/** True when the program was written in C++ (not made by the blocks, not the starter sketch). */
+export function isHandWrittenCode(s) {
+  if (!s.code || s.code === DEFAULT_CODE) return false
+  return !(s.blocksJson && s.code === s.blocksCode)
 }

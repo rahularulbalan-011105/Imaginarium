@@ -45,9 +45,23 @@ import { useOverlay } from './ui/overlay.js'
 import { useSimToggle, stopSimulation } from '../managers/simControl.js'
 import { WORLDS, currentWorldId, setWorld } from './worlds.jsx'
 import { v4 as uuidv4 } from 'uuid'
+import { sceneManager } from '../managers/SceneManager.js'
+import { objectManager } from '../managers/ObjectManager.js'
+import { askConfirm, tellUser } from './ui/dialog.jsx'
 
 // Reopen-last-project runs once per page load (not per Header mount).
 let restoreStarted = false
+
+// A freshly opened project is framed from the standard ¾ view, not left at the
+// last project's zoom (which could put the camera inside a wheel). Meshes are
+// created a little after the store changes (models load on demand), so wait for them.
+function frameWhenBuilt(objects, tries = 40) {
+  const ids = objects.map((o) => o.id)
+  const built = ids.every((id) => objectManager.getMesh(id))
+  if (!built && tries > 0) { setTimeout(() => frameWhenBuilt(objects, tries - 1), 100); return }
+  sceneManager.resetCamera?.()
+  if (ids.length) sceneManager.fitAll()
+}
 
 export default function Header() {
   const projectName    = useSceneStore((s) => s.projectName)
@@ -124,12 +138,15 @@ export default function Header() {
       if (data.electronics.code       !== undefined) setCode(data.electronics.code)
       if (data.electronics.attachments !== undefined) setAttachments(data.electronics.attachments)
     }
+    // Blocks belong to their project: load this one's, or none (never the last project's).
+    useElectronicsStore.getState().loadBlocks(data.electronics?.blocksJson ?? null, data.electronics?.blocksCode ?? null)
     if (data.surface?.patches !== undefined) setPatches(data.surface.patches)
     if (data.rigid?.bonds     !== undefined) setBonds(data.rigid.bonds)
     if (data.joints?.joints   !== undefined) setJoints(data.joints.joints)
     setBlueprints(data.robots?.blueprints ?? {})   // absent in 1.0 files → cleared
     usePhysicsStore.getState().loadPhysics(data)    // absent in older files → defaults
     clearHistory()   // discard undo history; adopt the loaded/new doc as baseline
+    frameWhenBuilt(data.objects || [])
   }, [setProjectName, setProjectId, setObjects, clearAttachments, setConnections, setCode, setAttachments, setPatches, setBonds, setJoints, setBlueprints])
 
   // ── on mount: open a #share=… link, else reopen the last autosaved project ──
@@ -190,8 +207,9 @@ export default function Header() {
   }
 
   // ── new project ───────────────────────────────────────────────────────────
-  const handleNewProject = () => {
-    if (partCount() > 0 && !confirm('Start a new project? What is on screen now will be closed (it stays in File → Open if you saved it).')) return
+  const handleNewProject = async () => {
+    setShowMenu(false)
+    if (partCount() > 0 && !(await askConfirm({ title: 'Start a new project?', message: 'What is on screen now closes. It stays in File → Open if you saved it.', ok: 'New project' }))) return
     // See applyProjectData: no project swap under a running simulation.
     if (stopSimulation()) { setTimeout(handleNewProjectNow, 100); return }
     handleNewProjectNow()
@@ -203,6 +221,7 @@ export default function Header() {
     // (dangling wires to deleted parts, the old sketch, bonds/joints/patches).
     setConnections([])
     setCode(DEFAULT_CODE)
+    useElectronicsStore.getState().loadBlocks()
     setPatches({})
     setBonds({})
     setJoints({})
@@ -247,7 +266,7 @@ export default function Header() {
 
   const handleDeleteSaved = async (id, e) => {
     e.stopPropagation()
-    if (!confirm('Delete this saved project? This cannot be undone.')) return
+    if (!(await askConfirm({ title: 'Delete this saved project?', message: 'This cannot be undone.', ok: 'Delete', danger: true }))) return
     await storageManager.deleteProject(id)
     setSavedProjects((p) => p.filter((proj) => proj.projectId !== id))
   }
@@ -273,25 +292,40 @@ export default function Header() {
       setTimeout(() => setShareMsg(null), 4500)
     } catch (e) {
       console.error('[share]', e)
-      alert('Could not create a share link: ' + (e?.message ?? e))
+      tellUser({ title: 'Could not create a share link', message: String(e?.message ?? e) })
     }
   }
 
   // ── export STL with a printability pre-check ──────────────────────────────
-  const handleExportSTL = () => {
+  const handleExportSTL = async () => {
     setShowMenu(false)
     const objs = useSceneStore.getState().objects
     const report = analyzePrintability(objs, useUiStore.getState().printBedSizeMm)
-    if (report.empty) { alert('Nothing to export yet — add some shapes first.'); return }
-    const lines = report.items.map((i) => {
-      const wt  = i.watertight === null ? '' : (i.watertight ? '  ✓ watertight' : `  ⚠ ${i.boundaryEdges} open edges`)
-      const fit = i.fits ? '' : '  ⚠ exceeds bed'
-      return `• ${i.name}: ${i.sizeMm.x}×${i.sizeMm.y}×${i.sizeMm.z} mm${wt}${fit}`
-    }).join('\n')
-    const verdict = (report.anyOpen || !report.allFit)
-      ? '\n\n⚠ Some objects may not print cleanly (non-watertight, or larger than the build plate).'
-      : '\n\n✓ All objects look print-ready.'
-    if (!confirm(`Printability check (build plate ${report.bedMm} mm):\n\n${lines}${verdict}\n\nExport STL now?`)) return
+    if (report.empty) { tellUser({ title: 'Nothing to export yet', message: 'Add some shapes first.' }); return }
+    // Only the parts with a problem are listed; a big robot has 100+ parts.
+    const bad = report.items.filter((i) => i.watertight === false || !i.fits)
+    const SHOWN = 8
+    const message = (
+      <>
+        <p style={{ marginTop: 0 }}>
+          {report.items.length} {report.items.length === 1 ? 'part' : 'parts'} checked.{' '}
+          {bad.length === 0 ? 'Everything looks ready to print.' : `${bad.length} may not print cleanly:`}
+        </p>
+        {bad.length > 0 && (
+          <ul className="app-dialog-list">
+            {bad.slice(0, SHOWN).map((i, k) => (
+              <li key={k}>
+                <span>{i.name}</span>
+                {i.watertight === false && <span className="app-dialog-warn">{i.boundaryEdges} open edges</span>}
+                {!i.fits && <span className="app-dialog-warn">{i.sizeMm.x} × {i.sizeMm.y} × {i.sizeMm.z} mm, bigger than the plate</span>}
+              </li>
+            ))}
+            {bad.length > SHOWN && <li><span>and {bad.length - SHOWN} more</span></li>}
+          </ul>
+        )}
+      </>
+    )
+    if (!(await askConfirm({ title: `Print check (${report.bedMm} mm plate)`, message, ok: 'Download STL' }))) return
     exportSTL(objs, `${projectName || 'model'}.stl`)
   }
 
@@ -307,7 +341,7 @@ export default function Header() {
       const data = await readJSONFile(file)
       applyProjectData(data)
     } catch {
-      alert('Failed to import project. Make sure it is a valid JSON file.')
+      tellUser({ title: 'Could not open that file', message: 'It is not a Constructa project file (.json).' })
     }
     e.target.value = ''
   }

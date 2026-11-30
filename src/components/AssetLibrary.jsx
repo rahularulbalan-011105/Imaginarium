@@ -14,6 +14,7 @@ import { svgTextToGeometry } from '../utils/svgImport.js'
 import { trackEvent } from '../utils/utmTracking.js'
 import { PRESETS, presetThumb, openPreset as loadPreset } from '../utils/presets.js'
 import { usePlacement, placeCardProps } from '../managers/placement.js'
+import { askConfirm } from './ui/dialog.jsx'
 
 const SHAPE_GROUPS = [
   {
@@ -152,7 +153,7 @@ export default function AssetLibrary() {
 
   const openPreset = async ({ file, label }) => {
     if (useSceneStore.getState().objects.length > 0 &&
-        !confirm(`Open "${label}"? It replaces what is on screen now.`)) return
+        !(await askConfirm({ title: `Open "${label}"?`, message: 'It replaces what is on screen now.', ok: 'Open' }))) return
     setPresetBusy(file)
     setImportErr(null)
     try {

@@ -47,6 +47,7 @@ import { trackEvent } from './utils/utmTracking.js'
 import { loadCSG } from './utils/csgLib.js'
 import * as edit from './managers/editActions.js'
 import { hasGearbox, gearSpeedFactor, ratioOf } from './utils/gearMotor.js'
+import DialogHost from './components/ui/dialog.jsx'
 
 const SHAPE_KEYS = { '1': 'cylinder', '2': 'cone', '3': 'box', '4': 'sphere', '5': 'tetrahedron', '6': 'pyramid', '7': 'pentpyramid', '8': 'octahedron', '9': 'dodecahedron', '0': 'rectprism' }
 const ELEC_TYPES = ['arduino', 'subo', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'servo_cr', 'motor_enc', 'gripper']
@@ -399,7 +400,7 @@ function AppEditor() {
         case 'g': case 'G': toggleGrid(); break
         case 'a': case 'A': toggleAxes(); break
         case 'f': case 'F':
-          if (selectedId) sceneManager.fitToView(selectedId); else sceneManager.resetCamera(); break
+          if (selectedId) sceneManager.fitToView(selectedId); else sceneManager.fitAll(); break
         case 'Escape':
           if (wireManager.isDragging) { wireManager.onKeyDown(e) }
           else useSceneStore.getState().clearSelection()
@@ -461,6 +462,7 @@ function AppEditor() {
       {/* Mirrors onboarding flags into the overlay coordinator so the View Cube
           yields to the welcome card / tour / coach / reference modals. */}
       <OverlayBridge />
+      <DialogHost />
       <CloudSaveBar />
       <EmailCapture />
       <EmailGate />

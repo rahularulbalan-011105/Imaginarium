@@ -378,7 +378,11 @@ class SceneManager {
     const center = box.getCenter(new THREE.Vector3())
     const r = Math.max(box.getBoundingSphere(new THREE.Sphere()).radius, 1)
     const dir = this.camera.position.clone().sub(this.orbitControls.target).normalize()
-    const dist = r / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.1
+    // Fit the tighter of the two directions: a narrow (portrait) view is limited
+    // by its width, not by the vertical field of view.
+    const vHalf = THREE.MathUtils.degToRad(this.camera.fov / 2)
+    const hHalf = Math.atan(Math.tan(vHalf) * (this.camera.aspect || 1))
+    const dist = r / Math.sin(Math.min(vHalf, hHalf)) * 1.1
     this.orbitControls.target.copy(center)
     this.camera.position.copy(center).addScaledVector(dir, dist)
     this.orbitControls.update()

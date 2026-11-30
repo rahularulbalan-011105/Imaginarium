@@ -307,6 +307,7 @@ textarea.code-text::placeholder { color: #6b8f6b; }
 .ui-lib-glyph { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; color: rgb(var(--g-400)); }
 .ui-lib-glyph img { width: 64px; height: 64px; object-fit: contain; }
 .ui-lib-label { font-size: 11px; font-weight: 500; line-height: 1.2; color: rgb(var(--g-300)); text-align: center; padding: 0 2px; }
+.ui-lib-spec { font-size: 10.5px; line-height: 1.2; color: rgb(var(--g-500)); font-variant-numeric: tabular-nums; }
 .ui-lib-tile { width: 52px; height: 52px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: rgb(var(--g-800)); border: 1px solid rgb(var(--g-700)); font-size: 12px; font-weight: 600; color: rgb(var(--g-400)); }
 .ui-lib-head { font-size: 12px; font-weight: 600; color: rgb(var(--g-200)); padding: 0 4px; margin: 14px 0 4px; }
 
@@ -508,10 +509,19 @@ textarea.code-text::placeholder { color: #6b8f6b; }
 
 /* Code area: "Add a controller" note — floats over Blocks / C++, closable. */
 .no-controller-note {
-  position: absolute; z-index: 30; left: 50%; top: 56px; transform: translateX(-50%); width: min(520px, calc(100% - 32px));
+  position: absolute; z-index: 30; top: 56px; left: 216px; right: 112px; max-width: 560px;
   display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 14px; border-radius: 12px; font-size: 12.5px; line-height: 1.4;
   background: rgb(var(--g-900)); border: 1px solid rgb(var(--g-700)); box-shadow: 0 10px 30px rgb(0 0 0 / 0.16);
 }
+
+/* Blocks: the program is C++ the blocks don't own — say so, offer the way out. */
+.blocks-cpp-note {
+  /* between the block drawer (left, ~200px) and the round Upload button (right) */
+  position: absolute; z-index: 6; top: 16px; left: 216px; right: 112px; max-width: 620px;
+  display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: 12px; font-size: 12.5px; line-height: 1.4;
+  background: rgb(var(--g-900)); color: rgb(var(--g-100)); border: 1px solid rgb(var(--g-700)); box-shadow: 0 10px 30px rgb(0 0 0 / 0.14);
+}
+.blocks-cpp-note > span { flex: 1; }
 
 /* Blocks: bottom status bar, same as the C++ editor's (Arduino IDE teal). */
 .blocks-statusbar { display: flex; align-items: center; gap: 16px; height: 24px; padding: 0 12px; flex-shrink: 0; font-size: 11px; background: #006468; color: #fff; }
@@ -530,3 +540,20 @@ textarea.code-text::placeholder { color: #6b8f6b; }
 .blocks-controls > button:active { transform: scale(0.92); }
 .blocks-controls-sep { width: 1px; height: 22px; background: #D3D5DB; margin: 0 2px; }
 .blocks-zoom { min-width: 44px; text-align: center; font-size: 12px; font-weight: 600; color: #191919; background: #fff; border-radius: 8px; padding: 4px 6px; }
+
+/* In-app confirm / message dialog (components/ui/dialog.jsx) — replaces browser popups. */
+.app-dialog-backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(0 0 0 / 0.28); }
+.app-dialog {
+  width: min(440px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 20px 20px 16px; border-radius: 12px;
+  background: rgb(var(--g-900)); color: rgb(var(--g-100)); border: 1px solid rgb(var(--g-700)); box-shadow: 0 18px 50px rgb(0 0 0 / 0.22);
+}
+.app-dialog h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; color: rgb(var(--g-50)); }
+.app-dialog-body { font-size: 13px; line-height: 1.5; color: rgb(var(--g-300)); }
+.app-dialog-body p { margin: 10px 0 0; }
+.app-dialog-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.app-dialog-list li { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; padding: 6px 8px; border-radius: 6px; background: rgb(var(--g-800)); }
+.app-dialog-list li > span:first-child { flex: 1; min-width: 120px; color: rgb(var(--g-100)); }
+.app-dialog-warn { color: #B45309; font-weight: 600; }
+.app-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.app-dialog-danger { background: #B91C1C; color: #fff; border-color: #B91C1C; font-weight: 600; }
+.app-dialog-danger:hover { background: #991B1B; border-color: #991B1B; color: #fff; }

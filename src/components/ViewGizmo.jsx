@@ -35,6 +35,17 @@ function ViewGizmo() {
   const [open, setOpen] = useState(false)
   const [hover, setHover] = useState(null)
   const rafRef = useRef(null)
+  // In a narrow 3D view the cube would sit on top of the toolbar (top-left),
+  // so it drops below the toolbar's row instead.
+  const boxRef = useRef(null)
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    const host = boxRef.current?.parentElement
+    if (!host) return
+    const ro = new ResizeObserver(() => setNarrow(host.clientWidth < 560))
+    ro.observe(host)
+    return () => ro.disconnect()
+  }, [])
 
   // The View Cube is a passive viewport widget: whenever ANY floating overlay is
   // open (help menu, dialogs, modals, tutorial cards, …) it fades out and stops
@@ -69,9 +80,10 @@ function ViewGizmo() {
 
   return (
     <div
-      className="absolute top-3 right-3 select-none flex flex-col items-end gap-1.5 pointer-events-none"
+      ref={boxRef}
+      className="absolute right-3 select-none flex flex-col items-end gap-1.5 pointer-events-none"
       aria-hidden={suppressed}
-      style={{ zIndex: Z.viewCube, opacity: suppressed ? 0 : 1, transition: 'opacity 180ms ease' }}
+      style={{ top: narrow ? 72 : 12, zIndex: Z.viewCube, opacity: suppressed ? 0 : 1, transition: 'opacity 180ms ease' }}
     >
       {/* Interactive iso cube */}
       <div className={suppressed ? '' : 'pointer-events-auto'}>
