@@ -54,7 +54,9 @@ export const useElectronicsStore = create((set, get) => ({
 
   // Live sensor input values, set by the Sensor panel during simulation and read
   // by digitalRead / analogRead / pulseIn. Meaning depends on component type:
-  //   ir_sensor → 0|1 (object detected) · gas_sensor → 0-1023 (analog) · ultrasonic → distance (cm)
+  //   ir_sensor → 0|1 (1 = sees something: an object in front, or black under it when it faces the floor;
+  //               <id>:mode = 'line' | 'obstacle' — its OUT pin is HIGH on black / LOW on an obstacle)
+  //   gas_sensor → 0-1023 (analog) · ultrasonic → distance (cm)
   sensorValues: {},
   setSensorValue: (id, value) =>
     set(s => ({ sensorValues: { ...s.sensorValues, [id]: value } })),
@@ -203,6 +205,9 @@ export function pinNameToNumber(pinName) {
   if (!pinName) return null
   const d = pinName.match(/^D(\d+)$/)
   if (d) return parseInt(d[1], 10)
+  // Arduino analog header: A0…A5 are pins 14…19 (the sketch's A0 constant is 14)
+  const an = pinName.match(/^A([0-5])$/)
+  if (an) return 14 + parseInt(an[1], 10)
   // SUBO IOn label → its GPIO number, so wiring to IOn maps the same as the code's pins
   if (pinName in SUBO_IO_TO_GPIO) return SUBO_IO_TO_GPIO[pinName]
   // ESP32 header pins are named by GPIO ('GPIO23'), and TX0/RX0 are GPIO1/3 —

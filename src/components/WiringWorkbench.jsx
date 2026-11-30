@@ -218,7 +218,7 @@ const SHAPES = {
   arduino: () => {
     const w = 280, h = 150, pins = PIN_DEFS.arduino
     return { w, h, title: 'ARDUINO', art: <Board w={w} h={h} fill="#0f8f96" label="ARDUINO" sub="UNO" />,
-      pins: [...edge(pins.slice(0, 10), 'top', w, h, 0.1, 0.9), ...edge(pins.slice(10, 13), 'bottom', w, h, 0.22, 0.5), ...edge(pins.slice(13), 'bottom', w, h, 0.72, 0.84)] }
+      pins: [...edge(pins.slice(0, 10), 'top', w, h, 0.1, 0.9), ...edge(pins.slice(10, 13), 'bottom', w, h, 0.16, 0.4), ...edge(pins.slice(13, 15), 'bottom', w, h, 0.5, 0.58), ...edge(pins.slice(15), 'bottom', w, h, 0.68, 0.92)] }
   },
   subo: () => {
     const w = 320, h = 160, pins = PIN_DEFS.subo

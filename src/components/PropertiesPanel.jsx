@@ -415,6 +415,43 @@ function LooseToggle({ obj, update, snapshot }) {
   )
 }
 
+// IR module: how it's mounted decides what it senses (SimulationManager):
+// facing the floor = a line sensor, facing forward = an obstacle sensor.
+// Keeps the sensor's heading; only tips it down / up.
+function IrMountControls({ obj, update, snapshot }) {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(obj.rotation.x, obj.rotation.y, obj.rotation.z))
+  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q)
+  const down = fwd.y < -0.7
+  // heading: where it looks (forward), or — tipped down by +90° about X — where its top edge points
+  const head = down ? new THREE.Vector3(0, 1, 0).applyQuaternion(q) : fwd
+  const yaw = Math.atan2(head.x, head.z)
+  const mount = (toDown) => {
+    if (toDown === down) return
+    const qq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)
+    if (toDown) qq.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2))
+    const e = new THREE.Euler().setFromQuaternion(qq)
+    update({ rotation: { x: e.x, y: e.y, z: e.z } }); snapshot()
+  }
+  return (
+    <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
+      <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">IR sensor · mount</div>
+      <div className="grid grid-cols-2 gap-1 mb-1.5">
+        {[[false, 'Facing forward', 'obstacles'], [true, 'Facing down', 'line / edge']].map(([d, label, sub]) => (
+          <button key={label} onClick={() => mount(d)}
+            className={`py-1 rounded text-[11px] font-semibold leading-tight ${down === d ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>
+            {label}<div className="text-[9px] font-normal opacity-80">{sub}</div>
+          </button>
+        ))}
+      </div>
+      <div className="text-[9px] text-gray-400">
+        {down
+          ? <>Line sensor (TCRT5000): OUT <span className="text-gray-100 font-semibold">HIGH over black</span>, LOW over white. Mount it within ~3 cm of the floor — higher, no light comes back and it always reads black.</>
+          : <>Obstacle sensor (FC-51): OUT <span className="text-gray-100 font-semibold">LOW when something is close</span> (≈ 30 cm), HIGH when clear — active LOW, like the real module.</>}
+      </div>
+    </div>
+  )
+}
+
 // PCA9685: address jumpers, one-click header wiring to the board, and servo
 // leads plugged onto channels (three wires each, like the real 3-pin header).
 // The bus/power checks are the simulator's own (utils/pca9685.js).
@@ -517,7 +554,7 @@ function GearboxControls({ obj, objects, update, snapshot }) {
   const ratio = ratioOf(obj)
   const spec = gearSpecs(ratio)
   // This robot: everything not detached as an obstacle (as the simulator does).
-  const robot = objects.filter((o) => !standalone.includes(o.id) && !o.loose)
+  const robot = objects.filter((o) => !standalone.includes(o.id) && !o.loose && o.type !== 'field')
   const massKg = Math.max(0.1, totalMass(robot))
   const driveMotors = Math.max(1, robot.filter((o) => DRIVE_TYPES.has(o.type)).length)
   const wheel = objects.find((o) => o.type === 'wheel' && attachments[o.id] === obj.id)
@@ -1372,6 +1409,7 @@ export default function PropertiesPanel() {
       {obj.type === 'stepper' && <StepperControls obj={obj} objects={objects} snapshot={snapshot} />}
       {obj.type === 'pca9685' && <PcaControls obj={obj} objects={objects} update={update} snapshot={snapshot} />}
       {obj.type === 'gripper' && <GripperControls obj={obj} objects={objects} update={update} snapshot={snapshot} />}
+      {obj.type === 'ir_sensor' && <IrMountControls obj={obj} update={update} snapshot={snapshot} />}
       {!isElectronics && !attachedMotor && <LooseToggle obj={obj} update={update} snapshot={snapshot} />}
       {(obj.type === 'motor_bo' || obj.type === 'motor_enc') && <GearboxControls obj={obj} objects={objects} update={update} snapshot={snapshot} />}
 

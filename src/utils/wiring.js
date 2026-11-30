@@ -23,7 +23,7 @@ export const PIN_DEFS = {
   // ESP32 pin names are derived from the board table (utils/esp32Board.js) so the
   // wiring UI and the 3D board can never drift apart.
   esp32:    ESP32_PIN_NAMES,
-  arduino:  ['D2','D3','D4','D5','D6','D7','D8','D9','D10','D11','5V','GND1','GND2','SDA','SCL'],   // SDA = A4, SCL = A5 (I2C)
+  arduino:  ['D2','D3','D4','D5','D6','D7','D8','D9','D10','D11','5V','GND1','GND2','SDA','SCL','A0','A1','A2','A3'],   // SDA = A4, SCL = A5 (I2C); A0–A3 analog in
   // Official Subo IO header (Subo.h): IO1..IO21 + power rails. Matches SUBO_PIN_ORDER in
   // electronicsFactory so these map to the same pinIds as the 3D pin spheres.
   subo:     ['IO1','IO2','IO3','IO4','IO5','IO6','IO7','IO8','IO9','IO10','IO11','IO12','IO13','IO14','IO15','IO16','IO17','IO18','IO19','IO20','IO21','5V','GND1','GND2'],
