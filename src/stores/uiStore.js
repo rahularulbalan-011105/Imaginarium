@@ -114,6 +114,8 @@ export const useUiStore = create((set, get) => ({
   setSidebarCollapsed: (value) => set({ sidebarCollapsed: value }),
   setStatusMessage: (msg) => set({ statusMessage: msg }),
   setTransformMode: (mode) => set({ transformMode: mode }),
+  // Adding a part leaves Move / Rotate / Scale and goes back to Select.
+  resetTransformMode: () => set({ transformMode: 'handles' }),
   setShowProjectDialog: (v) => set({ showProjectDialog: v }),
   setSurfaceTool: (v) => set({ surfaceToolActive: v }),
   setSimActive: (v) => set({ simActive: v }),

@@ -23,6 +23,7 @@ import SurfaceAttachPrompt from './SurfaceAttachPrompt.jsx'
 import ExtrudePanel from './ExtrudePanel.jsx'
 import ViewGizmo from './ViewGizmo.jsx'
 import SelectionInspector from './SelectionInspector.jsx'
+import DragReadout from './DragReadout.jsx'
 import EditBar from './EditBar.jsx'
 import { handlesManager, useHandleDrag, noResize } from '../managers/HandlesManager.js'
 import * as edit from '../managers/editActions.js'
@@ -194,6 +195,16 @@ export default function Viewport() {
         alignmentManager.update(mesh, { object: ui.snapObject, surface: ui.snapSurface, axis: tc?.axis })
       }
 
+      // Live angle next to the part while the rotate gizmo turns it.
+      if (ui.transformMode === 'rotate' && tc.dragging) {
+        const p = mesh.getWorldPosition(new THREE.Vector3()).project(sceneManager.camera)
+        const { width, height } = container.getBoundingClientRect()
+        useHandleDrag.setState({
+          label: `${Math.round(THREE.MathUtils.radToDeg(tc.rotationAngle))}°`,
+          x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height,
+        })
+      }
+
       const id = mesh.userData.id
       updateObject(id, {
         position: vec3FromObject(mesh.position),
@@ -259,8 +270,9 @@ export default function Viewport() {
         return    // drag just started — preview only, no history yet
       }
 
-      // Drag released — fade the guides out.
+      // Drag released — fade the guides out and hide the angle.
       alignmentManager.endDrag()
+      useHandleDrag.setState({ label: null })
 
       // ── Drag just ended → commit ONE undo step for the whole move/rotate/scale ──
       const tc = sceneManager.transformControls
@@ -305,10 +317,20 @@ export default function Viewport() {
     // By firing first (capture=true) and disabling orbit before OrbitControls
     // sees the event, we prevent the camera from spinning during wire drags.
     const canvas = canvasRef.current
-    // Tinkercad mouse buttons. OrbitControls reads them on pointerdown (which
-    // fires before mousedown), so map them in a capture-phase pointerdown.
+    // Mouse buttons. OrbitControls reads them on pointerdown (which fires before
+    // mousedown), so map them in a capture-phase pointerdown.
     applyMouseMapping({ altKey: false, shiftKey: false })
-    const mapButtons = (e) => applyMouseMapping(e)
+    // A left press turns the view unless it lands on something draggable: a part,
+    // a handle, the gizmo or a pin. While simulating or placing, parts don't drag.
+    const leftTurnsView = (e) => {
+      if (e.button !== 0 || !initialized.current) return false
+      if (usePlacement.getState().pending || useUiStore.getState().simActive) return true
+      if (surfaceToolRef.current || sceneManager.transformControls?.axis) return false
+      const bounds = canvas.getBoundingClientRect()
+      if (handlesManager.isAt(e, bounds) || wireManager.isInteractiveAt(e, bounds)) return false
+      return !sceneManager.pickObject(e, bounds)
+    }
+    const mapButtons = (e) => applyMouseMapping(e, leftTurnsView(e))
     canvas.addEventListener('pointerdown', mapButtons, { capture: true })
     const captureDown = (e) => {
       if (!initialized.current) return
@@ -487,7 +509,6 @@ export default function Viewport() {
   const rightDown = useRef(null)        // where a right-press started (orbit vs. right-click)
   const handlesRef = useRef(null)       // (e, bounds) → true when a Tinkercad handle took the press
   const placing = usePlacement((s) => s.pending)
-  const handleLabel = useHandleDrag((s) => s.label)
   const attachToast = useAttachToast((s) => s.toast)
   const downAt = useRef(null)   // mouse-down position: a click that moved is an orbit, not a placement
 
@@ -522,7 +543,8 @@ export default function Viewport() {
     if (consumed) { setWireDragging(true); return }
 
     // ── Tinkercad direct manipulation: left-drag a part slides it on the grid,
-    //    left-drag on empty space draws a selection box. Not in tool modes, not
+    //    left-drag on empty space turns the view (OrbitControls), with Shift it
+    //    draws a selection box. Not in tool modes, not
     //    while simulating, and not when the press lands on the gizmo / a handle.
     const ui = useUiStore.getState()
     if (e.button !== 0 || e.altKey || ui.simActive || extrudeToolRef.current || ui.sliceToolActive || jointPickRef.current || pickModeRef.current) return
@@ -546,6 +568,8 @@ export default function Viewport() {
     const g = gesture.current
     if (g) {
       if (!g.active && Math.hypot(e.clientX - g.x, e.clientY - g.y) > DRAG_THRESHOLD_PX) {
+        // A plain drag on empty space turned the view — the release must not deselect.
+        if (g.kind === 'empty' && !g.shift) { gesture.current = null; suppressClick.current = true; return }
         g.active = g.kind === 'part' ? beginSlide({ clientX: g.x, clientY: g.y }, bounds, g.id) : true
         if (!g.active) { gesture.current = null; suppressClick.current = true }   // e.g. a locked part: no move, and no stray re-select on release
       }
@@ -669,6 +693,7 @@ export default function Viewport() {
       if (!geometry) continue
       const objId = uuidv4()
       storeImportedGeometry(objId, geometry)
+      useUiStore.getState().resetTransformMode()
       const geometryJSON = geometry.isBufferGeometry ? geometry.toJSON() : null
       insertObject({
         id: objId, name, type: 'model',
@@ -887,14 +912,15 @@ export default function Viewport() {
             border: '1px solid rgb(var(--a-600))', background: 'rgb(var(--a-600) / 0.08)' }} />
       )}
 
+      <DragReadout />
+
       {/* Mode hints — one quiet toast at the bottom centre, so they never sit
           on top of the toolbar or the view cube. At most one shows at a time,
           in priority order; tool modes carry their own Done / Cancel. */}
       {(() => {
         const ui = useUiStore.getState()
         const hint =
-            handleLabel ? { text: handleLabel }
-          : placing ? { text: `Click the grid to place the ${placing.label}. Hold Shift to place more.`,
+            placing ? { text: `Click the grid to place the ${placing.label}. Hold Shift to place more.`,
                         actions: [
                           { label: 'Put in the middle', onClick: () => placeAt(viewCenterPoint()) },
                           { label: 'Cancel', onClick: cancelPlacement },
@@ -958,7 +984,7 @@ export default function Viewport() {
           {/* Copy / duplicate / delete are keyboard-only, so say so while a part is selected. */}
           {selectedId
             ? <>Delete removes it · {MOD}+D duplicates · {MOD}+C / {MOD}+V copy · F frames it</>
-            : <>Drag a part to move it · Right-drag to orbit · Middle-drag to pan · Scroll to zoom · F frames everything</>}
+            : <>Drag a part to move it · Drag empty space to turn the view · Shift+drag to box-select · Middle-drag to pan · Scroll to zoom · F frames everything</>}
         </div>
       )}
     </div>

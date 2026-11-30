@@ -22,8 +22,9 @@ import { recordSnapshot } from './history/editorDispatch.js'
 import { isNonPhysical } from './physics/robotics/sceneGraph.js'
 import { PIN_DEFS } from '../utils/electronicsFactory.js'
 
-/** Live read-out while a handle is dragged (shown in the 3D view's toast). */
-export const useHandleDrag = create(() => ({ label: null }))
+/** Live read-out while a part is resized / lifted / turned: text + position in the
+ *  3D view (px), drawn next to the pointer by DragReadout. */
+export const useHandleDrag = create(() => ({ label: null, x: 0, y: 0 }))
 
 const WHITE = 0xffffff, ORANGE = 0xf97316, INK = 0x1f2937
 export const noResize = (o) => !!PIN_DEFS[o.type] || ['subo', 'esp32', 'wheel', 'caster'].includes(o.type) || o.type.startsWith('weapon_')
@@ -220,6 +221,9 @@ class HandlesManager {
     return hit ? hit.object : null
   }
 
+  /** Is there a handle under the pointer? */
+  isAt(e, bounds) { return !!this._pick(e, bounds) }
+
   _setHover(h) {
     if (this.hover === h) return
     const paint = (m, c) => {
@@ -323,9 +327,10 @@ class HandlesManager {
       const P = d.center.clone().add(P0.clone().sub(d.center).applyQuaternion(qd))   // turn about the box centre
       const eu = new THREE.Euler().setFromQuaternion(q)
       next = { position: { x: P.x, y: P.y, z: P.z }, rotation: { x: eu.x, y: eu.y, z: eu.z } }
-      useHandleDrag.setState({ label: `Turn ${Math.round(THREE.MathUtils.radToDeg(ang))}°` })
+      useHandleDrag.setState({ label: `${Math.round(THREE.MathUtils.radToDeg(ang))}°` })
     }
     if (next) {
+      useHandleDrag.setState({ x: e.clientX - bounds.left, y: e.clientY - bounds.top })
       useSceneStore.getState().updateObject(this.targetId, next)
       const mesh = objectManager.getMesh(this.targetId)
       if (mesh) {

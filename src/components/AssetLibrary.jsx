@@ -6,6 +6,7 @@ import MechanicalLibrary from './MechanicalLibrary.jsx'
 import { useRef, useState } from 'react'
 import { v4 as uuidv4 } from 'uuid'
 import { useSceneStore } from '../stores/sceneStore.js'
+import { useUiStore } from '../stores/uiStore.js'
 import { useAssetStore } from '../stores/assetStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 import { loadGLTFFromFile, loadSTLFromFile, flattenToGeometry } from '../utils/modelLoader.js'
@@ -70,6 +71,7 @@ export default function AssetLibrary() {
 
   // Every import is also kept in My parts, so it can be added again later.
   const keepImport = (obj) => {
+    useUiStore.getState().resetTransformMode()
     if (!saveAsset(obj, { _imported: true })) setImportErr(`${obj.name} was added, but it is too big to keep in My parts.`)
   }
 
@@ -166,6 +168,7 @@ export default function AssetLibrary() {
   }
 
   const handleAddSaved = (asset) => {
+    useUiStore.getState().resetTransformMode()
     insertObject({
       ...JSON.parse(JSON.stringify(asset)),
       id:       uuidv4(),

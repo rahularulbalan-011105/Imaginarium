@@ -23,6 +23,7 @@ export function beginPlacement(p) {
   const cur = usePlacement.getState().pending
   // Choosing the same card again puts it back down (cancels).
   if (cur && cur.key === p.key) { cancelPlacement(); return }
+  useUiStore.getState().resetTransformMode()   // as soon as the part is picked up
   usePlacement.setState({ pending: p })
 }
 

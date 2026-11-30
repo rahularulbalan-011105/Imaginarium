@@ -21,7 +21,7 @@ export const TOUR_STEPS = [
     selector: 'viewport',
     title: '3D Viewport',
     what: 'Your 3D workspace.',
-    does: 'Shows your design. Click to select, drag a part to move it, drag empty space to select several, right-drag to orbit, scroll to zoom.',
+    does: 'Shows your design. Click to select, drag a part to move it, drag empty space to turn the view, Shift+drag to select several, scroll to zoom.',
     when: 'This is where you build and arrange everything.',
   },
   {
