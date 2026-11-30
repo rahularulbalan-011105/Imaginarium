@@ -9,6 +9,11 @@
 export const MATERIALS = {
   concrete: { name: 'concrete', staticFriction: 0.9,  dynamicFriction: 0.7,  restitution: 0.05, density: 2400 },
   metal:    { name: 'metal',    staticFriction: 0.6,  dynamicFriction: 0.45, restitution: 0.15, density: 7800 },
+  // Armour materials (combat/armorSides.js). `steel` is a named alias for the
+  // generic `metal` so a plate reads as what it is in the builder; aluminium is
+  // the light structural metal between it and plastic.
+  steel:     { name: 'steel',     staticFriction: 0.6,  dynamicFriction: 0.45, restitution: 0.15, density: 7800 },
+  aluminium: { name: 'aluminium', staticFriction: 0.55, dynamicFriction: 0.4,  restitution: 0.18, density: 2700 },
   rubber:   { name: 'rubber',   staticFriction: 1.0,  dynamicFriction: 0.8,  restitution: 0.1,  density: 1200 },
   plastic:  { name: 'plastic',  staticFriction: 0.5,  dynamicFriction: 0.35, restitution: 0.2,  density: 1200 },
   wood:     { name: 'wood',     staticFriction: 0.6,  dynamicFriction: 0.45, restitution: 0.15, density: 700 },

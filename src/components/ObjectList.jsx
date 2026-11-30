@@ -7,7 +7,7 @@ import { useHistory } from '../hooks/useHistory.js'
 const TYPE_ICONS = {
   cylinder: '⬤', cone: '🔺', box: '⬛', sphere: '🔵',
   tetrahedron: '△', pyramid: '▲', pentpyramid: '⛛',
-  octahedron: '◈', dodecahedron: '⬡', rectprism: '▭',
+  octahedron: '◈', dodecahedron: '⬡', rectprism: '▭', wedge: '◢',
   csg: '🔷',
 }
 

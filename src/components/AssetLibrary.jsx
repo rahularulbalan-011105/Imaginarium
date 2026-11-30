@@ -12,6 +12,19 @@ import { storeImportedGeometry } from '../managers/ObjectManager.js'
 import { svgTextToGeometry } from '../utils/svgImport.js'
 import { trackEvent } from '../utils/utmTracking.js'
 
+// Battle chassis presets. Four are a plain box at a combat-useful footprint —
+// the proportions ARE the design choice (a long robot is hard to spin, a wide
+// one is hard to tip) — and the wedge is its own solid, sloped to deflect.
+// `scale` is applied right after the part is created, so each lands ready to
+// build on instead of needing three number fields first.
+const CHASSIS = [
+  { type: 'box',   label: 'Box',   icon: '⬛', scale: { x: 1.4, y: 0.6, z: 1.8 }, blurb: 'All-rounder' },
+  { type: 'wedge', label: 'Wedge', icon: '◢', scale: { x: 1.4, y: 0.6, z: 1.8 }, blurb: 'Sloped front — rides under rammers' },
+  { type: 'box',   label: 'Long',  icon: '▬', scale: { x: 1.0, y: 0.6, z: 2.6 }, blurb: 'Hard to spin, strong nose' },
+  { type: 'box',   label: 'Low',   icon: '▭', scale: { x: 1.6, y: 0.35, z: 2.0 }, blurb: 'Low centre of mass — hard to tip' },
+  { type: 'box',   label: 'Wide',  icon: '⬜', scale: { x: 2.2, y: 0.6, z: 1.6 }, blurb: 'Stable, wide track' },
+]
+
 const SHAPE_GROUPS = [
   {
     label: 'Basic',
@@ -75,6 +88,7 @@ const LABEL_COLORS = {
 
 export default function AssetLibrary() {
   const addObject    = useSceneStore((s) => s.addObject)
+  const updateObject = useSceneStore((s) => s.updateObject)
   const insertObject = useSceneStore((s) => s.insertObject)
   const addCSGObject = useSceneStore((s) => s.addCSGObject)
   const { snapshot } = useHistory()
@@ -86,6 +100,26 @@ export default function AssetLibrary() {
   const [importErr, setImportErr] = useState(null)
 
   const addShape = (type) => { addObject(type); snapshot() }
+  // Chassis presets: create, then size it. One snapshot, so undo takes the
+  // whole thing back rather than leaving a wrongly-sized block behind.
+  const addChassis = (preset) => {
+    const obj = addObject(preset.type)
+    if (obj?.id && preset.scale) {
+      const sc = preset.scale
+      // Sit it ON the workplane and set it BACK. New primitives always spawn at
+      // { x: count*2.5, y: 1, z: 0 } stepped by same-TYPE count, so a Wedge
+      // chassis (type 'wedge') leaves the box counter at zero and the next cube
+      // lands dead inside it — which makes picking a face on each part for
+      // Surface attach very nearly impossible. Parking the chassis behind the
+      // spawn lane means the parts you add next appear in front of it.
+      updateObject(obj.id, {
+        scale: { ...sc },
+        position: { x: 0, y: sc.y, z: -(sc.z + 1.7) },
+        name: `${preset.label} chassis`,
+      })
+    }
+    snapshot()
+  }
 
   // Insert a built-in GLB model. Clones the preloaded model into the per-id
   // registry so it renders immediately; `modelKey` lets it reload later.
@@ -249,6 +283,27 @@ export default function AssetLibrary() {
           className="hidden"
           onChange={handleFilePick}
         />
+      </div>
+
+      {/* ── Battle chassis ───────────────────────────────────────────────── */}
+      <div className="px-2 pt-3" data-tour="chassis-presets">
+        <div className="text-[9px] uppercase tracking-wider mb-1.5 font-semibold text-orange-500">Battle chassis</div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {CHASSIS.map((c) => (
+            <button
+              key={c.label}
+              onClick={() => addChassis(c)}
+              title={`${c.label} chassis — ${c.blurb}`}
+              className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-gray-800/70 border border-transparent hover:border-orange-500/40 hover:bg-orange-500/10 transition-all duration-150 text-left"
+            >
+              <span className="text-sm leading-none">{c.icon}</span>
+              <span className="min-w-0">
+                <span className="block text-[11px] font-medium text-gray-200 truncate">{c.label}</span>
+                <span className="block text-[9px] text-gray-500 truncate">{c.blurb}</span>
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* ── Shape groups ─────────────────────────────────────────────────── */}

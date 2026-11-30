@@ -108,6 +108,58 @@ export function createPartialFilletedBoxGeometry(type, radius, segments, axis, c
   return geo
 }
 
+/**
+ * A wedge: a 2x2x2 box whose front face (+Z) slopes down to the floor, so shots
+ * and rammers ride up it instead of landing square. The classic combat chassis.
+ *
+ * Built face-by-face with its own vertices, exactly like THREE.BoxGeometry:
+ *   - FLAT normals. Sharing six vertices between faces and calling
+ *     computeVertexNormals() averages them, which smooth-shades a solid that is
+ *     supposed to be faceted and lights every face wrongly.
+ *   - A `uv` attribute. three-bvh-csg refuses to evaluate a boolean when the two
+ *     operands carry different attributes, so a wedge without uv made every
+ *     Union / Subtract / Intersect against it fail outright.
+ * It stays a closed manifold of volume 4 su3 (half the box), which is what
+ * MassCalculator's volume integral weighs it by.
+ */
+export function createWedgeGeometry() {
+  //  A,B,C,D = bottom quad (y=-1)   E,F = top rear edge (y=+1, z=-1)
+  const A = [-1, -1, -1], B = [1, -1, -1], C = [1, -1, 1], D = [-1, -1, 1]
+  const E = [-1, 1, -1], F = [1, 1, -1]
+  // Each face lists its corners wound so the normal points OUT, plus that
+  // corner's uv in the face's own plane.
+  const faces = [
+    { tris: [[A, B, C], [A, C, D]], uv: (v) => [(v[0] + 1) / 2, (v[2] + 1) / 2] },   // bottom  -Y
+    { tris: [[A, E, F], [A, F, B]], uv: (v) => [(v[0] + 1) / 2, (v[1] + 1) / 2] },   // back    -Z
+    { tris: [[E, D, C], [E, C, F]], uv: (v) => [(v[0] + 1) / 2, (v[2] + 1) / 2] },   // slope
+    { tris: [[A, D, E]],            uv: (v) => [(v[2] + 1) / 2, (v[1] + 1) / 2] },   // left    -X
+    { tris: [[B, F, C]],            uv: (v) => [(v[2] + 1) / 2, (v[1] + 1) / 2] },   // right   +X
+  ]
+
+  const pos = [], uvs = [], nor = []
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+  for (const f of faces) {
+    for (const t of f.tris) {
+      // One geometric normal for the whole triangle — this is what makes it flat.
+      const u = sub(t[1], t[0]), w = sub(t[2], t[0])
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
+      const len = Math.hypot(n[0], n[1], n[2]) || 1
+      for (const v of t) {
+        pos.push(v[0], v[1], v[2])
+        nor.push(n[0] / len, n[1] / len, n[2] / len)
+        uvs.push(...f.uv(v))
+      }
+    }
+  }
+
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3))
+  g.setAttribute('normal',   new THREE.BufferAttribute(new Float32Array(nor), 3))
+  g.setAttribute('uv',       new THREE.BufferAttribute(new Float32Array(uvs), 2))
+  g.computeBoundingBox()
+  return g
+}
+
 export function createGeometry(type) {
   switch (type) {
     // ── current shape set ──────────────────────────────────────────────────
@@ -130,6 +182,7 @@ export function createGeometry(type) {
     case 'hexagon':      return new THREE.CylinderGeometry(1, 1, 2, 6)
     case 'star':         return new THREE.TorusKnotGeometry(0.7, 0.25, 64, 8, 2, 3)
     case 'gear':         return createSpurGearGeometry()
+    case 'wedge':        return createWedgeGeometry()
     default:             return new THREE.BoxGeometry(2, 2, 2)
   }
 }

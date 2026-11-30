@@ -41,6 +41,10 @@ export const useUiStore = create((set, get) => ({
 
   surfaceToolActive: false,
   simActive: false,
+  // Builder aids: the live stats card and the centre-of-mass dot. On by
+  // default — they are how a builder sees a trade happen — but this editor is
+  // also used for robots that never fight, so they can be turned off.
+  showBuilderStats: true,
 
   // Slice tool — draw an editable polyline, then cut the selected shape in two
   sliceToolActive: false,
@@ -75,6 +79,7 @@ export const useUiStore = create((set, get) => ({
   setShowProjectDialog: (v) => set({ showProjectDialog: v }),
   setSurfaceTool: (v) => set({ surfaceToolActive: v }),
   setSimActive: (v) => set({ simActive: v }),
+  setShowBuilderStats: (v) => set({ showBuilderStats: !!v }),
 
   // Project hydration progress (NOT app startup): { done, total } while a
   // project's models are being fetched before its objects are created.
