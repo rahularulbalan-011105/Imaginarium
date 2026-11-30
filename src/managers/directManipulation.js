@@ -11,7 +11,7 @@ import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { sceneManager } from './SceneManager.js'
 import { objectManager } from './ObjectManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
-import { attachEnabled, carriedBy, otherBoxes, restOnSurface, stickAfterDrop } from './attach.js'
+import { restEnabled, carriedBy, otherBoxes, restOnSurface, stickAfterDrop } from './attach.js'
 
 export const DRAG_THRESHOLD_PX = 4
 
@@ -105,8 +105,8 @@ export function updateSlide(e, bounds) {
     if (m) { m.position.set(pos.x, pos.y, pos.z); m.updateMatrixWorld(true) }
     propagateFrom(id)
   }
-  // Drop-to-attach: the part rides up onto (or down off) whatever is under it.
-  if (attachEnabled()) { restOnSurface(drag.ids, drag.others); for (const id of drag.ids) propagateFrom(id) }
+  // The part rides up onto (or down off) whatever is under it.
+  if (restEnabled()) { restOnSurface(drag.ids, drag.others); for (const id of drag.ids) propagateFrom(id) }
   sceneManager.requestRender?.(200)
 }
 

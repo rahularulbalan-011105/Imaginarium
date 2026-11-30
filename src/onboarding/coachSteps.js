@@ -89,12 +89,12 @@ export const COACH_STEPS = [
     detect: { type: 'objectType', any: ['motor', 'motor_bo', 'motor_dc'], count: 2 },
   },
   {
-    // Drop-to-attach (managers/attach.js): a part dropped onto another sticks to it.
+    // Parts attach only on request (managers/attach.js): Stick on the selection.
     id: 'bond-motor', selector: 'mode-handles', fallback: 'viewport', icon: '🧲',
     title: "Step 4 — Fix the motors on",
     why: "Loose parts fall off as soon as the robot moves.",
-    how: "Drag each motor onto the chassis and let go: it sticks, and you see “stuck to …”. Already touching? Select a motor and the chassis, then press Stick.",
-    cta: "Drag both motors onto the chassis.",
+    how: "Drag each motor onto the chassis. Then Shift+click to select a motor and the chassis, and press Stick.",
+    cta: "Stick both motors to the chassis.",
     success: "Motors fixed on.",
     detect: { type: 'bond', count: 2 },
   },
@@ -112,7 +112,7 @@ export const COACH_STEPS = [
     id: 'attach-wheels', selector: 'mode-handles', fallback: 'viewport', icon: '🔩',
     title: "Step 6 — Put the wheels on the shafts",
     why: "A wheel on the shaft turns when its motor turns.",
-    how: "Drag each wheel to the end of a motor shaft and let go: it snaps on, lined up. Or select the wheel and the motor and press Mount.",
+    how: "Shift+click to select a wheel and its motor, then press Mount: the wheel goes onto the shaft, lined up. Do it for both wheels.",
     cta: "Mount both wheels.",
     success: "Wheels mounted.",
     detect: { type: 'attached', count: 2 },

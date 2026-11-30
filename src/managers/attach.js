@@ -1,11 +1,13 @@
-// Drop-to-attach — the easy way to build a robot:
+// Attaching parts — the easy way to build a robot:
 //   • a part you move or place RESTS on whatever is under it (Tinkercad style),
-//   • when you let go it STICKS to the part it touches (a rigid bond, the same
+//   • nothing attaches by itself: Stick together / Mount / Unstick act on the
+//     selection.
+// Optional drop-to-attach (Settings → "Stick parts when dropped", off by default):
+//   • when you let go a part STICKS to the part it touches (a rigid bond, the same
 //     one the Surface tool makes), and unsticks if you pulled it away,
 //   • a wheel dropped near a free motor shaft SNAPS onto the shaft
 //     (same attach as Design → Edit → Attach to Motor, axle lined up first).
-// Hold Alt/Option while dropping to skip it; Settings → "Stick parts when
-// dropped" turns it off. Stick together / Unstick act on the selection.
+// Hold Alt/Option while dropping to skip resting and sticking.
 // Uses only existing primitives: rigidStore bonds, objectManager.attachMeshToRotor,
 // electronicsStore.attachToMotor — so drive/physics/save/undo work unchanged.
 import * as THREE from 'three'
@@ -38,7 +40,8 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointermove', set, { capture: true, passive: true })
   window.addEventListener('blur', () => { altHeld = false })
 }
-export const attachEnabled = () => useUiStore.getState().autoStick !== false && !altHeld
+export const restEnabled = () => !altHeld
+export const attachEnabled = () => useUiStore.getState().autoStick === true && !altHeld
 
 // ── geometry helpers ─────────────────────────────────────────────────────────
 const shown = (n) => { for (let p = n; p; p = p.parent) if (p.visible === false) return false; return true }
@@ -191,18 +194,21 @@ function tryShaft(o, onto = null) {
 
 // ── stick after a drop ───────────────────────────────────────────────────────
 /**
- * Call when a part has been dropped (drag end / placed). Snaps wheels onto a free
- * shaft, otherwise bonds the part to what it touches (re-bonds if it moved to a
- * different part, unsticks if it no longer touches its old one). Returns a short
- * description of what happened, or null. Does NOT record history — callers do.
+ * Call when a part has been dropped (drag end / placed). With drop-to-attach on,
+ * snaps wheels onto a free shaft, otherwise bonds the part to what it touches
+ * (re-bonds if it moved to a different part, unsticks if it no longer touches its
+ * old one). With it off, nothing new is attached; a part you already stuck keeps
+ * its bond at the new spot. Returns a short description of what happened, or null.
+ * Does NOT record history — callers do.
  */
 export function stickAfterDrop(id, { quiet = false } = {}) {
-  if (!attachEnabled()) return null
-  const s = useSceneStore.getState()
-  const o = s.objects.find((x) => x.id === id)
+  let o = useSceneStore.getState().objects.find((x) => x.id === id)
   if (!o || o.locked || useElectronicsStore.getState().attachments[id]) return null
   // Electronics never sit INSIDE a shape: push the part out to the nearest face first.
-  if (isElectronicPart(o)) separateFromShapes(id)
+  if (!altHeld && isElectronicPart(o) && separateFromShapes(id)) {
+    o = useSceneStore.getState().objects.find((x) => x.id === id)
+  }
+  if (!attachEnabled()) { keepBond(o); return null }
 
   const motor = tryShaft(o)
   if (motor) {
@@ -245,6 +251,15 @@ export function stickAfterDrop(id, { quiet = false } = {}) {
   rig.addBond(parent, id, rel)
   if (!quiet) showAttachToast(`${o.name} is stuck to ${nameOf(parent)}.`, [{ label: 'Unstick', onClick: () => unstick([id]) }])
   return 'stuck'
+}
+
+/** A moved part that is already stuck stays stuck, at its new place on the parent. */
+function keepBond(o) {
+  const rig = useRigidStore.getState()
+  const bond = rig.getBonds().find((b) => b.childId === o.id)
+  if (!bond) return
+  const rel = objectManager.computeChildRelativeMatrix(bond.parentId, o.position, o.rotation)
+  if (rel) rig.updateBond(bond.id, { relativeMatrix: rel })
 }
 
 // ── explicit actions ─────────────────────────────────────────────────────────

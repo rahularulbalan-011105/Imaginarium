@@ -114,7 +114,7 @@ export default function SettingsPanel() {
       {/* ── Building ────────────────────────────────────────────────────────── */}
       <div className="flex flex-col gap-1.5">
         <SectionTitle>Building</SectionTitle>
-        <Row icon="link" label="Stick parts when dropped" hint="Parts rest on and stick to what you drop them on; wheels snap onto motor shafts. Hold Alt/Option to skip once."
+        <Row icon="link" label="Stick parts when dropped" hint="Parts stick to what you drop them on and wheels snap onto motor shafts. When off, use Stick or Mount."
           active={autoStick} valueLabel={autoStick ? 'On' : 'Off'} onClick={() => setAutoStick(!autoStick)} />
       </div>
 

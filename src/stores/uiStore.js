@@ -13,8 +13,9 @@ const savePerf = (p) => { try { localStorage.setItem(PERF_KEY, JSON.stringify(p)
 const LABELS_KEY = 'constructa.toolLabels'
 const loadToolLabels = () => { try { return localStorage.getItem(LABELS_KEY) !== '0' } catch { return true } }
 // Drop-to-attach (managers/attach.js): parts stick to what they're dropped on.
+// OFF by default — parts attach only when the user presses Stick / Mount.
 const STICK_KEY = 'constructa.autoStick'
-const loadAutoStick = () => { try { return localStorage.getItem(STICK_KEY) !== '0' } catch { return true } }
+const loadAutoStick = () => { try { return localStorage.getItem(STICK_KEY) === '1' } catch { return false } }
 
 export const useUiStore = create((set, get) => ({
   // Performance: 'auto' | 'low' | 'medium' | 'high' + advanced overrides

@@ -8,7 +8,7 @@
 // decides WHERE. `create()` must add the object(s) and return the new scene
 // object (or its id) — its default height (which already rests it on the
 // workplane) is kept, only x/z move to the chosen point.
-import { attachEnabled, otherBoxes, restOnSurface, stickAfterDrop } from './attach.js'
+import { restEnabled, otherBoxes, restOnSurface, stickAfterDrop } from './attach.js'
 import { objectManager } from './ObjectManager.js'
 import * as THREE from 'three'
 import { create } from 'zustand'
@@ -84,8 +84,8 @@ export async function placeAt(pt, keep = false) {
   if (obj) {
     scene.updateObject(obj.id, { position: { ...obj.position, x: pt.x, z: pt.z } })
     scene.selectObject(obj.id)
-    // Drop-to-attach: placed on top of the part under it, and stuck to it.
-    if (attachEnabled()) {
+    // Placed on top of the part under it (stuck to it only if drop-to-attach is on).
+    if (restEnabled()) {
       const mesh = await waitForMesh(obj.id)
       if (mesh) {
         mesh.position.x = pt.x; mesh.position.z = pt.z; mesh.updateMatrixWorld(true)
