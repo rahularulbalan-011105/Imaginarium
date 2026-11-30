@@ -15,6 +15,10 @@ import { weaponManager } from './WeaponManager.js'
 import { projectileManager } from '../combat/ProjectileManager.js'
 import { explosionSystem } from '../combat/ExplosionSystem.js'
 import { weaponForType, isWeaponType } from '../combat/weaponRegistry.js'
+import { armorProfile, sideOfHit, SIDES } from '../combat/armorSides.js'
+import { computeMassProperties, comHeightFraction, stanceRatio } from '../combat/massProperties.js'
+import { floorSlabs, catchSlab, isRingOut, overPit, PIT_SIZE, PIT_INNER } from '../combat/arenaLayout.js'
+import { judgeScore, makeTelemetry } from '../combat/judge.js'
 import { trackEvent } from '../utils/utmTracking.js'
 import { arenaCameraManager } from './arena/ArenaCameraManager.js'
 import { arenaEnvironment } from './arena/ArenaEnvironment.js'
@@ -62,6 +66,39 @@ const SPAWN_X    = 12      // robots spawn at ±SPAWN_X
 const IMPACT_MIN = 6       // min closing speed (su/s) to deal ram damage
 const IMPACT_K   = 1.1     // damage per (su/s) of closing speed above the floor
 const HIT_CD     = 0.4     // seconds between ram-damage events per pair
+// Reference reduced mass for ram damage: a pair of ~8 kg robots (the medium /
+// heavy boundary in CombatStats), which is what the old speed-only formula was
+// tuned against. The ratio is clamped so a pair of featherweights still bump
+// for something and a pair of heavyweights cannot one-shot.
+// ── Match rules ──────────────────────────────────────────────────────────────
+const MATCH_SECONDS = 180    // 3:00 — a round, after which the judges decide
+const KO_SECONDS    = 10     // immobile or powerless this long = knocked out
+const KO_MOVE       = 1.2    // su/s below which a robot counts as not moving
+const CENTRE_R      = 10     // su — "holding the middle" for control points
+const CLOSING_MIN   = 2      // su/s of approach that counts as pressing the attack
+const MU_REF     = 4
+const MU_MIN     = 0.35
+const MU_MAX     = 2.5
+
+// ── Tipping and self-righting ────────────────────────────────────────────────
+// The body's pitch and roll are free (PhysicsManager.createCombatBody), so a
+// robot CAN go over. What keeps an ordinary one on its wheels is an upright
+// assist torque: a spring toward level whose strength falls away the more
+// top-heavy the build is. A low, wide slab is effectively glued down; a tower
+// gets almost no help and tips when it corners hard or takes a solid ram.
+//
+// Set TIPPING_ENABLED = false to restore the old pitch/roll lock exactly.
+const TIPPING_ENABLED = true
+const UPRIGHT_K      = 26     // restoring stiffness toward level (per rad)
+const UPRIGHT_C      = 7.5    // damping on the tipping rates (per rad/s)
+const UPRIGHT_MIN    = 0.06   // assist left to the most top-heavy build (fraction)
+const TIP_ANGLE      = 1.05   // rad (~60°) past which the robot is "going over"
+const OVER_ANGLE     = 1.92   // rad (~110°) — on its side or roof; assist stops
+// Self-flip: a hard torque impulse about the robot's own forward axis, gated by
+// a cooldown and by still having power. It is a chance to recover, not a reset.
+const FLIP_COOLDOWN  = 3.2    // s between attempts
+const FLIP_IMPULSE   = 42     // × inertia, about the roll axis
+const FLIP_HOP       = 26     // upward impulse × mass, to unstick it from the floor
 
 class CombatManager {
   constructor() {
@@ -88,6 +125,9 @@ class CombatManager {
     this._startAt = 0
     this._pausedFor = 0
     this._stats = {}           // id -> { hits, dealt, taken, partsLost }
+    this._tel = {}             // id -> judge telemetry (combat/judge.js)
+    this._firing = {}          // id -> is this robot pulling a trigger this frame
+    this._groundWasOn = false  // did we switch the shared floor off for this match
     // HUD aim state, mutated per frame (the crosshair reads it imperatively —
     // no React state per frame). Screen px of the player's real firing ray.
     this.aim = {
@@ -233,8 +273,14 @@ class CombatManager {
       this._robots.push(robot)
       const name = useSceneStore.getState().objects.find(o => o.id === id)?.name || 'Robot'
       const s = robot.stats
+      // Only publish plating when the robot actually has some — a bare robot
+      // shows no side strip rather than five empty bars.
+      const plated = robot.armor && SIDES.some(k => robot.armor.sides[k].plates > 0)
       this._actors[id] = {
-        ...makeActor({ id, name, team: i, armorMax: s.armorMax, coreMax: s.coreMax, heatMax: s.heatMax, stabilityMax: s.stabilityMax }),
+        ...makeActor({
+          id, name, team: i, armorMax: s.armorMax, coreMax: s.coreMax, heatMax: s.heatMax, stabilityMax: s.stabilityMax,
+          armorSides: plated ? robot.armor.sides : null,
+        }),
         class: s.class,
       }
     })
@@ -254,10 +300,19 @@ class CombatManager {
     // Route all damage through the single funnel + fan combat FEEDBACK off it.
     damageManager.configure({
       getActor: (id) => this._actors[id],
+      // Directional armour. The combat body is yaw-locked with local +Z on the
+      // robot's declared front (see _captureRobot), so the body's own rotation
+      // IS the robot frame — no separate bookkeeping, and it stays correct as
+      // the robot turns.
+      resolveDefense: (evt) => this._resolveDefense(evt),
       onApplied: (id, result, evt) => {
         const a = this._actors[id]
         if (!a) return
-        useCombatStore.getState().patchActor(id, { armor: a.armor, core: a.core, heat: a.heat, stability: a.stability, state: a.state })
+        if (result.side) { a.lastHitSide = result.side; a.lastHitAt = performance.now() }
+        useCombatStore.getState().patchActor(id, {
+          armor: a.armor, core: a.core, heat: a.heat, stability: a.stability, state: a.state,
+          lastHitSide: a.lastHitSide, lastHitAt: a.lastHitAt,
+        })
         // Effects: impact VFX, damage numbers, hit flash, shake.
         const body = physicsManager.getBody(id)
         const pos = new THREE.Vector3()
@@ -271,7 +326,12 @@ class CombatManager {
         this._effects.onHit(id, pos, result, evt, { armorBreak, isPlayerTarget: id === this._playerId })
         const st = this._stats[id] || (this._stats[id] = { hits: 0, dealt: 0, taken: 0, partsLost: 0 })
         st.taken += dealt
-        if (evt?.sourceId && evt.sourceId !== id && this._stats[evt.sourceId]) { this._stats[evt.sourceId].hits++; this._stats[evt.sourceId].dealt += dealt }
+        if (this._tel[id]) this._tel[id].taken += dealt
+        if (evt?.sourceId && evt.sourceId !== id && this._stats[evt.sourceId]) {
+          this._stats[evt.sourceId].hits++; this._stats[evt.sourceId].dealt += dealt
+          const tl = this._tel[evt.sourceId]
+          if (tl) { tl.hits++; tl.dealt += dealt }
+        }
         // Hit marker when the PLAYER lands damage on someone else.
         if (evt?.sourceId === this._playerId && id !== this._playerId) {
           useCombatStore.getState().sync({ hitMarkerAt: performance.now() })
@@ -324,6 +384,12 @@ class CombatManager {
     }
     this._stats = {}
     for (const id in this._actors) this._stats[id] = { hits: 0, dealt: 0, taken: 0, partsLost: 0 }
+    // Judge telemetry runs alongside the result stats: the same events feed
+    // both, but the scorecard also needs time-based measures (centre, mobility,
+    // pressure) that only make sense accumulated per frame.
+    this._tel = {}
+    for (const id in this._actors) this._tel[id] = makeTelemetry()
+    this._firing = {}
 
     this._hideNonCombatants()
     this._bindKeys()
@@ -466,6 +532,10 @@ class CombatManager {
 
     // Class + stat block from real mass (drives HP, mobility, physics mass).
     const stats = computeRobotStats(rootId)
+    // Directional armour, read ONCE from the design as it stands at the bell.
+    // Plates that break off during the match still change what a shot meets
+    // (RobotDamageView owns that); this is the robot's starting protection.
+    const armor = armorProfile(rootId)
 
     // Spawn facing the arena centre; rest the box bottom on the ground (y=half.y).
     const yaw = Math.atan2(-startX, -startZ)
@@ -474,17 +544,30 @@ class CombatManager {
     // body id) resolve directly to the actor keyed by rootId. Combat is a separate
     // mode from drive, so there's no id collision.
     const bodyId = rootId
+    // Real composite mass properties from the parts: where the weight sits and
+    // how hard it is to turn about each axis. Falls back to the uniform box when
+    // the parts can't be measured (models still loading).
+    const massProps = computeMassProperties(rootId, invQ, centerWorld, s)
     const body = physicsManager.createCombatBody(
       bodyId,
       { x: startX, y: half.y + 0.05, z: startZ },
       { x: this._q.x, y: this._q.y, z: this._q.z, w: this._q.w },
       half,
       stats.mass,
+      massProps,
+      TIPPING_ENABLED ? false : true,
     )
     if (!body) return null
 
+    // How willingly this robot goes over: mass high up tips, a wide stance
+    // resists. Both are read from the real build, so a low slab and a tower of
+    // the same weight behave as differently as they look.
+    const comFrac = massProps ? comHeightFraction(massProps.com, half.y) : 0.5
+    const stance  = stanceRatio(half)
     const robot = {
-      id: rootId, bodyId, movers, stats, front: heading?.front ?? '+z',
+      id: rootId, bodyId, movers, stats, armor, massProps, comFrac, stance,
+      flipReadyAt: 0, overAt: 0,
+      front: heading?.front ?? '+z',
       // Yaw moment of inertia of the body's box (m·(w²+l²)/12): steering must
       // be scaled by THIS, not by mass — a 6×12 su robot is ~15× harder to spin
       // than its mass alone suggests, and floor friction + angular damping ate
@@ -508,7 +591,11 @@ class CombatManager {
     if (dt <= 0) return
     if (dt > 0.05) dt = 0.05
     const elapsed = Math.floor((now - this._startAt - this._pausedFor) / 1000)
-    if (elapsed !== useCombatStore.getState().elapsed) { useCombatStore.getState().sync({ elapsed }); arenaEnvironment.setClock(elapsed) }
+    const remaining = Math.max(0, MATCH_SECONDS - elapsed)
+    if (elapsed !== useCombatStore.getState().elapsed) {
+      useCombatStore.getState().sync({ elapsed, remaining })
+      arenaEnvironment.setClock(remaining)   // the house clock counts DOWN
+    }
 
     // 1. Compute this frame's input per robot: the player robot from WASD + mouse,
     // the enemy from the AI controller, any extras idle. Then drive.
@@ -522,8 +609,19 @@ class CombatManager {
       if (r.id === this._playerId) input = this._readPlayerInput()
       else if (r.id === this._enemyId) input = this._aiOut = this._ai.update(dt, r, a, this._playerRobot(), now, weaponManager.weaponsFor(r.id), this._aiIntel)
       else input = { fwd: 0, turn: 0 }
+      // Power or brain gone: the wreck still has mass and can be shoved, but it
+      // does nothing of its own — no drive, no guns, no righting itself.
+      if (a.powerDown) input = { fwd: 0, turn: 0, primary: false, secondary: false, flip: false }
       this._drive(body, r, input)
+      // Keep it on its wheels (or let it go over), then honour a flip request.
+      const tilt = this._upright(r, body, dt)
+      r.tilt = tilt
+      const over = tilt > TIP_ANGLE
+      if (over && !r.overAt) r.overAt = now
+      else if (!over) r.overAt = 0
+      if (input.flip) this._selfFlip(r, now)
       fireInputs[r.id] = { primary: !!input.primary, secondary: !!input.secondary }
+      this._firing[r.id] = !!input.primary || !!input.secondary
     })
 
     // 2. Step the world ONCE, then resolve ram damage from contact events.
@@ -544,8 +642,13 @@ class CombatManager {
         damageManager.apply({ targetId: id, damageType: 'burn', amounts: { core: amt } }))
       if (!wasOverheated && a.overheated) this._effects.onOverheat()   // overheat warning sting
       this._prevOverheat[r.id] = a.overheated
+      this._checkCritical(r, a, now)
       useCombatStore.getState().patchActor(r.id, {
         heat: a.heat, stability: a.stability, staggered: a.staggered, overheated: a.overheated,
+        powerDown: a.powerDown, brainDead: a.brainDead, critical: a.critical, state: a.state,
+        // Over on its side/roof, and whether another self-right attempt is ready.
+        tipped: (r.tilt ?? 0) > TIP_ANGLE,
+        flipReady: now >= (r.flipReadyAt || 0),
       })
     }
 
@@ -563,6 +666,12 @@ class CombatManager {
     projectileManager.step(dt)
     explosionSystem.step(dt)
     weaponManager.stepVFX(dt)
+
+    // 2d. Match rules: judge telemetry, ring-outs, knockout counts, and the clock.
+    this._scoreFrame(dt, now)
+    this._checkRingOut()
+    this._checkKnockout(dt)
+    if (remaining <= 0) { this._endByJudges(elapsed); return }
 
     // 3. Read bodies back → update chassis lean/sway/suspension, then place meshes.
     for (const r of this._robots) {
@@ -778,6 +887,125 @@ class CombatManager {
     physicsManager.applyTorqueImpulse(r.bodyId, { x: 0, y: (targetW - w) * inertia * TURN_GAIN * authority, z: 0 })
   }
 
+  /**
+   * Keep an ordinary robot on its wheels, and let a badly balanced one fall over.
+   *
+   * A spring-damper torque toward level, scaled by `assist`: 1 for a robot whose
+   * mass is on the floor, falling to UPRIGHT_MIN for one carrying it at roof
+   * height, and further reduced for a narrow stance. Past OVER_ANGLE the assist
+   * is cut entirely — once it is on its roof it stays there until it flips
+   * itself or someone knocks it back.
+   *
+   * Returns the tilt angle (rad from upright) so the caller can track being over.
+   */
+  _upright(r, body, dt) {
+    const rot = body.rotation()
+    this._q.set(rot.x, rot.y, rot.z, rot.w)
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this._q)
+    const tilt = Math.acos(Math.max(-1, Math.min(1, up.y)))
+    if (!TIPPING_ENABLED) return tilt
+
+    if (tilt > OVER_ANGLE) return tilt                 // over: physics owns it now
+
+    // Top-heavy robots get less help; a wide stance earns some back.
+    const assist = Math.max(UPRIGHT_MIN, (1 - r.comFrac) * Math.min(1, 0.55 + 0.45 * r.stance))
+
+    // Torque axis that rotates `up` back onto world up, in world space.
+    const axis = new THREE.Vector3().crossVectors(up, UP)
+    const w = body.angvel()
+    const I = r.massProps?.inertia
+    // Use the smaller of the two tipping moments — the axis it most wants to
+    // fall about — so assist is sized to the motion it is actually resisting.
+    const Itip = I ? Math.min(I.x, I.z) : (r.inertiaY || r.mass || 1)
+
+    const k = UPRIGHT_K * assist * Itip
+    const c = UPRIGHT_C * assist * Itip
+    physicsManager.applyTorqueImpulse(r.bodyId, {
+      x: (axis.x * k - w.x * c) * dt,
+      y: 0,                                            // never fight the driver's steering
+      z: (axis.z * k - w.z * c) * dt,
+    })
+    return tilt
+  }
+
+  /**
+   * A robot that is over tries to right itself: a roll impulse about its own
+   * forward axis plus a small hop to break floor contact. Gated by a cooldown,
+   * and refused outright when the robot has no power (battery/controller gone)
+   * or nothing left to drive with — a dead robot stays dead.
+   */
+  _selfFlip(r, now) {
+    const actor = this._actors[r.id]
+    if (!actor || actor.state === 'destroyed') return false
+    if (now < (r.flipReadyAt || 0)) return false
+    if (actor.powerDown) return false                  // no battery / controller
+    const ds = this._effects.driveState(r.id)
+    if (ds.units && ds.mean <= 0.05) return false      // nothing left to push with
+
+    const body = physicsManager.getBody(r.bodyId)
+    if (!body) return false
+    r.flipReadyAt = now + FLIP_COOLDOWN * 1000
+
+    const rot = body.rotation()
+    this._q.set(rot.x, rot.y, rot.z, rot.w)
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this._q)
+    const up  = new THREE.Vector3(0, 1, 0).applyQuaternion(this._q)
+    // Roll the way that brings its up-vector back toward the sky fastest.
+    const sign = new THREE.Vector3().crossVectors(up, UP).dot(fwd) >= 0 ? 1 : -1
+    const I = r.massProps?.inertia
+    const Iroll = I ? Math.min(I.x, I.z) : (r.inertiaY || 1)
+    const mass = r.mass || body.mass() || 1
+
+    physicsManager.applyTorqueImpulse(r.bodyId, {
+      x: fwd.x * sign * FLIP_IMPULSE * Iroll,
+      y: 0,
+      z: fwd.z * sign * FLIP_IMPULSE * Iroll,
+    })
+    physicsManager.applyImpulse(r.bodyId, { x: 0, y: FLIP_HOP * mass, z: 0 })
+    this._effects.onFlip?.(r.id, r.id === this._playerId)
+    return true
+  }
+
+  /**
+   * Critical systems: has this robot lost its power or its brain?
+   *
+   * Either one takes it out of the fight — it keeps its hit points and its
+   * wreck stays in the arena to be shoved around, but it cannot drive, steer,
+   * fire or right itself. That is a `downed` robot, not a destroyed one, and
+   * _checkWin already treats anything not 'destroyed' as still standing, so a
+   * disable alone does not end the match: finish it off.
+   *
+   * A robot with no battery and no board (a legacy design, or one built from
+   * plain shapes) can never be disabled this way — `hasBattery` /
+   * `hasController` are false and this does nothing at all.
+   */
+  _checkCritical(r, actor, now) {
+    const cs = this._effects.criticalState(r.id)
+    if (!cs) return
+    actor.critical = cs
+    const downPower = cs.hasBattery && cs.lostPower
+    const downBrain = cs.hasController && cs.lostController
+    const down = downPower || downBrain
+    if (down === !!actor.powerDown && downBrain === !!actor.brainDead) return   // no change
+
+    const wasDown = !!actor.powerDown
+    actor.powerDown = down
+    actor.brainDead = downBrain
+    if (down && !wasDown) {
+      if (actor.state === 'active') actor.state = 'downed'
+      // One permanent `disabled` effect — StatusEffectSystem already zeroes
+      // movement for it, so the drive path needs no special case.
+      actor.effects = [...(actor.effects || []), { type: 'disabled', magnitude: 1, expiresAt: Infinity }]
+      const what = downPower && downBrain ? 'power and controller' : downPower ? 'power' : 'controller'
+      useCombatStore.getState().notify(`${actor.name}: ${what} destroyed — disabled`)
+      this._effects.onDisabled?.(r.id, r.id === this._playerId)
+    } else if (!down && wasDown) {
+      // Can only happen if a critical part is somehow restored; keep it honest.
+      actor.effects = (actor.effects || []).filter(e => e.type !== 'disabled')
+      if (actor.state === 'downed') actor.state = 'active'
+    }
+  }
+
   // Turn a ram contact into DamageEvents and route them through the funnel.
   _resolveImpact(idA, idB, now) {
     const a = this._actors[idA], b = this._actors[idB]
@@ -792,7 +1020,20 @@ class CombatManager {
     if (closing < IMPACT_MIN) return
     this._hitClock[key] = now + HIT_CD * 1000
 
-    const dmg = Math.round(IMPACT_K * (closing - IMPACT_MIN))
+    // Impact force, not just speed. A ram's damage is the momentum actually
+    // exchanged: reduced mass × closing speed. Reduced mass (m1·m2/(m1+m2)) is
+    // what a collision really trades — it is dominated by the LIGHTER body, so a
+    // heavyweight slamming a featherweight does not deal infinite damage, but a
+    // heavy-on-heavy hit lands far harder than two lights touching.
+    //
+    // Normalised by MU_REF so a mid-weight pair at a typical closing speed deals
+    // about what it dealt before this change: mass now decides who wins an
+    // exchange without the existing feel being thrown away.
+    const ma = this._robots.find(r => r.id === idA)?.mass || 1
+    const mb = this._robots.find(r => r.id === idB)?.mass || 1
+    const mu = (ma * mb) / Math.max(1e-3, ma + mb)
+    const muK = Math.max(MU_MIN, Math.min(MU_MAX, mu / MU_REF))
+    const dmg = Math.round(IMPACT_K * (closing - IMPACT_MIN) * muK)
     if (dmg <= 0) return
 
     // Faster mover is the aggressor: defender takes full, aggressor takes chip damage.
@@ -823,28 +1064,179 @@ class CombatManager {
     })
   }
 
+  /**
+   * Which side of the target this hit landed on, and what its plating is worth.
+   * Returns null when the robot has no plating at all (bare metal, multiplier 1)
+   * or the hit carries no direction — the funnel then behaves exactly as before.
+   */
+  _resolveDefense(evt) {
+    const robot = this._robots.find(r => r.id === evt.targetId)
+    if (!robot?.armor) return null
+    const body = physicsManager.getBody(robot.bodyId)
+    if (!body) return null
+    const rot = body.rotation()
+    this._armorQ ??= new THREE.Quaternion()
+    this._armorQ.set(rot.x, rot.y, rot.z, rot.w)
+    const t = body.translation()
+    const side = sideOfHit(this._armorQ, evt.hitDir, evt.hitPoint, t)
+    if (!side) return null
+    const rec = robot.armor.sides[side]
+    return { side, resist: rec ? rec.resist : 1 }
+  }
+
+  /**
+   * One frame of judge telemetry per robot. Everything here is seconds spent
+   * doing something, so the scorecard at the end is literally a record of how
+   * the match was fought rather than a guess made at the bell.
+   */
+  _scoreFrame(dt, now) {
+    for (const r of this._robots) {
+      const a = this._actors[r.id]
+      const tel = this._tel[r.id]
+      if (!a || !tel || a.state === 'destroyed') continue
+      const body = physicsManager.getBody(r.bodyId)
+      if (!body) continue
+      const p = body.translation()
+      const v = body.linvel()
+      const speed = Math.hypot(v.x, v.z)
+
+      // Control: hold the middle, keep moving, stay on your wheels — and do not
+      // sit over a pit, which is a risk you are taking, not control you have.
+      if (Math.hypot(p.x, p.z) < CENTRE_R) tel.centreTime += dt
+      if (speed > KO_MOVE) tel.mobileTime += dt
+      if (!a.staggered && !a.overheated && !a.powerDown) tel.stableTime += dt
+      if (overPit(p.x, p.z)) tel.pitRisk += dt
+
+      // Aggression: closing on the opponent, and time spent actually firing.
+      const foe = this._robots.find(o => o.id !== r.id)
+      const fb = foe && physicsManager.getBody(foe.bodyId)
+      if (fb) {
+        const fp = fb.translation()
+        const dx = fp.x - p.x, dz = fp.z - p.z
+        const d = Math.hypot(dx, dz) || 1
+        if ((v.x * dx + v.z * dz) / d > CLOSING_MIN) tel.aggressionTime += dt
+      }
+      if (this._firing?.[r.id]) tel.weaponTime += dt
+    }
+  }
+
+  /** Down a corner pit, or out of the arena → ring-out, match over. */
+  _checkRingOut() {
+    for (const r of this._robots) {
+      const a = this._actors[r.id]
+      if (!a || a.state === 'destroyed' || a.ringedOut) continue
+      const body = physicsManager.getBody(r.bodyId)
+      if (!body || !isRingOut(body.translation())) continue
+      a.ringedOut = true
+      a.state = 'destroyed'            // out of the match, same as a KO for the win check
+      useCombatStore.getState().patchActor(r.id, { state: a.state })
+      useCombatStore.getState().notify(`${a.name} went into the pit`)
+      this._effects.onDestroyed?.(r.id)
+      this._finish('RING-OUT', this._robots.find(o => o.id !== r.id)?.id ?? null)
+      return
+    }
+  }
+
+  /**
+   * A robot that cannot fight back is counted out: ten seconds with no power,
+   * or ten seconds of lying there not moving. The count resets the moment it
+   * gets going again, and the HUD shows it ticking so nobody is surprised.
+   */
+  _checkKnockout(dt) {
+    for (const r of this._robots) {
+      const a = this._actors[r.id]
+      if (!a || a.state === 'destroyed') continue
+      const body = physicsManager.getBody(r.bodyId)
+      if (!body) continue
+      const v = body.linvel()
+      const helpless = a.powerDown || (Math.hypot(v.x, v.z) < KO_MOVE && (r.tilt ?? 0) > TIP_ANGLE)
+      a.koFor = helpless ? (a.koFor || 0) + dt : 0
+      const left = helpless ? Math.max(0, KO_SECONDS - a.koFor) : null
+      if (left !== a.koLeft) {
+        a.koLeft = left
+        useCombatStore.getState().patchActor(r.id, { koLeft: left == null ? null : Math.ceil(left) })
+      }
+      if (a.koFor >= KO_SECONDS) {
+        a.state = 'destroyed'
+        useCombatStore.getState().patchActor(r.id, { state: a.state })
+        this._effects.onDestroyed?.(r.id)
+        this._finish('KNOCKOUT', this._robots.find(o => o.id !== r.id)?.id ?? null)
+        return
+      }
+    }
+  }
+
+  /** Time up with both robots alive: the judges decide on the telemetry. */
+  _endByJudges(elapsed) {
+    const [ra, rb] = this._robots
+    if (!ra || !rb) return
+    const card = judgeScore(this._tel[ra.id], this._tel[rb.id], elapsed || MATCH_SECONDS)
+    const winnerId = card.winner === 'a' ? ra.id : card.winner === 'b' ? rb.id : null
+    this._finish("JUDGE'S DECISION", winnerId, card)
+  }
+
+  /** The referee ends it by hand. `winnerId` null = they called it a draw. */
+  declareWinner(winnerId = null) {
+    if (!this._active) return false
+    this._finish('REFEREE DECISION', winnerId)
+    return true
+  }
+
+  /** A robot's core reached zero — the original win condition. */
   _checkWin() {
     const alive = this._robots.filter(r => this._actors[r.id]?.state !== 'destroyed')
     if (alive.length <= 1 && this._robots.length >= 2) {
-      const winner = alive[0]
-      const name = winner ? this._actors[winner.id]?.name : null
-      const elapsed = Math.floor((performance.now() - this._startAt - this._pausedFor) / 1000)
-      const outcome = !winner ? 'draw' : winner.id === this._playerId ? 'victory' : 'defeat'
-      const stats = {}
-      for (const id in this._stats) stats[id] = { ...this._stats[id], dealt: Math.round(this._stats[id].dealt), taken: Math.round(this._stats[id].taken), name: this._actors[id]?.name }
-      useCombatStore.getState().sync({
-        status: 'over',
-        winnerTeam: winner ? this._actors[winner.id]?.team : null,
-        message: '',
-        result: { outcome, winnerId: winner?.id ?? null, winnerName: name, elapsed, stats, playerId: this._playerId, enemyId: this._enemyId },
-      })
-      trackEvent('arena_over', { outcome, elapsed })
-      this._releaseInput()
-      this.aim.visible = false; this.aim.impactVisible = false
-      this._setCursorHidden(false)
-      this._active = false   // combat frozen; UI shows the result
-      this._over = true      // …but the aftermath (physics + effects) keeps playing
+      this._finish('KNOCKOUT', alive[0]?.id ?? null)
     }
+  }
+
+  /**
+   * THE one way a match ends, whatever ended it. Every route — core destroyed,
+   * pit, knockout count, the clock, the referee — lands here, so the result
+   * screen always carries a method and a scorecard and no path can quietly
+   * produce a different shape of result.
+   *
+   * `card` is the judges' breakdown when they decided it; otherwise one is
+   * computed anyway, so the score is always there to look at.
+   */
+  _finish(method, winnerId = null, card = null) {
+    if (!this._active) return
+    const elapsed = Math.floor((performance.now() - this._startAt - this._pausedFor) / 1000)
+    const winner = winnerId ? this._robots.find(r => r.id === winnerId) : null
+    const outcome = !winner ? 'draw' : winner.id === this._playerId ? 'victory' : 'defeat'
+
+    const stats = {}
+    for (const id in this._stats) {
+      stats[id] = {
+        ...this._stats[id],
+        dealt: Math.round(this._stats[id].dealt),
+        taken: Math.round(this._stats[id].taken),
+        name: this._actors[id]?.name,
+      }
+    }
+    const [ra, rb] = this._robots
+    const scorecard = card || (ra && rb ? judgeScore(this._tel[ra.id], this._tel[rb.id], elapsed || 1) : null)
+    const scores = scorecard && ra && rb ? { [ra.id]: scorecard.a, [rb.id]: scorecard.b } : null
+
+    useCombatStore.getState().sync({
+      status: 'over',
+      winnerTeam: winner ? this._actors[winner.id]?.team : null,
+      message: '',
+      remaining: Math.max(0, MATCH_SECONDS - elapsed),
+      result: {
+        outcome, method,
+        winnerId: winner?.id ?? null,
+        winnerName: winner ? this._actors[winner.id]?.name : null,
+        elapsed, stats, scores,
+        playerId: this._playerId, enemyId: this._enemyId,
+      },
+    })
+    trackEvent('arena_over', { outcome, elapsed, method })
+    this._releaseInput()
+    this.aim.visible = false; this.aim.impactVisible = false
+    this._setCursorHidden(false)
+    this._active = false   // combat frozen; UI shows the result
+    this._over = true      // …but the aftermath (physics + effects) keeps playing
   }
 
   // Compute a subtle VISUAL-ONLY chassis lean from motion: acceleration lean
@@ -964,6 +1356,10 @@ class CombatManager {
       turn: (has(c.right) ? 1 : 0) - (has(c.left) ? 1 : 0),
       primary: this._mouse.primary,
       secondary: this._mouse.secondary,
+      // Self-right. Held rather than tapped: the cooldown in _selfFlip is what
+      // rations it, so leaning on the key just retries at the allowed rate
+      // instead of demanding frame-perfect presses while upside down.
+      flip: has(c.flip || 'r'),
     }
   }
 
@@ -987,9 +1383,22 @@ class CombatManager {
       physicsManager.createStaticObstacle(wid, { x: w.x, y: wallH / 2, z: w.z }, { x: w.sx / 2, y: wallH / 2, z: w.sz / 2 })
       this._wallIds.push(wid)
     })
+
+    // The fighting floor. The app's shared 200x200 ground has no holes in it and
+    // is used by every other mode, so it is switched OFF for the match and the
+    // arena lays its own floor: three butted slabs leaving the four corners open
+    // (arenaLayout.js), plus a catch floor far below so a robot that goes down a
+    // pit lands instead of falling forever.
+    physicsManager.setGroundEnabled(false)
+    this._groundWasOn = true
+    for (const slab of [...floorSlabs(ARENA_HALF), catchSlab(ARENA_HALF)]) {
+      physicsManager.createStaticObstacle(slab.id, slab.center, slab.half)
+      this._wallIds.push(slab.id)
+    }
+
     arenaEnvironment.build({
       scene: sceneManager.scene, renderer: sceneManager.renderer, camera: sceneManager.camera, grid: sceneManager.grid, axes: sceneManager.axes,
-      half: ARENA_HALF, wallH, wallT,
+      half: ARENA_HALF, wallH, wallT, pitSize: PIT_SIZE, pitInner: PIT_INNER,
     })
     this._arena = arenaEnvironment.group
   }
@@ -997,6 +1406,8 @@ class CombatManager {
   _clearArena() {
     for (const wid of this._wallIds) physicsManager.removeBody(wid)
     this._wallIds = []
+    // Hand the shared floor back exactly as it was — every other mode needs it.
+    if (this._groundWasOn) { physicsManager.setGroundEnabled(true); this._groundWasOn = false }
     arenaEnvironment.dispose()          // frees geometry/materials/textures, restores background/fog/grid
     this._arena = null
   }

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { combatManager } from '../../managers/CombatManager.js'
 import { useCombatStore } from '../../stores/combatStore.js'
 import { useGameStore } from '../../stores/gameStore.js'
+import { SIDES, SIDE_GLYPH } from '../../combat/armorSides.js'
+import { JUDGE_POINTS, JUDGE_TOTAL } from '../../combat/judge.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CombatHUD — BattleBot Arena overlay.
@@ -43,6 +45,80 @@ function Bar({ value, max, color, label, right }) {
   )
 }
 
+// (SIDES / SIDE_GLYPH come from combat/armorSides.js — one vocabulary for
+// the builder card and the battle HUD.)
+
+// ── Directional armour strip ─────────────────────────────────────────────────
+// Five pips: how well each side is plated (combat/armorSides.js). Thickness of
+// the fill = how much damage that side turns away, so a bare flank reads as an
+// obvious gap. The side that was just hit flashes, which is how a player learns
+// they are being flanked without reading numbers.
+const ARMOR_PIPS = SIDES.map(key => ({ key, glyph: SIDE_GLYPH[key] }))
+const MAT_COLOR = { steel: '#94a3b8', aluminium: '#cbd5e1', plastic: '#c7d2fe' }
+
+function ArmorSides({ sides, lastHitSide, lastHitAt, right }) {
+  if (!sides) return null
+  const fresh = lastHitAt && performance.now() - lastHitAt < 650
+  return (
+    <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', gap: 3, marginTop: 5 }}
+      title="Directional armour — how well each side is plated">
+      {ARMOR_PIPS.map(({ key, glyph }) => {
+        const rec = sides[key] || {}
+        // resist 1 = bare, lower = tougher. Show what it stops, not what it lets through.
+        const stops = Math.max(0, Math.min(1, 1 - (rec.resist ?? 1)))
+        const hit = fresh && lastHitSide === key
+        return (
+          <div key={key} style={{ flex: 1, textAlign: 'center' }}>
+            <div style={{
+              height: 4, borderRadius: 2, marginBottom: 2,
+              background: `linear-gradient(90deg, ${MAT_COLOR[rec.material] || '#64748b'} ${stops * 100}%, rgba(255,255,255,.12) ${stops * 100}%)`,
+              boxShadow: hit ? '0 0 7px #fbbf24' : 'none',
+            }} />
+            <span style={{ fontSize: 7, fontWeight: 700, color: hit ? '#fbbf24' : rec.plates ? 'rgb(var(--g-400))' : 'rgb(var(--g-600))' }}>{glyph}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// ── Critical systems ─────────────────────────────────────────────────────────
+// Power, brain, drive. Only shown for the systems a robot actually carries, so
+// a robot built from plain shapes (no board, no battery) shows just its drive
+// rather than two meaningless full bars.
+function CriticalSystems({ c, right }) {
+  if (!c) return null
+  const rows = [
+    c.hasBattery    && { k: 'PWR', v: c.power },
+    c.hasController && { k: 'CPU', v: c.controller },
+    { k: 'DRV', v: c.drive },
+  ].filter(Boolean)
+  if (!rows.length) return null
+  return (
+    <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', gap: 5, marginTop: 5 }}
+      title="Critical systems — lose power or the controller and the robot is disabled">
+      {rows.map(({ k, v }) => {
+        const dead = v <= 0.001
+        const hurt = v < 0.6
+        return (
+          <span key={k} style={{
+            fontSize: 8, fontWeight: 800, letterSpacing: '.04em', padding: '1px 5px', borderRadius: 4,
+            background: dead ? '#7f1d1d' : 'rgb(var(--g-800))',
+            color: dead ? '#fecaca' : hurt ? '#fbbf24' : 'rgb(var(--g-400))',
+            textDecoration: dead ? 'line-through' : 'none',
+          }}>{k} {Math.round(v * 100)}%</span>
+        )
+      })}
+    </div>
+  )
+}
+
+// The player's self-right key, as they have bound it.
+function flipKeyLabel() {
+  const k = useGameStore.getState().controls?.p1?.flip || 'r'
+  return k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() : k
+}
+
 function CombatantCard({ a, side }) {
   const right = side === 'right'
   const accent = right ? TEAM.enemy : TEAM.player
@@ -64,11 +140,14 @@ function CombatantCard({ a, side }) {
         <span style={{ fontSize: 12, fontWeight: 700, color: 'rgb(var(--g-100))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 130 }}>{a.name}{dead && ' 💥'}</span>
         {a.staggered && <span style={badge('#f59e0b')}>STAGGER</span>}
         {a.overheated && <span style={badge('#ef4444')}>OVERHEAT</span>}
+        {a.powerDown && <span style={badge('#7f1d1d')}>{a.brainDead ? 'NO CPU' : 'NO POWER'}</span>}
       </div>
       <Bar value={a.armor} max={a.armorMax} color="#38bdf8" label="ARMOR" right={right} />
       <Bar value={a.core} max={a.coreMax} color={accent} label="HP" right={right} />
       <Bar value={a.stability} max={a.stabilityMax} color="#f59e0b" label="STABILITY" right={right} />
       <Bar value={a.heat} max={a.heatMax} color={heatWarn ? '#ef4444' : '#fb923c'} label="HEAT" right={right} />
+      <ArmorSides sides={a.armorSides} lastHitSide={a.lastHitSide} lastHitAt={a.lastHitAt} right={right} />
+      <CriticalSystems c={a.critical} right={right} />
       <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', justifyContent: 'space-between', fontSize: 10, marginTop: 5, color: 'rgb(var(--g-300))' }}>
         <span>🔫 {a.weaponName || 'No weapon — melee only'}</span>
         {weaponState && (
@@ -211,6 +290,8 @@ function ResultOverlay({ result }) {
   const title = result.outcome === 'victory' ? 'VICTORY' : result.outcome === 'defeat' ? 'DEFEAT' : 'DRAW'
   const color = result.outcome === 'victory' ? '#22c55e' : result.outcome === 'defeat' ? '#ef4444' : '#f59e0b'
   const you = result.stats[result.playerId], foe = result.stats[result.enemyId]
+  const ys = result.scores?.[result.playerId], fs = result.scores?.[result.enemyId]
+  const judged = /JUDGE/i.test(result.method || '')
   const Row = ({ label, a, b }) => (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 1fr', fontSize: 12, padding: '3px 0', borderTop: '1px solid rgb(var(--g-800))' }}>
       <span style={{ textAlign: 'right', color: '#fff', fontWeight: 700 }}>{a}</span>
@@ -222,8 +303,17 @@ function ResultOverlay({ result }) {
     <div data-hud-ui style={{ ...sheet, pointerEvents: 'auto', background: 'rgba(0,0,0,.35)' }}>
       <div style={{ ...panel, minWidth: 360, borderColor: color }}>
         <div style={{ fontSize: 30, fontWeight: 900, letterSpacing: '.1em', color }}>{title}</div>
-        <div style={{ fontSize: 12, color: 'rgb(var(--g-300))', marginTop: 2 }}>
-          {result.winnerName ? `${result.winnerName} wins` : 'Both robots were destroyed'} · {fmtTime(result.elapsed)}
+        {/* How it was won, stated plainly — a judge's decision and a knockout
+            are very different results and the screen should never blur them. */}
+        <div style={{
+          display: 'inline-block', marginTop: 6, padding: '3px 12px', borderRadius: 999,
+          fontSize: 11, fontWeight: 900, letterSpacing: '.12em',
+          background: 'rgb(var(--g-800))', color, border: `1px solid ${color}`,
+        }}>
+          {result.method || 'KNOCKOUT'}
+        </div>
+        <div style={{ fontSize: 12, color: 'rgb(var(--g-300))', marginTop: 6 }}>
+          {result.winnerName ? `${result.winnerName} wins` : 'No winner'} · {fmtTime(result.elapsed)}
         </div>
         <div style={{ marginTop: 14, width: '100%' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 1fr', fontSize: 11, fontWeight: 800, marginBottom: 2 }}>
@@ -231,8 +321,28 @@ function ResultOverlay({ result }) {
           </div>
           <Row label="hits landed" a={you?.hits ?? 0} b={foe?.hits ?? 0} />
           <Row label="damage dealt" a={you?.dealt ?? 0} b={foe?.dealt ?? 0} />
+          <Row label="damage taken" a={you?.taken ?? 0} b={foe?.taken ?? 0} />
           <Row label="parts lost" a={you?.partsLost ?? 0} b={foe?.partsLost ?? 0} />
         </div>
+
+        {/* The judges' card. Always shown, not only on a decision: these are
+            the numbers the match WOULD have been decided on, which is how a
+            competitor learns what the scoring actually rewards. */}
+        {ys && fs && (
+          <div style={{ marginTop: 14, width: '100%' }}>
+            <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '.1em', color: 'rgb(var(--g-400))', textAlign: 'center', marginBottom: 3 }}>
+              JUDGES' SCORECARD{judged ? '' : ' (not used — match ended early)'}
+            </div>
+            <Row label={`damage · ${JUDGE_POINTS.damage}`} a={ys.damage} b={fs.damage} />
+            <Row label={`aggression · ${JUDGE_POINTS.aggression}`} a={ys.aggression} b={fs.aggression} />
+            <Row label={`control · ${JUDGE_POINTS.control}`} a={ys.control} b={fs.control} />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 1fr', fontSize: 15, padding: '6px 0 0', borderTop: `2px solid ${color}`, marginTop: 2 }}>
+              <span style={{ textAlign: 'right', fontWeight: 900, color: ys.total >= fs.total ? '#fff' : 'rgb(var(--g-500))' }}>{ys.total}</span>
+              <span style={{ textAlign: 'center', color: 'rgb(var(--g-400))', fontSize: 10, textTransform: 'uppercase', letterSpacing: '.06em', alignSelf: 'center' }}>total · {JUDGE_TOTAL}</span>
+              <span style={{ textAlign: 'left', fontWeight: 900, color: fs.total >= ys.total ? '#fff' : 'rgb(var(--g-500))' }}>{fs.total}</span>
+            </div>
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
           <button onClick={() => combatManager.restart()} style={btn('rgb(var(--a-600))')}>↻ Rematch</button>
           <button onClick={() => combatManager.stop()} style={btn('rgb(var(--g-700))')}>Back to Editor</button>
@@ -251,6 +361,7 @@ export default function CombatHUD() {
   const cameraMode = useCombatStore((s) => s.cameraMode)
   const paused = useCombatStore((s) => s.paused)
   const elapsed = useCombatStore((s) => s.elapsed)
+  const remaining = useCombatStore((s) => s.remaining)
   const difficulty = useCombatStore((s) => s.difficulty)
   const result = useCombatStore((s) => s.result)
   const keys = useGameStore((s) => s.controls.p1)
@@ -269,8 +380,17 @@ export default function CombatHUD() {
 
       {/* Match clock + difficulty + camera mode (top-centre) */}
       <div style={{ position: 'absolute', top: 14, left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
-        <div style={{ fontSize: 22, fontWeight: 900, fontVariantNumeric: 'tabular-nums', color: '#fff', textShadow: '0 1px 3px #000, 0 0 10px rgba(34,211,238,.35)', background: 'linear-gradient(180deg, rgba(58,65,76,.92), rgba(24,29,37,.92))', padding: '2px 16px', borderRadius: 10, border: '1px solid rgba(148,163,184,.35)', borderBottom: '2px solid #f59e0b' }}>
-          {fmtTime(elapsed)}
+        {/* Counts DOWN from 3:00. Turns amber under 30s and red under 10s, so
+            the last of the round reads at a glance without a separate warning. */}
+        <div style={{
+          fontSize: 22, fontWeight: 900, fontVariantNumeric: 'tabular-nums',
+          color: remaining <= 10 ? '#fca5a5' : remaining <= 30 ? '#fbbf24' : '#fff',
+          textShadow: '0 1px 3px #000, 0 0 10px rgba(34,211,238,.35)',
+          background: 'linear-gradient(180deg, rgba(58,65,76,.92), rgba(24,29,37,.92))',
+          padding: '2px 16px', borderRadius: 10, border: '1px solid rgba(148,163,184,.35)',
+          borderBottom: `2px solid ${remaining <= 10 ? '#ef4444' : '#f59e0b'}`,
+        }}>
+          {fmtTime(remaining)}
         </div>
         <div style={{ fontSize: 9, color: 'rgb(var(--g-400))', marginTop: 4, background: 'rgb(var(--g-900) / 0.6)', padding: '2px 8px', borderRadius: 6, display: 'inline-block' }}>
           AI {difficulty} · 📷 {CAM_LABELS[cameraMode] || 'Combat'} · F1–F4
@@ -284,6 +404,44 @@ export default function CombatHUD() {
       {player?.overheated && (
         <div style={{ position: 'absolute', inset: 0, boxShadow: 'inset 0 0 180px 40px rgba(239,68,68,.35)' }} />
       )}
+
+      {/* Tipped over — tell the player what to press, and whether it is ready.
+          A robot with no power cannot right itself, so say that instead. */}
+      {player?.tipped && player?.state !== 'destroyed' && (
+        <div style={{
+          position: 'absolute', left: '50%', top: '58%', transform: 'translateX(-50%)',
+          padding: '9px 16px', borderRadius: 11, textAlign: 'center', pointerEvents: 'none',
+          background: 'rgba(20,25,32,.9)', border: `1.5px solid ${player.powerDown ? '#7f1d1d' : '#f59e0b'}`,
+        }}>
+          <div style={{ fontSize: 13, fontWeight: 800, color: player.powerDown ? '#fecaca' : '#fbbf24' }}>
+            {player.powerDown ? 'DISABLED' : 'TIPPED OVER'}
+          </div>
+          <div style={{ fontSize: 10, color: 'rgb(var(--g-300))', marginTop: 2 }}>
+            {player.powerDown
+              ? 'No power — you cannot right yourself'
+              : player.flipReady ? <>Press <b>{flipKeyLabel()}</b> to right yourself</> : 'Righting… recharging'}
+          </div>
+        </div>
+      )}
+
+      {/* Knockout count. Shown for whoever is being counted out, because a
+          player needs to know both "get up" and "nearly there". */}
+      {(player?.koLeft != null || enemy?.koLeft != null) && status === 'fighting' && (() => {
+        const onPlayer = player?.koLeft != null
+        const n = onPlayer ? player.koLeft : enemy.koLeft
+        return (
+          <div style={{
+            position: 'absolute', left: '50%', top: '22%', transform: 'translateX(-50%)',
+            padding: '10px 22px', borderRadius: 12, textAlign: 'center', pointerEvents: 'none',
+            background: 'rgba(20,25,32,.92)', border: `2px solid ${onPlayer ? '#ef4444' : '#22c55e'}`,
+          }}>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.12em', color: 'rgb(var(--g-400))' }}>
+              {onPlayer ? 'YOU ARE BEING COUNTED OUT' : 'OPPONENT COUNTED OUT'}
+            </div>
+            <div style={{ fontSize: 34, fontWeight: 900, fontVariantNumeric: 'tabular-nums', color: onPlayer ? '#fca5a5' : '#86efac' }}>{n}</div>
+          </div>
+        )
+      })()}
 
       {status === 'loading' && <div style={bannerStyle}>Deploying…</div>}
 

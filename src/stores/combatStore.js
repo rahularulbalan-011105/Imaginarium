@@ -16,12 +16,28 @@ import { create } from 'zustand'
 // ─────────────────────────────────────────────────────────────────────────────
 
 // A fresh combat actor (per-robot state). Layers: armor absorbs first, then core.
-export function makeActor({ id, name, team = 0, armorMax = 100, coreMax = 100, heatMax = 100, stabilityMax = 100 }) {
+export function makeActor({ id, name, team = 0, armorMax = 100, coreMax = 100, heatMax = 100, stabilityMax = 100, armorSides = null }) {
   return {
     id, name, team,
     armor: armorMax, armorMax,
     core:  coreMax,  coreMax,
     heat: 0, heatMax,
+    // Directional armour (combat/armorSides.js): per side { material, resist,
+    // plates, mass }. The HUD draws it so a player can see which flank is thin
+    // and which one just took the hit. null = this robot has no plating.
+    armorSides,
+    lastHitSide: null,            // side of the most recent hit (HUD flash)
+    lastHitAt: 0,
+    // Critical systems (RobotDamageView.criticalState). `powerDown` means the
+    // robot lost its battery or its controller: still in the arena, still
+    // shoveable, but it cannot drive, fire or right itself.
+    critical: null,               // { power, controller, drive, hasBattery, hasController, … }
+    powerDown: false,
+    brainDead: false,
+    tipped: false,               // on its side or roof
+    ringedOut: false,            // went down a pit
+    koLeft: null,                // seconds left on a knockout count (null = not counting)
+    flipReady: true,             // self-right cooldown elapsed
     stability: 0, stabilityMax,   // rises with hits; over max → staggered
     staggered: false,             // stumble state (reduced move/turn), recovers over time
     overheated: false,            // heat maxed → speed penalty until it cools below 50%
@@ -47,8 +63,12 @@ export const useCombatStore = create((set) => ({
   // Match lifecycle (pushed by CombatManager; the HUD only reads).
   paused: false,
   elapsed: 0,          // whole seconds of fighting (updated once a second, not per frame)
+  remaining: 180,      // seconds left on the 3:00 match clock
   difficulty: 'normal',
-  result: null,        // { outcome: 'victory'|'defeat'|'draw', winnerName, elapsed, stats: { [id]: { hits, dealt, taken, partsLost } } }
+  // { outcome, method: 'KNOCKOUT'|'RING-OUT'|"JUDGE'S DECISION"|'REFEREE DECISION',
+  //   winnerName, elapsed, stats: { [id]: {hits,dealt,taken,partsLost} },
+  //   scores: { [id]: {damage,aggression,control,total} } }
+  result: null,
   notices: [],         // [{ id, text, at }] — short combat callouts (component lost, …), capped
 
   setArena: (v) => set({ arenaActive: v }),
@@ -71,6 +91,6 @@ export const useCombatStore = create((set) => ({
   reset: () => set({
     arenaActive: false, status: 'idle', message: '', winnerTeam: null, actors: {},
     playerId: null, enemyId: null, hitMarkerAt: 0, cameraMode: 'default',
-    paused: false, elapsed: 0, result: null, notices: [],
+    paused: false, elapsed: 0, remaining: 180, result: null, notices: [],
   }),
 }))

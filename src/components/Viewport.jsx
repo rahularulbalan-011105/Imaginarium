@@ -28,6 +28,8 @@ import ViewportToolbox from './ViewportToolbox.jsx'
 import { WORKSPACE_PANELS } from './shell/nav.js'
 import CombatHUD from './combat/CombatHUD.jsx'
 import { frontIndicator } from '../managers/FrontIndicator.js'
+import { comIndicator } from '../managers/ComIndicator.js'
+import BuilderStatsCard from './BuilderStatsCard.jsx'
 import { buildAssemblies } from '../utils/robotAssembly.js'
 import DrivePanel from './DrivePanel.jsx'
 import { useHistory } from '../hooks/useHistory.js'
@@ -79,6 +81,10 @@ export default function Viewport() {
     const asm = selectedId ? buildAssemblies().find(a => a.rootId === selectedId) : null
     const obj = selectedId ? objects.find(o => o.id === selectedId) : null
     frontIndicator.select(asm && (asm.memberIds.length >= 2 || obj?.front !== undefined) ? selectedId : null)
+    // Centre of mass: worth seeing on anything built from more than one part,
+    // since that is when where the weight sits starts to decide how it drives.
+    comIndicator.suppress(simActive || arenaActive)
+    comIndicator.select(asm && asm.memberIds.length >= 2 ? selectedId : null)
   }, [selectedId, objects, simActive, arenaActive])
   const patches           = useSurfaceStore((s) => s.patches)
   const selectedPatchIds  = useSurfaceStore((s) => s.selectedIds)
@@ -188,6 +194,7 @@ export default function Viewport() {
       const mesh = tc?.object
       if (!mesh) return
       frontIndicator.update()
+      comIndicator.update()   // dragging a heavy part moves the centre of mass
 
       // ── Smart alignment snap (translate only) ─────────────────────────────
       // Magnetically nudge mesh.position into alignment with nearby objects
@@ -1090,6 +1097,10 @@ export default function Viewport() {
           Click to select · Shift+click 2nd object for booleans · Scroll to zoom · Middle-drag to orbit
         </div>
       )}
+
+      {/* Live builder read-out for the selected robot (editor only — it hides
+          itself during simulation and battle). */}
+      <BuilderStatsCard />
 
       {/* BattleBot Arena HUD — lives INSIDE the viewport so it never covers the
           header, the right panel or the status bar. */}

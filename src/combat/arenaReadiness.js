@@ -6,6 +6,9 @@ import { assemblyMembers } from '../utils/robotAssembly.js'
 import { computeRobotStats } from './CombatStats.js'
 import { weaponForType, isWeaponType } from './weaponRegistry.js'
 import { resolveFront } from './robotFront.js'
+import { assessBudget } from './buildBudget.js'
+import { armorProfile, SIDES, SIDE_LABEL } from './armorSides.js'
+import { drivetrainOf } from './wheelSpec.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Arena readiness — what the Battle panel shows before a match and what gates
@@ -78,6 +81,35 @@ export function assessRobot(rootId) {
   if (out.parts === 1) warn('Single part — a chassis with mounted parts fights better (more mass, more armor)')
 
   try { out.stats = computeRobotStats(rootId) } catch { bad('Could not compute mass / stats for this robot') }
+
+  // ── Fairness: the build has to fit inside its budget ────────────────────────
+  // The editor only warns while you build (buildBudget.js); this is where an
+  // over-budget robot is actually stopped, so the rule is enforced in one place.
+  try {
+    out.budget = assessBudget(rootId)
+    if (out.budget.over.includes('mass')) {
+      bad(`Over the weight limit — ${out.budget.mass.toFixed(1)} kg of ${out.budget.cap.massKg} kg. Remove parts or use a lighter material.`)
+    }
+    if (out.budget.over.includes('points')) {
+      bad(`Over the loadout limit — ${out.budget.points} points of ${out.budget.cap.points}. Drop a weapon.`)
+    }
+  } catch { /* budget is advisory: never block on its own failure */ }
+
+  // ── Drivetrain: can this robot actually move? ───────────────────────────────
+  try {
+    out.drive = drivetrainOf(rootId)
+    if (!out.drive.wheels) warn('No wheels or motors — this robot can still be shoved around, but it drives on the plain movement model')
+  } catch { /* advisory */ }
+
+  // ── Directional armour: what it is carrying, and where it is bare ───────────
+  try {
+    out.armor = armorProfile(rootId)
+    const plated = SIDES.filter(sd => out.armor.sides[sd].plates > 0)
+    if (plated.length) {
+      const bare = SIDES.filter(sd => out.armor.sides[sd].plates === 0)
+      if (bare.length) warn(`Unarmoured ${bare.map(sd => SIDE_LABEL[sd].toLowerCase()).join(', ')} — hits there land at full force`)
+    }
+  } catch { /* advisory */ }
 
   out.level = out.issues.some(i => i.level === 'invalid') ? 'invalid' : out.issues.length ? 'warn' : 'ready'
   return out

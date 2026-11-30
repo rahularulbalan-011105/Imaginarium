@@ -21,6 +21,13 @@ import Placeholder from './ui/Placeholder.jsx'
 import { buildAssemblies } from '../utils/robotAssembly.js'
 import { FRONTS, FRONT_LABEL, resolveFront } from '../combat/robotFront.js'
 import { frontIndicator } from '../managers/FrontIndicator.js'
+import { comIndicator } from '../managers/ComIndicator.js'
+import { ARMOR_MATERIALS, ARMOR_MATERIAL_KEYS, SIDES, SIDE_LABEL, deriveSide, armorMaterialOf } from '../combat/armorSides.js'
+import { WHEEL_SIZES, WHEEL_TREADS, WHEEL_GEARS, wheelOf, isDrivePart } from '../combat/wheelSpec.js'
+import { isWeaponType } from '../combat/weaponRegistry.js'
+import { CRITICAL_KINDS } from '../managers/arena/RobotDamageView.js'
+const AUTO_CONTROLLER = /^(arduino|subo|esp32)$/
+const AUTO_MOTOR = /^(motor|motor_bo|motor_dc)$/
 
 function Vec3Input({ label, value, onChange, onBlurSnapshot, step = 0.1 }) {
   const handleChange = (axis) => (e) => {
@@ -1381,6 +1388,125 @@ export default function PropertiesPanel() {
           <span className="text-[10px] text-gray-500">— can be shot off its mount</span>
         </label>
       )}
+
+      {/* ── Battle: armour plating ───────────────────────────────────────────── */}
+      {/* What a part is MADE OF decides both what it weighs and what it stops.
+          The side is read from where the part actually sits on the robot, so
+          bolting a plate on the nose protects the nose — override only when the
+          geometry is genuinely ambiguous. */}
+      {(() => {
+        const asm = buildAssemblies().find(a => a.memberIds.includes(selectedId))
+        if (!asm || asm.memberIds.length < 2 || selectedId === asm.rootId) return null
+        if (isWeaponType(obj.type)) return null
+        const mat = armorMaterialOf(obj)
+        const auto = deriveSide(asm.rootId, selectedId)
+        const chosen = SIDES.includes(obj.armorSide) ? obj.armorSide : null
+        const setMat = (key) => {
+          const physics = { ...(obj.physics || {}) }
+          if (key) physics.material = key; else delete physics.material
+          updateObject(selectedId, { physics: Object.keys(physics).length ? physics : undefined })
+          comIndicator.update(); snapshot()
+        }
+        return (
+          <div className="mb-3" data-testid="part-armor">
+            <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1.5">Armour plating</div>
+            <div className="flex gap-1">
+              <button onClick={() => setMat(null)} title="Not armour — weighs the default and stops nothing extra"
+                className={`flex-1 py-1 rounded text-[11px] font-semibold border transition-colors ${!mat ? 'bg-gray-600 border-gray-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>None</button>
+              {ARMOR_MATERIAL_KEYS.map(k => (
+                <button key={k} data-testid={`armor-mat-${k}`} onClick={() => setMat(k)}
+                  title={`${ARMOR_MATERIALS[k].label} — ${ARMOR_MATERIALS[k].density} kg/m³, stops ${Math.round((1 - ARMOR_MATERIALS[k].resist) * 100)}% of a hit on the side it covers`}
+                  className={`flex-1 py-1 rounded text-[11px] font-semibold border transition-colors ${mat === k ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
+                  {ARMOR_MATERIALS[k].label}
+                </button>
+              ))}
+            </div>
+            {mat && (
+              <>
+                <div className="flex gap-1 mt-1.5">
+                  <button onClick={() => { updateObject(selectedId, { armorSide: undefined }); snapshot() }}
+                    title="Work the side out from where this part sits on the robot"
+                    className={`flex-1 py-1 rounded text-[10px] font-semibold border ${!chosen ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
+                    Auto{auto ? ` · ${SIDE_LABEL[auto]}` : ' · central'}
+                  </button>
+                  {SIDES.map(sd => (
+                    <button key={sd} data-testid={`armor-side-${sd}`} onClick={() => { updateObject(selectedId, { armorSide: sd }); snapshot() }}
+                      title={`Count this plate as ${SIDE_LABEL[sd].toLowerCase()} armour`}
+                      className={`flex-1 py-1 rounded text-[10px] font-semibold border ${chosen === sd ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
+                      {SIDE_LABEL[sd][0]}
+                    </button>
+                  ))}
+                </div>
+                <div className="text-[10px] text-gray-500 mt-1 leading-snug">
+                  {ARMOR_MATERIALS[mat].density} kg/m³ · stops {Math.round((1 - ARMOR_MATERIALS[mat].resist) * 100)}% on {SIDE_LABEL[chosen || auto || 'front'].toLowerCase()} at full coverage. Heavier plate = slower robot.
+                </div>
+              </>
+            )}
+          </div>
+        )
+      })()}
+
+      {/* ── Battle: critical system ──────────────────────────────────────────── */}
+      {/* Boards and motors are recognised automatically. This is for robots
+          built from plain shapes: tag the box that IS the battery, and losing
+          it disables the robot the way losing a real one would. */}
+      {(() => {
+        const asm = buildAssemblies().find(a => a.memberIds.includes(selectedId))
+        if (!asm || asm.memberIds.length < 2) return null
+        const cur = CRITICAL_KINDS.includes(obj.critical) ? obj.critical : null
+        const auto = AUTO_CONTROLLER.test(obj.type) ? 'controller' : AUTO_MOTOR.test(obj.type) ? 'motor' : null
+        return (
+          <div className="mb-3" data-testid="part-critical">
+            <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1.5">
+              Critical system{auto && !cur && <span className="normal-case tracking-normal text-gray-500"> · auto · {auto}</span>}
+            </div>
+            <div className="flex gap-1">
+              <button onClick={() => { updateObject(selectedId, { critical: undefined }); snapshot() }}
+                title={auto ? `Leave it as the ${auto} it is recognised as` : 'Not a critical system'}
+                className={`flex-1 py-1 rounded text-[10px] font-semibold border ${!cur ? 'bg-gray-600 border-gray-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
+                {auto ? 'Auto' : 'None'}
+              </button>
+              {CRITICAL_KINDS.map(k => (
+                <button key={k} data-testid={`critical-${k}`} onClick={() => { updateObject(selectedId, { critical: k }); snapshot() }}
+                  title={k === 'battery' ? 'Destroy this and the robot loses power — disabled'
+                    : k === 'controller' ? 'Destroy this and the robot loses its brain — disabled'
+                    : 'A drive unit: damage cuts speed and steering on its side'}
+                  className={`flex-1 py-1 rounded text-[10px] font-semibold border capitalize ${cur === k ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
+                  {k}
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* ── Battle: wheels and gearing ───────────────────────────────────────── */}
+      {isDrivePart(obj) && (() => {
+        const w = wheelOf(obj)
+        const set = (patch) => { updateObject(selectedId, { wheel: { ...w, ...patch } }); snapshot() }
+        const row = (label, table, key, title) => (
+          <div className="flex items-center gap-1 mt-1">
+            <span className="text-[10px] text-gray-500 w-11 shrink-0">{label}</span>
+            {Object.values(table).map(o => (
+              <button key={o.key} data-testid={`wheel-${key}-${o.key}`} onClick={() => set({ [key]: o.key })} title={title(o)}
+                className={`flex-1 py-1 rounded text-[10px] font-semibold border transition-colors ${w[key] === o.key ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
+                {o.label}
+              </button>
+            ))}
+          </div>
+        )
+        return (
+          <div className="mb-3" data-testid="part-wheel">
+            <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-0.5">Drivetrain</div>
+            {row('Size', WHEEL_SIZES, 'size', (o) => `${o.label} wheel — top speed ×${o.speed}, acceleration ×${o.accel}`)}
+            {row('Tread', WHEEL_TREADS, 'tread', (o) => `${o.label} — grip ×${o.grip}: how much push reaches the floor, and how hard you can turn without sliding`)}
+            {row('Gear', WHEEL_GEARS, 'gear', (o) => `${o.label} — top speed ×${o.speed}, acceleration ×${o.accel}`)}
+            <div className="text-[10px] text-gray-500 mt-1 leading-snug">
+              Big wheels and a speed gear go faster; small wheels, grippy tread and a torque gear get there quicker and shove harder.
+            </div>
+          </div>
+        )
+      })()}
 
       {/* ── Face Extrude ──────────────────────────────────────────────────────── */}
       {!isElectronics && (

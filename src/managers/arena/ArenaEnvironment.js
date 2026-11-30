@@ -42,7 +42,7 @@ class ArenaEnvironment {
 
   // scene, renderer: the shared editor scene; half: arena half-width (walls at ±half);
   // wallH / wallT: the collision walls' height + thickness.
-  build({ scene, renderer, camera = null, grid, axes, half = 26, wallH = 3, wallT = 0.6 }) {
+  build({ scene, renderer, camera = null, grid, axes, half = 26, wallH = 3, wallT = 0.6, pitSize = 7, pitInner = 19 }) {
     this.dispose()
     const g = new THREE.Group()
     g.name = 'ArenaEnvironment'
@@ -78,16 +78,60 @@ class ArenaEnvironment {
     const roughTex = tex(this._paintRoughness(), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, colorSpace: THREE.NoColorSpace })
     roughTex.repeat.set(6, 6)
     const floorSize = half * 2
-    const base = new THREE.Mesh(geo(new THREE.BoxGeometry(floorSize, 0.4, floorSize)), std({ color: C.steelDark, roughness: 0.8 }))
-    base.position.y = -0.35            // top 15 cm under the painted plane (no z-fighting at long camera range)
-    g.add(base)
-    // The painted surface: a plane lying at y = 0 (u → +X, canvas top → −Z), so
-    // markings / numerals read the right way round from the arena.
-    const floor = new THREE.Mesh(geo(new THREE.PlaneGeometry(floorSize, floorSize)), std({ map: floorTex, roughnessMap: roughTex, roughness: 0.78, metalness: 0.32 }))
-    floor.rotation.x = -Math.PI / 2
-    floor.position.y = 0
-    floor.receiveShadow = true
-    g.add(floor)
+    // ── FLOOR with four corner pits ──
+    // Built as the SAME three bands the physics uses (combat/arenaLayout.js), so
+    // what you can drive on and what you can see are one description. Each band
+    // is a quad carrying the slice of the painted floor texture that belongs to
+    // it, which keeps the markings continuous across the seams.
+    const floorMat = std({ map: floorTex, roughnessMap: roughTex, roughness: 0.78, metalness: 0.32 })
+    // World x,z → uv of the full painted square. The plane convention is
+    // u → +X and the canvas top → −Z, so v runs the other way.
+    const panel = (x0, x1, z0, z1) => {
+      const u0 = (x0 + half) / floorSize, u1 = (x1 + half) / floorSize
+      const v0 = (half - z0) / floorSize, v1 = (half - z1) / floorSize
+      const q = new THREE.BufferGeometry()
+      q.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+        x0, 0, z0,  x1, 0, z0,  x1, 0, z1,  x0, 0, z1,
+      ]), 3))
+      q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([u0, v0, u1, v0, u1, v1, u0, v1]), 2))
+      q.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3))
+      q.setIndex([0, 2, 1, 0, 3, 2])
+      const m = new THREE.Mesh(geo(q), floorMat)
+      m.receiveShadow = true
+      g.add(m)
+      return m
+    }
+    const bands = [
+      panel(-half, half, -pitInner, pitInner),      // middle, full width
+      panel(-pitInner, pitInner, pitInner, half),   // far band
+      panel(-pitInner, pitInner, -half, -pitInner), // near band
+    ]
+    // Structure under the bands only — nothing under the pits, so they read as
+    // genuine openings from any camera angle.
+    const underMat = std({ color: C.steelDark, roughness: 0.8 })
+    const under = (cx, cz, sx, sz) => {
+      const m = new THREE.Mesh(geo(new THREE.BoxGeometry(sx, 0.4, sz)), underMat)
+      m.position.set(cx, -0.35, cz); g.add(m)
+    }
+    under(0, 0, floorSize, pitInner * 2)
+    under(0, (half + pitInner) / 2, pitInner * 2, half - pitInner)
+    under(0, -(half + pitInner) / 2, pitInner * 2, half - pitInner)
+
+    this._buildPits(g, { geo, std, half, pitInner, pitSize })
+
+    // Mouse aim must not fall through an opening and snap a turret into the
+    // void, so an invisible plane spans the whole floor at y = 0. It is the
+    // FIRST aim target; material.visible = false keeps it out of the render
+    // while leaving it raycastable (object.visible would not).
+    const aimPlane = new THREE.Mesh(
+      geo(new THREE.PlaneGeometry(floorSize, floorSize)),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    )
+    aimPlane.rotation.x = -Math.PI / 2
+    aimPlane.position.y = 0
+    aimPlane.userData.isAimPlane = true
+    g.add(aimPlane)
+    const floor = aimPlane
     // Apron outside the walls (service deck) — darker, so the fight floor reads as the stage.
     const apron = new THREE.Mesh(geo(new THREE.BoxGeometry(floorSize + 12, 0.3, floorSize + 12)), std({ color: 0x2f353d, roughness: 0.9, metalness: 0.2 }))
     apron.position.y = -0.45; apron.receiveShadow = true; g.add(apron)   // top 30 cm under the floor
@@ -467,6 +511,50 @@ class ArenaEnvironment {
   }
 
   // Remove everything and restore the editor scene exactly.
+  /**
+   * The four corner pits: a dark shaft you can see down, a lip of hazard
+   * stripes around the opening, and a floor far below.
+   *
+   * None of it collides — CombatManager owns the arena's physics, and the pit
+   * openings are made by simply not laying a floor slab there. This is only
+   * what the opening LOOKS like, so a player can read the danger at a glance.
+   */
+  _buildPits(g, { geo, std, half, pitInner, pitSize }) {
+    const depth = 16
+    const shaftMat = std({ color: 0x0b0d10, roughness: 1, metalness: 0 })
+    const rimMat = std({ color: 0xf59e0b, roughness: 0.6, metalness: 0.3, emissive: 0x7c3f00, emissiveIntensity: 0.35 })
+    const floorMat = std({ color: 0x15181d, roughness: 1 })
+    const c = half - pitSize / 2
+
+    for (const sx of [1, -1]) for (const sz of [1, -1]) {
+      const px = c * sx, pz = c * sz
+      // Shaft walls — four inward-facing slabs forming a box with no lid.
+      for (const [ox, oz, w, d] of [
+        [0, pitSize / 2 * sz * -1, pitSize, 0.3],   // inner wall (toward arena centre)
+        [pitSize / 2 * sx * -1, 0, 0.3, pitSize],
+        [0, pitSize / 2 * sz, pitSize, 0.3],
+        [pitSize / 2 * sx, 0, 0.3, pitSize],
+      ]) {
+        const m = new THREE.Mesh(geo(new THREE.BoxGeometry(w, depth, d)), shaftMat)
+        m.position.set(px + ox, -depth / 2, pz + oz)
+        g.add(m)
+      }
+      // Pit floor, well down.
+      const fl = new THREE.Mesh(geo(new THREE.BoxGeometry(pitSize, 0.4, pitSize)), floorMat)
+      fl.position.set(px, -depth, pz)
+      g.add(fl)
+      // Hazard lip around the two edges that face the arena, raised just proud
+      // of the floor so it catches the light and reads as a warning.
+      const lip = 0.55
+      const a = new THREE.Mesh(geo(new THREE.BoxGeometry(pitSize + lip, 0.18, lip)), rimMat)
+      a.position.set(px, 0.09, pz - (pitSize / 2 + lip / 2) * sz)
+      g.add(a)
+      const b = new THREE.Mesh(geo(new THREE.BoxGeometry(lip, 0.18, pitSize + lip)), rimMat)
+      b.position.set(px - (pitSize / 2 + lip / 2) * sx, 0.09, pz)
+      g.add(b)
+    }
+  }
+
   dispose() {
     if (this.group) { this.group.removeFromParent(); this.group = null }
     for (const d of this._disposables) d.dispose?.()

@@ -8,6 +8,7 @@ import { combatManager } from '../managers/CombatManager.js'
 import { robotOptions, assemblyMembers } from '../utils/robotAssembly.js'
 import { useCombatStore } from '../stores/combatStore.js'
 import { assessMatch } from '../combat/arenaReadiness.js'
+import { SIDES as ARMOUR_SIDES } from '../combat/armorSides.js'
 import { readJSONFile } from '../utils/export.js'
 import { trackEvent } from '../utils/utmTracking.js'
 import { FRONTS as ROBOT_FRONTS, FRONT_LABEL } from '../combat/robotFront.js'
@@ -196,6 +197,9 @@ function ArenaSetup({ candidates }) {
   const arenaActive = useCombatStore(s => s.arenaActive)
   const arenaStatus = useCombatStore(s => s.status)
   const paused = useCombatStore(s => s.paused)
+  const remaining = useCombatStore(s => s.remaining)
+  const enemyId = useCombatStore(s => s.enemyId)
+  const [refOpen, setRefOpen] = useState(false)
   const elapsed = useCombatStore(s => s.elapsed)
   const [playerId, setPlayerId] = useState(null)
   const [opponentId, setOpponentId] = useState('stock')
@@ -272,7 +276,7 @@ function ArenaSetup({ candidates }) {
       <div className="flex flex-col gap-2 rounded-lg border border-indigo-700/40 bg-indigo-950/30 p-2.5">
         <div className="text-[10px] text-indigo-300 uppercase tracking-wider font-semibold">🤖 BattleBot Arena — {arenaStatus === 'loading' ? 'deploying…' : arenaStatus === 'over' ? 'match over' : paused ? 'paused' : 'live'}</div>
         <div className="text-[11px] text-gray-300">
-          {arenaStatus === 'fighting' && <>Elapsed <b className="font-mono">{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}</b> · AI {useCombatStore.getState().difficulty}</>}
+          {arenaStatus === 'fighting' && <>Time left <b className="font-mono">{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</b> · AI {useCombatStore.getState().difficulty}</>}
           {arenaStatus === 'over' && 'Rematch or exit from the result screen.'}
         </div>
         <div className="flex gap-1">
@@ -282,6 +286,48 @@ function ArenaSetup({ candidates }) {
           <button onClick={() => combatManager.restart()} className="flex-1 py-1.5 rounded text-[11px] font-semibold bg-gray-700 hover:bg-gray-600 text-gray-100">↻ Restart</button>
           <button onClick={() => combatManager.stop()} className="flex-1 py-1.5 rounded text-[11px] font-semibold bg-red-700 hover:bg-red-600 text-white">■ Exit</button>
         </div>
+
+        {/* ── Referee / host ─────────────────────────────────────────────────
+            For running a match in front of people: end it by hand when a robot
+            is clearly done, or when something goes wrong that the rules cannot
+            see. Deliberately behind a confirm step — a mis-click here decides
+            somebody's match. */}
+        {arenaStatus === 'fighting' && (
+          <div className="mt-1 pt-2 border-t border-indigo-700/40" data-testid="referee-bar">
+            {!refOpen ? (
+              <button onClick={() => setRefOpen(true)}
+                className="w-full py-1.5 rounded text-[11px] font-semibold bg-amber-800/50 hover:bg-amber-700/60 text-amber-100 border border-amber-600/50">
+                ⚖ Referee — end match
+              </button>
+            ) : (
+              <div className="flex flex-col gap-1">
+                <div className="text-[10px] text-amber-200/90 leading-snug">
+                  End it now and record the result as a <b>referee decision</b>.
+                </div>
+                <div className="flex gap-1">
+                  <button data-testid="ref-player" onClick={() => { combatManager.declareWinner(playerId); setRefOpen(false) }}
+                    className="flex-1 py-1.5 rounded text-[10px] font-semibold bg-emerald-800/70 hover:bg-emerald-700 text-emerald-50">
+                    {match?.player?.name || 'Player'} wins
+                  </button>
+                  <button data-testid="ref-enemy" onClick={() => { combatManager.declareWinner(enemyId); setRefOpen(false) }}
+                    className="flex-1 py-1.5 rounded text-[10px] font-semibold bg-red-800/70 hover:bg-red-700 text-red-50">
+                    Opponent wins
+                  </button>
+                </div>
+                <div className="flex gap-1">
+                  <button data-testid="ref-draw" onClick={() => { combatManager.declareWinner(null); setRefOpen(false) }}
+                    className="flex-1 py-1.5 rounded text-[10px] font-semibold bg-gray-700 hover:bg-gray-600 text-gray-100">
+                    Declare a draw
+                  </button>
+                  <button onClick={() => setRefOpen(false)}
+                    className="flex-1 py-1.5 rounded text-[10px] font-semibold bg-gray-800 hover:bg-gray-700 text-gray-300">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     )
   }
@@ -314,6 +360,19 @@ function ArenaSetup({ candidates }) {
             <Stat label="weapons" value={pr.weapons.length} />
             <Stat label="class" value={pr.stats ? `${pr.stats.class} · ${pr.stats.mass.toFixed(1)} kg` : '—'} />
           </div>
+          {/* Fairness + build read-out: the same numbers the editor's stats card
+              shows, so nothing is a surprise at the start line. */}
+          {pr.budget && (
+            <div className="grid grid-cols-3 gap-1 text-[10px]">
+              <Stat label="weight" value={`${pr.budget.mass.toFixed(1)}/${pr.budget.cap.massKg} kg`} />
+              <Stat label="points" value={`${pr.budget.points}/${pr.budget.cap.points}`} />
+              <Stat label="armour" value={pr.armor
+                ? (ARMOUR_SIDES.filter(sd => pr.armor.sides[sd].plates > 0).length
+                  ? `${ARMOUR_SIDES.filter(sd => pr.armor.sides[sd].plates > 0).length}/5 sides`
+                  : 'bare')
+                : '—'} />
+            </div>
+          )}
           <div className="flex items-center gap-1" title="Which side of the robot is its nose (drives forward, faces the enemy). The cyan arrow in the viewport shows it.">
             <span className="text-[9px] uppercase tracking-wider text-gray-500 w-10" title={pr.frontAuto ? 'Not set — inferred from the mounted weapons (click one to fix it)' : 'Set on the robot'}>front{pr.frontAuto ? '*' : ''}</span>
             {ROBOT_FRONTS.map(f => (
