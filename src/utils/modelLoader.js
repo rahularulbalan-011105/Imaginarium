@@ -121,7 +121,38 @@ export function loadWeaponModel(key) { return loadModel(key) }
 // that create a component first `await ensureModels([...])`.
 const _pending = {}   // key → Promise (dedupes concurrent requests: one fetch/parse per GLB)
 
+// Turn rigged (skinned) meshes into plain meshes frozen in their loaded pose.
+// A part never animates its skeleton, and keeping one breaks it: clone(true)
+// leaves the copy bound to the cached model's bones, so it is drawn tiny at the
+// workspace origin and can't be clicked (the Rocket pod).
+export function bakeSkinnedMeshes(root) {
+  root.updateMatrixWorld(true)
+  const skinned = []
+  root.traverse(c => { if (c.isSkinnedMesh) skinned.push(c) })
+  const v = new THREE.Vector3()
+  for (const m of skinned) {
+    m.skeleton.update()
+    const geo = m.geometry.clone()
+    const xyz = new Float32Array(geo.attributes.position.count * 3)   // floats: the source may be quantised
+    for (let i = 0; i < geo.attributes.position.count; i++) m.getVertexPosition(i, v).toArray(xyz, i * 3)
+    geo.setAttribute('position', new THREE.BufferAttribute(xyz, 3))
+    for (const name of ['skinIndex', 'skinWeight', 'tangent']) geo.deleteAttribute(name)
+    geo.morphAttributes = {}
+    geo.computeVertexNormals()
+    geo.boundingBox = geo.boundingSphere = null
+    const mesh = new THREE.Mesh(geo, m.material)
+    mesh.name = m.name
+    mesh.userData = { ...m.userData }
+    mesh.position.copy(m.position); mesh.quaternion.copy(m.quaternion); mesh.scale.copy(m.scale)
+    if (m.children.length) mesh.add(...m.children)
+    m.parent.add(mesh)
+    m.removeFromParent()
+  }
+  return root
+}
+
 function _prepare(key, root) {
+  bakeSkinnedMeshes(root)
   // Geometry of cached models is SHARED by every clone (cloneModel copies the
   // hierarchy, not the buffers) — flag it so deleting one instance never
   // disposes the GPU buffers the cache and other instances still use.
