@@ -3,9 +3,11 @@ import { csgLib } from './csgLib.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { objectManager } from '../managers/ObjectManager.js'
 import { cleanSolid, measureSolid, isSolidCut, cutError, nudgeMatrix, CUT_ATTEMPTS } from './solidCheck.js'
+import { crossesItself } from './slicePath.js'
 
 // ── Slice tool ───────────────────────────────────────────────────────────────
-// "Knife through view": the user draws a screen-space polyline across a shape.
+// "Knife through view": the user draws a screen-space line (straight and/or
+// curved segments) across a shape.
 // We project it onto a plane facing the camera (through the shape's centre),
 // close it into a one-sided region, extrude that region along the camera's view
 // direction into a cutting SOLID that passes through the whole shape, then use
@@ -99,8 +101,10 @@ function perimeterCorners(from, to, L) {
 }
 
 /**
- * Slice `objectId` along the screen-space polyline (array of {x,y} client px).
- * Returns { pieceA, pieceB } (each { geometryJSON, color, position }) or null.
+ * Slice `objectId` along the screen-space polyline (array of {x,y} client px;
+ * curves arrive already sampled — utils/slicePath.js).
+ * Returns { pieceA, pieceB } (each { geometryJSON, color, position }),
+ * { error: 'crosses' } for a self-crossing line, or null.
  */
 export function sliceByScreenPolyline(objectId, screenPts, camera, rect) {
   const CSG = csgLib(), { Brush, INTERSECTION, SUBTRACTION } = CSG, evaluator = evaluatorOf(CSG)
@@ -148,6 +152,10 @@ export function sliceByScreenPolyline(objectId, screenPts, camera, rect) {
   const b0 = toBoundary(first, first.clone().sub(second).normalize(), L)
   const b1 = toBoundary(last,  last.clone().sub(prev).normalize(),   L)
   if (!b0 || !b1) return null
+
+  // A line that crosses itself (or whose run-off ends do — a curve bent almost
+  // into a loop) has no "one side", so there is nothing sensible to cut.
+  if (crossesItself([b0, ...pts, b1])) return { error: 'crosses' }
 
   const poly = [b0, ...pts, b1, ...perimeterCorners(b1, b0, L)]
   // Ensure CCW winding so the extruded cutter's faces point outward (correct CSG).

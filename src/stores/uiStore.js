@@ -17,6 +17,10 @@ const loadToolLabels = () => { try { return localStorage.getItem(LABELS_KEY) !==
 const STICK_KEY = 'constructa.autoStick'
 const loadAutoStick = () => { try { return localStorage.getItem(STICK_KEY) === '1' } catch { return false } }
 
+// Center axes of the selected part (managers/CenterLines.js); on by default.
+const CENTER_KEY = 'constructa.centerLines'
+const loadCenterLines = () => { try { return localStorage.getItem(CENTER_KEY) !== '0' } catch { return true } }
+
 export const useUiStore = create((set, get) => ({
   // Performance: 'auto' | 'low' | 'medium' | 'high' + advanced overrides
   // { renderScale, shadows, antialias, physicsQuality, effects, telemetryHz }.
@@ -45,6 +49,7 @@ export const useUiStore = create((set, get) => ({
   // Smart alignment guides (Phase 5). `smartGuides` is the master toggle; the
   // two snap modes can be enabled independently (grid snap is `snapTranslate`).
   smartGuides: true,
+  centerLines: loadCenterLines(),
   toolLabels: loadToolLabels(),
   autoStick: loadAutoStick(),
   snapObject: true,    // center + edge alignment to other objects
@@ -132,6 +137,7 @@ export const useUiStore = create((set, get) => ({
   setPrintBedVisible: (v) => set({ printBedVisible: v }),
   setPrintBedSizeMm: (v) => set({ printBedSizeMm: v }),
   setSmartGuides: (v) => set({ smartGuides: v }),
+  setCenterLines: (v) => { try { localStorage.setItem(CENTER_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ centerLines: v }) },
   setAutoStick: (v) => { try { localStorage.setItem(STICK_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ autoStick: v }) },
   setToolLabels: (v) => { try { localStorage.setItem(LABELS_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ toolLabels: v }) },
   setSnapObject:  (v) => set({ snapObject: v }),

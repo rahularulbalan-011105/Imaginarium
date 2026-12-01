@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { sceneManager } from '../managers/SceneManager.js'
 import { objectManager } from '../managers/ObjectManager.js'
 import { alignmentManager } from '../managers/AlignmentManager.js'
+import { centerLines } from '../managers/CenterLines.js'
 import { wireManager } from '../managers/WireManager.js'
 import { patchManager } from '../managers/PatchManager.js'
 import { recordSnapshot } from '../managers/history/editorDispatch.js'
@@ -177,6 +178,7 @@ export default function Viewport() {
     driveManager.init(sceneManager.scene, objectManager)
     alignmentManager.init(sceneManager.scene, sceneManager.camera, sceneManager.renderer)
     handlesManager.init()
+    centerLines.init(sceneManager.scene)
     handlesRef.current = (e, bounds) => handlesManager.pointerDown(e, bounds)
     initialized.current = true
 
@@ -355,6 +357,7 @@ export default function Viewport() {
       canvas.removeEventListener('mousemove', captureMove, { capture: true })
       alignmentManager.dispose()
       handlesManager.dispose()
+      centerLines.dispose()
       sceneManager.dispose()
       initialized.current = false
       dragging.current = false

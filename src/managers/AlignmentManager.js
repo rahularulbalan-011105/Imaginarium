@@ -31,9 +31,10 @@ const SPAN_MARGIN     = 0.6      // guide-line overhang past the objects
 const MM_PER_UNIT     = 10       // 1 scene unit = 1 cm, as the size labels show it
 
 const GUIDE_COLOR = 0x2563eb     // the 3D canvas is white in both themes
+const CENTER_COLOR = 0xf97316    // center-to-center line-ups stand out
 
 /** World box of what you can SEE of a part (hidden pins and labels don't count). */
-function visibleMeshBox(root) {
+export function visibleMeshBox(root) {
   const box = new THREE.Box3(), part = new THREE.Box3()
   const walk = (n) => {
     if (!n.visible || n.userData?.pinId != null) return
@@ -74,6 +75,9 @@ class AlignmentManager {
     }
     if (this._group.parent !== scene) scene.add(this._group)
   }
+
+  /** The parts a drag can line up with: [{ id (mesh uuid), center, half }]. Empty when idle. */
+  targets() { return this._others }
 
   // ── Drag lifecycle ─────────────────────────────────────────────────────────
 
@@ -204,7 +208,11 @@ class AlignmentManager {
         ? new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5)
         : null
 
-      this._upsertGuide(key, p1, p2, labelText, labelPos)
+      // Say so when two CENTERS are what lined up.
+      const centered = b.type === 'center'
+      this._upsertGuide(key, p1, p2, centered ? 'Center' : labelText,
+        centered ? new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5) : labelPos,
+        centered ? CENTER_COLOR : this._color)
     }
 
     // Fade out any guide that's no longer active.
@@ -213,12 +221,12 @@ class AlignmentManager {
 
   // ── Guide line pool ─────────────────────────────────────────────────────────
 
-  _upsertGuide(key, p1, p2, labelText, labelPos) {
+  _upsertGuide(key, p1, p2, labelText, labelPos, color) {
     let g = this._lines.get(key)
     if (!g) {
       const geo = new THREE.BufferGeometry().setFromPoints([p1, p2])
       const mat = new THREE.LineBasicMaterial({
-        color: this._color, transparent: true, opacity: 0, depthTest: false, fog: false,
+        color, transparent: true, opacity: 0, depthTest: false, fog: false,
       })
       const line = new THREE.Line(geo, mat)
       line.renderOrder = 1000
@@ -231,7 +239,7 @@ class AlignmentManager {
       pos.setXYZ(0, p1.x, p1.y, p1.z)
       pos.setXYZ(1, p2.x, p2.y, p2.z)
       pos.needsUpdate = true
-      g.mat.color.setHex(this._color)
+      g.mat.color.setHex(color)
       g.target = GUIDE_OPACITY
     }
     this._updateLabel(g, labelText, labelPos)
