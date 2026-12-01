@@ -557,3 +557,8 @@ textarea.code-text::placeholder { color: #6b8f6b; }
 .app-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .app-dialog-danger { background: #B91C1C; color: #fff; border-color: #B91C1C; font-weight: 600; }
 .app-dialog-danger:hover { background: #991B1B; border-color: #991B1B; color: #fff; }
+
+/* Simulation bar: its rows keep their height (the body scrolls instead), and a
+   drag that goes below the minimum shows just the title row. */
+.sim-pane-body > * { flex-shrink: 0; }
+.sim-pane[data-minimized="true"] .sim-pane-body { display: none !important; }

@@ -84,7 +84,11 @@ export default function BooleanPanel({ selectedId, secondaryId }) {
 
     try {
       await loadCSG()
-      const result = runBoolean(selectedId, secondaryId, opId)
+      // "Union" follows the Solid / Hole setting, exactly like Group: a hole
+      // cuts the solid it is combined with.
+      const aHole = !!objA.isHole, bHole = !!objB.isHole
+      const op = opId === 'union' && aHole !== bHole ? (bHole ? 'subtract' : 'subtractB') : opId
+      const result = runBoolean(selectedId, secondaryId, op)
       if (!result) {
         setError('Operation failed — make sure the shapes overlap.')
         setBusy(false)
@@ -119,8 +123,10 @@ export default function BooleanPanel({ selectedId, secondaryId }) {
       const name = `${OP_NAMES[opId]}_${objA.name}_${objB.name}`
       // Record flat union members (while the sources are still live) so this
       // union can be de-unioned later. Only meaningful for a true union.
-      const unionMembers = opId === 'union' ? buildUnionMembers(objA, objB) : null
+      const unionMembers = op === 'union' ? buildUnionMembers(objA, objB) : null
       const csg = addCSGObject(name, result.geometryJSON, result.color, result.position, undefined, undefined, unionMembers)
+
+      if (op === 'union' && aHole && bHole) useSceneStore.getState().updateObject(csg.id, { isHole: true })
 
       // Remove the two source objects then snapshot the post-operation state
       removeObject(selectedId)

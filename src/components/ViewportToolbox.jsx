@@ -3,8 +3,10 @@ import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { patchManager } from '../managers/PatchManager.js'
+import { showAttachToast, hideAttachToast } from '../managers/attach.js'
 import TrixIcon, { TRIX } from './ui/TrixIcon.jsx'
 import ToolPopover from './ui/ToolPopover.jsx'
+import { toggleHoleTool } from '../managers/holeTool.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ViewportToolbox — the editing toolbar docked at the top-left of the 3D view
@@ -12,7 +14,7 @@ import ToolPopover from './ui/ToolPopover.jsx'
 // in tooltips). It holds only the tools used constantly while modeling:
 //
 //   Select (Tinkercad handles) · Move · Rotate · Scale | Attach · Extrude · Slice | Snap ▾
-//   (the Snap menu holds move/turn snap steps, guides, grid, axes and tool names)
+//   (the Snap menu holds move/turn snap steps, guides, center lines, grid, axes and tool names)
 //
 // PRESENTATION ONLY: every control calls the same store action it always did.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -89,6 +91,9 @@ function ViewportToolbox() {
   const setSnapRotateDeg  = useUiStore((s) => s.setSnapRotateDeg)
   const smartGuides       = useUiStore((s) => s.smartGuides)
   const setSmartGuides    = useUiStore((s) => s.setSmartGuides)
+  const holeToolActive    = useUiStore((s) => s.holeToolActive)
+  const centerLines       = useUiStore((s) => s.centerLines)
+  const setCenterLines    = useUiStore((s) => s.setCenterLines)
   const patchCount        = Object.keys(useSurfaceStore((s) => s.patches)).length
   const labels            = useUiStore((s) => s.toolLabels)
   const setLabels         = useUiStore((s) => s.setToolLabels)
@@ -103,7 +108,12 @@ function ViewportToolbox() {
     setExtrudeTool(!extrudeToolActive)
   }
   const handleSliceTool = () => {
-    if (!sliceToolActive) { setSurfaceTool(false); setExtrudeTool(false); patchManager.clearExtrudeHover() }
+    if (!sliceToolActive) {
+      setSurfaceTool(false); setExtrudeTool(false); patchManager.clearExtrudeHover()
+      // Slicing needs a shape to cut: say so instead of opening the tool.
+      if (!useSceneStore.getState().selectedId) { showAttachToast('Select the object to slice first.'); return }
+      hideAttachToast()
+    }
     setSliceTool(!sliceToolActive)
   }
 
@@ -126,17 +136,21 @@ function ViewportToolbox() {
         title={extrudeToolActive ? 'Stop extruding' : 'Extrude: click a face and pull it out'} />
       <Tool icon="slice" label="Slice" labels={labels} color={TRIX.pink} active={sliceToolActive} onClick={handleSliceTool}
         title={sliceToolActive ? 'Stop slicing' : 'Slice: draw a line across a shape to cut it in two'} />
+      <Tool icon="hole" label="Hole" labels={labels} color={TRIX.pink} active={holeToolActive} dataTour="tool-hole"
+        onClick={() => { patchManager.clearExtrudeHover(); toggleHoleTool() }}
+        title={holeToolActive ? 'Close the hole tool' : 'Hole: select a model, then click on it to cut holes'} />
       <Sep />
       <ToolPopover id="snap-menu" width={252} button={(open, toggle) => (
         <Tool icon="magnet" label="Snap" labels={labels} active={open}
           badge={snapTranslate > 0 ? snapTranslate : null} onClick={toggle}
-          title="Snap, guides, grid and axes" />
+          title="Snap, guides, center lines, grid and axes" />
       )}>
         <div className="flex flex-col gap-3">
           <MenuSeg label="Move snap" value={snapTranslate} steps={TRANSLATE_STEPS} fmt={(v) => (v ? `${v}` : 'Off')} onChange={setSnapTranslate} />
           <MenuSeg label="Turn snap" value={snapRotateDeg} steps={ROTATE_STEPS} fmt={(v) => (v ? `${v}°` : 'Off')} onChange={setSnapRotateDeg} />
           <div className="flex flex-col">
             <MenuToggle label="Alignment guides" on={smartGuides} onClick={() => setSmartGuides(!smartGuides)} />
+            <MenuToggle label="Center lines" on={centerLines} onClick={() => setCenterLines(!centerLines)} />
             <MenuToggle label="Grid" keys="G" on={gridVisible} onClick={toggleGrid} />
             <MenuToggle label="Axes" keys="A" on={axesVisible} onClick={toggleAxes} />
             <MenuToggle label="Tool names" on={labels} onClick={() => setLabels(!labels)} />

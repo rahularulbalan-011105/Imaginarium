@@ -1,6 +1,10 @@
 import * as THREE from 'three'
 import { STLExporter } from 'three/addons/exporters/STLExporter.js'
 import { objectManager } from '../managers/ObjectManager.js'
+import { loadCSG } from './csgLib.js'
+import { cutHoles } from './holeCut.js'
+import { watertightOf } from './sealSeams.js'
+import { extractGeometry } from './csg.js'
 
 // 1 scene unit = 1 cm = 10 mm (matches SCENE_TO_M in EnvironmentConfig).
 export const MM_PER_UNIT = 10
@@ -9,7 +13,8 @@ const ELECTRONICS = new Set(['arduino', 'subo', 'motor', 'motor_bo', 'motor_dc',
 
 // Objects worth sending to a 3D printer (skip boards/sensors/motors).
 export function printableObjects(objects) {
-  return objects.filter(o => o.visible !== false && !ELECTRONICS.has(o.type))
+  // A hole is empty space, never something to print (exportSTL cuts it out).
+  return objects.filter(o => o.visible !== false && !o.isHole && !ELECTRONICS.has(o.type))
 }
 
 // World-space clone of every leaf mesh under an object3d, as plain Mesh nodes.
@@ -26,32 +31,14 @@ function worldMeshes(object3d) {
   return out
 }
 
-// Watertight (manifold) test: weld vertices by rounded position, then every edge
-// of a closed solid must be shared by exactly two triangles. Returns null when
-// the mesh is too large to check quickly or has no geometry.
-function watertightOf(geometry) {
-  const pos = geometry.attributes?.position
-  if (!pos) return null
-  const triCount = (geometry.index ? geometry.index.count : pos.count) / 3
-  if (triCount > 150000 || triCount < 1) return null
-
-  const idOf = new Map()
-  const vid = (i) => {
-    const k = Math.round(pos.getX(i) * 1e4) + '_' + Math.round(pos.getY(i) * 1e4) + '_' + Math.round(pos.getZ(i) * 1e4)
-    let id = idOf.get(k)
-    if (id === undefined) { id = idOf.size; idOf.set(k, id) }
-    return id
-  }
-  const get = (i) => (geometry.index ? geometry.index.getX(i) : i)
-  const edges = new Map()
-  const addEdge = (a, b) => { const k = a < b ? a + '|' + b : b + '|' + a; edges.set(k, (edges.get(k) || 0) + 1) }
-  for (let t = 0; t < triCount; t++) {
-    const a = vid(get(t * 3)), b = vid(get(t * 3 + 1)), c = vid(get(t * 3 + 2))
-    addEdge(a, b); addEdge(b, c); addEdge(c, a)
-  }
-  let boundary = 0
-  for (const c of edges.values()) if (c !== 2) boundary++
-  return { watertight: boundary === 0, boundaryEdges: boundary }
+// World-space meshes of one solid with its holes cut out. A hole placed with the
+// Hole tool cuts only its model; any other hole cuts whatever it overlaps.
+function cutMeshes(obj, mesh, holes) {
+  const box = new THREE.Box3().setFromObject(mesh)
+  const hits = holes.filter(h => (!h.holeFor || h.holeFor === obj.id) && h.box.intersectsBox(box))
+  if (!hits.length) return worldMeshes(mesh)
+  const { geometry } = cutHoles(mesh, hits.map(h => h.geo))
+  return geometry ? [new THREE.Mesh(geometry, new THREE.MeshStandardMaterial())] : []   // null: cut away entirely
 }
 
 /**
@@ -93,12 +80,23 @@ export function analyzePrintability(objects, bedMm = 220) {
 }
 
 // Trigger a binary STL download of all printable objects (merged into one file).
-export function exportSTL(objects, filename = 'model.stl') {
+export async function exportSTL(objects, filename = 'model.stl') {
+  const holeObjects = objects.filter(o => o.isHole && o.visible !== false)
+  if (holeObjects.length) await loadCSG()
+  const holes = []
+  for (const o of holeObjects) {
+    const mesh = objectManager.getMesh(o.id)
+    const geo = mesh && extractGeometry(mesh)
+    // A hole whose model no longer exists is an ordinary hole again.
+    const holeFor = objects.some(x => x.id === o.holeFor) ? o.holeFor : null
+    if (geo) holes.push({ geo, holeFor, box: new THREE.Box3().setFromObject(mesh) })
+  }
   const group = new THREE.Group()
   for (const obj of printableObjects(objects)) {
     const mesh = objectManager.getMesh(obj.id)
-    if (mesh) worldMeshes(mesh).forEach(m => group.add(m))
+    if (mesh) cutMeshes(obj, mesh, holes).forEach(m => group.add(m))
   }
+  holes.forEach(h => h.geo.dispose())
   if (group.children.length === 0) return false
 
   const result = new STLExporter().parse(group, { binary: true })

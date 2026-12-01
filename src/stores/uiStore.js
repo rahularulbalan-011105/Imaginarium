@@ -13,8 +13,13 @@ const savePerf = (p) => { try { localStorage.setItem(PERF_KEY, JSON.stringify(p)
 const LABELS_KEY = 'constructa.toolLabels'
 const loadToolLabels = () => { try { return localStorage.getItem(LABELS_KEY) !== '0' } catch { return true } }
 // Drop-to-attach (managers/attach.js): parts stick to what they're dropped on.
+// OFF by default — parts attach only when the user presses Stick / Mount.
 const STICK_KEY = 'constructa.autoStick'
-const loadAutoStick = () => { try { return localStorage.getItem(STICK_KEY) !== '0' } catch { return true } }
+const loadAutoStick = () => { try { return localStorage.getItem(STICK_KEY) === '1' } catch { return false } }
+
+// Center axes of the selected part (managers/CenterLines.js); on by default.
+const CENTER_KEY = 'constructa.centerLines'
+const loadCenterLines = () => { try { return localStorage.getItem(CENTER_KEY) !== '0' } catch { return true } }
 
 export const useUiStore = create((set, get) => ({
   // Performance: 'auto' | 'low' | 'medium' | 'high' + advanced overrides
@@ -44,6 +49,7 @@ export const useUiStore = create((set, get) => ({
   // Smart alignment guides (Phase 5). `smartGuides` is the master toggle; the
   // two snap modes can be enabled independently (grid snap is `snapTranslate`).
   smartGuides: true,
+  centerLines: loadCenterLines(),
   toolLabels: loadToolLabels(),
   autoStick: loadAutoStick(),
   snapObject: true,    // center + edge alignment to other objects
@@ -54,6 +60,14 @@ export const useUiStore = create((set, get) => ({
 
   // Slice tool — draw an editable polyline, then cut the selected shape in two
   sliceToolActive: false,
+
+  // Hole tool (managers/holeTool.js): the model being cut, and what a new hole
+  // gets. holeDepth null = right through.
+  holeToolActive: false,
+  holeTargetId: null,
+  holeShape: 'round',
+  holeWidth: 0.8,
+  holeDepth: null,
 
   // Extrude tool
   extrudeToolActive: false,
@@ -110,25 +124,45 @@ export const useUiStore = create((set, get) => ({
     try { sessionStorage.setItem('constructa.codePane', JSON.stringify(codePane)) } catch { /* private mode */ }
     set({ codePane })
   },
+  // The simulation bar under the 3D view: minimised to its title row, or dragged
+  // to a height in px (null = as tall as its controls). Session-scoped.
+  simPane: (() => {
+    try { return { minimized: false, height: null, ...JSON.parse(sessionStorage.getItem('constructa.simPane') || '{}') } }
+    catch { return { minimized: false, height: null } }
+  })(),
+  setSimPane: (patch) => {
+    const simPane = { ...get().simPane, ...patch }
+    try { sessionStorage.setItem('constructa.simPane', JSON.stringify(simPane)) } catch { /* private mode */ }
+    set({ simPane })
+  },
   setSidebarCollapsed: (value) => set({ sidebarCollapsed: value }),
   setStatusMessage: (msg) => set({ statusMessage: msg }),
   setTransformMode: (mode) => set({ transformMode: mode }),
+  // Adding a part leaves Move / Rotate / Scale and goes back to Select.
+  resetTransformMode: () => set({ transformMode: 'handles' }),
   setShowProjectDialog: (v) => set({ showProjectDialog: v }),
-  setSurfaceTool: (v) => set({ surfaceToolActive: v }),
-  setSimActive: (v) => set({ simActive: v }),
+  setSurfaceTool: (v) => set({ surfaceToolActive: v, ...(v ? { holeToolActive: false } : {}) }),
+  // One tool at a time: opening the hole tool closes the others, and vice versa.
+  setHoleTool: (v, targetId = null) => set({
+    holeToolActive: v, holeTargetId: v ? targetId : null,
+    ...(v ? { surfaceToolActive: false, sliceToolActive: false, extrudeToolActive: false, extrudeState: null } : {}),
+  }),
+  setHoleSettings: (patch) => set(patch),
+  setSimActive: (v) => set({ simActive: v, ...(v ? { holeToolActive: false, holeTargetId: null } : {}) }),
 
   // Project hydration progress (NOT app startup): { done, total } while a
   // project's models are being fetched before its objects are created.
   projectLoading: null,
   setProjectLoading: (v) => set({ projectLoading: v }),
-  setExtrudeTool: (v) => set({ extrudeToolActive: v, ...(v ? {} : { extrudeState: null }) }),
-  setSliceTool: (v) => set({ sliceToolActive: v }),
+  setExtrudeTool: (v) => set({ extrudeToolActive: v, ...(v ? { holeToolActive: false } : { extrudeState: null }) }),
+  setSliceTool: (v) => set({ sliceToolActive: v, ...(v ? { holeToolActive: false } : {}) }),
   setExtrudeState: (s) => set({ extrudeState: s }),
   setSnapTranslate: (v) => set({ snapTranslate: v }),
   setSnapRotateDeg: (v) => set({ snapRotateDeg: v }),
   setPrintBedVisible: (v) => set({ printBedVisible: v }),
   setPrintBedSizeMm: (v) => set({ printBedSizeMm: v }),
   setSmartGuides: (v) => set({ smartGuides: v }),
+  setCenterLines: (v) => { try { localStorage.setItem(CENTER_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ centerLines: v }) },
   setAutoStick: (v) => { try { localStorage.setItem(STICK_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ autoStick: v }) },
   setToolLabels: (v) => { try { localStorage.setItem(LABELS_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ toolLabels: v }) },
   setSnapObject:  (v) => set({ snapObject: v }),

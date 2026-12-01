@@ -326,7 +326,7 @@ export default function Header() {
       </>
     )
     if (!(await askConfirm({ title: `Print check (${report.bedMm} mm plate)`, message, ok: 'Download STL' }))) return
-    exportSTL(objs, `${projectName || 'model'}.stl`)
+    await exportSTL(objs, `${projectName || 'model'}.stl`)
   }
 
   const handleImportClick = () => {
