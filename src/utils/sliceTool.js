@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { csgLib } from './csgLib.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { objectManager } from '../managers/ObjectManager.js'
+import { cleanSolid, measureSolid, isSolidCut, cutError, nudgeMatrix, CUT_ATTEMPTS } from './solidCheck.js'
 
 // ── Slice tool ───────────────────────────────────────────────────────────────
 // "Knife through view": the user draws a screen-space polyline across a shape.
@@ -11,10 +12,17 @@ import { objectManager } from '../managers/ObjectManager.js'
 // CSG to produce the two pieces:
 //   pieceA = shape ∩ cutter      (the side the region covers)
 //   pieceB = shape − cutter      (the other side)
+// Both pieces must come out SOLID: the CSG engine can drop faces when the cut
+// runs through corners or sliver triangles, so every result is checked and, if
+// it has a hole, cut again with an invisibly small nudge (utils/solidCheck.js).
 
 let _evaluator = null   // created on first use (the CSG engine loads on demand)
 function evaluatorOf(L) {
-  if (!_evaluator) { _evaluator = new L.Evaluator(); _evaluator.useGroups = false }   // geometry only
+  if (!_evaluator) {
+    _evaluator = new L.Evaluator()
+    _evaluator.useGroups = false                       // geometry only
+    _evaluator.attributes = ['position', 'normal']     // pieces are plain colour — no UVs
+  }
   return _evaluator
 }
 
@@ -22,21 +30,15 @@ function evaluatorOf(L) {
 function worldGeometry(object3d) {
   if (!object3d) return null
   if (object3d.isMesh && object3d.geometry) {
-    const g = object3d.geometry.clone()
     object3d.updateMatrixWorld(true)
-    g.applyMatrix4(object3d.matrixWorld)
-    return g
+    return cleanSolid(object3d.geometry, object3d.matrixWorld)
   }
   const geos = []
   object3d.updateMatrixWorld(true)
   object3d.traverse(c => {
     if (!c.isMesh || !c.geometry) return
     c.updateMatrixWorld(true)
-    const g = c.geometry.clone(); g.applyMatrix4(c.matrixWorld)
-    const out = new THREE.BufferGeometry()
-    if (g.attributes.position) out.setAttribute('position', g.attributes.position)
-    if (g.attributes.normal)   out.setAttribute('normal', g.attributes.normal)
-    geos.push(out)
+    geos.push(cleanSolid(c.geometry, c.matrixWorld))
   })
   if (!geos.length) return null
   return geos.length === 1 ? geos[0] : mergeGeometries(geos, false)
@@ -177,15 +179,27 @@ export function sliceByScreenPolyline(objectId, screenPts, camera, rect) {
   const mat = new THREE.MeshStandardMaterial()
   const mkBrush = (g) => { const b = new Brush(g, mat); b.updateMatrixWorld(true); return b }
 
-  try {
-    const sideA = evaluator.evaluate(mkBrush(baseGeo.clone()), mkBrush(cutterGeo.clone()), INTERSECTION)
-    const sideB = evaluator.evaluate(mkBrush(baseGeo.clone()), mkBrush(cutterGeo.clone()), SUBTRACTION)
-    const pieceA = centerResult(sideA, color)
-    const pieceB = centerResult(sideB, color)
-    if (!pieceA || !pieceB) return null   // line didn't actually divide the shape
-    return { pieceA, pieceB }
-  } catch (e) {
-    console.error('[slice] CSG failed:', e?.message ?? e)
-    return null
+  const whole = measureSolid(baseGeo)
+  let best = null
+  for (let attempt = 0; attempt < CUT_ATTEMPTS; attempt++) {
+    const cutter = cutterGeo.clone()
+    if (attempt) cutter.applyMatrix4(nudgeMatrix(attempt, C, R))
+    try {
+      const sideA = evaluator.evaluate(mkBrush(baseGeo.clone()), mkBrush(cutter.clone()), INTERSECTION)
+      const sideB = evaluator.evaluate(mkBrush(baseGeo.clone()), mkBrush(cutter.clone()), SUBTRACTION)
+      const a = measureSolid(sideA.geometry), b = measureSolid(sideB.geometry)
+      const error = cutError(whole, a, b)
+      if (!best || error < best.error) best = { sideA, sideB, error, solid: isSolidCut(whole, a, b) }
+      if (best.solid) break
+    } catch (e) {
+      console.warn('[slice] CSG attempt failed:', e?.message ?? e)
+    }
   }
+  // A closed shape must never come back hollow. (An imported model that already
+  // has holes can't be checked that way: keep the best cut of it.)
+  if (!best || (whole.closed && !best.solid)) return null
+  const pieceA = centerResult(best.sideA, color)
+  const pieceB = centerResult(best.sideB, color)
+  if (!pieceA || !pieceB) return null   // line didn't actually divide the shape
+  return { pieceA, pieceB }
 }
