@@ -31,6 +31,45 @@ const STOCK = {
   },
 }
 
+// ── Practice dummy ───────────────────────────────────────────────────────────
+// The Test Arena's target. Same construction as the Scrapper, but its size,
+// plating material and weapon are chosen by the player so they can try a build
+// against the thing they expect to fight.
+//
+// Weight class comes from real mass, so the chassis is simply scaled: a bigger
+// box of the same material weighs more and CombatStats classes it accordingly
+// (combat/CombatStats.js) — no special-casing anywhere in combat.
+export const DUMMY_BEHAVIOURS = {
+  stationary: { key: 'stationary', label: 'Stationary', hint: 'Stands still. Good for checking a weapon hits at all.' },
+  moving:     { key: 'moving',     label: 'Moving',     hint: 'Strafes and circles. Tests whether you can lead a target.' },
+  fighting:   { key: 'fighting',   label: 'Fires back', hint: 'A real opponent. Tests the whole build under pressure.' },
+}
+export const DUMMY_CLASSES = {
+  light:  { key: 'light',  label: 'Light',  chassis: { x: 1.1, y: 0.5, z: 1.4 } },
+  medium: { key: 'medium', label: 'Medium', chassis: { x: 1.8, y: 0.7, z: 2.3 } },
+  heavy:  { key: 'heavy',  label: 'Heavy',  chassis: { x: 2.6, y: 0.95, z: 3.1 } },
+}
+export const DUMMY_MATERIALS = ['plastic', 'aluminium', 'steel']
+
+/** Build a STOCK-shaped spec for a configured practice dummy. */
+export function dummySpec({ cls = 'medium', material = 'aluminium', behaviour = 'stationary' } = {}) {
+  const C = DUMMY_CLASSES[cls] || DUMMY_CLASSES.medium
+  const colour = { plastic: '#6366f1', aluminium: '#64748b', steel: '#334155' }[material] || '#64748b'
+  const h = C.chassis
+  return {
+    name: `Dummy (${DUMMY_CLASSES[cls]?.label || cls})`,
+    weapon: behaviour === 'fighting' ? 'weapon_autocannon' : null,
+    color: colour,
+    chassis: { ...h },
+    material,
+    plates: [
+      { off: [0, h.y + 0.15, -h.z * 0.4], scale: [h.x * 0.8, 0.16, h.z * 0.4], color: colour },
+      { off: [h.x + 0.15, 0, 0], scale: [0.14, h.y * 0.8, h.z * 0.85], color: colour },
+      { off: [-(h.x + 0.15), 0, 0], scale: [0.14, h.y * 0.8, h.z * 0.85], color: colour },
+    ],
+  }
+}
+
 const frames = (n) => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f) })
 async function meshReady(id, maxFrames = 240) {
   for (let i = 0; i < maxFrames; i++) {
@@ -51,9 +90,10 @@ function bond(parentId, childId) {
 // Build the stock robot well away from the user's design (the arena re-places
 // every combatant at its spawn anyway). Resolves to the chassis (root) id.
 export async function spawnStockOpponent(kind = 'brawler', at = { x: 60, z: 60 }) {
-  const spec = STOCK[kind] || STOCK.brawler
+  // `kind` is a STOCK key, or a ready-made spec (see dummySpec) for practice.
+  const spec = typeof kind === 'object' && kind ? kind : (STOCK[kind] || STOCK.brawler)
   const scene = useSceneStore.getState()
-  await loadWeaponModel(spec.weapon)
+  if (spec.weapon) await loadWeaponModel(spec.weapon)
 
   const ch = scene.addObject('box', { x: at.x, y: spec.chassis.y, z: at.z })
   scene.updateObject(ch.id, { name: spec.name, color: spec.color, transient: 'arena', scale: { ...spec.chassis } })
@@ -62,13 +102,21 @@ export async function spawnStockOpponent(kind = 'brawler', at = { x: 60, z: 60 }
 
   for (const p of spec.plates) {
     const pl = scene.addObject('box', { x: at.x + p.off[0], y: spec.chassis.y + p.off[1], z: at.z + p.off[2] })
-    scene.updateObject(pl.id, { name: `${spec.name} plate`, color: p.color, transient: 'arena', scale: { x: p.scale[0], y: p.scale[1], z: p.scale[2] } })
+    scene.updateObject(pl.id, {
+      name: `${spec.name} plate`, color: p.color, transient: 'arena',
+      scale: { x: p.scale[0], y: p.scale[1], z: p.scale[2] },
+      // A practice dummy's plating is real armour: the material decides both
+      // what it weighs and what it stops, exactly as on a player's robot.
+      ...(spec.material ? { physics: { material: spec.material } } : {}),
+    })
     await meshReady(pl.id)
     bond(ch.id, pl.id)
     ids.push(pl.id)
   }
 
   // Weapon on top, nose along +Z like the chassis (the arena fires along facing).
+  // An unarmed practice dummy skips this entirely — it is a target, not a threat.
+  if (!spec.weapon) return { rootId: ch.id, ids }
   const w = scene.addObject(spec.weapon, { x: at.x, y: spec.chassis.y * 2 + 0.3, z: at.z + 0.2 })
   // Barrel down the nose (+Z): yaw the model so its own forward axis maps to +Z.
   const f = mountSpecFor(spec.weapon)?.forward

@@ -4,6 +4,7 @@ import { useCombatStore } from '../../stores/combatStore.js'
 import { useGameStore } from '../../stores/gameStore.js'
 import { SIDES, SIDE_GLYPH } from '../../combat/armorSides.js'
 import { JUDGE_POINTS, JUDGE_TOTAL } from '../../combat/judge.js'
+import BattleReport from './BattleReport.jsx'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CombatHUD — BattleBot Arena overlay.
@@ -287,11 +288,16 @@ function PauseOverlay() {
 }
 
 function ResultOverlay({ result }) {
+  // Two views of the same match: the scoreboard, and why it went that way.
+  // The report is a TAB rather than a separate screen so the loop stays one
+  // click wide — look at what broke, then go fix it.
+  const [tab, setTab] = useState('result')
   const title = result.outcome === 'victory' ? 'VICTORY' : result.outcome === 'defeat' ? 'DEFEAT' : 'DRAW'
   const color = result.outcome === 'victory' ? '#22c55e' : result.outcome === 'defeat' ? '#ef4444' : '#f59e0b'
   const you = result.stats[result.playerId], foe = result.stats[result.enemyId]
   const ys = result.scores?.[result.playerId], fs = result.scores?.[result.enemyId]
   const judged = /JUDGE/i.test(result.method || '')
+  const myReport = result.report?.[result.playerId] || null
   const Row = ({ label, a, b }) => (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 1fr', fontSize: 12, padding: '3px 0', borderTop: '1px solid rgb(var(--g-800))' }}>
       <span style={{ textAlign: 'right', color: '#fff', fontWeight: 700 }}>{a}</span>
@@ -301,7 +307,7 @@ function ResultOverlay({ result }) {
   )
   return (
     <div data-hud-ui style={{ ...sheet, pointerEvents: 'auto', background: 'rgba(0,0,0,.35)' }}>
-      <div style={{ ...panel, minWidth: 360, borderColor: color }}>
+      <div style={{ ...panel, minWidth: tab === 'report' ? 520 : 360, maxWidth: 560, borderColor: color }}>
         <div style={{ fontSize: 30, fontWeight: 900, letterSpacing: '.1em', color }}>{title}</div>
         {/* How it was won, stated plainly — a judge's decision and a knockout
             are very different results and the screen should never blur them. */}
@@ -315,7 +321,26 @@ function ResultOverlay({ result }) {
         <div style={{ fontSize: 12, color: 'rgb(var(--g-300))', marginTop: 6 }}>
           {result.winnerName ? `${result.winnerName} wins` : 'No winner'} · {fmtTime(result.elapsed)}
         </div>
-        <div style={{ marginTop: 14, width: '100%' }}>
+        {/* Tabs. Only offered when a report actually exists. */}
+        {myReport && (
+          <div data-hud-ui style={{ display: 'flex', gap: 4, marginTop: 12, pointerEvents: 'auto' }}>
+            {[['result', 'Result'], ['report', 'Battle report']].map(([k, label]) => (
+              <button key={k} data-testid={`result-tab-${k}`} onClick={() => setTab(k)}
+                style={{
+                  ...btn(tab === k ? 'rgb(var(--a-600))' : 'rgb(var(--g-700))'),
+                  padding: '5px 14px', fontSize: 11,
+                }}>{label}</button>
+            ))}
+          </div>
+        )}
+
+        {tab === 'report' && myReport && (
+          <div style={{ marginTop: 14, width: '100%' }}>
+            <BattleReport report={myReport} name={you?.name} />
+          </div>
+        )}
+
+        {tab === 'result' && <div style={{ marginTop: 14, width: '100%' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 1fr', fontSize: 11, fontWeight: 800, marginBottom: 2 }}>
             <span style={{ textAlign: 'right', color: TEAM.player }}>{you?.name || 'You'}</span><span /><span style={{ textAlign: 'left', color: TEAM.enemy }}>{foe?.name || 'Enemy'}</span>
           </div>
@@ -323,12 +348,12 @@ function ResultOverlay({ result }) {
           <Row label="damage dealt" a={you?.dealt ?? 0} b={foe?.dealt ?? 0} />
           <Row label="damage taken" a={you?.taken ?? 0} b={foe?.taken ?? 0} />
           <Row label="parts lost" a={you?.partsLost ?? 0} b={foe?.partsLost ?? 0} />
-        </div>
+        </div>}
 
         {/* The judges' card. Always shown, not only on a decision: these are
             the numbers the match WOULD have been decided on, which is how a
             competitor learns what the scoring actually rewards. */}
-        {ys && fs && (
+        {tab === 'result' && ys && fs && (
           <div style={{ marginTop: 14, width: '100%' }}>
             <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '.1em', color: 'rgb(var(--g-400))', textAlign: 'center', marginBottom: 3 }}>
               JUDGES' SCORECARD{judged ? '' : ' (not used — match ended early)'}
@@ -343,8 +368,11 @@ function ResultOverlay({ result }) {
             </div>
           </div>
         )}
-        <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
+        <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap', justifyContent: 'center' }}>
           <button onClick={() => combatManager.restart()} style={btn('rgb(var(--a-600))')}>↻ Rematch</button>
+          {/* Straight from "my rear plate broke" to the part, selected, with
+              Properties open. That is the whole learning loop in one click. */}
+          <button data-testid="quick-rebuild" onClick={() => combatManager.editRobot()} style={btn('#0ea5e9')}>🔧 Edit bot</button>
           <button onClick={() => combatManager.stop()} style={btn('rgb(var(--g-700))')}>Back to Editor</button>
         </div>
       </div>
@@ -407,6 +435,35 @@ function ReplayBar({ replay, robots, followId }) {
   )
 }
 
+// ── Test arena readout ───────────────────────────────────────────────────────
+// What you came to find out: is the weapon doing damage, and how much. Plus a
+// repair button, because testing the same thing twice is the whole point.
+function PracticeBar({ practice }) {
+  const stat = (label, value, color = '#fff') => (
+    <span style={{ fontSize: 10, color: 'rgb(var(--g-400))' }}>
+      {label} <b style={{ color, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
+    </span>
+  )
+  return (
+    <div data-hud-ui data-testid="practice-bar" style={{
+      position: 'absolute', left: '50%', bottom: 72, transform: 'translateX(-50%)',
+      pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 14,
+      padding: '8px 14px', borderRadius: 11,
+      background: 'rgba(16,20,26,.93)', border: '1px solid rgba(56,189,248,.35)',
+    }}>
+      <span style={{ fontSize: 9, fontWeight: 900, letterSpacing: '.12em', color: '#38bdf8' }}>TEST ARENA</span>
+      {stat('DPS', practice.dps ?? 0, '#86efac')}
+      {stat('dealt', practice.dealt ?? 0)}
+      {stat('accuracy', practice.accuracy == null ? '—' : `${practice.accuracy}%`)}
+      {stat('hardest hit taken', practice.peakTaken ?? 0, '#fca5a5')}
+      <button data-testid="repair-dummy" onClick={() => combatManager.repairDummy()}
+        style={{ ...btn('rgb(var(--g-700))'), padding: '5px 10px', fontSize: 10 }}>↻ Repair</button>
+      <button onClick={() => combatManager.stop()}
+        style={{ ...btn('#dc2626'), padding: '5px 10px', fontSize: 10 }}>Exit</button>
+    </div>
+  )
+}
+
 export default function CombatHUD() {
   const arenaActive = useCombatStore((s) => s.arenaActive)
   const actors = useCombatStore((s) => s.actors)
@@ -418,6 +475,7 @@ export default function CombatHUD() {
   const elapsed = useCombatStore((s) => s.elapsed)
   const remaining = useCombatStore((s) => s.remaining)
   const replay = useCombatStore((s) => s.replay)
+  const practice = useCombatStore((s) => s.practice)
   const difficulty = useCombatStore((s) => s.difficulty)
   const result = useCombatStore((s) => s.result)
   const keys = useGameStore((s) => s.controls.p1)
@@ -436,7 +494,7 @@ export default function CombatHUD() {
 
       {/* Match clock + difficulty + camera mode (top-centre). A replay shows
           its own timeline on the replay bar, so this would just be wrong. */}
-      {!replay && <div style={{ position: 'absolute', top: 14, left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
+      {!replay && !practice && <div style={{ position: 'absolute', top: 14, left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
         {/* Counts DOWN from 3:00. Turns amber under 30s and red under 10s, so
             the last of the round reads at a glance without a separate warning. */}
         <div style={{
@@ -501,6 +559,7 @@ export default function CombatHUD() {
       })()}
 
       {replay && <ReplayBar replay={replay} robots={Object.values(actors)} followId={playerId} />}
+      {practice && !replay && status === 'fighting' && <PracticeBar practice={practice} />}
 
       {status === 'loading' && <div style={bannerStyle}>Deploying…</div>}
 

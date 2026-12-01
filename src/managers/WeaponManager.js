@@ -84,6 +84,7 @@ class WeaponManager {
     this._getRobot = getRobot; this._getActor = getActor; this._onFire = onFire
     this._resolveShot = resolveShot; this._exitPoint = exitPoint; this._partHealth = partHealth; this._shieldFor = shieldFor
     this._aimTargets = {}
+    this.infiniteAmmo = false   // set by CombatManager in practice mode
     // Shell sweeps report every robot box they touch; the component model says
     // whether the round really struck something. Returns false → it flies on.
     projectileManager.onShellHit = (sh, hitId, point, dir) => {
@@ -408,11 +409,12 @@ class WeaponManager {
     if (def.recoil) physicsManager.applyImpulse(robot.id, { x: -forward.x * def.recoil * mass, y: 0, z: -forward.z * def.recoil * mass })
     actor.heat = Math.min(actor.heatMax, actor.heat + def.heatPerShot)
     for (const s of def.selfStatus || []) statusEffectSystem.add(actor, s, now)
-    inst.ammo -= 1
+    // Test arena: the point is to try the weapon, not to manage a magazine.
+    if (!this.infiniteAmmo) inst.ammo -= 1
     // A damaged weapon cycles slower (down to half rate when wrecked).
     const health = this._health(robot.id, inst)
     inst.cooldown = 1 / (def.fireRateHz * (0.5 + 0.5 * health))
-    if (inst.ammo <= 0) { inst.reloading = true; inst.reloadEndsAt = now + def.reloadMs }
+    if (!this.infiniteAmmo && inst.ammo <= 0) { inst.reloading = true; inst.reloadEndsAt = now + def.reloadMs }
     inst.shots++
     if (inst.weaponMesh && health <= JAM_BELOW && inst.shots % inst.jamEvery === 0) inst.jammedUntil = now + JAM_MS
   }

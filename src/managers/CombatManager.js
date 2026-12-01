@@ -20,6 +20,7 @@ import { computeMassProperties, comHeightFraction, stanceRatio } from '../combat
 import { floorSlabs, catchSlab, isRingOut, overPit, PIT_SIZE, PIT_INNER } from '../combat/arenaLayout.js'
 import { judgeScore, makeTelemetry } from '../combat/judge.js'
 import { combatRandom, newSeed } from '../combat/rng.js'
+import { BattleAnalytics, engineeringTips } from '../combat/BattleAnalytics.js'
 import { ReplayRecorder, ReplayPlayer } from '../combat/replay.js'
 import { storageManager } from './StorageManager.js'
 import { trackEvent } from '../utils/utmTracking.js'
@@ -29,7 +30,7 @@ import { CombatEffectsManager } from './arena/CombatEffectsManager.js'
 import { ArenaAIController } from './arena/ArenaAIController.js'
 import { arenaAudio } from './arena/ArenaAudio.js'
 import { smoothDampScalar } from './arena/smoothing.js'
-import { spawnStockOpponent, spawnOpponentFromProject, removeStockOpponent } from '../combat/stockOpponent.js'
+import { spawnStockOpponent, spawnOpponentFromProject, removeStockOpponent, dummySpec } from '../combat/stockOpponent.js'
 import { expandByRobust } from '../utils/robustBounds.js'
 import { robotHeading } from '../combat/robotFront.js'
 import { useUiStore } from '../stores/uiStore.js'
@@ -161,7 +162,10 @@ class CombatManager {
     // spawned for this match only, like the stock bot (transient parts).
     const fileOpp = opts.opponentData && ids.length === 1 ? opts.opponentData : null
     const stock = !fileOpp && !!opts.stock && ids.length === 1
-    if (ids.length < 2 && !stock && !fileOpp) { console.warn('[Combat] need at least 2 robots'); return }
+    // Practice spawns its own dummy, so one robot is a complete setup — the
+    // same way a stock opponent or an imported file is.
+    const practice = !fileOpp && !!opts.practice && ids.length === 1
+    if (ids.length < 2 && !stock && !fileOpp && !practice) { console.warn('[Combat] need at least 2 robots'); return }
     if (this._active || this._over || useCombatStore.getState().arenaActive) this.stop()   // no re-entry orphans
     // ONE owner of the robot meshes: a running Simulation re-parents every part
     // into its drive group (or gives each part its own free-fall body) and moves
@@ -169,14 +173,21 @@ class CombatManager {
     // meshes and the robot comes apart. End it through its own exit path first
     // (restores the design pose, removes its bodies / group), then build.
     this._endSimulation()
-    this._config = { ids: [...ids], difficulty: opts.difficulty || 'normal', stock, opponentData: fileOpp }
+    // Practice mode: same arena, same physics, different rules. `practice`
+    // carries the dummy's setup and the sandbox toggles.
+    this._practice = opts.practice || null
+    this._config = { ids: [...ids], difficulty: opts.difficulty || 'normal', stock, opponentData: fileOpp, practice: this._practice }
     trackEvent('arena_started', { robots: ids.length + (stock ? 1 : 0), difficulty: this._config.difficulty, stock })
-    useCombatStore.getState().sync({ arenaActive: true, status: 'loading', message: '', winnerTeam: null, difficulty: this._config.difficulty, result: null, paused: false, elapsed: 0, notices: [] })
+    useCombatStore.getState().sync({ practice: opts.practice || null, arenaActive: true, status: 'loading', message: '', winnerTeam: null, difficulty: this._config.difficulty, result: null, paused: false, elapsed: 0, notices: [] })
     const token = this._startToken = (this._startToken || 0) + 1
     Promise.resolve()
       .then(() => physicsManager.init())
       .then(async () => {
-        if (stock) { const so = await spawnStockOpponent('brawler'); this._stockIds = so.ids; ids = [ids[0], so.rootId] }
+        if (this._practice) {
+          const so = await spawnStockOpponent(dummySpec(this._practice))
+          this._stockIds = so.ids; ids = [ids[0], so.rootId]
+        }
+        else if (stock) { const so = await spawnStockOpponent('brawler'); this._stockIds = so.ids; ids = [ids[0], so.rootId] }
         else if (fileOpp) { const so = await spawnOpponentFromProject(fileOpp); this._stockIds = so.ids; ids = [ids[0], so.rootId] }
         // Weapons need their REAL model before muzzles / swivel axes are measured.
         await this._weaponsReady(ids)
@@ -221,7 +232,9 @@ class CombatManager {
     const cfg = this._config
     if (!cfg) return
     this.stop()
-    this.startArena(cfg.ids, { difficulty: cfg.difficulty, stock: cfg.stock, opponentData: cfg.opponentData })
+    // Carry `practice` too, or repairing the dummy drops you out of the test
+    // arena and into nothing — a single robot is not a valid normal match.
+    this.startArena(cfg.ids, { difficulty: cfg.difficulty, stock: cfg.stock, opponentData: cfg.opponentData, practice: cfg.practice })
   }
 
   // Esc / HUD pause. Freezes the simulation (no input, AI, weapons, physics),
@@ -311,6 +324,7 @@ class CombatManager {
       onApplied: (id, result, evt) => {
         const a = this._actors[id]
         if (!a) return
+        this._analytics?.onDamage(id, result, evt, this._matchSeconds())
         if (result.side) { a.lastHitSide = result.side; a.lastHitAt = performance.now() }
         useCombatStore.getState().patchActor(id, {
           armor: a.armor, core: a.core, heat: a.heat, stability: a.stability, state: a.state,
@@ -350,10 +364,15 @@ class CombatManager {
       scene: sceneManager.scene, camera: sceneManager.camera, getRobots: () => this._robots,
       onDetonate: (pos) => this._effects.onExplosion(pos, this._nearPlayer(pos)),
     })
+    // Sandbox toggles. Set before configure so the first frame already obeys.
+    weaponManager.infiniteAmmo = !!this._practice?.infiniteAmmo
     weaponManager.configure({
       getRobot: (id) => this._robots.find(r => r.id === id),
       getActor: (id) => this._actors[id],
-      onFire: (id, def, mesh) => this._effects.onFire(id, def, id === this._playerId, mesh),
+      onFire: (id, def, mesh) => {
+        this._analytics?.onFire(id)
+        this._effects.onFire(id, def, id === this._playerId, mesh)
+      },
       // The robot component model (RobotDamageView via the effects seam) is the
       // one authority for which part a shot meets and how well a part works.
       resolveShot: (id, entry, dir) => this._effects.resolveShot(id, entry, dir),
@@ -398,6 +417,8 @@ class CombatManager {
     // reasoned about and, in time, re-simulated.
     this._seed = this._config?.seed || newSeed()
     combatRandom.reset(this._seed)
+    // Battle report telemetry rides the SAME events combat already emits.
+    this._analytics = new BattleAnalytics(this._robots.map(r => r.id))
     this._recorder = new ReplayRecorder({
       seed: this._seed,
       robots: this._robots.map(r => ({ id: r.id, name: this._actors[r.id]?.name })),
@@ -452,7 +473,11 @@ class CombatManager {
 
   // A part was physically torn off a robot (RobotDamageView → its own rigid body).
   // It stops riding the chassis, and a lost weapon can no longer fire.
+  /** Seconds of fighting so far — the timestamp every report entry carries. */
+  _matchSeconds() { return Math.max(0, (performance.now() - this._startAt - this._pausedFor) / 1000) }
+
   _onPartDetached(robotId, mesh, part = null) {
+    this._analytics?.onPartDetached(robotId, part, this._matchSeconds())
     const r = this._robots.find(x => x.id === robotId)
     if (!r) return
     const i = r.movers.findIndex(mv => mv.mesh === mesh)
@@ -474,6 +499,7 @@ class CombatManager {
   // A weapon / drive unit was shot to pieces but still hangs on: it no longer
   // works (partHealth 0). One short notice — only for parts that matter.
   _onPartWrecked(robotId, part) {
+    this._analytics?.onPartWrecked(robotId, part, this._matchSeconds())
     if (!part || (part.role !== 'weapon' && part.role !== 'drive')) return
     const who = robotId === this._playerId ? 'Your' : `${this._actors[robotId]?.name || 'Enemy'}'s`
     const obj = useSceneStore.getState().objects.find(o => o.id === part.id)
@@ -709,7 +735,12 @@ class CombatManager {
     const elapsed = Math.floor((now - this._startAt - this._pausedFor) / 1000)
     const remaining = Math.max(0, MATCH_SECONDS - elapsed)
     if (elapsed !== useCombatStore.getState().elapsed) {
-      useCombatStore.getState().sync({ elapsed, remaining })
+      useCombatStore.getState().sync({
+        elapsed, remaining,
+        // Live readout for the test arena, sampled once a second like the clock
+        // rather than per frame.
+        practice: this._practice ? { ...this._practice, ...this.practiceStats() } : null,
+      })
       arenaEnvironment.setClock(remaining)   // the house clock counts DOWN
     }
 
@@ -723,7 +754,15 @@ class CombatManager {
       if (!body) return
       let input
       if (r.id === this._playerId) input = this._readPlayerInput()
-      else if (r.id === this._enemyId) input = this._aiOut = this._ai.update(dt, r, a, this._playerRobot(), now, weaponManager.weaponsFor(r.id), this._aiIntel)
+      else if (r.id === this._enemyId) {
+        input = this._aiOut = this._ai.update(dt, r, a, this._playerRobot(), now, weaponManager.weaponsFor(r.id), this._aiIntel)
+        // A practice dummy is the AI with its hands tied: 'stationary' never
+        // moves or shoots, 'moving' drives but holds fire, 'fires back' is the
+        // normal opponent. One switch, no second AI to keep in step.
+        const b = this._practice?.behaviour
+        if (b === 'stationary') input = { fwd: 0, turn: 0, primary: false, secondary: false, aim: input.aim }
+        else if (b === 'moving') input = { ...input, primary: false, secondary: false }
+      }
       else input = { fwd: 0, turn: 0 }
       // Power or brain gone: the wreck still has mass and can be shoved, but it
       // does nothing of its own — no drive, no guns, no righting itself.
@@ -733,7 +772,7 @@ class CombatManager {
       const tilt = this._upright(r, body, dt)
       r.tilt = tilt
       const over = tilt > TIP_ANGLE
-      if (over && !r.overAt) r.overAt = now
+      if (over && !r.overAt) { r.overAt = now; this._analytics?.onTipOver(r.id, this._matchSeconds()) }
       else if (!over) r.overAt = 0
       if (input.flip) this._selfFlip(r, now)
       fireInputs[r.id] = { primary: !!input.primary, secondary: !!input.secondary }
@@ -757,7 +796,7 @@ class CombatManager {
       heatSystem.tick(a, dt)
       statusEffectSystem.tick(a, now, dt, (id, amt) =>
         damageManager.apply({ targetId: id, damageType: 'burn', amounts: { core: amt } }))
-      if (!wasOverheated && a.overheated) this._effects.onOverheat()   // overheat warning sting
+      if (!wasOverheated && a.overheated) { this._effects.onOverheat(); this._analytics?.onOverheat(r.id, this._matchSeconds()) }
       this._prevOverheat[r.id] = a.overheated
       this._checkCritical(r, a, now)
       useCombatStore.getState().patchActor(r.id, {
@@ -788,7 +827,8 @@ class CombatManager {
     this._scoreFrame(dt, now)
     this._checkRingOut()
     this._checkKnockout(dt)
-    if (remaining <= 0) { this._endByJudges(elapsed); return }
+    // Practice has no round: you stop when you have learned something.
+    if (!this._practice && remaining <= 0) { this._endByJudges(elapsed); return }
 
     // 2e. Record the frame. Poses are the truth in a replay (this build of
     // Rapier promises no cross-machine determinism), inputs ride along.
@@ -1089,6 +1129,7 @@ class CombatManager {
     })
     physicsManager.applyImpulse(r.bodyId, { x: 0, y: FLIP_HOP * mass, z: 0 })
     this._effects.onFlip?.(r.id, r.id === this._playerId)
+    this._analytics?.onFlip(r.id, this._matchSeconds())
     return true
   }
 
@@ -1125,6 +1166,7 @@ class CombatManager {
       const what = downPower && downBrain ? 'power and controller' : downPower ? 'power' : 'controller'
       useCombatStore.getState().notify(`${actor.name}: ${what} destroyed — disabled`)
       this._effects.onDisabled?.(r.id, r.id === this._playerId)
+      this._analytics?.onDisabled(r.id, what, this._matchSeconds())
     } else if (!down && wasDown) {
       // Can only happen if a critical part is somehow restored; keep it honest.
       actor.effects = (actor.effects || []).filter(e => e.type !== 'disabled')
@@ -1301,6 +1343,65 @@ class CombatManager {
     this._finish("JUDGE'S DECISION", winnerId, card)
   }
 
+  /**
+   * Quick rebuild: leave the arena and land in the editor with the robot
+   * selected and Properties open — ideally on the part that broke first, so the
+   * thing the report just complained about is the thing under the cursor.
+   *
+   * Captures what it needs BEFORE stop(), because stop() clears the match.
+   */
+  editRobot() {
+    const rootId = this._playerId
+    // The part that failed first, if the report found one: that is what the
+    // player came here to change.
+    const result = useCombatStore.getState().result
+    const worst = result?.report?.[rootId]?.telemetry?.worstParts?.find(p => p.broke)
+    const focusId = worst?.id || rootId
+
+    this.stop()                       // restores the editor camera + scene
+    // After teardown: select the part and open the panel that edits it.
+    setTimeout(() => {
+      const scene = useSceneStore.getState()
+      const exists = scene.objects.some(o => o.id === focusId)
+      scene.selectObject?.(exists ? focusId : rootId)
+      useUiStore.getState().setActivePanel('properties')
+      sceneManager.requestRender()
+    }, 0)
+    return true
+  }
+
+  // ── Test arena ──────────────────────────────────────────────────────────────
+
+  get isPractice() { return !!this._practice }
+
+  /**
+   * Put the dummy back together and refill the player. The whole point of a
+   * test arena is to try the same thing twice, so this must not require
+   * restarting the match (and losing what you were part-way through learning).
+   */
+  repairDummy() {
+    if (!this._practice) return false
+    // A full restart is the only path that rebuilds detached parts and their
+    // physics bodies without leaking either — RobotDamageView owns that state
+    // and rebuilds it from the design on bind().
+    this.restart()
+    return true
+  }
+
+  /** Live readout for the practice HUD: damage per second and the hardest hit. */
+  practiceStats() {
+    if (!this._practice || !this._analytics) return null
+    const me = this._analytics.of(this._playerId)
+    const t = Math.max(1, this._matchSeconds())
+    return {
+      dps: Math.round((me.dealt / t) * 10) / 10,
+      dealt: Math.round(me.dealt),
+      peakTaken: Math.round(this._analytics.of(this._playerId).peakImpact),
+      hits: me.hits, shots: me.shots,
+      accuracy: me.shots > 0 ? Math.round((me.hits / me.shots) * 100) : null,
+    }
+  }
+
   /** The referee ends it by hand. `winnerId` null = they called it a draw. */
   declareWinner(winnerId = null) {
     if (!this._active) return false
@@ -1344,6 +1445,21 @@ class CombatManager {
     const scorecard = card || (ra && rb ? judgeScore(this._tel[ra.id], this._tel[rb.id], elapsed || 1) : null)
     const scores = scorecard && ra && rb ? { [ra.id]: scorecard.a, [rb.id]: scorecard.b } : null
 
+    // The battle report: what happened to each robot, and what to change.
+    let report = null
+    if (this._analytics) {
+      const tel = this._analytics.finish(elapsed)
+      report = {}
+      for (const r of this._robots) {
+        const won = !!winner && winner.id === r.id
+        report[r.id] = {
+          telemetry: tel[r.id],
+          tips: engineeringTips(tel[r.id], r.stats, r.armor, { seconds: elapsed, won }),
+        }
+      }
+      this._analytics = null
+    }
+
     useCombatStore.getState().sync({
       status: 'over',
       winnerTeam: winner ? this._actors[winner.id]?.team : null,
@@ -1353,7 +1469,7 @@ class CombatManager {
         outcome, method,
         winnerId: winner?.id ?? null,
         winnerName: winner ? this._actors[winner.id]?.name : null,
-        elapsed, stats, scores,
+        elapsed, stats, scores, report,
         playerId: this._playerId, enemyId: this._enemyId,
       },
     })

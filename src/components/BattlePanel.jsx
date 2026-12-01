@@ -11,6 +11,7 @@ import { assessMatch } from '../combat/arenaReadiness.js'
 import { SIDES as ARMOUR_SIDES } from '../combat/armorSides.js'
 import { storageManager } from '../managers/StorageManager.js'
 import { isReplayBundle, replayFileName } from '../combat/replay.js'
+import { DUMMY_BEHAVIOURS, DUMMY_CLASSES, DUMMY_MATERIALS } from '../combat/stockOpponent.js'
 import { readJSONFile } from '../utils/export.js'
 import { trackEvent } from '../utils/utmTracking.js'
 import { FRONTS as ROBOT_FRONTS, FRONT_LABEL } from '../combat/robotFront.js'
@@ -202,7 +203,12 @@ function ArenaSetup({ candidates }) {
   const remaining = useCombatStore(s => s.remaining)
   const enemyId = useCombatStore(s => s.enemyId)
   const [refOpen, setRefOpen] = useState(false)
+  // Test arena settings. Kept here (not in a store) because they only matter
+  // at the moment you press Start — the match carries its own copy after that.
+  const [practice, setPractice] = useState({ behaviour: 'stationary', cls: 'medium', material: 'aluminium', infiniteAmmo: true })
+  const [testOpen, setTestOpen] = useState(false)
   const lastReplayId = useCombatStore(s => s.lastReplayId)
+  const livePractice = useCombatStore(s => s.practice)
   // Replay list state. These MUST sit with the other hooks, above the
   // `if (arenaActive) return` below: hooks declared after a conditional
   // return are skipped on the renders that take it, and React tears the
@@ -285,9 +291,13 @@ function ArenaSetup({ candidates }) {
   if (arenaActive) {
     return (
       <div className="flex flex-col gap-2 rounded-lg border border-indigo-700/40 bg-indigo-950/30 p-2.5">
-        <div className="text-[10px] text-indigo-300 uppercase tracking-wider font-semibold">🤖 BattleBot Arena — {arenaStatus === 'loading' ? 'deploying…' : arenaStatus === 'over' ? 'match over' : paused ? 'paused' : 'live'}</div>
+        <div className="text-[10px] text-indigo-300 uppercase tracking-wider font-semibold">
+          {livePractice ? '🎯 Test Arena' : '🤖 BattleBot Arena'} — {arenaStatus === 'loading' ? 'deploying…' : arenaStatus === 'over' ? 'match over' : paused ? 'paused' : 'live'}
+        </div>
         <div className="text-[11px] text-gray-300">
-          {arenaStatus === 'fighting' && <>Time left <b className="font-mono">{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</b> · AI {useCombatStore.getState().difficulty}</>}
+          {arenaStatus === 'fighting' && (livePractice
+            ? <>Practice · dummy: <b>{livePractice.behaviour}</b> · {livePractice.cls} · {livePractice.material}</>
+            : <>Time left <b className="font-mono">{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</b> · AI {useCombatStore.getState().difficulty}</>)}
           {arenaStatus === 'over' && 'Rematch or exit from the result screen.'}
         </div>
         <div className="flex gap-1">
@@ -303,7 +313,7 @@ function ArenaSetup({ candidates }) {
             is clearly done, or when something goes wrong that the rules cannot
             see. Deliberately behind a confirm step — a mis-click here decides
             somebody's match. */}
-        {arenaStatus === 'fighting' && (
+        {arenaStatus === 'fighting' && !livePractice && (
           <div className="mt-1 pt-2 border-t border-indigo-700/40" data-testid="referee-bar">
             {!refOpen ? (
               <button onClick={() => setRefOpen(true)}
@@ -472,6 +482,50 @@ function ArenaSetup({ candidates }) {
         Drive with <b>WASD</b> (rebind below) · <b>LMB</b> fires the mounted weapon · <b>RMB</b> melee · <b>Esc</b> pauses · <b>F1–F4</b> camera views.
         Damage is per-part and physical: a weapon only comes off once its mount is shot through. Your saved design is never changed by a fight.
       </div>
+      {/* ── Test arena ──────────────────────────────────────────────────────
+          A place to find out whether a weapon works before losing a match
+          with it. Same arena, same physics; only the rules differ. */}
+      <div className="mt-1" data-testid="test-arena">
+        {!testOpen ? (
+          <button onClick={() => setTestOpen(true)}
+            className="w-full py-2 rounded-lg text-[11px] font-semibold bg-sky-900/50 hover:bg-sky-800/60 text-sky-100 border border-sky-700/50">
+            🎯 Test Arena — practice against a dummy
+          </button>
+        ) : (
+          <div className="rounded-lg border border-sky-700/40 bg-sky-950/30 p-2.5 flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase tracking-wider text-sky-300 font-semibold">Test Arena</span>
+              <button onClick={() => setTestOpen(false)} className="text-[10px] text-gray-400 hover:text-gray-200">close</button>
+            </div>
+
+            <Picker label="Dummy" value={practice.behaviour} onChange={(v) => setPractice(p => ({ ...p, behaviour: v }))}
+              options={Object.values(DUMMY_BEHAVIOURS).map(b => [b.key, b.label, b.hint])} />
+            <Picker label="Class" value={practice.cls} onChange={(v) => setPractice(p => ({ ...p, cls: v }))}
+              options={Object.values(DUMMY_CLASSES).map(c => [c.key, c.label, `A ${c.label.toLowerCase()} target`])} />
+            <Picker label="Armour" value={practice.material} onChange={(v) => setPractice(p => ({ ...p, material: v }))}
+              options={DUMMY_MATERIALS.map(m => [m, m[0].toUpperCase() + m.slice(1), `Dummy plated in ${m}`])} />
+
+            <label className="flex items-center gap-2 text-[10px] text-gray-300 cursor-pointer select-none">
+              <input type="checkbox" checked={practice.infiniteAmmo}
+                onChange={(e) => setPractice(p => ({ ...p, infiniteAmmo: e.target.checked }))} />
+              Infinite ammo · no match timer
+            </label>
+
+            <button
+              data-testid="start-practice"
+              disabled={!playerId}
+              onClick={() => combatManager.startArena([playerId], { difficulty: 'easy', practice })}
+              className="w-full py-2 rounded-lg text-[11px] font-bold disabled:opacity-40 bg-sky-700 hover:bg-sky-600 text-white">
+              🎯 Enter Test Arena
+            </button>
+            <div className="text-[9px] text-gray-500 leading-snug">
+              No clock and no judges — leave when you have learned something. The dummy's
+              armour material changes both what it weighs and what it stops.
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* ── Replays ─────────────────────────────────────────────────────────
           Every match is recorded automatically, so this is a list of fights
           that already happened rather than a thing to remember to switch on. */}
@@ -504,6 +558,23 @@ function ArenaSetup({ candidates }) {
       )}
 
       <ControlsEditor slot="p1" title="Your keys (arena + sumo P1)" accent="#22c55e" />
+    </div>
+  )
+}
+
+// A labelled row of mutually exclusive choices — the shape the Test Arena
+// settings all share.
+function Picker({ label, value, onChange, options }) {
+  return (
+    <div className="flex items-center gap-1">
+      <span className="text-[10px] text-gray-400 w-12 shrink-0">{label}</span>
+      {options.map(([key, text, hint]) => (
+        <button key={key} data-testid={`pick-${key}`} onClick={() => onChange(key)} title={hint}
+          className={`flex-1 py-1 rounded text-[10px] font-semibold border transition-colors ${
+            value === key ? 'bg-sky-700/70 border-sky-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
+          {text}
+        </button>
+      ))}
     </div>
   )
 }

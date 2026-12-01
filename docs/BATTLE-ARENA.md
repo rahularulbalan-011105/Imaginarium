@@ -272,7 +272,9 @@ Read this before planning an event around it.
 | **Spinner / hammer / flipper / wedge** weapons | Not implemented. All five current weapons are shooters or melee; contact weapons are a different physics problem |
 | **Online multiplayer** for the arena | **Not implemented.** The existing PeerJS netcode drives the *arcade Robo-Sumo*, not this Rapier arena. No signalling server, matchmaking, reconnect or live spectating. When it is built it will use **split authority** (each client simulates its own robot and streams state), not deterministic lockstep — see below |
 | **Replays** | **Implemented.** Every match is recorded automatically and saved to IndexedDB. Watch it back in the arena with play / pause / speed / scrub, and switch which robot the camera follows. Export to JSON. Poses are recorded, not re-simulated — see below |
-| **Battle report** (damage heat-map, what broke first, tips) | Only the plain result screen: outcome, time, damage dealt/taken |
+| **Battle report** | **Implemented.** A tab on the result screen: a plan-view heat-map of which side took the damage, a ranked list of which components absorbed it, an ordered failure timeline, and engineering tips that each name a number from the match and a change to make |
+| **Quick rebuild** | **Implemented.** “Edit bot” leaves the arena, restores the editor camera, selects the part that broke first and opens Properties on it |
+| **Test Arena** | **Implemented.** Practice against a configurable dummy — Stationary / Moving / Fires back, three weight classes, three armour materials — with no round clock, infinite ammo, a live DPS and accuracy readout, and a repair button. Ramps and obstacle blocks are not built |
 | **Real sound effects** | Placeholder synthesised WebAudio, not sourced SFX |
 
 ---
@@ -385,4 +387,4 @@ of the fight. Finish it off to win — a disable alone does not end the match.
 
 ---
 
-**Last updated:** 2026-11-30 (replays) · Deployed build `constructa-battles` @ `a33ec41`
+**Last updated:** 2026-12-01 (learning loop) · Deployed build `constructa-battles` @ `a33ec41`
