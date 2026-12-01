@@ -19,13 +19,15 @@ const SECONDARY_DOT = 0xf97316
 const MAX_MARKS = 64          // selected parts + drag targets
 const MAX_TARGETS = 6         // nearest drag targets shown (more would bury the view)
 
-/** Line segments through a box's center: [{ axis, from, to }]. */
-export function centerAxes(box, overhang = 1.2) {
+/** Line segments through a box's center: [{ axis, from, to }]. Each line sticks
+ *  out past the part by an amount that follows its size ALONG THAT AXIS, so a
+ *  flat part (a circuit board) doesn't get a tall vertical line. */
+export function centerAxes(box, overhang = 0.6) {
   const center = box.getCenter(new THREE.Vector3())
   const size = box.getSize(new THREE.Vector3())
-  const extra = overhang + Math.max(size.x, size.y, size.z) * 0.3
   return AXES.map((axis) => {
     const from = center.clone(), to = center.clone()
+    const extra = overhang + size[axis] * 0.12
     from[axis] = box.min[axis] - extra
     to[axis] = box.max[axis] + extra
     return { axis, from, to }

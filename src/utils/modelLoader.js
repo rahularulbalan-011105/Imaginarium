@@ -48,10 +48,9 @@ export const MODEL_SCALE_TARGET = {
   // ESP32 DevKit V1 is ~5.1 cm long vs the Uno's 6.8 cm — the same ratio keeps
   // the two boards correctly sized relative to each other in the workspace.
   esp32:    5.1,
-  // NOTE: 'subo' intentionally has NO entry here. The SUBO board GLB (subo.glb) is
-  // authored to its correct final size in Blender (a real 6.45 × 6.8 PCB, longest side
-  // 6.8 = Arduino Uno), so the loader renders it at native GLB size with no rescale /
-  // normalisation / compensation. Do not add a subo scale target.
+  // NOTE: 'subo' has NO entry — subo.glb is generated from
+  // tools/models/subo.model.js in scene units (8.2 cm board, same frame as
+  // SUBO_PINS).
   // NOTE: 'l298n' has NO entry either — l298n.glb is generated from
   // tools/models/l298n.model.js in scene units (4.3 cm board, same frame as
   // L298N_PINS), so it is used as authored and the pins line up exactly.

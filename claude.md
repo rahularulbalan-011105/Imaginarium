@@ -94,7 +94,7 @@ toolsapp/
 │       ├── stepper.glb · uln2003.glb # generated from tools/models/{stepper,uln2003}.model.js (28BYJ-48 + its driver; same rules as l298n)
 │       ├── pca9685.glb             # generated from tools/models/pca9685.model.js (16-ch servo driver; PCA9685_PINS line up)
 │       ├── weapon_autocannon.glb · weapon_shotgun.glb · weapon_rocket.glb · weapon_flame.glb   # combat weapons (lazy)
-│       └── subo_*.glb              # SUBO board backups/variants (see SUBO notes)
+│       └── subo.glb is generated from tools/models/subo.model.js (traced from a board photo; SUBO_PINS line up; old variants in assets-src/models/backup/)
 │
 └── src/
     ├── App.jsx                     # Root shell: layout, render-loop hook, keyboard shortcuts, bond propagation,
@@ -267,7 +267,7 @@ toolsapp/
     │   ├── csg.js                  # runBoolean() — CSG with gizmo-correct positioning
     │   ├── arduinoParser.js        # Full Arduino C++ lexer + parser + JS transpiler
     │   ├── arduinoDiagnostics.js   # Compiler-style pre-flight analyzer (Arduino-IDE diagnostics: errors/warnings/suggestions/stats)
-    │   ├── electronicsFactory.js   # Electronics component meshes + pin spheres/labels (SUBO substrate anchoring)
+    │   ├── electronicsFactory.js   # Electronics component meshes + pin spheres/labels
     │   ├── modelLoader.js          # GLTF/GLB/STL import + on-demand deduped GLB cache (loadModel/ensureModels/prefetchModels, MeshoptDecoder, MODEL_SCALE_TARGET)
     │   ├── devicePerformance.js    # capability read → LOW/MEDIUM/HIGH profile, QUALITY_PRESETS, resolveQuality, AdaptiveResolution (EMA + hysteresis)
     │   ├── bootProgress.js         # boot stages core → renderer → workspace (BootOverlay)
@@ -498,7 +498,7 @@ A Rapier-based, modular combat engine (distinct from the arcade Sumo). Launched 
 - **Simulated radios are labelled** — Wi-Fi/Bluetooth inside a browser tab are models; the UI says SIMULATED rather than implying a radio link.
 - **Robot assembly** — union-find over bonds + attachments → `rootId`; used by Battle + Arena to move parts as one unit; bond propagation skipped during battle/arena.
 - **Combat** — one physics body per robot (per-part armor is logical, not separate bodies); the damage funnel is the single path; the arena camera/effects are additive over the combat systems.
-- **SUBO GLB** — mixed-unit hierarchy; `suboBoardBox()` anchors pins + LED matrix to the **largest** `/pcb/i` mesh (the real substrate). Don't revert to "first pcb mesh."
+- **SUBO GLB** — code-authored in scene units (`tools/models/subo.model.js`, 8.2 × 4.3 cm, flat, headers toward +z); `SUBO_PINS` are fixed positions in that frame (IO1–IO4 on the four front headers, IO5–IO21 along the back edge). The 48 LED lenses are meshes/materials `led_1`…`led_48`, so `setSingleLED` lights one cell.
 
 ---
 
@@ -603,7 +603,7 @@ GitHub Pages base path is in `vite.config.js`. `netlify.toml` / `vercel.json` pr
 - [x] **Constructa branding** — robot-head favicon, logo loading screen (plays `public/loading.mp4` if present), beta-community Discord card
 - [x] **Tinkercad-style cyan selection outline** (`EdgesGeometry` on the primary/secondary selection)
 - [x] **Expanded UTM visit analytics** (ref/country/device/returning/popup_action/session_duration) → Google-Sheet collector + dashboard; in-app **event funnel** (app_loaded/code_run/sim_started/…); soft email capture; **device split** (mobile → landing page); **custom domain** `constructa.atumx.in`
-- [x] **SUBO GLB calibration:** the official `subo.glb` is the visible board (never procedural). It is a MIXED-UNIT hierarchy — several `*PCB*` meshes span the full board (~6.45×6.8) while others are tiny sub-parts (down to ~0.3). `suboBoardBox()` (`electronicsFactory.js`) anchors pins + LED-matrix panel to the **largest** `/pcb/i` mesh (the real substrate) so they span the board instead of collapsing onto a sub-part. `MODEL_SCALE_TARGET.subo = 6.8` = Arduino, so both normalise to the same footprint; the board is laid flat (rests on the workplane)
+- [x] **SUBO model from the real board** — black PCB, 6×8 LED matrix (each LED addressable), RESET/BOOT, two push buttons, IO1–IO4 headers; generated from `tools/models/subo.model.js`
 - [x] **Pin reveal system (hidden-until-needed):** pin spheres + label sprites are hidden by default (`WireManager.setReveal`) so every GLB board reads as real hardware, not a cloud of helpers. Pins appear only while the **Wiring** panel is open (all boards) or a board is **selected** (that board); individual pins still brighten on hover, and a live wire-drag reveals all pins as targets. `_raycastPins` only targets active pins. Applies uniformly to Arduino / SUBO / sensors
 - [x] **SUBO Arduino library** (`src/arduino/libraries/Subo/`) — official SUBO API (`SuboMatrixInit`, `setAllLED`, `playTone`, `drive_motors`, note constants, …) available in the code simulator
 
@@ -615,7 +615,7 @@ GitHub Pages base path is in `vite.config.js`. `netlify.toml` / `vercel.json` pr
 - [ ] Object grouping / hierarchy; texture & normal-map support; advanced lighting (point/spot/HDRI)
 - [ ] Full BRep fillet (NURBS kernel) — current fillet is a vertex-chamfer approximation
 - [ ] Mobile responsiveness
-- [ ] SUBO: 3D LED-matrix lighting, buzzer audio, A/B buttons as `digitalRead` inputs
+- [ ] SUBO: buzzer audio, A/B buttons as `digitalRead` inputs
 
 ---
 
@@ -637,7 +637,7 @@ GitHub Pages base path is in `vite.config.js`. `netlify.toml` / `vercel.json` pr
 **Online Battle opponent invisible/upside-down** → stream per-mesh with backpressure + `geometa` orientation.
 **Rapier physics not working** → the lazy `rapier` chunk must finish loading (Simulation's Start button waits on `preparePhysics()`).
 **A panel crashed** → wrapped in `PanelErrorBoundary`; use Retry.
-**SUBO pins/matrix collapse to a dot** → `suboBoardBox()` must anchor to the **largest** `/pcb/i` mesh, not the first.
+**SUBO pins miss the headers** → `SUBO_PINS` and `tools/models/subo.model.js` share one frame; change both together, then re-export and run `npm run optimize:models subo`.
 **SUBO/Arduino pins not visible** → hidden until needed; open Wiring or select the board (`WireManager.setReveal`).
 **White/invisible text after theme change** → 3D-canvas text uses fixed hex, not tokens; inputs force-darkened in `globals.css`.
 **`npm run dev` crashes `EBUSY … dist/…glb`** → a preview/build is holding `dist/`; stop it first.
@@ -666,4 +666,4 @@ GitHub Pages base path is in `vite.config.js`. `netlify.toml` / `vercel.json` pr
 **Previous:** 2026-09-27 · 1.9.0 — adds the **articulated legged-robot physics engine** (servo torque actuators, contacts, IMU/encoders, gait/IK/balance, power/thermal, terrain, Physics panel, headless test-suite)
 
 **Previous:** 2026-07-14 · 1.8.0
-Full robotics platform · SUBO board (largest-substrate pin anchoring) + **SUBO Arduino library** · Constructa branding + video loading screen · Robo-Sumo (local+online) · **Physics-Arena combat** Stages 1–4 + third-person **You-vs-AI PvP layer** (chase camera, easy AI, LMB/RMB weapons, hit VFX/damage numbers/audio, chassis lean) · **Arduino compiler diagnostics** · expanded UTM analytics + event funnel + email capture + mobile device-split · sensor render fix + electronics manual resize + **legged code-walk (`walk`/`turn`/`stopWalking`)** + robust drive grounding (ignores degenerate GLB bboxes) · custom domain `constructa.atumx.in`.
+Full robotics platform · SUBO board + **SUBO Arduino library** · Constructa branding + video loading screen · Robo-Sumo (local+online) · **Physics-Arena combat** Stages 1–4 + third-person **You-vs-AI PvP layer** (chase camera, easy AI, LMB/RMB weapons, hit VFX/damage numbers/audio, chassis lean) · **Arduino compiler diagnostics** · expanded UTM analytics + event funnel + email capture + mobile device-split · sensor render fix + electronics manual resize + **legged code-walk (`walk`/`turn`/`stopWalking`)** + robust drive grounding (ignores degenerate GLB bboxes) · custom domain `constructa.atumx.in`.
