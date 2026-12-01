@@ -68,6 +68,8 @@ export default function SettingsPanel() {
   const setPrintBedSizeMm = useUiStore((s) => s.setPrintBedSizeMm)
   const smartGuides       = useUiStore((s) => s.smartGuides)
   const toolLabels        = useUiStore((s) => s.toolLabels)
+  const centerLines       = useUiStore((s) => s.centerLines)
+  const setCenterLines    = useUiStore((s) => s.setCenterLines)
   const autoStick         = useUiStore((s) => s.autoStick)
   const setAutoStick      = useUiStore((s) => s.setAutoStick)
   const setToolLabels     = useUiStore((s) => s.setToolLabels)
@@ -114,7 +116,7 @@ export default function SettingsPanel() {
       {/* ── Building ────────────────────────────────────────────────────────── */}
       <div className="flex flex-col gap-1.5">
         <SectionTitle>Building</SectionTitle>
-        <Row icon="link" label="Stick parts when dropped" hint="Parts rest on and stick to what you drop them on; wheels snap onto motor shafts. Hold Alt/Option to skip once."
+        <Row icon="link" label="Stick parts when dropped" hint="Parts stick to what you drop them on and wheels snap onto motor shafts. When off, use Stick or Mount."
           active={autoStick} valueLabel={autoStick ? 'On' : 'Off'} onClick={() => setAutoStick(!autoStick)} />
       </div>
 
@@ -130,6 +132,8 @@ export default function SettingsPanel() {
         <SectionTitle>Smart Alignment</SectionTitle>
         <Row icon="guides" label="Smart guides" hint="Show alignment guide lines + magnetic snapping while dragging"
           active={smartGuides} valueLabel={smartGuides ? 'On' : 'Off'} onClick={() => setSmartGuides(!smartGuides)} />
+        <Row icon="axes" label="Center lines" hint="Show the center axes of the selected part (solid) and of the parts you line it up with (dashed)"
+          active={centerLines} valueLabel={centerLines ? 'On' : 'Off'} onClick={() => setCenterLines(!centerLines)} />
         <Row icon="layers" label="Object snap" hint="Snap to other objects' centers and edges"
           active={snapObject} valueLabel={snapObject ? 'On' : 'Off'} onClick={() => setSnapObject(!snapObject)} />
         <Row icon="surface" label="Surface snap" hint="Snap one object's face onto another (stacking)"

@@ -33,14 +33,14 @@ const GROUPS = [
     title: 'View & selection',
     rows: [
       ['G', 'Toggle grid'], ['A', 'Toggle axes'], ['F', 'Frame / fit selection'],
-      ['Shift + Click', 'Add to / remove from selection'], ['Drag on empty space', 'Box-select'],
+      ['Shift + Click', 'Add to / remove from selection'], ['Shift + drag on empty space', 'Box-select'],
       ['Esc', 'Deselect / cancel'],
     ],
   },
   {
     title: 'Camera (mouse)',
     rows: [
-      ['Drag a part', 'Move it on the grid'], ['Right-drag', 'Orbit'],
+      ['Drag a part', 'Move it on the grid'], ['Drag empty space / right-drag', 'Orbit'],
       ['Middle-drag / Shift + right-drag', 'Pan'], ['Scroll', 'Zoom'], ['Alt + drag', 'Orbit (trackpad)'],
     ],
   },

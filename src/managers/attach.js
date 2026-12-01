@@ -1,11 +1,13 @@
-// Drop-to-attach — the easy way to build a robot:
+// Attaching parts — the easy way to build a robot:
 //   • a part you move or place RESTS on whatever is under it (Tinkercad style),
-//   • when you let go it STICKS to the part it touches (a rigid bond, the same
+//   • nothing attaches by itself: Stick together / Mount / Unstick act on the
+//     selection.
+// Optional drop-to-attach (Settings → "Stick parts when dropped", off by default):
+//   • when you let go a part STICKS to the part it touches (a rigid bond, the same
 //     one the Surface tool makes), and unsticks if you pulled it away,
 //   • a wheel dropped near a free motor shaft SNAPS onto the shaft
 //     (same attach as Design → Edit → Attach to Motor, axle lined up first).
-// Hold Alt/Option while dropping to skip it; Settings → "Stick parts when
-// dropped" turns it off. Stick together / Unstick act on the selection.
+// Hold Alt/Option while dropping to skip resting and sticking.
 // Uses only existing primitives: rigidStore bonds, objectManager.attachMeshToRotor,
 // electronicsStore.attachToMotor — so drive/physics/save/undo work unchanged.
 import * as THREE from 'three'
@@ -38,7 +40,8 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointermove', set, { capture: true, passive: true })
   window.addEventListener('blur', () => { altHeld = false })
 }
-export const attachEnabled = () => useUiStore.getState().autoStick !== false && !altHeld
+export const restEnabled = () => !altHeld
+export const attachEnabled = () => useUiStore.getState().autoStick === true && !altHeld
 
 // ── geometry helpers ─────────────────────────────────────────────────────────
 const shown = (n) => { for (let p = n; p; p = p.parent) if (p.visible === false) return false; return true }
@@ -79,7 +82,7 @@ const nameOf = (id) => useSceneStore.getState().objects.find((o) => o.id === id)
 export function otherBoxes(excludeIds) {
   const out = []
   for (const o of useSceneStore.getState().objects) {
-    if (excludeIds.has(o.id) || o.visible === false) continue
+    if (excludeIds.has(o.id) || o.visible === false || o.isHole) continue   // a hole is empty space
     if (useElectronicsStore.getState().attachments[o.id]) continue   // wheels on shafts ride with their motor
     const b = visibleBox([o.id])
     if (!b.isEmpty()) out.push({ id: o.id, box: b })
@@ -90,7 +93,8 @@ export function otherBoxes(excludeIds) {
 /**
  * The surface a part lands on: the highest part under its CENTRE (like
  * Tinkercad, which drops a part where you point). If nothing is under the
- * centre, a part that covers at least a third of its footprint; else the ground.
+ * centre, a part overlapping at least a third of the smaller of the two
+ * footprints; else the ground.
  */
 export function surfaceUnder(box, others) {
   const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2
@@ -103,7 +107,10 @@ export function surfaceUnder(box, others) {
     }
     const ox = Math.min(box.max.x, b.max.x) - Math.max(box.min.x, b.min.x)
     const oz = Math.min(box.max.z, b.max.z) - Math.max(box.min.z, b.min.z)
-    if (ox > 0 && oz > 0 && (ox * oz) / area >= 0.33 && (!cover || b.max.y > cover.top)) cover = { id, top: b.max.y }
+    // A third of EITHER footprint: a big part dragged over a small one lands on
+    // it instead of sliding through and swallowing it.
+    const smaller = Math.max(1e-6, Math.min(area, (b.max.x - b.min.x) * (b.max.z - b.min.z)))
+    if (ox > 0 && oz > 0 && (ox * oz) / smaller >= 0.33 && (!cover || b.max.y > cover.top)) cover = { id, top: b.max.y }
   }
   return center ?? cover ?? { id: null, top: 0 }
 }
@@ -114,6 +121,10 @@ export function surfaceUnder(box, others) {
  * them, or on the ground. Returns the dy applied.
  */
 export function restOnSurface(rootIds, others) {
+  // A hole is meant to sink INTO solids: it keeps its height while it slides.
+  const holes = new Set(useSceneStore.getState().objects.filter((o) => o.isHole).map((o) => o.id))
+  rootIds = rootIds.filter((id) => !holes.has(id))
+  if (!rootIds.length) return 0
   const carried = new Set(); for (const r of rootIds) for (const id of carriedBy(r)) carried.add(id)
   const self = visibleBox([...carried])
   if (self.isEmpty()) return 0
@@ -191,18 +202,23 @@ function tryShaft(o, onto = null) {
 
 // ── stick after a drop ───────────────────────────────────────────────────────
 /**
- * Call when a part has been dropped (drag end / placed). Snaps wheels onto a free
- * shaft, otherwise bonds the part to what it touches (re-bonds if it moved to a
- * different part, unsticks if it no longer touches its old one). Returns a short
- * description of what happened, or null. Does NOT record history — callers do.
+ * Call when a part has been dropped (drag end / placed). With drop-to-attach on,
+ * snaps wheels onto a free shaft, otherwise bonds the part to what it touches
+ * (re-bonds if it moved to a different part, unsticks if it no longer touches its
+ * old one). With it off, nothing new is attached; a part you already stuck keeps
+ * its bond at the new spot. Returns a short description of what happened, or null.
+ * Does NOT record history — callers do.
  */
 export function stickAfterDrop(id, { quiet = false } = {}) {
   if (!attachEnabled()) return null
   const s = useSceneStore.getState()
   const o = s.objects.find((x) => x.id === id)
-  if (!o || o.locked || useElectronicsStore.getState().attachments[id]) return null
+  if (!o || o.locked || o.isHole || useElectronicsStore.getState().attachments[id]) return null
   // Electronics never sit INSIDE a shape: push the part out to the nearest face first.
-  if (isElectronicPart(o)) separateFromShapes(id)
+  if (!altHeld && isElectronicPart(o) && separateFromShapes(id)) {
+    o = useSceneStore.getState().objects.find((x) => x.id === id)
+  }
+  if (!attachEnabled()) { keepBond(o); return null }
 
   const motor = tryShaft(o)
   if (motor) {
@@ -245,6 +261,15 @@ export function stickAfterDrop(id, { quiet = false } = {}) {
   rig.addBond(parent, id, rel)
   if (!quiet) showAttachToast(`${o.name} is stuck to ${nameOf(parent)}.`, [{ label: 'Unstick', onClick: () => unstick([id]) }])
   return 'stuck'
+}
+
+/** A moved part that is already stuck stays stuck, at its new place on the parent. */
+function keepBond(o) {
+  const rig = useRigidStore.getState()
+  const bond = rig.getBonds().find((b) => b.childId === o.id)
+  if (!bond) return
+  const rel = objectManager.computeChildRelativeMatrix(bond.parentId, o.position, o.rotation)
+  if (rel) rig.updateBond(bond.id, { relativeMatrix: rel })
 }
 
 // ── explicit actions ─────────────────────────────────────────────────────────

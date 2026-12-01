@@ -245,7 +245,7 @@ const SHAPES = {
   },
   subo: () => {
     const w = 320, h = 160, pins = PIN_DEFS.subo
-    return { w, h, title: 'SUBO', art: <Board w={w} h={h} fill="#7c3aed" label="SUBO" sub="ESP32-S3" />,
+    return { w, h, title: 'SUBO', art: <Board w={w} h={h} fill="#17181c" label="SUBO" sub="ESP32-S3" />,
       pins: [...edge(pins.slice(0, 12), 'top', w, h, 0.07, 0.93), ...edge(pins.slice(12), 'bottom', w, h, 0.07, 0.93)] }
   },
   // Gripper: the claw drawn open, its servo lead (SIGNAL VCC GND) along the bottom.

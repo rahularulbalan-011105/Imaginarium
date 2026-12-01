@@ -385,6 +385,12 @@ textarea.code-text::placeholder { color: #6b8f6b; }
 .ide .ide-code::selection { background: rgb(0 151 157 / 0.22); color: transparent; }
 .ide .ide-round:not(:disabled):hover { filter: brightness(1.18); }
 .ide .ide-menu-item:hover { background: #E5F2F2; }
+.ide .ide-lib-btn {
+  flex-shrink: 0; height: 30px; padding: 0 12px; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  background: #fff; color: #006468; border: 1.5px solid #006468; transition: background-color 120ms ease;
+}
+.ide .ide-lib-btn:hover:not(:disabled) { background: #E5F2F2; }
+.ide .ide-lib-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* Settings rows (SettingsPanel.jsx) — neutral hover, no accent. */
 .settings-row:hover { background: rgb(var(--g-800)); }
@@ -557,3 +563,8 @@ textarea.code-text::placeholder { color: #6b8f6b; }
 .app-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .app-dialog-danger { background: #B91C1C; color: #fff; border-color: #B91C1C; font-weight: 600; }
 .app-dialog-danger:hover { background: #991B1B; border-color: #991B1B; color: #fff; }
+
+/* Simulation bar: its rows keep their height (the body scrolls instead), and a
+   drag that goes below the minimum shows just the title row. */
+.sim-pane-body > * { flex-shrink: 0; }
+.sim-pane[data-minimized="true"] .sim-pane-body { display: none !important; }

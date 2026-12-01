@@ -9,9 +9,13 @@ import { usePhysicsStore } from '../stores/physicsStore.js'
 import { driveManager } from '../managers/DriveManager.js'
 import { ENVIRONMENTS } from '../managers/physics/EnvironmentConfig.js'
 import SimIssues, { SimModeBadge } from './SimIssues.jsx'
+import Icon from './ui/Icon.jsx'
 
 const LEGGED_SPEED = 8     // scene units/s
 const LEGGED_TURN  = 1.8   // rad/s
+const TITLE_H = 36         // px, the title row: all that shows when minimised
+const MIN_BELOW = 72       // dragging the top edge lower than this minimises
+const VIEW_LEFT = 56       // px of the 3D view that always stays visible
 
 export default function DrivePanel() {
   const setSimActive  = useUiStore(s => s.setSimActive)
@@ -181,12 +185,65 @@ export default function DrivePanel() {
   const hasBuzzer = objects.some(o => o.type === 'buzzer')
   const hasSubo   = objects.some(o => o.type === 'subo')
 
+  // ── Size: drag the top edge to extend / shrink, or minimise to the title row ──
+  const pane       = useUiStore(s => s.simPane)
+  const setSimPane = useUiStore(s => s.setSimPane)
+  const paneRef    = useRef(null)
+  const stopResize = useRef(null)
+  const toggleMin  = () => setSimPane({ minimized: !pane.minimized })
+
+  // Styled directly while dragging (no re-render per pointer move); saved on release.
+  const startResize = (e) => {
+    const el = paneRef.current
+    if (e.button !== 0 || !el?.parentElement) return
+    e.preventDefault()
+    const bottom = el.getBoundingClientRect().bottom
+    const max = el.parentElement.clientHeight - VIEW_LEFT
+    const startY = e.clientY
+    let next = null
+    const move = (ev) => {
+      if (!next && Math.abs(ev.clientY - startY) < 3) return
+      const wanted = bottom - ev.clientY
+      const minimized = wanted < MIN_BELOW
+      next = minimized ? { minimized } : { minimized, height: Math.round(Math.min(max, wanted)) }
+      el.style.height = minimized ? `${TITLE_H}px` : `${next.height}px`
+      el.dataset.minimized = minimized
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      document.body.style.cursor = ''
+      if (!next) return
+      delete el.dataset.minimized
+      el.style.height = next.minimized ? '' : `${next.height}px`
+      setSimPane(next)
+    }
+    document.body.style.cursor = 'ns-resize'
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    stopResize.current = up
+  }
+  useEffect(() => () => stopResize.current?.(), [])
+
+  const extended = !pane.minimized && pane.height != null
+
   return (
-    <div className="absolute bottom-0 left-0 right-0 z-20"
-      style={{ background: 'rgb(var(--g-900))', borderTop: '1px solid rgb(var(--g-700))', boxShadow: '0 -4px 16px rgb(0 0 0 / 0.06)' }}>
+    <div ref={paneRef} className="sim-pane absolute bottom-0 left-0 right-0 z-20 flex flex-col"
+      style={{ height: extended ? pane.height : '', maxHeight: `calc(100% - ${VIEW_LEFT}px)`, background: 'rgb(var(--g-900))', borderTop: '1px solid rgb(var(--g-700))', boxShadow: '0 -4px 16px rgb(0 0 0 / 0.06)' }}>
+
+      {/* Top edge: drag to resize, double-click to go back to the normal size. */}
+      <div role="separator" aria-orientation="horizontal" aria-label="Resize the simulation panel"
+        onPointerDown={startResize} onDoubleClick={() => setSimPane({ minimized: false, height: null })}
+        title="Drag to resize. Double-click for the normal size."
+        className="group absolute left-0 right-0 flex items-center justify-center cursor-ns-resize"
+        style={{ top: -6, height: 12, zIndex: 1, touchAction: 'none' }}>
+        <span className="w-12 h-1 rounded-full bg-gray-600 group-hover:bg-orange-500 transition-colors" />
+      </div>
 
       {/* Title bar */}
-      <div className="flex items-center gap-3 px-4 h-9" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
+      <div className="shrink-0 flex items-center gap-3 px-4 h-9" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
         <span className="flex items-center gap-2 text-[13px] font-semibold" style={{ color: 'rgb(var(--g-50))' }}>
           <span className="w-2 h-2 rounded-full bg-green-500" aria-hidden="true" />
           {isLeggedRobot ? 'Simulating: walking robot' : 'Simulating'}
@@ -197,14 +254,26 @@ export default function DrivePanel() {
         <SimModeBadge />
         <RealtimeBadge />
         <button
+          onClick={toggleMin}
+          className="ml-auto w-7 h-7 flex items-center justify-center ui-icon-btn"
+          aria-expanded={!pane.minimized}
+          aria-label={pane.minimized ? 'Show the simulation panel' : 'Minimise the simulation panel'}
+          title={pane.minimized ? 'Show the panel' : 'Minimise the panel'}
+        >
+          <Icon name="chevronDown" size={16} style={{ transform: pane.minimized ? 'rotate(180deg)' : 'none' }} />
+        </button>
+        <button
           data-tour="sim-exit"
           onClick={handleExit}
-          className="ml-auto ui-btn"
+          className="ui-btn"
           style={{ height: 26 }}
         >
           Stop simulation
         </button>
       </div>
+
+      {/* Everything below the title stays mounted while minimised. */}
+      <div className="sim-pane-body flex-1 min-h-0 flex-col overflow-y-auto" style={{ display: pane.minimized ? 'none' : 'flex' }}>
 
       {/* Physics status bar */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1 text-[11px]" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
@@ -399,6 +468,24 @@ export default function DrivePanel() {
 
         </div>
       )}
+
+      {/* Extending the panel opens up the serial output. */}
+      {extended && <SerialMonitor text={serialLog} />}
+      </div>
+    </div>
+  )
+}
+
+/** Everything the program printed, filling the extra height; follows the newest line. */
+function SerialMonitor({ text }) {
+  const ref = useRef(null)
+  useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight }, [text])
+  return (
+    <div className="flex-1 flex flex-col px-4 pb-2" style={{ minHeight: 72 }}>
+      <div className="text-[11px] text-gray-500 py-1">Serial output</div>
+      <pre ref={ref} className="flex-1 min-h-0 overflow-auto rounded border border-gray-700 px-2 py-1 font-mono text-[11px] whitespace-pre-wrap text-gray-300">
+        {text || 'Nothing printed yet. Serial.println() in your code shows up here.'}
+      </pre>
     </div>
   )
 }

@@ -22,8 +22,9 @@ import { recordSnapshot } from './history/editorDispatch.js'
 import { isNonPhysical } from './physics/robotics/sceneGraph.js'
 import { PIN_DEFS } from '../utils/electronicsFactory.js'
 
-/** Live read-out while a handle is dragged (shown in the 3D view's toast). */
-export const useHandleDrag = create(() => ({ label: null }))
+/** Live read-out while a part is resized / lifted / turned: text + position in the
+ *  3D view (px), drawn next to the pointer by DragReadout. */
+export const useHandleDrag = create(() => ({ label: null, x: 0, y: 0 }))
 
 const WHITE = 0xffffff, ORANGE = 0xf97316, INK = 0x1f2937
 export const noResize = (o) => !!PIN_DEFS[o.type] || ['subo', 'esp32', 'wheel', 'caster'].includes(o.type) || o.type.startsWith('weapon_')
@@ -64,8 +65,10 @@ class HandlesManager {
   setTarget(id) {
     if (!this.group) this.init()
     if (!this.group) return
-    if (id === this.targetId && this.handles.length) { this._layout(); return }
+    const inHoleTool = useUiStore.getState().holeToolActive
+    if (id === this.targetId && inHoleTool === this.inHoleTool && this.handles.length) { this._layout(); return }
     this.targetId = id
+    this.inHoleTool = inHoleTool
     this._build()
     this._layout()
   }
@@ -87,6 +90,9 @@ class HandlesManager {
       return m
     }
     const square = () => new THREE.BoxGeometry(1, 1, 1)
+    // In the Hole tool a hole is dragged by its mouth: the top square and the lift
+    // cone would sit exactly there. (Depth is set in the tool's own bar.)
+    const dragged = this.inHoleTool && obj.isHole && obj.holeFor
     if (!noResize(obj)) {
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
         const h = add(square(), WHITE, { kind: 'corner', sx, sz })
@@ -96,11 +102,12 @@ class HandlesManager {
         const h = add(square(), WHITE, { kind: 'side', sx, sz })
         h.add(new THREE.LineSegments(new THREE.EdgesGeometry(h.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
       }
-      const top = add(square(), WHITE, { kind: 'top' })
-      top.add(new THREE.LineSegments(new THREE.EdgesGeometry(top.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
+      if (!dragged) {
+        const top = add(square(), WHITE, { kind: 'top' })
+        top.add(new THREE.LineSegments(new THREE.EdgesGeometry(top.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
+      }
     }
-    const cone = new THREE.ConeGeometry(0.5, 1.2, 20)
-    add(cone, INK, { kind: 'lift' })
+    if (!dragged) add(new THREE.ConeGeometry(0.5, 1.2, 20), INK, { kind: 'lift' })
     // Curved double arrows around the part, one per axis: an arc (re-shaped in
     // _layout to hug the part and face the camera) with a cone at each end.
     for (const axis of ['y', 'x', 'z']) {
@@ -220,6 +227,9 @@ class HandlesManager {
     return hit ? hit.object : null
   }
 
+  /** Is there a handle under the pointer? */
+  isAt(e, bounds) { return !!this._pick(e, bounds) }
+
   _setHover(h) {
     if (this.hover === h) return
     const paint = (m, c) => {
@@ -323,9 +333,10 @@ class HandlesManager {
       const P = d.center.clone().add(P0.clone().sub(d.center).applyQuaternion(qd))   // turn about the box centre
       const eu = new THREE.Euler().setFromQuaternion(q)
       next = { position: { x: P.x, y: P.y, z: P.z }, rotation: { x: eu.x, y: eu.y, z: eu.z } }
-      useHandleDrag.setState({ label: `Turn ${Math.round(THREE.MathUtils.radToDeg(ang))}°` })
+      useHandleDrag.setState({ label: `${Math.round(THREE.MathUtils.radToDeg(ang))}°` })
     }
     if (next) {
+      useHandleDrag.setState({ x: e.clientX - bounds.left, y: e.clientY - bounds.top })
       useSceneStore.getState().updateObject(this.targetId, next)
       const mesh = objectManager.getMesh(this.targetId)
       if (mesh) {
