@@ -61,6 +61,14 @@ export const useUiStore = create((set, get) => ({
   // Slice tool — draw an editable polyline, then cut the selected shape in two
   sliceToolActive: false,
 
+  // Hole tool (managers/holeTool.js): the model being cut, and what a new hole
+  // gets. holeDepth null = right through.
+  holeToolActive: false,
+  holeTargetId: null,
+  holeShape: 'round',
+  holeWidth: 0.8,
+  holeDepth: null,
+
   // Extrude tool
   extrudeToolActive: false,
   // { sourceObjectId, extrudeObjectId, faceCenterWorld:{x,y,z}, faceNormalWorld:{x,y,z} }
@@ -122,15 +130,21 @@ export const useUiStore = create((set, get) => ({
   // Adding a part leaves Move / Rotate / Scale and goes back to Select.
   resetTransformMode: () => set({ transformMode: 'handles' }),
   setShowProjectDialog: (v) => set({ showProjectDialog: v }),
-  setSurfaceTool: (v) => set({ surfaceToolActive: v }),
-  setSimActive: (v) => set({ simActive: v }),
+  setSurfaceTool: (v) => set({ surfaceToolActive: v, ...(v ? { holeToolActive: false } : {}) }),
+  // One tool at a time: opening the hole tool closes the others, and vice versa.
+  setHoleTool: (v, targetId = null) => set({
+    holeToolActive: v, holeTargetId: v ? targetId : null,
+    ...(v ? { surfaceToolActive: false, sliceToolActive: false, extrudeToolActive: false, extrudeState: null } : {}),
+  }),
+  setHoleSettings: (patch) => set(patch),
+  setSimActive: (v) => set({ simActive: v, ...(v ? { holeToolActive: false, holeTargetId: null } : {}) }),
 
   // Project hydration progress (NOT app startup): { done, total } while a
   // project's models are being fetched before its objects are created.
   projectLoading: null,
   setProjectLoading: (v) => set({ projectLoading: v }),
-  setExtrudeTool: (v) => set({ extrudeToolActive: v, ...(v ? {} : { extrudeState: null }) }),
-  setSliceTool: (v) => set({ sliceToolActive: v }),
+  setExtrudeTool: (v) => set({ extrudeToolActive: v, ...(v ? { holeToolActive: false } : { extrudeState: null }) }),
+  setSliceTool: (v) => set({ sliceToolActive: v, ...(v ? { holeToolActive: false } : {}) }),
   setExtrudeState: (s) => set({ extrudeState: s }),
   setSnapTranslate: (v) => set({ snapTranslate: v }),
   setSnapRotateDeg: (v) => set({ snapRotateDeg: v }),

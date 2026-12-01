@@ -72,8 +72,12 @@ export default function SlicePolylineOverlay({ containerRef }) {
       if (!res) { setErr('Cut failed — make sure the line crosses right through the shape.'); return }
       const base = useSceneStore.getState().objects.find(o => o.id === selectedId)
       const name = base?.name ?? 'Piece'
-      addCSGObject(`${name}_A`, res.pieceA.geometryJSON, res.pieceA.color, res.pieceA.position)
-      addCSGObject(`${name}_B`, res.pieceB.geometryJSON, res.pieceB.color, res.pieceB.position)
+      // Pieces stay what the source was: a sliced hole is still two holes.
+      const keep = { isHole: !!base?.isHole, material: base?.material ?? 'standard' }
+      for (const [suffix, piece] of [['A', res.pieceA], ['B', res.pieceB]]) {
+        const made = addCSGObject(`${name}_${suffix}`, piece.geometryJSON, piece.color, piece.position)
+        useSceneStore.getState().updateObject(made.id, keep)
+      }
       removeObject(base.id)
       snapshot()
       exit()

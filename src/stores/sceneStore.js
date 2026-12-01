@@ -1,9 +1,11 @@
 import { create } from 'zustand'
+import { Matrix4, Vector3, Quaternion, Euler } from 'three'
 import { useUiStore } from './uiStore.js'
 import { SHAPE_COLORS } from '../utils/shapeColors.js'
 import { v4 as uuidv4 } from 'uuid'
 import { runBoolean, buildUnionMembers, unionWorldGeoJSONs } from '../utils/csg.js'
 import { trackEvent } from '../utils/utmTracking.js'
+import { useRigidStore } from './rigidStore.js'
 import { WHEEL_DEFAULTS, CASTER_DEFAULTS, WHEEL_RIM_COLOR, WHEEL_TYRE_COLOR, CASTER_BODY_COLOR, CASTER_BALL_COLOR } from '../utils/wheels.js'
 
 // Default object names for parts whose type id isn't their real name.
@@ -12,6 +14,36 @@ const PART_NAMES = { box: 'Cube', rectprism: 'LongBox', prism: 'TrianglePrism', 
 
 const PALETTE = ['#8726F6','#FF2191','#19BCCF','#FF7104','#1ECE21','#2926DC','#FFC21A','#0E9AAA']
 let paletteIdx = 0
+
+// First x at or after `position.x` (along the row) where no part already stands,
+// so a new shape never appears inside an existing one and hides it (or is hidden).
+export function freeSpot(objects, position) {
+  const taken = (x) => objects.some((o) => Math.abs(o.position.x - x) < 2.4 && Math.abs(o.position.z - position.z) < 2.4)
+  let { x } = position
+  while (taken(x)) x += 2.5
+  return { ...position, x }
+}
+
+// Pending holes (Hole tool, `holeFor`) travel with their model: apply the model's
+// change of pose to each of them.
+const POSE = ['position', 'rotation', 'scale']
+const poseMatrix = (o) => new Matrix4().compose(
+  new Vector3(o.position.x, o.position.y, o.position.z),
+  new Quaternion().setFromEuler(new Euler(o.rotation.x, o.rotation.y, o.rotation.z)),
+  new Vector3(o.scale.x, o.scale.y, o.scale.z))
+function carryHoles(objects, before, after) {
+  if (!objects.some((o) => o.isHole && o.holeFor === before.id)) return objects
+  if (POSE.every((k) => ['x', 'y', 'z'].every((a) => before[k]?.[a] === after[k]?.[a]))) return objects
+  if (['x', 'y', 'z'].some((a) => !before.scale?.[a])) return objects
+  const delta = poseMatrix(after).multiply(poseMatrix(before).invert())
+  return objects.map((o) => {
+    if (!o.isHole || o.holeFor !== before.id) return o
+    const p = new Vector3(), q = new Quaternion(), s = new Vector3()
+    delta.clone().multiply(poseMatrix(o)).decompose(p, q, s)
+    const e = new Euler().setFromQuaternion(q)
+    return { ...o, position: { x: p.x, y: p.y, z: p.z }, rotation: { x: e.x, y: e.y, z: e.z }, scale: { x: s.x, y: s.y, z: s.z } }
+  })
+}
 
 // ── Multi-selection ──────────────────────────────────────────────────────────
 // selectedId (primary) and secondaryId (2nd) stay the source of truth for every
@@ -79,7 +111,7 @@ export const useSceneStore = create((set, get) => ({
       // Primitives: step each new same-type shape along X so two of a kind (e.g.
       // the tutorial's two wheels) don't spawn stacked on the exact same spot
       // (which buried them inside the chassis at the origin).
-      : { x: count * 2.5, y: 1, z: 0 }
+      : freeSpot(get().objects, { x: count * 2.5, y: 1, z: 0 })
     const pos = position ?? defaultPos
     const color = isElectronics ? '#556677'
       : isWeapon                ? '#8a94a3'
@@ -134,13 +166,17 @@ export const useSceneStore = create((set, get) => ({
     })),
 
   updateObject: (id, updates) =>
-    set((state) => ({
-      objects: state.objects.map((o) =>
-        o.id === id
-          ? { ...o, ...updates, metadata: { ...o.metadata, updatedAt: new Date().toISOString() } }
-          : o
-      ),
-    })),
+    set((state) => {
+      let before = null, after = null
+      let objects = state.objects.map((o) => {
+        if (o.id !== id) return o
+        before = o
+        after = { ...o, ...updates, metadata: { ...o.metadata, updatedAt: new Date().toISOString() } }
+        return after
+      })
+      if (before && POSE.some((k) => k in updates)) objects = carryHoles(objects, before, after)
+      return { objects }
+    }),
 
   // Secondary selection (for boolean ops)
   secondaryId: null,
@@ -209,12 +245,19 @@ export const useSceneStore = create((set, get) => ({
 
   // Toggle a shape between solid and "hole" (Tinkercad-style). Holes subtract from
   // solids when grouped, and render translucent so you can see through them.
-  toggleHole: (id) =>
+  toggleHole: (id) => {
+    // A new hole lets go of anything it was stuck to (or that was stuck to it),
+    // so it can be slid into a solid without dragging that solid along.
+    if (get().objects.some((o) => o.id === id && !o.isHole)) {
+      const rig = useRigidStore.getState()
+      for (const b of rig.getBonds()) if (b.childId === id || b.parentId === id) rig.removeBond(b.id)
+    }
     set((state) => ({
       objects: state.objects.map((o) =>
         o.id === id ? { ...o, isHole: !o.isHole, metadata: { ...o.metadata, updatedAt: new Date().toISOString() } } : o
       ),
-    })),
+    }))
+  },
 
   // Group the two selected objects into one solid (Tinkercad "Group"):
   //  • two solids        → union
@@ -269,6 +312,9 @@ export const useSceneStore = create((set, get) => ({
       id: uuidv4(),
       metadata: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
     }))
+    // Holes come back linked to the restored copy of their model.
+    const newIds = new Map(o.groupMembers.map((m, i) => [m.id, restored[i].id]))
+    for (const r of restored) if (newIds.has(r.holeFor)) r.holeFor = newIds.get(r.holeFor)
     set((state) => ({
       objects: [...state.objects.filter((x) => x.id !== o.id), ...restored],
       selectedId: restored[0]?.id ?? null,

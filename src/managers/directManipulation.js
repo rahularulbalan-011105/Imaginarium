@@ -67,6 +67,31 @@ function propagateFrom(rootId) {
   }
 }
 
+// Below this |view·up| the workplane is seen nearly edge-on: a pixel of mouse
+// travel would throw a part far out of sight.
+const GRAZING = 0.2
+// A cursor point this many times farther away than the grabbed one is horizon.
+const REACH = 4
+
+/**
+ * Where a drag measures from. Normally a flat plane at the part's height; in a
+ * near-level view (Front / Side) an upright plane facing the camera instead,
+ * sliding the part left and right only.
+ */
+export function slidePlane(camera, grab) {
+  const view = grab.clone().sub(camera.position).normalize()
+  if (Math.abs(view.y) >= GRAZING) return { plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -grab.y), along: null }
+  const n = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
+  return { plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, grab), along: new THREE.Vector3(-n.z, 0, n.x) }
+}
+
+/** Ground movement from `from` to `p` — or null when the cursor is near the horizon. */
+export function slideDelta(from, p, along, camera) {
+  const d = p.clone().sub(from)
+  if (along) return along.clone().multiplyScalar(d.dot(along))
+  return p.distanceTo(camera.position) > REACH * from.distanceTo(camera.position) ? null : d.setY(0)
+}
+
 // ── Slide on the grid ─────────────────────────────────────────────────────────
 let drag = null   // { ids, starts: Map(id → position), plane, from: Vector3 }
 
@@ -80,9 +105,11 @@ export function beginSlide(e, bounds, hitId) {
   // (dragging it must not slide the unlocked chassis it hangs on).
   const ids = [...new Set(sel.filter((id) => movable(byId.get(id))).map(bondRoot))].filter((id) => movable(byId.get(id)))
   if (!ids.length) return false
+  // A hole whose model is also being dragged already travels with it.
+  for (let i = ids.length - 1; i >= 0; i--) if (ids.includes(byId.get(ids[i]).holeFor)) ids.splice(i, 1)
   const mesh = objectManager.getMesh(hitId)
-  const y = mesh ? new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3()).y : 0
-  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y)
+  const grab = mesh ? new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3()) : new THREE.Vector3()
+  const { plane, along } = slidePlane(sceneManager.camera, grab)
   const from = planeHit(e, bounds, plane)
   if (!from) return false
   // Everything that moves with the dragged parts — so they never "land" on themselves.
@@ -105,7 +132,9 @@ export function updateSlide(e, bounds) {
   if (!p) return
   const step = useUiStore.getState().snapTranslate
   const snap = (v) => (step > 0 ? Math.round(v / step) * step : v)
-  const dx = snap(p.x - drag.from.x), dz = snap(p.z - drag.from.z)
+  const d = slideDelta(drag.from, p, drag.along, sceneManager.camera)
+  if (!d) return   // over the horizon: the part stays where it last was
+  const dx = snap(d.x), dz = snap(d.z)
   const s = useSceneStore.getState()
   for (const id of drag.ids) {
     const st = drag.starts.get(id)

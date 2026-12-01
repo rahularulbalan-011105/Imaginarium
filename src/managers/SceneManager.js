@@ -508,7 +508,8 @@ class SceneManager {
     )
     raycaster.setFromCamera(mouse, this.camera)
     // recursive=true so Group children are tested; skip wire lines and patch meshes
-    const allObjects = objectManager.getAllMeshes().filter(o => !o.userData.isWire)
+    // A hidden part must not catch clicks meant for the one you can see.
+    const allObjects = objectManager.getAllMeshes().filter(o => !o.userData.isWire && o.visible)
     const hits = raycaster.intersectObjects(allObjects, true)
       .filter(h => !h.object.userData.isPatchMesh)
     if (hits.length === 0) return null

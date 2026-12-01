@@ -65,8 +65,10 @@ class HandlesManager {
   setTarget(id) {
     if (!this.group) this.init()
     if (!this.group) return
-    if (id === this.targetId && this.handles.length) { this._layout(); return }
+    const inHoleTool = useUiStore.getState().holeToolActive
+    if (id === this.targetId && inHoleTool === this.inHoleTool && this.handles.length) { this._layout(); return }
     this.targetId = id
+    this.inHoleTool = inHoleTool
     this._build()
     this._layout()
   }
@@ -88,6 +90,9 @@ class HandlesManager {
       return m
     }
     const square = () => new THREE.BoxGeometry(1, 1, 1)
+    // In the Hole tool a hole is dragged by its mouth: the top square and the lift
+    // cone would sit exactly there. (Depth is set in the tool's own bar.)
+    const dragged = this.inHoleTool && obj.isHole && obj.holeFor
     if (!noResize(obj)) {
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
         const h = add(square(), WHITE, { kind: 'corner', sx, sz })
@@ -97,11 +102,12 @@ class HandlesManager {
         const h = add(square(), WHITE, { kind: 'side', sx, sz })
         h.add(new THREE.LineSegments(new THREE.EdgesGeometry(h.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
       }
-      const top = add(square(), WHITE, { kind: 'top' })
-      top.add(new THREE.LineSegments(new THREE.EdgesGeometry(top.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
+      if (!dragged) {
+        const top = add(square(), WHITE, { kind: 'top' })
+        top.add(new THREE.LineSegments(new THREE.EdgesGeometry(top.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
+      }
     }
-    const cone = new THREE.ConeGeometry(0.5, 1.2, 20)
-    add(cone, INK, { kind: 'lift' })
+    if (!dragged) add(new THREE.ConeGeometry(0.5, 1.2, 20), INK, { kind: 'lift' })
     // Curved double arrows around the part, one per axis: an arc (re-shaped in
     // _layout to hug the part and face the camera) with a cone at each end.
     for (const axis of ['y', 'x', 'z']) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { csgLib } from './csgLib.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { objectManager } from '../managers/ObjectManager.js'
+import { extractGeometry } from './csg.js'
 import { cleanSolid, measureSolid, isSolidCut, cutError, nudgeMatrix, CUT_ATTEMPTS } from './solidCheck.js'
 import { crossesItself } from './slicePath.js'
 
@@ -111,7 +111,7 @@ export function sliceByScreenPolyline(objectId, screenPts, camera, rect) {
   const mesh = objectManager.getMesh(objectId)
   if (!mesh || !camera || !rect || screenPts.length < 2) return null
 
-  const baseGeo = worldGeometry(mesh)
+  const baseGeo = extractGeometry(mesh)
   if (!baseGeo) return null
 
   mesh.updateMatrixWorld(true)
@@ -183,7 +183,9 @@ export function sliceByScreenPolyline(objectId, screenPts, camera, rect) {
   cutterGeo.applyMatrix4(basis)
   cutterGeo.computeVertexNormals()
 
-  const color = '#' + (mesh.material?.color?.getHexString?.() ?? '3b82f6')
+  let sourceColor = null   // first mesh's colour (a group has no material of its own)
+  mesh.traverse((c) => { if (c.isMesh && !sourceColor) sourceColor = [].concat(c.material)[0]?.color })
+  const color = '#' + (sourceColor?.getHexString() ?? '3b82f6')
   const mat = new THREE.MeshStandardMaterial()
   const mkBrush = (g) => { const b = new Brush(g, mat); b.updateMatrixWorld(true); return b }
 

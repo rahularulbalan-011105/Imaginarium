@@ -6,6 +6,7 @@ import { patchManager } from '../managers/PatchManager.js'
 import { showAttachToast, hideAttachToast } from '../managers/attach.js'
 import TrixIcon, { TRIX } from './ui/TrixIcon.jsx'
 import ToolPopover from './ui/ToolPopover.jsx'
+import { toggleHoleTool } from '../managers/holeTool.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ViewportToolbox — the editing toolbar docked at the top-left of the 3D view
@@ -90,6 +91,7 @@ function ViewportToolbox() {
   const setSnapRotateDeg  = useUiStore((s) => s.setSnapRotateDeg)
   const smartGuides       = useUiStore((s) => s.smartGuides)
   const setSmartGuides    = useUiStore((s) => s.setSmartGuides)
+  const holeToolActive    = useUiStore((s) => s.holeToolActive)
   const centerLines       = useUiStore((s) => s.centerLines)
   const setCenterLines    = useUiStore((s) => s.setCenterLines)
   const patchCount        = Object.keys(useSurfaceStore((s) => s.patches)).length
@@ -134,6 +136,9 @@ function ViewportToolbox() {
         title={extrudeToolActive ? 'Stop extruding' : 'Extrude: click a face and pull it out'} />
       <Tool icon="slice" label="Slice" labels={labels} color={TRIX.pink} active={sliceToolActive} onClick={handleSliceTool}
         title={sliceToolActive ? 'Stop slicing' : 'Slice: draw a line across a shape to cut it in two'} />
+      <Tool icon="hole" label="Hole" labels={labels} color={TRIX.pink} active={holeToolActive} dataTour="tool-hole"
+        onClick={() => { patchManager.clearExtrudeHover(); toggleHoleTool() }}
+        title={holeToolActive ? 'Close the hole tool' : 'Hole: select a model, then click on it to cut holes'} />
       <Sep />
       <ToolPopover id="snap-menu" width={252} button={(open, toggle) => (
         <Tool icon="magnet" label="Snap" labels={labels} active={open}
