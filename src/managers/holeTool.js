@@ -130,9 +130,8 @@ export function setHoleSettings(patch) {
 
 // Parts bonded to the model stay bonded to the cut result. Read the poses while
 // the model's mesh still exists; returns the function that re-makes the bonds.
-function keepBonds(oldId, made) {
+export function keepBonds(oldId, newId, at) {
   const rig = useRigidStore.getState()
-  const at = new THREE.Matrix4().makeTranslation(made.position.x, made.position.y, made.position.z)
   const world = (id) => {
     if (id === oldId) return at
     const m = objectManager.getMesh(id)
@@ -147,7 +146,7 @@ function keepBonds(oldId, made) {
     moved.push({ b, rel: p.clone().invert().multiply(c).toArray() })
   }
   return () => {
-    const swap = (id) => (id === oldId ? made.id : id)
+    const swap = (id) => (id === oldId ? newId : id)
     for (const { b, rel } of moved) {
       useRigidStore.getState().removeBond(b.id)
       useRigidStore.getState().addBond(swap(b.parentId), swap(b.childId), rel, b.contactLocalNormal, b.contactLocalCenter)
@@ -159,12 +158,12 @@ function keepBonds(oldId, made) {
  * Cut every pending hole into the model. The result replaces the model; Ungroup
  * (or Undo) brings the model and its holes back. Returns { ok, message }.
  */
-export async function applyHoles(targetId = ui().holeTargetId) {
+export async function applyHoles(targetId = ui().holeTargetId, { only = null, label = 'Apply hole' } = {}) {
   await loadCSG()
   const target = byId(targetId)
   const problem = holeTargetProblem(target)
   if (problem) return { ok: false, message: problem }
-  const holes = pendingHoles(targetId)
+  const holes = only ? scene().objects.filter((o) => only.includes(o.id)) : pendingHoles(targetId)
   if (!holes.length) return { ok: false, message: 'Click on the model to place a hole first.' }
   const mesh = objectManager.getMesh(targetId)
   if (!mesh) return { ok: false, message: 'The model is still loading. Try again in a moment.' }
@@ -214,13 +213,14 @@ export async function applyHoles(targetId = ui().holeTargetId) {
     geometryJSON: geo.toJSON(),
     // Imported surfaces may be one-sided or open: draw both sides, as before.
     ...(target.type === 'model' || target.doubleSided ? { doubleSided: true } : {}),
-    groupMembers: JSON.parse(JSON.stringify([target, ...applied])),
+    groupMembers: JSON.parse(JSON.stringify([target, ...applied.map((h) => ({ ...h, holeFor: targetId }))])),
+    holeCutAt: { x: center.x, y: center.y, z: center.z },   // to move a hole later
     metadata: { createdAt: now, updatedAt: now },
   }
   geo.dispose()
 
   const gone = new Set([targetId, ...applied.map((h) => h.id)])
-  const restoreBonds = keepBonds(targetId, made)
+  const restoreBonds = keepBonds(targetId, made.id, new THREE.Matrix4().makeTranslation(center.x, center.y, center.z))
   scene().setObjects([
     ...scene().objects.filter((o) => !gone.has(o.id))
       .map((o) => (o.holeFor === targetId ? { ...o, holeFor: made.id } : o)),
@@ -229,7 +229,7 @@ export async function applyHoles(targetId = ui().holeTargetId) {
   restoreBonds()
   scene().selectObject(made.id)
   ui().setHoleTool(true, made.id)
-  recordSnapshot('Apply hole')
+  recordSnapshot(label)
   sceneManager.requestRender?.(400)
 
   const n = applied.length, left = holes.length - n

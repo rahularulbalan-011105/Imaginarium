@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { applyHoles, pendingHoles, setHoleSettings } from '../managers/holeTool.js'
+import { useHoleDragMessage } from '../managers/holeDrag.js'
 import { HOLE_SHAPES } from '../utils/holeShapes.js'
 
 // Controls of the Hole tool — the same bottom-centre toast as the other tool
@@ -22,6 +23,11 @@ export default function HolePanel() {
   const target = objects.find((o) => o.id === targetId)
   const [message, setMessage] = useState(null)
   const [busy, setBusy] = useState(false)
+  const dragMessage = useHoleDragMessage((s) => s.message)
+
+  // The newest word wins: a drag's result replaces what Apply Hole said.
+  useEffect(() => { setMessage(dragMessage) }, [dragMessage])
+  useEffect(() => () => useHoleDragMessage.setState({ message: null }), [])
 
   // The model was deleted, or undo took it away: the tool has nothing to work on.
   useEffect(() => { if (!target) setHoleTool(false) }, [target, setHoleTool])
@@ -56,8 +62,8 @@ export default function HolePanel() {
       onKeyDown={(e) => e.stopPropagation()}>
       <span className="text-center" aria-live="polite">
         {message ?? (count
-          ? 'Drag, resize or turn a hole to adjust it. Click the model to add another.'
-          : `Click on ${target.name} to place a hole.`)}
+          ? 'Drag a hole to move it, or resize and turn it. Click the model to add another.'
+          : `Click on ${target.name} to place a hole. Drag a hole to move it.`)}
       </span>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <label className="flex items-center gap-1">Shape

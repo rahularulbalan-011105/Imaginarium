@@ -9,6 +9,7 @@ import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
 import { useGearStore } from '../stores/gearStore.js'
 import { isElectronicPart } from '../managers/attach.js'
+import { connectPatches } from '../managers/surfaceAttach.js'
 import { useAssetStore } from '../stores/assetStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 import { objectManager } from '../managers/ObjectManager.js'
@@ -562,11 +563,9 @@ export default function PropertiesPanel() {
   const selectedPatchIds    = useSurfaceStore((s) => s.selectedIds)
   const removePatch         = useSurfaceStore((s) => s.removePatch)
   const updatePatch         = useSurfaceStore((s) => s.updatePatch)
-  const clearPatchSelection = useSurfaceStore((s) => s.clearPatchSelection)
 
   // Rigid bond state
   const bonds      = useRigidStore((s) => s.bonds)
-  const addBond    = useRigidStore((s) => s.addBond)
   const removeBond = useRigidStore((s) => s.removeBond)
   const updateBond = useRigidStore((s) => s.updateBond)
 
@@ -589,27 +588,7 @@ export default function PropertiesPanel() {
   }
 
   const handleRigidAttach = () => {
-    let [pA, pB] = selectedPatches
-
-    // Auto-swap: the object that is already a parent (has bonded children) should
-    // stay fixed as pA. If pB is the host and pA is the new piece being placed,
-    // moving pB would drag all its existing children along with it — making them
-    // appear to detach. Swap so the host is always pA (fixed) and the new piece pB.
-    const pBIsParent = Object.values(bonds).some(b => b.parentId === pB.objectId)
-    const pAIsParent = Object.values(bonds).some(b => b.parentId === pA.objectId)
-    if (pBIsParent && !pAIsParent) [pA, pB] = [pB, pA]
-
-    const result = objectManager.attachBySurface(pA, pB)
-    if (result) {
-      updateObject(pB.objectId, { position: result.position, rotation: result.rotation })
-      cascadeBonds(pB.objectId, bonds)
-      addBond(pA.objectId, pB.objectId, result.relativeMatrix, pA.localNormal, pA.localCenter)
-      // Remove both patches so their 3D meshes are destroyed and don't block future selection.
-      removePatch(pA.id)
-      removePatch(pB.id)
-      clearPatchSelection()
-      snapshot()
-    }
+    if (connectPatches(...selectedPatches)) snapshot()
   }
 
   const obj = objects.find((o) => o.id === selectedId) ?? null
