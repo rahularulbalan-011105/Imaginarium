@@ -7,6 +7,8 @@ import { showAttachToast, hideAttachToast } from '../managers/attach.js'
 import TrixIcon, { TRIX } from './ui/TrixIcon.jsx'
 import ToolPopover from './ui/ToolPopover.jsx'
 import { toggleHoleTool } from '../managers/holeTool.js'
+import { clearModel } from '../managers/editActions.js'
+import { askConfirm } from './ui/dialog.jsx'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ViewportToolbox — the editing toolbar docked at the top-left of the 3D view
@@ -34,9 +36,9 @@ const cycle = (arr, cur) => arr[(arr.indexOf(cur) + 1) % arr.length] ?? arr[0]
 // (white tile, black glyph, black rim).
 // `label` = the short name shown under the tile when "Show tool names" is on;
 // `title` = the tooltip (hover AND keyboard focus), which names the shortcut.
-function Tool({ icon, label, color, onClick, title, active, dataTour, badge, setting, labels }) {
+function Tool({ icon, label, color, onClick, title, active, dataTour, badge, setting, labels, disabled }) {
   return (
-    <button onClick={onClick} data-tip={title} aria-label={title} aria-pressed={!!active} data-tour={dataTour}
+    <button onClick={onClick} disabled={disabled} data-tip={title} aria-label={title} aria-pressed={!!active} data-tour={dataTour}
       data-labeled={labels ? 'true' : undefined} data-setting={setting ? '' : undefined} className="trix-tool">
       {/* Current tool = accent; settings (snap/grid…) = black when on, grey when off. */}
       <TrixIcon glyph={icon} color={color} size={labels ? 24 : 27}
@@ -97,6 +99,17 @@ function ViewportToolbox() {
   const patchCount        = Object.keys(useSurfaceStore((s) => s.patches)).length
   const labels            = useUiStore((s) => s.toolLabels)
   const setLabels         = useUiStore((s) => s.setToolLabels)
+  const simActive         = useUiStore((s) => s.simActive)
+  const partCount         = useSceneStore((s) => s.objects.length)
+
+  const handleClear = async () => {
+    const sure = await askConfirm({
+      title: 'Clear the whole model?',
+      message: `This removes all ${partCount === 1 ? '1 part' : `${partCount} parts`}, including hidden and locked ones, with their wiring. Your code stays. Undo brings the model back.`,
+      ok: 'Clear model', danger: true,
+    })
+    if (sure) { patchManager.clearExtrudeHover(); clearModel() }
+  }
 
   const handleSurfaceTool = () => {
     if (!surfaceToolActive) { setExtrudeTool(false); setSliceTool(false); patchManager.clearExtrudeHover() }
@@ -139,6 +152,9 @@ function ViewportToolbox() {
       <Tool icon="hole" label="Hole" labels={labels} color={TRIX.pink} active={holeToolActive} dataTour="tool-hole"
         onClick={() => { patchManager.clearExtrudeHover(); toggleHoleTool() }}
         title={holeToolActive ? 'Close the hole tool' : 'Hole: select a model, then click on it to cut holes'} />
+      <Sep />
+      <Tool icon="trash" label="Clear" labels={labels} color={TRIX.red} dataTour="tool-clear" onClick={handleClear}
+        disabled={!partCount || simActive} title="Clear: remove the whole model at once" />
       <Sep />
       <ToolPopover id="snap-menu" width={252} button={(open, toggle) => (
         <Tool icon="magnet" label="Snap" labels={labels} active={open}
