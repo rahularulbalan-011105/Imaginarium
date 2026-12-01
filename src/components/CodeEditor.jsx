@@ -11,6 +11,7 @@ import { ENCODER_EXAMPLE_SKETCH } from '../utils/encoderMotor.js'
 import { PCA_EXAMPLE_SKETCH } from '../utils/pca9685.js'
 import { GRIPPER_EXAMPLE_SKETCH, GRIPPER_ARM_SKETCH } from '../utils/gripper.js'
 import { MECANUM_EXAMPLE_SKETCH } from '../utils/mecanum.js'
+import { ELECTRONICS_TYPES } from '../utils/elecTypes.js'
 
 const TEMPLATES = [
   {
@@ -266,9 +267,9 @@ export default function CodeEditor({ full = false }) {
   // Components a sketch can drive OR read — motors/LED/servo/buzzer/OLED plus
   // every sensor (so sensor-only sketches like an LDR/DHT11/ColorSensor reader
   // are runnable, not just actuator sketches).
-  const CONTROLLABLE = ['motor', 'motor_bo', 'motor_dc', 'l298n', 'uln2003', 'pca9685', 'gripper', 'stepper','led', 'servo', 'servo_cr', 'motor_enc', 'ir_sensor', 'ultrasonic', 'buzzer', 'oled', 'gas_sensor', 'color_sensor', 'ldr_sensor', 'dht11', 'subo', 'esp32']
+  const CONTROLLABLE = [...ELECTRONICS_TYPES].filter(t => !['arduino', 'subo', 'esp32', 'attiny85', 'microbit'].includes(t))
   const hasConnections  = Object.keys(connections).length > 0
-  const hasArduino      = objects.some(o => o.type === 'arduino' || o.type === 'subo' || o.type === 'esp32')
+  const hasArduino      = objects.some(o => o.type === 'arduino' || o.type === 'subo' || o.type === 'esp32' || o.type === 'attiny85' || o.type === 'microbit')
   // Count ANY controllable component (sensors/buzzer/OLED included), not just
   // motors/LEDs/servos — otherwise a scene with only an OLED or sensor wrongly
   // shows "add an electronics component" and disables Run.
@@ -280,7 +281,9 @@ export default function CodeEditor({ full = false }) {
   // the sketch's own declared controls, so it needs no external wiring.
   const hasEsp32        = objects.some(o => o.type === 'esp32')
   const standalone      = hasSubo || hasEsp32
-  const board           = hasEsp32 ? 'esp32' : hasSubo ? 'subo' : 'arduino'
+  const board           = hasEsp32 ? 'esp32' : hasSubo ? 'subo'
+    : (!objects.some(o => o.type === 'arduino') && objects.some(o => o.type === 'attiny85')) ? 'attiny85'
+    : (!objects.some(o => o.type === 'arduino') && objects.some(o => o.type === 'microbit')) ? 'microbit' : 'arduino'
   // ESP32 examples are a lazy chunk: they only matter when an ESP32 is present,
   // and they must not sit in the startup bundle.
   const [esp32Examples, setEsp32Examples] = useState(null)
@@ -290,7 +293,16 @@ export default function CodeEditor({ full = false }) {
     import('../utils/esp32Examples.js').then(m => { if (live) setEsp32Examples(m.ESP32_EXAMPLES) })
     return () => { live = false }
   }, [hasEsp32, esp32Examples])
-  const templates       = hasEsp32 ? (esp32Examples ?? []) : TEMPLATES
+  // Module + I²C sensor examples (PIR, flame, soil, rain, sound, touch, BMP280,
+  // MPU6050, Hall): a lazy chunk too, appended after the built-in templates.
+  const [sensorExamples, setSensorExamples] = useState(null)
+  useEffect(() => {
+    if (sensorExamples) return
+    let live = true
+    import('../arduino/sensorExamples.js').then(m => { if (live) setSensorExamples(m.SENSOR_EXAMPLES.map(({ label, code }) => ({ label, code }))) })
+    return () => { live = false }
+  }, [sensorExamples])
+  const templates       = hasEsp32 ? (esp32Examples ?? []) : (sensorExamples ? [...TEMPLATES, ...sensorExamples] : TEMPLATES)
 
   // Jump the editor caret to a diagnostic's line/column and scroll it into view.
   const jumpTo = (line, col) => {

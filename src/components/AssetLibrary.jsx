@@ -11,6 +11,7 @@ import { loadGLTFFromFile, loadSTLFromFile, cloneModel, flattenToGeometry, ensur
 import { storeImportedGeometry } from '../managers/ObjectManager.js'
 import { svgTextToGeometry } from '../utils/svgImport.js'
 import { trackEvent } from '../utils/utmTracking.js'
+import ScribblePad from './ScribblePad.jsx'
 import { PRESETS, openPreset as loadPreset } from '../utils/presets.js'
 import { usePlacement, placeCardProps } from '../managers/placement.js'
 
@@ -41,6 +42,23 @@ const SHAPE_GROUPS = [
       { type: 'hexagon',      label: 'Hexagon prism',   icon: '⬡' },
       { type: 'pyramid',      label: 'Pyramid',  icon: '▲' },
       { type: 'pentpyramid',  label: '5-sided pyramid',    icon: '⛛' },
+      { type: 'icosahedron',  label: 'Icosahedron', icon: '⬣' },
+    ],
+  },
+  {
+    // The rest of Tinkercad's Basic Shapes (utils/shapes3d.js).
+    label: 'Other shapes',
+    color: 'orange',
+    items: [
+      { type: 'half_sphere', label: 'Half sphere', icon: '◓' },
+      { type: 'round_roof',  label: 'Round roof',  icon: '⌓' },
+      { type: 'wedge',       label: 'Wedge',       icon: '◺' },
+      { type: 'tube',        label: 'Tube',        icon: '◎' },
+      { type: 'polygon',     label: 'Polygon',     icon: '⬠' },
+      { type: 'paraboloid',  label: 'Paraboloid',  icon: '⏶' },
+      { type: 'star_shape',  label: 'Star',        icon: '★' },
+      { type: 'heart',       label: 'Heart',       icon: '♥' },
+      { type: 'scribble',    label: 'Scribble',    icon: '✎', scribble: true },
     ],
   },
 ]
@@ -70,6 +88,7 @@ export default function AssetLibrary() {
   const [importErr, setImportErr] = useState(null)
 
   const pendingKey = usePlacement((st) => st.pending?.key)
+  const [scribbling, setScribbling] = useState(false)
 
   // Insert a built-in GLB model. Clones the preloaded model into the per-id
   // registry so it renders immediately; `modelKey` lets it reload later.
@@ -203,12 +222,14 @@ export default function AssetLibrary() {
         <section key={group.label}>
           <div className="ui-lib-head">{group.label === 'Basic' ? 'Basic shapes' : group.label}</div>
           <div className="grid grid-cols-3 gap-0.5">
-            {group.items.map(({ type, label }) => (
+            {group.items.map(({ type, label, scribble }) => (
               <button
                 key={type}
                 data-tour={`shape-${type}`}
-                {...placeCardProps({ key: `shape:${type}`, label: label.toLowerCase(), create: () => addObject(type) }, pendingKey)}
-                title={`${label}: click, then click the grid to place it (or drag it onto the grid)`}
+                {...(scribble
+                  ? { onClick: () => setScribbling(true) }   // draw it first, then it is added
+                  : placeCardProps({ key: `shape:${type}`, label: label.toLowerCase(), create: () => addObject(type) }, pendingKey))}
+                title={scribble ? `${label}: click to draw a shape` : `${label}: click, then click the grid to place it (or drag it onto the grid)`}
                 className="ui-lib-card"
               >
                 <span className="ui-lib-glyph"><ShapeThumb type={type} /></span>
@@ -323,6 +344,9 @@ export default function AssetLibrary() {
           onChange={handleFilePick}
         />
       </section>
+
+      {scribbling && <ScribblePad onCancel={() => setScribbling(false)}
+        onDone={(pts) => { setScribbling(false); addObject('scribble', undefined, { scribblePoints: pts }); snapshot() }} />}
     </div>
   )
 }

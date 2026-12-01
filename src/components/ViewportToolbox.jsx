@@ -4,13 +4,14 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { patchManager } from '../managers/PatchManager.js'
 import Icon from './ui/Icon.jsx'
+import { useToolsStore } from '../stores/toolsStore.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ViewportToolbox — the editing toolbar docked at the top-left of the 3D view
 // (Tinkercad-style: one quiet row of icon buttons, grouped by hairlines, names
 // in tooltips). It holds only the tools used constantly while modeling:
 //
-//   Select (Tinkercad handles) · Move · Rotate · Scale | Attach · Extrude · Slice | Snap · Turn snap · Guides | Grid · Axes
+//   Select (Tinkercad handles) · Move · Rotate · Scale | Attach · Extrude · Slice | Workplane · Ruler · Note | Snap · Turn snap · Guides | Grid · Axes
 //
 // PRESENTATION ONLY: every control calls the same store action it always did.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -35,6 +36,36 @@ function Tool({ icon, onClick, title, active, dataTour, badge, setting }) {
           style={{ background: 'rgb(var(--g-900))', color: 'rgb(var(--a-700))' }}>{badge}</span>
       )}
     </button>
+  )
+}
+
+// Workplane / Ruler / Note: each arms a one-click pick in the viewport
+// (Viewport.handleClick). A second click on an armed tool disarms it; a set
+// workplane or ruler shows a small reset badge.
+function DesignTools() {
+  const pickMode = useToolsStore(s => s.pickMode)
+  const workplane = useToolsStore(s => s.workplane)
+  const ruler = useToolsStore(s => s.ruler)
+  const setPickMode = useToolsStore(s => s.setPickMode)
+  const setWorkplane = useToolsStore(s => s.setWorkplane)
+  const setRuler = useToolsStore(s => s.setRuler)
+  return (
+    <>
+      <Tool icon="layers" active={pickMode === 'workplane' || !!workplane} dataTour="tool-workplane"
+        onClick={() => (workplane && pickMode !== 'workplane' ? setWorkplane(null) : setPickMode('workplane'))}
+        badge={workplane ? '×' : null}
+        title={workplane ? 'Workplane is on a face: click to put it back on the floor'
+          : pickMode === 'workplane' ? 'Click any face to put the workplane on it (Esc to cancel)'
+          : 'Workplane: click, then click a face. New shapes are created on that face'} />
+      <Tool icon="sliders" active={pickMode === 'ruler' || !!ruler} dataTour="tool-ruler"
+        onClick={() => (ruler && pickMode !== 'ruler' ? setRuler(null) : setPickMode('ruler'))}
+        badge={ruler ? '×' : null}
+        title={ruler ? 'Remove the ruler' : pickMode === 'ruler' ? 'Click where the ruler should start'
+          : 'Ruler: place it, then select an object to read and type exact positions and sizes'} />
+      <Tool icon="edit" active={pickMode === 'note'} dataTour="tool-note"
+        onClick={() => setPickMode('note')}
+        title={pickMode === 'note' ? 'Click where the note should be pinned' : 'Note: pin a text note to a spot in the design'} />
+    </>
   )
 }
 
@@ -95,6 +126,8 @@ function ViewportToolbox() {
         title={extrudeToolActive ? 'Stop extruding' : 'Extrude: click a face and pull it out'} />
       <Tool icon="slice" active={sliceToolActive} onClick={handleSliceTool}
         title={sliceToolActive ? 'Stop slicing' : 'Slice: draw a line across a shape to cut it in two'} />
+      <Sep />
+      <DesignTools />
       <Sep />
       <Tool icon="magnet" setting active={snapTranslate > 0} badge={snapTranslate > 0 ? snapTranslate : null}
         onClick={() => setSnapTranslate(cycle(TRANSLATE_STEPS, snapTranslate))}

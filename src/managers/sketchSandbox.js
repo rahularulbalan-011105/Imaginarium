@@ -27,6 +27,8 @@
 // Calls the frame may forward. Anything not in this list is ignored by the parent.
 export const OUT_CALLS = new Set([
   'analogWrite', 'digitalWrite', 'tone', 'noTone',
+  // Circuit solver + catalogue parts (src/circuit, src/parts)
+  'pinMode', 'shiftOut', 'part',
   'serial', 'oled', 'servoAttach', 'servoWrite', 'pinsWrite', 'irqAttach', 'pcaOut',
   'matrix', 'playTone', 'stopBuzzer', 'playBuzSeq', 'driveMotors',
   'walk', 'turn', 'stopWalking',
@@ -47,12 +49,12 @@ const forScriptTag = (js) => String(js).replace(/<\/(script)/gi, '<\\/$1')
 // Exported for tests: the whole runtime lives inside one template literal, so a
 // stray backtick or an under-escaped newline silently breaks EVERY sketch. A
 // test parses this output to catch that before a user ever presses Run.
-export function bootstrapHtml(userJs, consts) {
+export function bootstrapHtml(userJs, consts, extraRuntime = '') {
   // NOTE: this runs inside the sandboxed frame. It has no app imports and no
   // access to anything outside itself.
   const runtime = `
 'use strict';
-var IN = { aread:{}, dread:{}, pulse:{}, enc:{}, lib:{}, imu:null, battery:null, hwActive:false,
+var IN = { aread:{}, dread:{}, pulse:{}, enc:{}, lib:{}, parts:{}, shiftIn:{}, i2cBus:{}, i2c:[], imu:null, battery:null, hwActive:false,
            touch:{}, ctrl:{}, wifi:null, ble:null, net:null, serialIn:'' };
 var RUNNING = true;
 var send = function (f, a) { try { parent.postMessage({ t:'out', f:f, a:a }, '*') } catch (e) {} };
@@ -76,7 +78,9 @@ var millis = function () { return Math.round(performance.now()) };
 var micros = function () { return Math.round(performance.now() * 1000) };
 
 // ── pins: writes go out, reads come from the snapshot ─────────────────────
-var pinMode = function () {};
+// pinMode reaches the circuit solver: OUTPUT drives, INPUT floats, INPUT_PULLUP
+// switches the ~35 kΩ internal pull-up in (a button to GND then reads LOW).
+var pinMode = function (p, m) { send('pinMode', [Number(p), Number(m)]) };
 var analogWrite  = function (p, v) { send('analogWrite',  [Number(p), Number(v)]) };
 var digitalWrite = function (p, v) { send('digitalWrite', [Number(p), v]) };
 var analogRead = function (p) { var v = IN.aread[Number(p)]; return v == null ? 0 : v };
@@ -86,6 +90,14 @@ var digitalRead = function (p) {
 };
 var pulseIn = function (p) { var v = IN.pulse[Number(p)]; return v == null ? 0 : v };
 var HIGH = 1, LOW = 0, OUTPUT = 1, INPUT = 0;
+// shiftOut / shiftIn (Arduino core): one call carries the whole byte, so a
+// 74HC595 sees every clock edge even though the sketch runs between frames.
+var MSBFIRST = 1, LSBFIRST = 0;
+var shiftOut = function (d, c, order, v) { send('shiftOut', [Number(d), Number(c), Number(order), (Number(v) || 0) & 255]) };
+var shiftIn = function (d) { var v = IN.shiftIn && IN.shiftIn[Number(d)]; return v == null ? 0 : v };
+// Catalogue part libraries talk to their parent-side handler through these.
+var __part = function (type, fn, args) { send('part', [String(type), String(fn), args || []]) };
+var __partIn = function (type) { return (IN.parts && IN.parts[type]) || {} };
 
 // ── interrupts + quadrature encoders ──────────────────────────────────────
 // The parent sends each encoder's exact signed quadrature count (IN.quad). Every
@@ -155,6 +167,24 @@ var random = function (a, b) {
   return Math.floor(Math.random() * (Number(b) - Number(a))) + Number(a);
 };
 var randomSeed = function () {};
+// Bit helpers (Arduino.h macros that return a value).
+var bitRead = function (x, n) { return ((Number(x) >> Number(n)) & 1) };
+var bit = function (n) { return 1 << Number(n) };
+var lowByte = function (x) { return Number(x) & 0xff };
+var highByte = function (x) { return (Number(x) >> 8) & 0xff };
+// Arduino Print formatting (the transpiler wraps print()/println() arguments):
+// a char prints as its character, a float with 2 decimals (or the given
+// digits), an integer in the given base — print(255, HEX) → "FF".
+var HEX = 16, DEC = 10, OCT = 8, BIN = 2;
+var __chr = function (v) { return typeof v === 'number' ? String.fromCharCode(v) : v };
+var __flt = function (v, d) { var n = Number(v); if (!isFinite(n)) return isNaN(n) ? 'nan' : (n > 0 ? 'inf' : '-inf'); return n.toFixed(d == null ? 2 : Math.max(0, Math.min(20, Number(d) || 0))) };
+var __base = function (v, b) {
+  var n = Number(v); b = Number(b);
+  if (typeof v !== 'number' || !(b === 2 || b === 8 || b === 10 || b === 16)) return v;
+  if (b === 10) return String(Math.trunc(n));
+  var u = n < 0 ? (n >>> 0) : Math.trunc(n);                 // negative ints print as unsigned 32-bit, as on an AVR long
+  return u.toString(b).toUpperCase();
+};
 
 // ── output devices ────────────────────────────────────────────────────────
 var Serial = {
@@ -192,9 +222,34 @@ var Serial = {
 };
 var tone = function (p, f, d) { send('tone', [Number(p), Number(f), d == null ? 0 : Number(d)]) };
 var noTone = function (p) { send('noTone', [Number(p)]) };
+// I2C master (Wire). Bytes written in a transmission go to the catalogue part
+// answering at that 7-bit address (parent side: simBridge routes '*i2c'
+// calls to part.sim.i2c); reads come from IN.i2cBus[addr], the bytes each
+// device presents this frame. endTransmission() returns 2 (address NACK) when
+// nothing answers at that address, as on hardware.
 var Wire = {
-  begin: function () {}, beginTransmission: function () {}, write: function (v) { send('serial', [String(v == null ? '' : v)]) },
-  endTransmission: function () { return 0 }, println: function (v) { send('serial', [String(v == null ? '' : v) + '\\n']) },
+  _addr: -1, _tx: [], _rx: [],
+  begin: function () {}, setClock: function () {}, end: function () {},
+  beginTransmission: function (a) { this._addr = Number(a) & 0x7f; this._tx = []; },
+  write: function (v) {
+    if (typeof v === 'string') { for (var i = 0; i < v.length; i++) this._tx.push(v.charCodeAt(i) & 255); return v.length; }
+    if (Array.isArray(v)) { for (var j = 0; j < v.length; j++) this._tx.push(Number(v[j]) & 255); return v.length; }
+    this._tx.push(Number(v) & 255); return 1;
+  },
+  endTransmission: function () {
+    var bus = IN.i2cBus || {};
+    if (bus[this._addr] == null) return 2;
+    __part('*i2c', 'write', [this._addr, this._tx]);
+    return 0;
+  },
+  requestFrom: function (a, n) {
+    var d = (IN.i2cBus || {})[Number(a) & 0x7f];
+    this._rx = d ? d.slice(0, Number(n) || 0) : [];
+    return this._rx.length;
+  },
+  available: function () { return this._rx.length; },
+  read: function () { return this._rx.length ? this._rx.shift() : -1; },
+  println: function (v) { send('serial', [String(v == null ? '' : v) + '\\n']) },
 };
 function Adafruit_SSD1306() { this._lines = []; this._cur = '' }
 Adafruit_SSD1306.prototype = {
@@ -350,6 +405,124 @@ ColorSensor.prototype = {
   readRed: function () { var c = this._rgb(); return c ? c.r : 0 },
   readGreen: function () { var c = this._rgb(); return c ? c.g : 0 },
   readBlue: function () { var c = this._rgb(); return c ? c.b : 0 },
+};
+
+// ── I²C sensors: Adafruit_BMP280 · MPU6050 (MPU6050_light API) ───────────
+// IN.i2c lists every sensor answering on the bus: { kind, addr, ...reading }.
+// begin(addr) must hit the board's real address, as on hardware; with no
+// begin() at all (Blockly read blocks) the first board of that kind is used.
+var __i2c = function (kind, addr) {
+  var L = IN.i2c || [];
+  for (var i = 0; i < L.length; i++) if (L[i].kind === kind && (addr == null || L[i].addr === addr)) return L[i];
+  return null;
+};
+var __i2cSaid = {};
+var __i2cHint = function (kind, name, addr) {
+  if (__i2cSaid[kind + addr]) return;
+  __i2cSaid[kind + addr] = 1;
+  var other = __i2c(kind, null);
+  var hex = function (a) { return '0x' + Number(a).toString(16) };
+  send('serial', [other
+    ? '[sim] No ' + name + ' answers at ' + hex(addr) + ' - yours is at ' + hex(other.addr) + '. Use begin(' + hex(other.addr) + ').\\n'
+    : '[sim] No ' + name + ' on the I2C bus - wire SDA/SCL to the board and VCC/GND to power.\\n']);
+};
+function Adafruit_BMP280() { this._addr = null; this._ok = false; this._began = false }
+Adafruit_BMP280.prototype = {
+  begin: function (addr, chipid) {
+    this._began = true;
+    this._addr = addr == null ? 0x77 : Number(addr);           // the library default
+    this._ok = !!__i2c('bmp280', this._addr);
+    if (!this._ok) __i2cHint('bmp280', 'BMP280', this._addr);
+    return this._ok;
+  },
+  setSampling: function () {},
+  reset: function () {},
+  sensorID: function () { return this._r() ? 0x58 : 0 },
+  getStatus: function () { return 0 },
+  _r: function () {
+    if (!this._began) return __i2c('bmp280', null);
+    return this._ok ? __i2c('bmp280', this._addr) : null;
+  },
+  readTemperature: function () { var r = this._r(); return r ? r.temp : NaN },
+  readPressure: function () { var r = this._r(); return r ? r.pressure : NaN },
+  readAltitude: function (sea) {
+    var r = this._r(); if (!r) return NaN;
+    sea = Number(sea) || 1013.25;
+    return 44330 * (1 - Math.pow((r.pressure / 100) / sea, 0.1903));
+  },
+  seaLevelForAltitude: function (alt, p) { return (Number(p) || 0) / Math.pow(1 - (Number(alt) || 0) / 44330, 5.255) },
+};
+// MPU6050_light: values refresh on update(); angles are a complementary filter
+// of the gyro rate and the accelerometer tilt, exactly like the library.
+var __R2D = 180 / Math.PI;
+function MPU6050(wire) {
+  this._addr = 0x68; this._began = false; this._ok = false; this._auto = true;
+  this._coef = 0.98; this._t = 0;
+  this._a = { x: 0, y: 0, z: 1 }; this._g = { x: 0, y: 0, z: 0 }; this._temp = 0;
+  this._ao = { x: 0, y: 0, z: 0 }; this._go = { x: 0, y: 0, z: 0 };
+  this._ang = { x: 0, y: 0, z: 0 };
+}
+MPU6050.prototype = {
+  setAddress: function (a) { this._addr = Number(a) },
+  getAddress: function () { return this._addr },
+  begin: function () {
+    this._began = true;
+    this._ok = !!__i2c('mpu6050', this._addr);
+    if (!this._ok) { __i2cHint('mpu6050', 'MPU6050', this._addr); return 2 }   // 2 = NACK on address
+    this._fetch(); this._ang.x = this.getAccAngleX(); this._ang.y = this.getAccAngleY(); this._ang.z = 0;
+    this._t = performance.now();
+    return 0;
+  },
+  _src: function () { return this._began ? (this._ok ? __i2c('mpu6050', this._addr) : null) : __i2c('mpu6050', null) },
+  _fetch: function () {
+    var r = this._src();
+    if (!r) { this._a = { x: 0, y: 0, z: 0 }; this._g = { x: 0, y: 0, z: 0 }; this._temp = 0; return false }
+    this._a = { x: r.ax - this._ao.x, y: r.ay - this._ao.y, z: r.az - this._ao.z };
+    this._g = { x: r.gx - this._go.x, y: r.gy - this._go.y, z: r.gz - this._go.z };
+    this._temp = r.temp;
+    return true;
+  },
+  _step: function () {
+    var now = performance.now(), dt = this._t ? Math.min(0.5, (now - this._t) / 1000) : 0;
+    this._t = now;
+    this._fetch();
+    var wrap = function (a) { while (a > 180) a -= 360; while (a < -180) a += 360; return a };
+    var k = this._coef;
+    this._ang.x = wrap(k * (this._ang.x + this._g.x * dt) + (1 - k) * this.getAccAngleX());
+    this._ang.y = wrap(k * (this._ang.y + this._g.y * dt) + (1 - k) * this.getAccAngleY());
+    this._ang.z = this._ang.z + this._g.z * dt;
+  },
+  update: function () { this._auto = false; this._step() },
+  fetchData: function () { this._auto = false; this._fetch() },
+  _live: function () { if (this._auto) this._step() },
+  calcOffsets: function (gyro, acc) {
+    var r = this._src(); if (!r) return;
+    if (gyro !== false) this._go = { x: r.gx, y: r.gy, z: r.gz };
+    if (acc !== false) this._ao = { x: r.ax, y: r.ay, z: r.az - 1 };
+  },
+  calcGyroOffsets: function () { this.calcOffsets(true, false) },
+  calcAccOffsets: function () { this.calcOffsets(false, true) },
+  setGyroOffsets: function (x, y, z) { this._go = { x: +x || 0, y: +y || 0, z: +z || 0 } },
+  setAccOffsets: function (x, y, z) { this._ao = { x: +x || 0, y: +y || 0, z: +z || 0 } },
+  getGyroXoffset: function () { return this._go.x }, getGyroYoffset: function () { return this._go.y }, getGyroZoffset: function () { return this._go.z },
+  getAccXoffset: function () { return this._ao.x }, getAccYoffset: function () { return this._ao.y }, getAccZoffset: function () { return this._ao.z },
+  setFilterGyroCoef: function (c) { this._coef = Math.max(0, Math.min(1, Number(c))) },
+  setFilterAccCoef: function (c) { this._coef = 1 - Math.max(0, Math.min(1, Number(c))) },
+  getFilterGyroCoef: function () { return this._coef },
+  getFilterAccCoef: function () { return 1 - this._coef },
+  setGyroConfig: function () { return 0 }, setAccConfig: function () { return 0 },
+  getTemp: function () { this._live(); return this._temp },
+  getAccX: function () { this._live(); return this._a.x },
+  getAccY: function () { this._live(); return this._a.y },
+  getAccZ: function () { this._live(); return this._a.z },
+  getGyroX: function () { this._live(); return this._g.x },
+  getGyroY: function () { this._live(); return this._g.y },
+  getGyroZ: function () { this._live(); return this._g.z },
+  getAccAngleX: function () { var a = this._a; return Math.atan2(a.y, Math.sqrt(a.z * a.z + a.x * a.x)) * __R2D },
+  getAccAngleY: function () { var a = this._a; return -Math.atan2(a.x, Math.sqrt(a.z * a.z + a.y * a.y)) * __R2D },
+  getAngleX: function () { this._live(); return this._ang.x },
+  getAngleY: function () { this._live(); return this._ang.y },
+  getAngleZ: function () { this._live(); return this._ang.z },
 };
 
 // ── physics-backed hardware: read the snapshot ────────────────────────────
@@ -532,6 +705,8 @@ var controlPublish = function (id, v) { send('controlPublish', [String(id), Numb
 
 var onRuntimeError = function (m) { try { parent.postMessage({ t:'err', m:String(m) }, '*') } catch (e) {} };
 `
+  // Libraries contributed by catalogue parts (part.code.sandbox), same scope.
+  + '\n' + (extraRuntime || '') + '\n'
 
   // The user's sketch plus the forever-loop, in the same scope as the runtime.
   const program = `
@@ -577,7 +752,7 @@ try { parent.postMessage({ t:'ready' }, '*') } catch (e) {}
  * @param {()=>object} o.getInput                   builds the input snapshot
  * @returns {{stop:()=>void, push:()=>void}}
  */
-export function runSketchSandboxed({ userJs, consts, onOut, onError, getInput }) {
+export function runSketchSandboxed({ userJs, consts, onOut, onError, getInput, extraRuntime = '' }) {
   const frame = document.createElement('iframe')
   // No allow-same-origin: the frame gets an opaque origin, so app storage and the
   // parent DOM are unreachable. No allow-popups / allow-forms / allow-modals.
@@ -585,7 +760,7 @@ export function runSketchSandboxed({ userJs, consts, onOut, onError, getInput })
   frame.setAttribute('aria-hidden', 'true')
   frame.setAttribute('tabindex', '-1')
   frame.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden;pointer-events:none'
-  frame.srcdoc = bootstrapHtml(userJs, consts)
+  frame.srcdoc = bootstrapHtml(userJs, consts, extraRuntime)
 
   let stopped = false
   let lastBeat = performance.now()
