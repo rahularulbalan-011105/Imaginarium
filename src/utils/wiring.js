@@ -9,6 +9,7 @@ import { L298N_PIN_ORDER } from './l298n.js'
 import { ULN2003_PIN_ORDER, STEPPER_WIRES } from './stepper.js'
 import { ENC_MOTOR_PIN_ORDER } from './encoderMotor.js'
 import { PCA_PIN_ORDER } from './pca9685.js'
+import { TFT28_PIN_ORDER } from './tft28.js'
 import { ELECTRONICS_TYPES } from './elecTypes.js'
 import { partPinNames, onPartsRegistered } from '../parts/registry.js'
 
@@ -44,6 +45,8 @@ export const PIN_DEFS = {
   ultrasonic: ['VCC','TRIG','ECHO','GND'],
   buzzer:     ['SIGNAL','GND'],
   oled:       ['GND','VCC','SCL','SDA'],
+  // Waveshare 2.8" touch LCD: its 13-pin GH1.25 header (utils/tft28.js).
+  tft28:      TFT28_PIN_ORDER,
   gas_sensor: ['VCC','GND','DO','AO'],
   color_sensor: ['VCC','GND','S0','S1','S2','S3','OUT'],
   ldr_sensor:   ['VCC','GND','AO','DO'],

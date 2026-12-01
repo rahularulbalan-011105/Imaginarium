@@ -88,6 +88,7 @@ registerComponent({ type: 'gripper', category: 'output', label: 'Servo Gripper',
 registerComponent({ type: 'led',    category: 'output', label: 'LED',    icon: '💡', role: 'output', capabilities: { output: 'light' } })
 registerComponent({ type: 'buzzer', category: 'output', label: 'Buzzer', icon: '🔊', role: 'output', capabilities: { output: 'audio' } })
 registerComponent({ type: 'oled',   category: 'output', label: 'OLED',   icon: '🖵', role: 'output', capabilities: { output: 'display' } })
+registerComponent({ type: 'tft28',  category: 'output', label: '2.8" Touch LCD', icon: '🖥', role: 'output', capabilities: { output: 'display', input: 'touch', bus: 'spi' } })
 
 // Sensors
 registerComponent({ type: 'ultrasonic', category: 'sensor', label: 'Ultrasonic', icon: '📡', role: 'range', physicsModules: ['RangeSensorSim'], capabilities: { sensor: 'range' } })
@@ -121,6 +122,7 @@ const DRAW_mA = {
   uln2003: 5,
   pca9685: 10, // chip only; the servos' draw is counted on the servos
   led: 20, buzzer: 30, oled: 20,
+  tft28: 80,   // mostly the backlight at full brightness (rough; Waveshare gives no figure)
   ultrasonic: 15, ir_sensor: 25, ir: 25, gas_sensor: 150, gas: 150, imu: 10,
   pir_sensor: 1, flame_sensor: 15, soil_moisture: 35, rain_sensor: 15, sound_sensor: 5, touch_sensor: 2,
   bmp280: 1, accelerometer: 4, gyroscope: 4, hall_sensor: 5,

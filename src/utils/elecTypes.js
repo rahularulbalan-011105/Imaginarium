@@ -12,7 +12,7 @@ import { onPartsRegistered } from '../parts/registry.js'
 export const LEGACY_SENSOR_TYPES = ['ultrasonic', 'ir_sensor', 'gas_sensor', 'color_sensor', 'ldr_sensor', 'dht11',
   'pir_sensor', 'flame_sensor', 'soil_moisture', 'rain_sensor', 'sound_sensor', 'touch_sensor', 'bmp280', 'accelerometer', 'gyroscope', 'hall_sensor']
 export const LEGACY_ELEC_TYPES = ['arduino', 'subo', 'esp32', 'motor', 'motor_bo', 'motor_dc', 'motor_enc', 'led', 'servo', 'servo_cr',
-  'buzzer', 'oled', 'l298n', 'stepper', 'uln2003', 'pca9685', 'gripper', ...LEGACY_SENSOR_TYPES]
+  'buzzer', 'oled', 'tft28', 'l298n', 'stepper', 'uln2003', 'pca9685', 'gripper', ...LEGACY_SENSOR_TYPES]
 
 /** Every electronics type: legacy + catalogue (filled in as the catalogue chunk registers). */
 export const ELECTRONICS_TYPES = new Set(LEGACY_ELEC_TYPES)

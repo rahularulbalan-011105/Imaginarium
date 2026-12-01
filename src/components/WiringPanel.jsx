@@ -15,7 +15,7 @@ import { getPart } from '../parts/registry.js'
 // the pins it joins; right-click a wire (or a wired pin) → Edit / Delete.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const COMP_ICONS = { arduino: '🟢', subo: '🟣', motor: '⚙', motor_bo: '⚙', motor_dc: '🔧', led: '💡', servo: '🔩', ir_sensor: '👁', ultrasonic: '📡', buzzer: '🔔', oled: '📺', gas_sensor: '💨', color_sensor: '🎨', ldr_sensor: '🔆', dht11: '🌡', l298n: '🎛', stepper: '🌀', uln2003: '🟩', servo_cr: '🔄', motor_enc: '🎯', pca9685: '🎚', gripper: '🦾',
+const COMP_ICONS = { arduino: '🟢', subo: '🟣', motor: '⚙', motor_bo: '⚙', motor_dc: '🔧', led: '💡', servo: '🔩', ir_sensor: '👁', ultrasonic: '📡', buzzer: '🔔', oled: '📺', tft28: '🖥', gas_sensor: '💨', color_sensor: '🎨', ldr_sensor: '🔆', dht11: '🌡', l298n: '🎛', stepper: '🌀', uln2003: '🟩', servo_cr: '🔄', motor_enc: '🎯', pca9685: '🎚', gripper: '🦾',
   pir_sensor: '🚶', flame_sensor: '🔥', soil_moisture: '🌱', rain_sensor: '🌧', sound_sensor: '🎤', touch_sensor: '👆', bmp280: '🎈', accelerometer: '📐', gyroscope: '🌀', hall_sensor: '🧲' }
 const ROLE_DOT = { power: ROLE_COLORS.power, gnd: ROLE_COLORS.gnd, signal: '#f97316' }
 
@@ -87,7 +87,7 @@ export default function WiringPanel() {
     return (
       <div className="p-4 text-center py-10">
         <div className="text-3xl mb-2 opacity-30">⚡</div>
-        <div className="text-xs text-gray-500">No electronics in scene.<br />Add an Arduino, Motor, Servo, or LED from ELEC → Elec first.</div>
+        <div className="text-xs text-gray-500">No electronics in scene.<br />Add an Arduino, Motor, Servo, or LED from Build → Electronics first.</div>
       </div>
     )
   }
