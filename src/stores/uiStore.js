@@ -124,6 +124,17 @@ export const useUiStore = create((set, get) => ({
     try { sessionStorage.setItem('constructa.codePane', JSON.stringify(codePane)) } catch { /* private mode */ }
     set({ codePane })
   },
+  // The simulation bar under the 3D view: minimised to its title row, or dragged
+  // to a height in px (null = as tall as its controls). Session-scoped.
+  simPane: (() => {
+    try { return { minimized: false, height: null, ...JSON.parse(sessionStorage.getItem('constructa.simPane') || '{}') } }
+    catch { return { minimized: false, height: null } }
+  })(),
+  setSimPane: (patch) => {
+    const simPane = { ...get().simPane, ...patch }
+    try { sessionStorage.setItem('constructa.simPane', JSON.stringify(simPane)) } catch { /* private mode */ }
+    set({ simPane })
+  },
   setSidebarCollapsed: (value) => set({ sidebarCollapsed: value }),
   setStatusMessage: (msg) => set({ statusMessage: msg }),
   setTransformMode: (mode) => set({ transformMode: mode }),
