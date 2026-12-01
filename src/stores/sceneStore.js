@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { Matrix4, Vector3, Quaternion, Euler } from 'three'
+import { useUiStore } from './uiStore.js'
 import { SHAPE_COLORS } from '../utils/shapeColors.js'
 import { v4 as uuidv4 } from 'uuid'
 import { runBoolean, buildUnionMembers, unionWorldGeoJSONs } from '../utils/csg.js'
@@ -150,6 +151,7 @@ export const useSceneStore = create((set, get) => ({
       obj.name = `Mecanum${obj.rollerHand ?? 'A'}_${n}`
     }
     set((state) => ({ objects: [...state.objects, obj] }))
+    useUiStore.getState().resetTransformMode()
     // Analytics: user added a shape/part — carry the running scene count so the
     // dashboard can show "shapes in the pane" (peak per user).
     try { trackEvent('shape_added', { type, count: get().objects.length }) } catch (e) { /* ignore */ }

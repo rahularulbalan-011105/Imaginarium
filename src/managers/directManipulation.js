@@ -1,8 +1,8 @@
 // Direct manipulation on the workplane (Tinkercad style):
 //   • left-drag a part  → slide it (and everything selected with it) on the grid
-//   • left-drag on empty space → rubber-band box; parts it touches get selected
-// Camera: right-drag orbits, middle-drag (or Shift+right-drag) pans, wheel
-// zooms; Alt+left-drag also orbits for one-button mice / trackpads.
+//   • Shift+left-drag on empty space → rubber-band box; parts it touches get selected
+// Camera: left-drag on empty space (or right-drag anywhere) orbits, middle-drag
+// (or Shift+right-drag) pans, wheel zooms; Alt+left-drag orbits even over a part.
 import * as THREE from 'three'
 import { useSceneStore, selectedIdsOf } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
@@ -11,15 +11,18 @@ import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { sceneManager } from './SceneManager.js'
 import { objectManager } from './ObjectManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
-import { attachEnabled, carriedBy, otherBoxes, restOnSurface, stickAfterDrop } from './attach.js'
+import { alignmentManager } from './AlignmentManager.js'
+import { restEnabled, carriedBy, otherBoxes, restOnSurface, stickAfterDrop } from './attach.js'
 
 export const DRAG_THRESHOLD_PX = 4
 
-/** Tinkercad mouse mapping. Called on every mouse-down (before OrbitControls). */
-export function applyMouseMapping(e) {
+/** Mouse mapping. Called on every mouse-down (before OrbitControls).
+ *  `leftOrbits` = this left press landed on nothing that can be dragged. */
+export function applyMouseMapping(e, leftOrbits = false) {
   const oc = sceneManager.orbitControls
   if (!oc) return
-  oc.mouseButtons.LEFT = e.altKey ? THREE.MOUSE.ROTATE : -1     // -1 = OrbitControls ignores the button
+  oc.mouseButtons.LEFT = e.altKey || (leftOrbits && !e.shiftKey && !e.ctrlKey && !e.metaKey)
+    ? THREE.MOUSE.ROTATE : -1                                     // -1 = OrbitControls ignores the button
   oc.mouseButtons.MIDDLE = THREE.MOUSE.PAN
   oc.mouseButtons.RIGHT = e.shiftKey ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE
 }
@@ -111,7 +114,14 @@ export function beginSlide(e, bounds, hitId) {
   if (!from) return false
   // Everything that moves with the dragged parts — so they never "land" on themselves.
   const carried = new Set(); for (const r of ids) for (const c of carriedBy(r)) carried.add(c)
-  drag = { ids, plane, along, from, starts: new Map(ids.map((id) => [id, { ...byId.get(id).position }])), others: otherBoxes(carried) }
+  // Alignment guides follow one part: the one under the cursor (or its assembly).
+  const lead = ids.includes(bondRoot(hitId)) ? bondRoot(hitId) : ids[0]
+  drag = { ids, lead, plane, from, starts: new Map(ids.map((id) => [id, { ...byId.get(id).position }])), others: otherBoxes(carried) }
+  const leadMesh = objectManager.getMesh(lead)
+  if (leadMesh && useUiStore.getState().smartGuides) {
+    const rest = s.objects.filter((o) => !carried.has(o.id) && o.type !== 'plane')
+    alignmentManager.beginDrag(leadMesh, rest.map((o) => objectManager.getMesh(o.id)))
+  }
   if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = false
   return true
 }
@@ -134,9 +144,33 @@ export function updateSlide(e, bounds) {
     if (m) { m.position.set(pos.x, pos.y, pos.z); m.updateMatrixWorld(true) }
     propagateFrom(id)
   }
-  // Drop-to-attach: the part rides up onto (or down off) whatever is under it.
-  if (attachEnabled()) { restOnSurface(drag.ids, drag.others); for (const id of drag.ids) propagateFrom(id) }
+  // The part rides up onto (or down off) whatever is under it.
+  const rest = () => { if (restEnabled()) { restOnSurface(drag.ids, drag.others); for (const id of drag.ids) propagateFrom(id) } }
+  rest()
+  if (alignToOthers(e)) rest()
   sceneManager.requestRender?.(200)
+}
+
+/** Snap the slid parts into line with nearby ones and show the guides (Alt = off). */
+function alignToOthers(e) {
+  const ui = useUiStore.getState()
+  const mesh = objectManager.getMesh(drag.lead)
+  if (!mesh || !ui.smartGuides || e.altKey) return false
+  const before = mesh.position.clone()
+  alignmentManager.update(mesh, { object: ui.snapObject, surface: ui.snapSurface, axis: 'XZ', flat: true })
+  const dx = mesh.position.x - before.x, dz = mesh.position.z - before.z
+  if (!dx && !dz) return false
+  mesh.position.copy(before)                     // moved below, with the rest of the selection
+  for (const id of drag.ids) {
+    const s = useSceneStore.getState()
+    const o = s.objects.find((x) => x.id === id)
+    const pos = { ...o.position, x: o.position.x + dx, z: o.position.z + dz }
+    s.updateObject(id, { position: pos })
+    const m = objectManager.getMesh(id)
+    if (m) { m.position.set(pos.x, pos.y, pos.z); m.updateMatrixWorld(true) }
+    propagateFrom(id)
+  }
+  return true
 }
 
 export function endSlide() {
@@ -147,6 +181,7 @@ export function endSlide() {
   })
   const ids = drag.ids
   drag = null
+  alignmentManager.endDrag()
   if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = true
   if (moved) {
     if (ids.length === 1) stickAfterDrop(ids[0])   // one undo step covers the move + the stick

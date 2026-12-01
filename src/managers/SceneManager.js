@@ -420,6 +420,23 @@ class SceneManager {
     this.orbitControls.update()
   }
 
+  /**
+   * Turn the view around the orbit target by angles in radians (View Cube drag).
+   * Sideways turns without limit; up/down stops looking straight down or up.
+   */
+  orbitBy(dTheta, dPhi) {
+    if (!this.camera || !this.orbitControls?.enabled) return
+    const t = this.orbitControls.target
+    const s = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(t))
+    s.theta += dTheta
+    s.phi = THREE.MathUtils.clamp(s.phi + dPhi, 1e-4, Math.PI - 1e-4)
+    this.camera.up.set(0, 1, 0)   // the Top / Bottom views change it
+    this.camera.position.setFromSpherical(s).add(t)
+    this.camera.lookAt(t)
+    this.orbitControls.update()
+    this.requestRender(400, true)
+  }
+
   // Snap the camera to a standard orthographic-style view, preserving the
   // current target and zoom distance.
   setView(name) {

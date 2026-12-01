@@ -321,7 +321,7 @@ The app is **viewport-first**. `App.jsx` renders a vertical shell:
   - *Feedback* — tool-mode hints are ONE bottom-centre toast in `Viewport` (with Done/Cancel/Combine actions), never a top pill over the toolbar. Selecting two shapes no longer auto-switches to Combine; the toast offers it.
   - *Navigation* — clicking the rail item you're in keeps the panel open (close with ×).
 - **Visual language (Tinkercad-inspired):** flat white panels, hairline borders, small radii, no glass/glow/gradients, no emoji in chrome. Orange marks only the one primary action (Save, Run) and "you are here" (active rail item, active tab underline, active tool). On/off settings use a grey "on". Pickers are picture grids (`public/thumbs/`), labels are plain words with the model number in the tooltip. Shared primitives in `globals.css`: `ui-btn(-primary/-quiet)`, `ui-tabs/ui-tab`, `ui-seg`, `ui-tool`, `ui-lib-card`. `globals.css` also carries a scoped **side-panel migration layer** (`.ui-context-panel …`): legacy ALL-CAPS 9–10 px labels render as sentence-case 11 px and legacy solid indigo/purple states render as the quiet tinted state — new UI should use the primitives instead of relying on it.
-- **View Cube** (`ViewGizmo`, top-right): clickable faces snap the camera; passive — fades out under any overlay.
+- **View Cube** (`ViewGizmo`, top-right): turns with the camera; **drag it to orbit** (unlimited sideways, top to bottom vertically — `sceneManager.orbitBy`), clickable faces snap the camera; passive — fades out under any overlay.
 - **Right workspace** = full-height section panel + slim grouped **icon rail** (drag-resizable 224–560 px). One section at a time.
 
 **Right-panel sections** (`shell/nav.js`; rail label → tabs → panel ids):
@@ -445,7 +445,7 @@ A Rapier-based, modular combat engine (distinct from the arcade Sumo). Launched 
 `onboarding/` store + `components/onboarding/`: WelcomeOverlay, GuidedCoach (27 state-detected steps), ProductTour (10), HelpMenu, KeyboardShortcutsModal, BeginnerGuideModal, PanelHint. Steps complete on **actual app state**, never DOM clicks. `data-tour` anchors drive spotlights — don't rename without updating `coachSteps.js`/`tourSteps.js`.
 
 ### Alignment guides
-`AlignmentManager` — while Move-dragging, magnetically snaps to nearby centers/edges/faces and draws fading guide lines. Placement-only (like grid snap); never mutates other objects.
+`AlignmentManager` — while Move-dragging, magnetically snaps to nearby centers/edges/faces and draws fading guide lines. Placement-only (like grid snap); never mutates other objects. A line-up of two **centers** is drawn orange and labelled “Center”. `managers/CenterLines.js` draws **center axes** (red X · green Y · blue Z + a dot): solid for the primary selected part, dashed for further selected parts and, during a drag, for the 6 nearest other parts; toggle: Snap menu / Settings → Center lines (`uiStore.centerLines`).
 
 ### Performance & loading
 - **Progressive boot:** only `main` (~424 KB gz) loads before the workspace; `bootProgress` stages core → renderer → workspace drive `BootOverlay`. Lazy chunks: BlocksPanel/Blockly (click-to-load), PhysicsPanel, Rapier + ArticulatedSession (`preparePhysics()`, idle-prefetched), three-bvh-csg (`loadCSG()`, idle), Supabase (`getSupabase()`).
@@ -519,7 +519,7 @@ A Rapier-based, modular combat engine (distinct from the arcade Sumo). Launched 
 | **Battle** | P1 WASD / P2 arrows (editor shortcuts blocked while active) |
 | **Arena** | **WASD** move · **LMB** primary · **RMB** secondary · **F1–F4** camera views |
 | `Space`/`Enter` | (legacy Arena fire keys) |
-| Mouse (Tinkercad) | Left-drag a part = slide it on the grid (all selected parts move) · left-drag empty space = box-select · Shift+click = add/remove · **right-drag = orbit** · middle-drag / Shift+right-drag = pan · wheel = zoom · Alt+left-drag = orbit (trackpads). `managers/directManipulation.js` |
+| Mouse (Tinkercad) | Left-drag a part = slide it on the grid (all selected parts move) · **left-drag empty space = orbit** · Shift+left-drag empty space = box-select · Shift+click = add/remove · right-drag = orbit · middle-drag / Shift+right-drag = pan · wheel = zoom · Alt+left-drag = orbit (trackpads). `managers/directManipulation.js` |
 
 ---
 
