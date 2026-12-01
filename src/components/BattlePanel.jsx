@@ -8,6 +8,7 @@ import { combatManager } from '../managers/CombatManager.js'
 import { robotOptions, assemblyMembers } from '../utils/robotAssembly.js'
 import { useCombatStore } from '../stores/combatStore.js'
 import { assessMatch } from '../combat/arenaReadiness.js'
+import { RULESETS, RULESET_KEYS, capacityMeters } from '../combat/fairnessRules.js'
 import { SIDES as ARMOUR_SIDES } from '../combat/armorSides.js'
 import { storageManager } from '../managers/StorageManager.js'
 import { isReplayBundle, replayFileName } from '../combat/replay.js'
@@ -16,6 +17,8 @@ import { readJSONFile } from '../utils/export.js'
 import { trackEvent } from '../utils/utmTracking.js'
 import { FRONTS as ROBOT_FRONTS, FRONT_LABEL } from '../combat/robotFront.js'
 import { frontIndicator } from '../managers/FrontIndicator.js'
+import { arenaCameraManager } from '../managers/arena/ArenaCameraManager.js'
+import { arenaAudio } from '../managers/arena/ArenaAudio.js'
 
 function HPBar({ side, name, hp, lives, color, you }) {
   return (
@@ -209,6 +212,7 @@ function ArenaSetup({ candidates }) {
   const [testOpen, setTestOpen] = useState(false)
   const lastReplayId = useCombatStore(s => s.lastReplayId)
   const livePractice = useCombatStore(s => s.practice)
+  const broadcast = useCombatStore(s => s.broadcast)
   // Replay list state. These MUST sit with the other hooks, above the
   // `if (arenaActive) return` below: hooks declared after a conditional
   // return are skipped on the renders that take it, and React tears the
@@ -237,7 +241,13 @@ function ArenaSetup({ candidates }) {
     if (opponentId !== 'stock' && opponentId !== 'file' && !candidates.find(c => c.id === opponentId)) setOpponentId('stock')
   }, [candidates, playerId, opponentId])
 
-  const match = useMemo(() => assessMatch(playerId, opponentId), [playerId, opponentId, candidates]) // eslint-disable-line react-hooks/exhaustive-deps
+  const ruleset = useCombatStore(s => s.ruleset)
+  const setRuleset = useCombatStore(s => s.setRuleset)
+  // An imported opponent is judged against the same ruleset, from its JSON —
+  // it never enters the scene, so assessRobot cannot see it.
+  const match = useMemo(
+    () => assessMatch(playerId, opponentId, opponentId === 'file' ? fileOpp?.data : null),
+    [playerId, opponentId, candidates, ruleset, fileOpp]) // eslint-disable-line react-hooks/exhaustive-deps
   const updateObject = useSceneStore(s => s.updateObject)
   // Show the FRONT arrow on the picked robot while this panel is open.
   useEffect(() => { frontIndicator.pin(arenaActive ? null : playerId); return () => frontIndicator.pin(null) }, [playerId, arenaActive])
@@ -307,6 +317,15 @@ function ArenaSetup({ candidates }) {
           <button onClick={() => combatManager.restart()} className="flex-1 py-1.5 rounded text-[11px] font-semibold bg-gray-700 hover:bg-gray-600 text-gray-100">↻ Restart</button>
           <button onClick={() => combatManager.stop()} className="flex-1 py-1.5 rounded text-[11px] font-semibold bg-red-700 hover:bg-red-600 text-white">■ Exit</button>
         </div>
+
+        {/* Broadcast View — for running the match on a stream or a hall screen.
+            Same toggle as the B key and the HUD button; put here because the
+            person operating the match is usually looking at this panel. */}
+        <button data-testid="panel-broadcast" onClick={() => combatManager.toggleBroadcast()}
+          className={`py-1.5 rounded text-[11px] font-semibold border ${
+            broadcast ? 'bg-sky-700 border-sky-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-300 hover:text-white'}`}>
+          📺 Broadcast View {broadcast ? 'on' : 'off'} <span className="opacity-60">(B)</span>
+        </button>
 
         {/* ── Referee / host ─────────────────────────────────────────────────
             For running a match in front of people: end it by hand when a robot
@@ -385,9 +404,57 @@ function ArenaSetup({ candidates }) {
 
   const pr = match.player
   const level = LEVEL_UI[match.level]
+  const rs = RULESETS[ruleset] || RULESETS.standard
+  const meters = capacityMeters(pr?.fairness)
+  // The pre-flight checklist. Each line is a yes/no a competitor can act on,
+  // in the order they would check them, and the last one is the gate itself.
+  const preflight = [
+    { ok: !!playerId, text: playerId ? `Robot selected — ${pr?.name}` : 'Pick your robot' },
+    { ok: (pr?.parts ?? 0) > 1, text: (pr?.parts ?? 0) > 1 ? `${pr.parts} parts bonded into one robot` : 'Bond parts onto a chassis — a single part is not a robot' },
+    { ok: !!pr?.primary, text: pr?.primary ? `Weapon mounted — ${pr.primary.name}` : 'No weapon mounted (melee only)', soft: true },
+    { ok: !!pr?.drive?.wheels, text: pr?.drive?.wheels ? `Drivetrain — ${pr.drive.wheels} wheels` : 'No wheels or motors', soft: true },
+    { ok: pr?.fairness?.legal !== false, text: pr?.fairness?.legal === false ? `Fails ${rs.label} rules` : `Legal under ${rs.label} rules` },
+    { ok: !!opponentId, text: opponentId ? 'Opponent chosen' : 'Choose an opponent' },
+  ]
+
   return (
     <div className="flex flex-col gap-2.5">
       <div className="text-[10px] text-indigo-300 uppercase tracking-wider font-semibold">🤖 BattleBot Arena</div>
+
+      {/* ── Ruleset ───────────────────────────────────────────────────────────
+          The competition the match is run under. Changing it re-judges both
+          robots immediately, so a cap is never a surprise at the start line. */}
+      <div className="rounded-lg border border-gray-700/50 bg-gray-800/40 p-2" data-testid="ruleset-picker">
+        <div className="flex items-center justify-between mb-1.5">
+          <span className="text-[10px] uppercase tracking-wider text-gray-400">Ruleset</span>
+          <span className="text-[9px]" style={{ color: pr?.fairness?.legal === false ? '#f87171' : '#86efac' }}>
+            {playerId ? (pr?.fairness?.legal === false ? '✖ illegal build' : '✓ compliant') : ''}
+          </span>
+        </div>
+        <select value={ruleset} onChange={e => setRuleset(e.target.value)} data-testid="ruleset-select"
+          className="w-full bg-gray-800 border border-gray-600/50 rounded text-xs text-slate-800 px-2 py-1.5 focus:outline-none">
+          {RULESET_KEYS.map(k => <option key={k} value={k}>{RULESETS[k].label}</option>)}
+        </select>
+        <div className="text-[9px] mt-1 leading-snug" style={{ color: 'rgb(var(--g-500))' }}>{rs.hint}</div>
+        {/* Live capacity against this ruleset — the same meters the builder card
+            shows, so the lobby and the editor never disagree. */}
+        {meters.length > 0 && (
+          <div className="grid grid-cols-2 gap-x-2 gap-y-1 mt-1.5" data-testid="capacity-meters">
+            {meters.map(m => (
+              <div key={m.key} className="flex items-center gap-1.5" title={`${m.label}: ${m.text}`}>
+                <span className="text-[9px] w-10 shrink-0" style={{ color: 'rgb(var(--g-500))' }}>{m.label}</span>
+                <span className="flex-1 h-[3px] rounded-sm overflow-hidden" style={{ background: 'rgb(var(--g-800))' }}>
+                  <span className="block h-full rounded-sm" style={{
+                    width: `${Math.round(m.frac * 100)}%`,
+                    background: m.over ? '#ef4444' : m.frac > 0.85 ? '#f59e0b' : '#38bdf8',
+                  }} />
+                </span>
+                <span className="text-[9px] font-semibold tabular-nums shrink-0" style={{ color: m.over ? '#f87171' : 'rgb(var(--g-300))' }}>{m.text}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Your robot */}
       <div className="flex items-end gap-1">
@@ -471,6 +538,48 @@ function ArenaSetup({ candidates }) {
             {label}
           </button>
         ))}
+      </div>
+
+      {/* ── The card ─────────────────────────────────────────────────────────
+          Player against opponent, side by side, so the match-up is readable
+          before it is fought: who, what class, what they are carrying, and
+          whether each one passes the rules. */}
+      <div className="grid grid-cols-[1fr_auto_1fr] gap-1.5 items-stretch" data-testid="lobby-card">
+        <LobbyCard
+          title="You" accent="#22c55e"
+          name={pr?.name} cls={pr?.stats?.class} mass={pr?.stats?.mass}
+          weapons={pr?.weapons?.map(w => w.name)} parts={pr?.parts}
+          legal={playerId ? pr?.fairness?.legal !== false : null}
+        />
+        <div className="flex items-center justify-center text-[11px] font-black" style={{ color: 'rgb(var(--g-600))' }}>VS</div>
+        <LobbyCard
+          title="Opponent" accent="#ef4444" right
+          name={opponentId === 'stock' ? 'Scrapper' : opponentId === 'file' ? fileOpp?.name : candidates.find(c => c.id === opponentId)?.name}
+          cls={opponentId === 'stock' ? 'scaled to you' : match.opponent?.stats?.class}
+          mass={match.opponent?.stats?.mass}
+          weapons={opponentId === 'stock' ? ['Auto Cannon'] : match.opponent?.weapons?.map(w => w.name)}
+          parts={opponentId === 'file' ? fileOpp?.parts : match.opponent?.parts}
+          legal={opponentId === 'stock' ? true : opponentId === 'file' ? !match.issues.some(i => /^Opponent:/.test(i.msg)) : match.opponent?.fairness?.legal !== false}
+          difficulty={`AI ${difficulty}`}
+        />
+      </div>
+
+      {/* ── Pre-flight ───────────────────────────────────────────────────────
+          Everything that has to be true before the match can start, as a list
+          rather than buried in a tooltip. A soft row is advice; a hard row that
+          fails is what keeps the button disabled. */}
+      <div className="rounded-lg border border-gray-700/50 bg-gray-800/40 p-2" data-testid="preflight">
+        <div className="text-[10px] uppercase tracking-wider text-gray-400 mb-1">Pre-flight</div>
+        <div className="flex flex-col gap-0.5">
+          {preflight.map((r, i) => (
+            <div key={i} className="flex items-start gap-1.5 text-[10px] leading-snug">
+              <span style={{ color: r.ok ? '#86efac' : r.soft ? '#fbbf24' : '#f87171', width: 9, flexShrink: 0 }}>
+                {r.ok ? '✓' : r.soft ? '!' : '✖'}
+              </span>
+              <span style={{ color: r.ok ? 'rgb(var(--g-300))' : r.soft ? '#fcd34d' : '#fca5a5' }}>{r.text}</span>
+            </div>
+          ))}
+        </div>
       </div>
 
       <button onClick={start} disabled={!canStart} data-tour="arena-start" data-testid="arena-start"
@@ -558,6 +667,7 @@ function ArenaSetup({ candidates }) {
       )}
 
       <ControlsEditor slot="p1" title="Your keys (arena + sumo P1)" accent="#22c55e" />
+      <FeelSettings />
     </div>
   )
 }
@@ -575,6 +685,59 @@ function Picker({ label, value, onChange, options }) {
           {text}
         </button>
       ))}
+    </div>
+  )
+}
+
+// One side of the match-up card. Deliberately not a 3D preview: a thumbnail of
+// a robot at this size tells you nothing a name and a loadout do not, and it
+// would cost a render target per frame in the editor.
+function LobbyCard({ title, accent, name, cls, mass, weapons, parts, legal, right, difficulty }) {
+  const list = (weapons || []).filter(Boolean)
+  return (
+    <div className="rounded-lg border bg-gray-900/50 p-2 flex flex-col gap-1 min-w-0"
+      style={{ borderColor: `${accent}66`, borderTopWidth: 2, borderTopColor: accent, textAlign: right ? 'right' : 'left' }}>
+      <div className="flex items-center gap-1" style={{ flexDirection: right ? 'row-reverse' : 'row' }}>
+        <span className="text-[8px] font-bold uppercase tracking-wider px-1 py-0.5 rounded" style={{ background: accent, color: '#fff' }}>{title}</span>
+        {legal != null && (
+          <span className="text-[8px] font-bold px-1 py-0.5 rounded" title={legal ? 'Passes the active ruleset' : 'Fails the active ruleset — see Pre-flight'}
+            style={{ background: legal ? '#064e3b' : '#7f1d1d', color: legal ? '#6ee7b7' : '#fecaca' }}>
+            {legal ? '✓ LEGAL' : '✖ ILLEGAL'}
+          </span>
+        )}
+      </div>
+      <div className="text-[11px] font-bold text-gray-100 truncate">{name || '—'}</div>
+      <div className="text-[9px]" style={{ color: 'rgb(var(--g-500))' }}>
+        {cls || '—'}{Number.isFinite(mass) ? ` · ${mass.toFixed(1)} kg` : ''}{Number.isFinite(parts) ? ` · ${parts} parts` : ''}
+      </div>
+      <div className="text-[9px] leading-snug" style={{ color: list.length ? 'rgb(var(--g-300))' : '#fbbf24' }}>
+        {list.length ? `⚔ ${list.slice(0, 2).join(', ')}${list.length > 2 ? ` +${list.length - 2}` : ''}` : '⚔ melee only'}
+      </div>
+      {difficulty && <div className="text-[9px]" style={{ color: 'rgb(var(--g-500))' }}>🤖 {difficulty}</div>}
+    </div>
+  )
+}
+
+// Camera shake and combat audio. Shake in particular is the one effect players
+// genuinely split on, so it is a setting rather than a constant we picked.
+function FeelSettings() {
+  const fx = useGameStore(s => s.fx)
+  const setFx = useGameStore(s => s.setFx)
+  return (
+    <div className="border border-gray-700/50 rounded p-2 flex flex-col gap-1.5" data-testid="feel-settings">
+      <div className="text-[10px] uppercase tracking-wider" style={{ color: 'rgb(var(--g-400))' }}>Feel</div>
+      <label className="flex items-center gap-2 text-[10px] text-gray-400">
+        <span className="w-14 shrink-0">Shake</span>
+        <input type="range" min={0} max={1.5} step={0.1} value={fx.shake} data-testid="shake-slider"
+          onChange={e => { setFx({ shake: Number(e.target.value) }); arenaCameraManager.refreshShake() }}
+          className="flex-1" style={{ accentColor: 'rgb(var(--a-500))' }} />
+        <span className="w-8 text-right tabular-nums text-gray-300">{fx.shake === 0 ? 'off' : `${Math.round(fx.shake * 100)}%`}</span>
+      </label>
+      <label className="flex items-center gap-2 text-[10px] text-gray-400 cursor-pointer select-none">
+        <input type="checkbox" checked={fx.audio !== false}
+          onChange={e => { setFx({ audio: e.target.checked }); arenaAudio.setEnabled(e.target.checked) }} />
+        Combat sound
+      </label>
     </div>
   )
 }

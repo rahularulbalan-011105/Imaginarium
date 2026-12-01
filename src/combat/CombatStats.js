@@ -3,7 +3,7 @@ import { assemblyMembers } from '../utils/robotAssembly.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { drivetrainOf } from './wheelSpec.js'
 import { armorProfile, SIDES, BARE_RESIST } from './armorSides.js'
-import { assessBudget } from './buildBudget.js'
+import { assessBudget, DEFAULT_BUDGET } from './buildBudget.js'
 import { isWeaponType, weaponForType } from './weaponRegistry.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -128,7 +128,10 @@ export function builderStats(rootId) {
   return {
     stats, budget, armor,
     bars: {
-      weight:    { value: stats.mass,     frac: clamp(budget.massFrac, 0, 1), unit: 'kg', over: budget.over.includes('mass') },
+      // With an uncapped ruleset (Open) there is no mass cap to measure
+      // against, so the bar falls back to the Standard cap as a reference —
+      // otherwise the weight bar would read empty however heavy the robot is.
+      weight:    { value: stats.mass,     frac: clamp(budget.massFrac || stats.mass / DEFAULT_BUDGET.massKg, 0, 1), unit: 'kg', over: budget.over.includes('mass') },
       speed:     { value: stats.maxSpeed, frac: norm(stats.maxSpeed, 6, 26),  unit: 'su/s' },
       armor:     { value: stats.armorMax, frac: armorScore,                   unit: 'HP' },
       power:     { value: dps,            frac: norm(dps, 0, 90),             unit: 'dps', over: budget.over.includes('points') },

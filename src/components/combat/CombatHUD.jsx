@@ -32,15 +32,68 @@ import BattleReport from './BattleReport.jsx'
 const TEAM = { player: '#22c55e', enemy: '#ef4444' }
 const Z_HUD = 90
 
-function Bar({ value, max, color, label, right }) {
+// ── Health bar ───────────────────────────────────────────────────────────────
+// Three layers, which is what makes a hit legible rather than just smaller:
+//
+//   trail  the value from a moment ago, in a hot colour, draining to meet the
+//          real bar — you SEE how much that hit took, not just that it took
+//   fill   the live value
+//   pulse  under 25%, the whole bar breathes, so "nearly dead" is peripheral
+//          information and does not need reading
+//
+// The trail is held in a ref and eased in an effect, so a bar being hit does
+// not re-render the HUD any more often than the value already does.
+function Bar({ value, max, color, label, right, big = false }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0
+  const trailRef = useRef(null)
+  const shown = useRef(pct)
+  const critical = pct > 0 && pct <= 25
+
+  useEffect(() => {
+    // Ease the trail down to the live value. One rAF loop per bar, and it stops
+    // itself the moment the two agree.
+    let raf = 0
+    const tick = () => {
+      const el = trailRef.current
+      if (!el) return
+      const d = shown.current - pct
+      if (Math.abs(d) < 0.25) { shown.current = pct; el.style.width = `${pct}%`; return }
+      // Pause briefly at the old value, then drain — the pause is what makes
+      // the size of the hit readable.
+      shown.current -= d * 0.12
+      el.style.width = `${shown.current}%`
+      raf = requestAnimationFrame(tick)
+    }
+    if (pct > shown.current) shown.current = pct          // healed / rebuilt: no trail
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [pct])
+
+  const h = big ? 14 : 8
   return (
-    <div style={{ marginBottom: 4 }}>
-      <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', justifyContent: 'space-between', fontSize: 9, color: 'rgb(var(--g-400))', marginBottom: 2 }}>
-        <span>{label}</span><span>{Math.ceil(value)}</span>
+    <div style={{ marginBottom: big ? 6 : 4 }}>
+      <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', justifyContent: 'space-between', fontSize: big ? 10 : 9, fontWeight: big ? 800 : 400, letterSpacing: big ? '.06em' : 0, color: 'rgb(var(--g-400))', marginBottom: 2 }}>
+        <span>{label}</span>
+        <span style={{ color: critical ? '#fca5a5' : 'rgb(var(--g-300))', fontVariantNumeric: 'tabular-nums' }}>
+          {Math.ceil(value)}{big ? ` / ${Math.ceil(max)}` : ''}
+        </span>
       </div>
-      <div style={{ height: 8, borderRadius: 4, background: 'rgb(var(--g-800))', overflow: 'hidden' }}>
-        <div style={{ height: '100%', width: `${pct}%`, marginLeft: right ? 'auto' : 0, background: color, transition: 'width 110ms linear' }} />
+      <div style={{
+        position: 'relative', height: h, borderRadius: h / 2, background: 'rgb(var(--g-800))',
+        overflow: 'hidden', border: big ? '1px solid rgba(255,255,255,.14)' : 'none',
+        animation: critical ? 'arena-critical 900ms ease-in-out infinite' : 'none',
+      }}>
+        {/* The damage trail sits UNDER the fill, so it only shows where the
+            fill has already retreated from. */}
+        <div ref={trailRef} style={{
+          position: 'absolute', top: 0, bottom: 0, [right ? 'right' : 'left']: 0,
+          width: `${pct}%`, background: '#fca5a5', opacity: 0.75,
+        }} />
+        <div style={{
+          position: 'absolute', top: 0, bottom: 0, [right ? 'right' : 'left']: 0,
+          width: `${pct}%`, background: color, transition: 'width 110ms linear',
+          boxShadow: big ? `0 0 8px ${color}66` : 'none',
+        }} />
       </div>
     </div>
   )
@@ -79,6 +132,107 @@ function ArmorSides({ sides, lastHitSide, lastHitAt, right }) {
           </div>
         )
       })}
+    </div>
+  )
+}
+
+// ── Parts-status diagram ─────────────────────────────────────────────────────
+// A schematic of the robot you are actually driving, laid out the way it is
+// built rather than as a list: chassis in the middle, drive units down the
+// left and right flanks on the side they really sit (RobotDamageView records
+// each part's sign on the robot's X axis), weapons above, everything else in a
+// row beneath. Each cell is one component, coloured by what has happened to it.
+//
+// This is the readout a competitor wants mid-match and no bar can give them:
+// "my left drive is nearly gone" is a different decision from "I am on 40% HP".
+//
+// Fed from `actor.parts` — RobotDamageView.partsStatus, pushed at 4 Hz. Purely
+// presentational; it never asks the damage model anything itself.
+
+const PART_ICON = {
+  chassis: '▭', drive: '◉', weapon: '⚔', armor: '▤', electronics: '▣', part: '▪',
+}
+const CRIT_ICON = { battery: '🔋', controller: '🧠', motor: '⚙' }
+
+// Intact → green, scratched → cyan, worn → amber, wrecked-but-attached → deep
+// red, gone → grey and struck through.
+//
+// Shaded by `wear` (how much of the part's integrity is used up), NOT by
+// `health`: health is quantised to four functional states, so a part reads
+// 100% until it has taken 30% of its cap — most of a match on a heavy robot.
+// Wear moves from the first hit, which is the whole point of a live diagram.
+//
+// A mount near failure counts as worn whatever the part itself is like,
+// because a part hanging by its bracket is about to be a part on the floor.
+function partTone(p) {
+  if (p.detached) return { fg: 'rgb(var(--g-600))', bg: 'rgb(var(--g-900))', bd: 'rgb(var(--g-700))', lost: true }
+  if (p.wrecked || p.health <= 0.001) return { fg: '#fca5a5', bg: '#450a0a', bd: '#ef4444', flash: true }
+  const w = Math.max(p.wear ?? 0, (p.mountWear ?? 0) * 0.9)
+  if (w >= 0.3 || p.health < 0.9 || (p.mount != null && p.mount >= 3)) return { fg: '#fcd34d', bg: '#422006', bd: '#f59e0b' }
+  if (w >= 0.02) return { fg: '#bae6fd', bg: '#0c2a3a', bd: '#38bdf8' }
+  return { fg: '#86efac', bg: 'rgb(var(--g-800))', bd: '#22c55e' }
+}
+
+function PartCell({ p, size = 20 }) {
+  const t = partTone(p)
+  const icon = p.critical ? CRIT_ICON[p.critical] : (PART_ICON[p.role] || PART_ICON.part)
+  const wear = Math.max(p.wear ?? 0, (p.mountWear ?? 0) * 0.9)
+  const label = p.detached ? 'broken off' : p.wrecked ? 'destroyed' : wear >= 0.3 ? 'damaged' : wear >= 0.02 ? 'scratched' : 'intact'
+  return (
+    <div
+      data-testid="part-cell"
+      data-part-state={p.detached ? 'lost' : p.wrecked ? 'wrecked' : wear >= 0.3 ? 'damaged' : wear >= 0.02 ? 'worn' : 'ok'}
+      data-part-wear={Math.round(wear * 100)}
+      title={`${p.name} — ${label}${p.critical ? ` (${p.critical})` : ''}${p.detached ? '' : ` · ${Math.round((1 - wear) * 100)}% left`}`}
+      style={{
+        width: size, height: size, borderRadius: 4, display: 'grid', placeItems: 'center',
+        fontSize: size * 0.5, lineHeight: 1,
+        background: t.bg, color: t.fg, border: `1px solid ${t.bd}`,
+        textDecoration: t.lost ? 'line-through' : 'none',
+        animation: t.flash ? 'arena-part-lost 700ms ease-in-out infinite' : 'none',
+        opacity: t.lost ? 0.45 : 1,
+      }}
+    >{icon}</div>
+  )
+}
+
+const PartRow = ({ children, right }) => (
+  <div style={{ display: 'flex', gap: 3, justifyContent: 'center', flexDirection: right ? 'row-reverse' : 'row', flexWrap: 'wrap' }}>{children}</div>
+)
+
+function PartsDiagram({ parts, right, compact = false }) {
+  if (!parts?.length) return null
+  const sz = compact ? 15 : 19
+  const chassis = parts.filter(p => p.role === 'chassis')
+  const weapons = parts.filter(p => p.role === 'weapon')
+  const drive   = parts.filter(p => p.role === 'drive')
+  const rest    = parts.filter(p => !['chassis', 'weapon', 'drive'].includes(p.role))
+  // Drive units go on the flank they are really mounted on. `side` is the sign
+  // of the part's offset on the robot's X axis (+1 = left of the nose).
+  const left  = drive.filter(p => p.side > 0)
+  const mid   = drive.filter(p => !p.side)
+  const rightD = drive.filter(p => p.side < 0)
+  const lost = parts.filter(p => p.detached).length
+  const hurt = parts.filter(p => !p.detached && (p.wrecked || (p.wear ?? 0) >= 0.3)).length
+
+  return (
+    <div data-testid="parts-diagram" style={{ marginTop: 6 }}
+      title="Parts status — green intact, amber damaged, red destroyed, struck through means it came off">
+      <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', justifyContent: 'space-between', fontSize: 8, fontWeight: 800, letterSpacing: '.08em', color: 'rgb(var(--g-500))', marginBottom: 3 }}>
+        <span>PARTS</span>
+        <span style={{ color: lost ? '#f87171' : hurt ? '#fbbf24' : 'rgb(var(--g-500))' }}>
+          {lost ? `${lost} lost` : hurt ? `${hurt} damaged` : 'all intact'}
+        </span>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        {weapons.length > 0 && <PartRow right={right}>{weapons.map(p => <PartCell key={p.id} p={p} size={sz} />)}</PartRow>}
+        <div style={{ display: 'flex', gap: 3, justifyContent: 'center', alignItems: 'center' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>{left.map(p => <PartCell key={p.id} p={p} size={sz} />)}</div>
+          <div style={{ display: 'flex', gap: 3 }}>{[...chassis, ...mid].map(p => <PartCell key={p.id} p={p} size={sz} />)}</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>{rightD.map(p => <PartCell key={p.id} p={p} size={sz} />)}</div>
+        </div>
+        {rest.length > 0 && <PartRow right={right}>{rest.map(p => <PartCell key={p.id} p={p} size={sz} />)}</PartRow>}
+      </div>
     </div>
   )
 }
@@ -143,12 +297,15 @@ function CombatantCard({ a, side }) {
         {a.overheated && <span style={badge('#ef4444')}>OVERHEAT</span>}
         {a.powerDown && <span style={badge('#7f1d1d')}>{a.brainDead ? 'NO CPU' : 'NO POWER'}</span>}
       </div>
-      <Bar value={a.armor} max={a.armorMax} color="#38bdf8" label="ARMOR" right={right} />
-      <Bar value={a.core} max={a.coreMax} color={accent} label="HP" right={right} />
+      {/* Armour and HP are the two numbers a fight turns on, so they are the
+          two big bars; stability and heat stay small. */}
+      <Bar value={a.armor} max={a.armorMax} color="#38bdf8" label="ARMOR" right={right} big />
+      <Bar value={a.core} max={a.coreMax} color={accent} label="HP" right={right} big />
       <Bar value={a.stability} max={a.stabilityMax} color="#f59e0b" label="STABILITY" right={right} />
       <Bar value={a.heat} max={a.heatMax} color={heatWarn ? '#ef4444' : '#fb923c'} label="HEAT" right={right} />
       <ArmorSides sides={a.armorSides} lastHitSide={a.lastHitSide} lastHitAt={a.lastHitAt} right={right} />
       <CriticalSystems c={a.critical} right={right} />
+      <PartsDiagram parts={a.parts} right={right} />
       <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', justifyContent: 'space-between', fontSize: 10, marginTop: 5, color: 'rgb(var(--g-300))' }}>
         <span>🔫 {a.weaponName || 'No weapon — melee only'}</span>
         {weaponState && (
@@ -308,7 +465,15 @@ function ResultOverlay({ result }) {
   return (
     <div data-hud-ui style={{ ...sheet, pointerEvents: 'auto', background: 'rgba(0,0,0,.35)' }}>
       <div style={{ ...panel, minWidth: tab === 'report' ? 520 : 360, maxWidth: 560, borderColor: color }}>
-        <div style={{ fontSize: 30, fontWeight: 900, letterSpacing: '.1em', color }}>{title}</div>
+        {/* Winner banner. A result is the loudest thing on the screen or it
+            does not read as a result. */}
+        <div style={{
+          width: '100%', padding: '10px 0 12px', marginBottom: 2,
+          borderBottom: `2px solid ${color}44`,
+          background: `linear-gradient(180deg, ${color}22, transparent)`,
+        }}>
+          <div style={{ fontSize: 42, fontWeight: 900, letterSpacing: '.12em', lineHeight: 1, color, textShadow: `0 0 26px ${color}66` }}>{title}</div>
+        </div>
         {/* How it was won, stated plainly — a judge's decision and a knockout
             are very different results and the screen should never blur them. */}
         <div style={{
@@ -368,12 +533,14 @@ function ResultOverlay({ result }) {
             </div>
           </div>
         )}
-        <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap', justifyContent: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, marginTop: 20, flexWrap: 'wrap', justifyContent: 'center' }}>
           <button onClick={() => combatManager.restart()} style={btn('rgb(var(--a-600))')}>↻ Rematch</button>
           {/* Straight from "my rear plate broke" to the part, selected, with
               Properties open. That is the whole learning loop in one click. */}
-          <button data-testid="quick-rebuild" onClick={() => combatManager.editRobot()} style={btn('#0ea5e9')}>🔧 Edit bot</button>
-          <button onClick={() => combatManager.stop()} style={btn('rgb(var(--g-700))')}>Back to Editor</button>
+          <button data-testid="quick-rebuild" onClick={() => combatManager.editRobot()} style={btn('#0ea5e9')}>🔧 Edit Robot</button>
+          {/* Leaving the arena IS going back to the lobby — the Battle panel is
+              where you came from and where the ruleset and opponent live. */}
+          <button data-testid="back-to-lobby" onClick={() => combatManager.stop()} style={btn('rgb(var(--g-700))')}>⌂ Back to Lobby</button>
         </div>
       </div>
     </div>
@@ -464,6 +631,121 @@ function PracticeBar({ practice }) {
   )
 }
 
+// ── Broadcast View ───────────────────────────────────────────────────────────
+// The overlay a stream or a hall screen shows. It is NOT the player HUD with
+// things hidden: a viewer needs different information from a driver. There is
+// no crosshair (they are not aiming), no control legend (they are not driving)
+// and no weapon slots. What they do need is who is fighting, how each robot is
+// doing, what just happened, and the clock — large enough to read from the
+// back of a room.
+//
+// Toggled with B. Turning it off restores the player HUD exactly.
+
+const TICKER_TONE = {
+  hit:   { bg: 'rgba(249,115,22,.92)',  fg: '#fff' },
+  break: { bg: 'rgba(220,38,38,.94)',   fg: '#fff' },
+  warn:  { bg: 'rgba(245,158,11,.94)',  fg: '#1c1917' },
+  ko:    { bg: 'rgba(14,165,233,.94)',  fg: '#fff' },
+}
+
+/** One robot's broadcast nameplate: name, class, big armour + HP, parts. */
+function Nameplate({ a, right, accent }) {
+  if (!a) return null
+  const dead = a.state === 'destroyed'
+  return (
+    <div style={{
+      width: 'min(360px, 33vw)', padding: '9px 13px', borderRadius: 10,
+      background: 'linear-gradient(180deg, rgba(14,18,24,.93), rgba(8,11,15,.93))',
+      border: `1px solid ${accent}`, [right ? 'borderRight' : 'borderLeft']: `5px solid ${accent}`,
+      textAlign: right ? 'right' : 'left', opacity: dead ? 0.6 : 1,
+    }}>
+      <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', alignItems: 'baseline', gap: 8 }}>
+        <span style={{ fontSize: 19, fontWeight: 900, letterSpacing: '.02em', color: '#fff', textShadow: '0 2px 4px #000', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {a.name}{dead && ' 💥'}
+        </span>
+        {a.class && <span style={{ fontSize: 9, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.1em', color: accent }}>{a.class}</span>}
+        {a.overheated && <span style={badge('#ef4444')}>OVERHEAT</span>}
+        {a.powerDown && <span style={badge('#7f1d1d')}>DISABLED</span>}
+      </div>
+      <div style={{ marginTop: 5 }}>
+        <Bar value={a.armor} max={a.armorMax} color="#38bdf8" label="ARMOR" right={right} big />
+        <Bar value={a.core} max={a.coreMax} color={accent} label="HP" right={right} big />
+      </div>
+    </div>
+  )
+}
+
+/** The live event banner — the loud bit, bottom-centre where the eye already is. */
+function Ticker() {
+  const ticker = useCombatStore((s) => s.ticker)
+  const [, force] = useState(0)
+  useEffect(() => { const t = setInterval(() => force(n => n + 1), 400); return () => clearInterval(t) }, [])
+  const now = performance.now()
+  const live = (ticker || []).filter(e => now - e.at < 4000).slice(-3)
+  if (!live.length) return null
+  return (
+    <div data-testid="broadcast-ticker" style={{
+      position: 'absolute', left: '50%', bottom: 34, transform: 'translateX(-50%)',
+      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, pointerEvents: 'none',
+    }}>
+      {live.map(e => {
+        const t = TICKER_TONE[e.tone] || TICKER_TONE.hit
+        const age = now - e.at
+        return (
+          <div key={e.id} style={{
+            padding: '6px 20px', borderRadius: 6,
+            fontSize: 17, fontWeight: 900, letterSpacing: '.09em',
+            background: t.bg, color: t.fg,
+            boxShadow: '0 4px 18px rgba(0,0,0,.5)',
+            animation: 'arena-ticker-in 180ms ease-out',
+            opacity: Math.max(0.1, Math.min(1, (4000 - age) / 900)),
+          }}>{e.text}</div>
+        )
+      })}
+    </div>
+  )
+}
+
+function BroadcastHUD({ player, enemy, remaining, practice, replay }) {
+  return (
+    <div data-testid="broadcast-hud" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+      {/* Top band: the two nameplates with the clock between them. */}
+      <div style={{
+        position: 'absolute', top: 0, left: 0, right: 0, padding: '12px 18px 14px',
+        display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14,
+        background: 'linear-gradient(180deg, rgba(0,0,0,.55), rgba(0,0,0,0))',
+      }}>
+        <Nameplate a={player} accent={TEAM.player} />
+        {!replay && !practice && (
+          <div style={{ textAlign: 'center', minWidth: 112 }}>
+            <div style={{
+              fontSize: 34, fontWeight: 900, fontVariantNumeric: 'tabular-nums', lineHeight: 1.05,
+              color: remaining <= 10 ? '#fca5a5' : remaining <= 30 ? '#fbbf24' : '#fff',
+              textShadow: '0 2px 6px #000',
+            }}>{fmtTime(remaining)}</div>
+            <div style={{ fontSize: 9, fontWeight: 800, letterSpacing: '.22em', color: 'rgba(255,255,255,.55)' }}>BATTLEBOT ARENA</div>
+          </div>
+        )}
+        <Nameplate a={enemy} right accent={TEAM.enemy} />
+      </div>
+
+      {/* Corner parts diagrams — compact, so a viewer can see a wheel go. */}
+      <div style={{ position: 'absolute', left: 18, bottom: 18 }}>
+        <PartsDiagram parts={player?.parts} compact />
+      </div>
+      <div style={{ position: 'absolute', right: 18, bottom: 18 }}>
+        <PartsDiagram parts={enemy?.parts} right compact />
+      </div>
+
+      <Ticker />
+
+      <div style={{ position: 'absolute', top: 'calc(50% + 120px)', left: '50%', transform: 'translateX(-50%)', fontSize: 9, letterSpacing: '.16em', color: 'rgba(255,255,255,.3)' }}>
+        B — EXIT BROADCAST VIEW
+      </div>
+    </div>
+  )
+}
+
 export default function CombatHUD() {
   const arenaActive = useCombatStore((s) => s.arenaActive)
   const actors = useCombatStore((s) => s.actors)
@@ -478,6 +760,7 @@ export default function CombatHUD() {
   const practice = useCombatStore((s) => s.practice)
   const difficulty = useCombatStore((s) => s.difficulty)
   const result = useCombatStore((s) => s.result)
+  const broadcast = useCombatStore((s) => s.broadcast)
   const keys = useGameStore((s) => s.controls.p1)
   if (!arenaActive) return null
 
@@ -485,6 +768,20 @@ export default function CombatHUD() {
   const player = (playerId && actors[playerId]) || list[0]
   const enemy = (enemyId && actors[enemyId]) || list[1]
   const fighting = status === 'fighting'
+
+  // ── Broadcast View ──
+  // A clean overlay for a stream or a hall screen. The result sheet still
+  // shows, because the end of a match is exactly what an audience came for.
+  if (broadcast) {
+    return (
+      <div style={{ position: 'absolute', inset: 0, zIndex: Z_HUD, pointerEvents: 'none', userSelect: 'none' }}>
+        <BroadcastHUD player={player} enemy={enemy} remaining={remaining} practice={practice} replay={replay} />
+        {status === 'loading' && <div style={bannerStyle}>Deploying…</div>}
+        {paused && fighting && <PauseOverlay />}
+        {status === 'over' && result && <ResultOverlay result={result} />}
+      </div>
+    )
+  }
 
   return (
     <div style={{ position: 'absolute', inset: 0, zIndex: Z_HUD, pointerEvents: 'none', userSelect: 'none' }}>
@@ -569,9 +866,10 @@ export default function CombatHUD() {
       {!replay && !(paused && fighting) && status !== 'over' && <div style={{ position: 'absolute', bottom: 16, left: 0, right: 0, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', padding: '0 18px', gap: 12 }}>
         <div data-hud-ui style={{ pointerEvents: 'auto' }}><WeaponSlots player={player} /></div>
         <div style={{ fontSize: 11, color: 'rgb(var(--g-400))', textAlign: 'center', alignSelf: 'center', background: 'rgb(var(--g-900) / 0.6)', padding: '4px 10px', borderRadius: 8 }}>
-          <b style={kb}>{keyName(keys.up)}{keyName(keys.left)}{keyName(keys.down)}{keyName(keys.right)}</b> drive · <b style={kb}>Mouse</b> aim · <b style={kb}>LMB</b> fire · <b style={kb}>RMB</b> melee · <b style={kb}>Esc</b> pause
+          <b style={kb}>{keyName(keys.up)}{keyName(keys.left)}{keyName(keys.down)}{keyName(keys.right)}</b> drive · <b style={kb}>Mouse</b> aim · <b style={kb}>LMB</b> fire · <b style={kb}>RMB</b> melee · <b style={kb}>Esc</b> pause · <b style={kb}>B</b> broadcast
         </div>
         <div data-hud-ui style={{ pointerEvents: 'auto', display: 'flex', gap: 8 }}>
+          <button data-testid="broadcast-toggle" onClick={() => combatManager.toggleBroadcast()} title="Broadcast View — a clean overlay for streaming (B)" style={btn('rgb(var(--g-700))', true)}>📺 Broadcast</button>
           {fighting && <button onClick={() => combatManager.togglePause()} style={btn('rgb(var(--g-700))', true)}>{paused ? '▶ Resume' : '❚❚ Pause'}</button>}
           <button onClick={() => combatManager.stop()} style={btn('#dc2626', true)}>Exit Arena</button>
         </div>

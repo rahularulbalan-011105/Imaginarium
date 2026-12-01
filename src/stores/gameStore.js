@@ -23,6 +23,21 @@ function loadControls() {
 }
 function saveControls(c) { try { localStorage.setItem(CTRL_KEY, JSON.stringify(c)) } catch (_) {} }
 
+// Combat feel settings. Camera shake is the one effect people genuinely differ
+// on — some players find it the best part, some find it nauseating — so it is a
+// multiplier they own rather than a constant we chose. 0 turns it off entirely
+// and nothing else about the fight changes.
+const FX_KEY = 'arena.fx'
+const DEFAULT_FX = { shake: 1, audio: true }
+function loadFx() {
+  try {
+    const s = JSON.parse(localStorage.getItem(FX_KEY))
+    if (s && Number.isFinite(s.shake)) return { shake: Math.max(0, Math.min(1.5, s.shake)), audio: s.audio !== false }
+  } catch (_) { /* private mode */ }
+  return { ...DEFAULT_FX }
+}
+function saveFx(f) { try { localStorage.setItem(FX_KEY, JSON.stringify(f)) } catch (_) {} }
+
 // Robo-Sumo battle state. BattleManager owns the simulation and pushes live
 // values here (hp/status) for the HUD; the UI sets up players and start/stop.
 export const useGameStore = create((set) => ({
@@ -48,6 +63,13 @@ export const useGameStore = create((set) => ({
   winner: null,           // 'p1' | 'p2' | null
 
   controls: loadControls(),
+  fx: loadFx(),
+  setFx: (partial) => set(s => {
+    const fx = { ...s.fx, ...partial }
+    if (Number.isFinite(fx.shake)) fx.shake = Math.max(0, Math.min(1.5, fx.shake))
+    saveFx(fx)
+    return { fx }
+  }),
   setControl: (player, action, value) => set(s => {
     const c = { ...s.controls, [player]: { ...s.controls[player], [action]: value } }
     saveControls(c)

@@ -7,6 +7,7 @@ import { computeRobotStats } from './CombatStats.js'
 import { weaponForType, isWeaponType } from './weaponRegistry.js'
 import { resolveFront } from './robotFront.js'
 import { assessBudget } from './buildBudget.js'
+import { assessFairnessJSON } from './fairnessRules.js'
 import { armorProfile, SIDES, SIDE_LABEL } from './armorSides.js'
 import { drivetrainOf } from './wheelSpec.js'
 
@@ -82,18 +83,16 @@ export function assessRobot(rootId) {
 
   try { out.stats = computeRobotStats(rootId) } catch { bad('Could not compute mass / stats for this robot') }
 
-  // ── Fairness: the build has to fit inside its budget ────────────────────────
-  // The editor only warns while you build (buildBudget.js); this is where an
-  // over-budget robot is actually stopped, so the rule is enforced in one place.
+  // ── Fairness: the build has to fit inside the active ruleset ────────────────
+  // The editor only warns while you build (the Builder stats card); this is
+  // where an illegal robot is actually stopped. Every cap in fairnessRules.js
+  // is enforced here and nowhere else, and each violation carries the exact
+  // numbers it failed on.
   try {
     out.budget = assessBudget(rootId)
-    if (out.budget.over.includes('mass')) {
-      bad(`Over the weight limit — ${out.budget.mass.toFixed(1)} kg of ${out.budget.cap.massKg} kg. Remove parts or use a lighter material.`)
-    }
-    if (out.budget.over.includes('points')) {
-      bad(`Over the loadout limit — ${out.budget.points} points of ${out.budget.cap.points}. Drop a weapon.`)
-    }
-  } catch { /* budget is advisory: never block on its own failure */ }
+    out.fairness = out.budget.fairness
+    for (const v of out.fairness?.violations || []) bad(v.msg)
+  } catch { /* fairness is advisory: never block on its own failure */ }
 
   // ── Drivetrain: can this robot actually move? ───────────────────────────────
   try {
@@ -115,12 +114,33 @@ export function assessRobot(rootId) {
   return out
 }
 
-// Both sides of a match.
-export function assessMatch(playerId, opponentId) {
+/**
+ * An opponent that exists only as an exported JSON file, judged against the
+ * active ruleset before it is ever spawned. The file's robot never enters the
+ * scene, so assessRobot cannot see it — but the same caps still apply, which is
+ * the whole point of keeping them in one place.
+ */
+export function assessOpponentFile(data) {
+  const out = { level: 'ready', issues: [], fairness: null }
+  try {
+    const f = assessFairnessJSON(data)
+    out.fairness = f
+    for (const v of f.violations) out.issues.push({ level: 'invalid', msg: v.msg })
+  } catch { /* unreadable file: the import path already reported that */ }
+  out.level = out.issues.length ? 'invalid' : 'ready'
+  return out
+}
+
+// Both sides of a match. `opponentData` is the raw JSON of an imported
+// opponent, when one is selected — it is checked against the ruleset too.
+export function assessMatch(playerId, opponentId, opponentData = null) {
   const issues = []
   const player = assessRobot(playerId)
   const builtIn = opponentId === 'stock' || opponentId === 'file'   // spawned for the match (stock bot / opponent file)
   const opponent = builtIn ? null : assessRobot(opponentId)
+  if (opponentId === 'file' && opponentData) {
+    for (const i of assessOpponentFile(opponentData).issues) issues.push({ ...i, msg: `Opponent: ${i.msg}` })
+  }
   if (!playerId) issues.push({ level: 'invalid', msg: 'Pick your robot' })
   if (!opponentId) issues.push({ level: 'invalid', msg: 'Pick an opponent' })
   if (playerId && opponentId && !builtIn) {

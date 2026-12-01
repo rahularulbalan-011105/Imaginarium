@@ -16,6 +16,9 @@ import { smoothDampScalar, smoothDampVec3, smoothDampAngle, makeVec3DampState, e
 // params, so there's never a hard cut.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// su — the lowest the camera is ever allowed to sit.
+const CAM_MIN_Y = 0.6
+
 const UP = new THREE.Vector3(0, 1, 0)
 const FWD = new THREE.Vector3(0, 0, 1)
 const _heading = new THREE.Vector3()
@@ -178,6 +181,11 @@ export class ArenaCameraRig {
       this._camera.position.x += rx * hBob
       this._camera.position.z += rz * hBob
     }
+
+    // Never let the camera drop through the arena floor. Only the low-angle
+    // broadcast shot gets anywhere near it, but a robot standing on the lip of
+    // a pit would otherwise put the view underground for a second.
+    if (this._camera.position.y < CAM_MIN_Y) this._camera.position.y = CAM_MIN_Y
 
     // Look target = robot centre, raised so the robot sits in the LOWER-MIDDLE of
     // frame, plus a velocity look-ahead so the camera anticipates movement.

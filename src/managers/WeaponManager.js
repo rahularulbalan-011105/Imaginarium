@@ -69,6 +69,7 @@ class WeaponManager {
     this._getRobot = null    // (id) -> { id, bodyId, radius, stats }
     this._getActor = null    // (id) -> runtime actor
     this._onFire = null      // (robotId, def) -> void  (audio / recoil shake)
+    this._onReload = null    // (robotId, def) -> void  (the magazine-change cue)
     this._tracers = []       // active tracer VFX
     this._tracerPool = []
     this._flashes = []       // muzzle flashes
@@ -79,7 +80,8 @@ class WeaponManager {
 
   // resolveShot(targetId, entry, dir) → component hit | null; exitPoint(…);
   // partHealth(robotId, mesh) → 0..1 — the robot component model (host-provided).
-  configure({ getRobot, getActor, onFire = null, resolveShot = null, exitPoint = null, partHealth = null, shieldFor = null }) {
+  configure({ getRobot, getActor, onFire = null, onReload = null, resolveShot = null, exitPoint = null, partHealth = null, shieldFor = null }) {
+    this._onReload = onReload
     this._scene = sceneManager.scene
     this._getRobot = getRobot; this._getActor = getActor; this._onFire = onFire
     this._resolveShot = resolveShot; this._exitPoint = exitPoint; this._partHealth = partHealth; this._shieldFor = shieldFor
@@ -414,7 +416,11 @@ class WeaponManager {
     // A damaged weapon cycles slower (down to half rate when wrecked).
     const health = this._health(robot.id, inst)
     inst.cooldown = 1 / (def.fireRateHz * (0.5 + 0.5 * health))
-    if (!this.infiniteAmmo && inst.ammo <= 0) { inst.reloading = true; inst.reloadEndsAt = now + def.reloadMs }
+    if (!this.infiniteAmmo && inst.ammo <= 0) {
+      inst.reloading = true; inst.reloadEndsAt = now + def.reloadMs
+      // The magazine change is audible, so an empty gun explains itself.
+      this._onReload?.(robot.id, def)
+    }
     inst.shots++
     if (inst.weaponMesh && health <= JAM_BELOW && inst.shots % inst.jamEvery === 0) inst.jammedUntil = now + JAM_MS
   }
@@ -588,7 +594,7 @@ class WeaponManager {
     projectileManager.onShellHit = null
     this._resolveShot = this._exitPoint = this._partHealth = null
     this._firedOnce = false
-    this._getRobot = this._getActor = this._onFire = null
+    this._getRobot = this._getActor = this._onFire = this._onReload = null
   }
 }
 

@@ -5,6 +5,7 @@ import { raycastFirst, prepareSurfaceRaycast } from '../../utils/surfaceRaycast.
 import { useRigidStore } from '../../stores/rigidStore.js'
 import { useSceneStore } from '../../stores/sceneStore.js'
 import { isWeaponType } from '../../combat/weaponRegistry.js'
+import { armorMaterialOf } from '../../combat/armorSides.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RobotDamageView — the COMPONENT model of every robot in a match: which parts
@@ -183,6 +184,13 @@ export class RobotDamageView {
           : null
         parts.push({
           mesh, id, meshes, vol, type, role, critical,
+          // What this component is called and what it is made of. The name is
+          // for the parts-status diagram and the battle report; the material
+          // decides how a hit on it looks and sounds — steel rings and throws
+          // sparks, plastic cracks and throws shards, and a player should be
+          // able to tell which one they just hit without reading a number.
+          name: obj?.name || type || 'part',
+          material: armorMaterialOf(obj),
           toughness: ROLE_TOUGHNESS[role] ?? 1,
           breakable: obj?.breakable !== false,
           side: Math.sign(Math.round((mv.off?.x ?? 0) * 10) / 10),   // robot frame: +x = left of the nose
@@ -1002,6 +1010,44 @@ export class RobotDamageView {
     }
   }
 
+  /**
+   * The parts-status readout the HUD draws: one compact record per component,
+   * in the order the robot was built.
+   *
+   * Deliberately NOT snapshot() — that one carries decals, marks, mount anchors
+   * and world positions for the tests, which is far too much to hand React a
+   * few times a second. This is the subset a player can actually see: what the
+   * part is, whether it still works, and whether it is still attached.
+   */
+  partsStatus(robotId) {
+    const view = this._views.get(robotId)
+    if (!view) return null
+    const out = []
+    for (const p of view.parts) {
+      out.push({
+        id: p.id,
+        name: p.name,
+        role: p.role,
+        critical: p.critical || null,
+        side: p.side,                               // -1 / 0 / +1 in the robot frame
+        state: p.state,                             // PART_STATE
+        wrecked: !!p.wrecked,
+        detached: p.state === PART_STATE.DETACHED,
+        // `health` is FUNCTIONAL and quantised by state (1 / .85 / .6 / 0) —
+        // it answers "does this still work". `wear` is the continuous share of
+        // the part's integrity already used up, which is what moves while a
+        // fight is going on and what the diagram actually shades by. Shading by
+        // health alone meant every part read 100% until it crossed 30% of its
+        // cap, which on a 780 HP robot is most of a match.
+        health: Math.round(this.partHealth(p) * 100) / 100,
+        wear: Math.round(Math.min(1, p.damage / Math.max(1e-6, p.cap)) * 100) / 100,
+        mount: p.mount ? p.mount.state : null,      // MOUNT_STATE — how close it is to coming off
+        mountWear: p.mount ? Math.round(Math.min(1, p.mount.damage / Math.max(1e-6, p.mount.cap)) * 100) / 100 : 0,
+      })
+    }
+    return out
+  }
+
   // Debug / test snapshot.
   snapshot(robotId) {
     const view = this._views.get(robotId)
@@ -1010,7 +1056,7 @@ export class RobotDamageView {
       dead: !!view.dead, decals: view.decals.length,
       tilt: Math.hypot(view.tilt.x, view.tilt.z),
       parts: view.parts.map(p => ({
-        id: p.id, isRoot: p.isRoot, isWeapon: p.isWeapon, role: p.role, breakable: p.breakable, side: p.side, mass: +p.mass.toFixed(3), health: +this.partHealth(p).toFixed(3),
+        id: p.id, name: p.name, material: p.material, isRoot: p.isRoot, isWeapon: p.isWeapon, role: p.role, critical: p.critical, breakable: p.breakable, side: p.side, mass: +p.mass.toFixed(3), health: +this.partHealth(p).toFixed(3),
         state: p.state, wrecked: p.wrecked, tint: +p.tint.toFixed(2), damage: +p.damage.toFixed(1), cap: +p.cap.toFixed(1), hits: p.hits.length,
         loose: p.loose ? { settled: !!p.loose.settled, frozen: !!p.loose.frozen } : null,
         wear: p.wear.map(w => w.level),

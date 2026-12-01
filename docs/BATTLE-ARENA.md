@@ -186,6 +186,48 @@ parts of the same robot.
 **Warnings (you can still fight):** no weapon mounted — melee only · single part —
 a chassis with mounted parts fights better.
 
+The lobby shows this as a **pre-flight checklist** — robot selected, parts bonded,
+weapon mounted, drivetrain, legal under the rules, opponent chosen — next to a
+side-by-side **match-up card** (name, class, mass, loadout, legal badge) so the
+fight is readable before it is fought.
+
+### Fairness rules
+
+`combat/fairnessRules.js` is the single place that decides whether a build is
+legal. A **ruleset** caps seven things, and every one is a hard gate:
+
+| Cap | What it stops |
+|---|---|
+| `massKg` | the weight limit |
+| `points` | firepower (weapons dominate the scale; a plate costs 1) |
+| `maxWeapons`, `maxDuplicateWeapon` | three rocket pods on a featherweight |
+| `maxTotalParts` | a 300-part frame-rate attack |
+| `maxArmorPlatesPerSide` | stacking slabs on one flank |
+| `maxWheels`, `maxMotors` | a twenty-wheel traction exploit |
+| `maxDimensions` | a wall parked across the arena |
+
+Shipped rulesets: **Open** (nothing capped), **Standard** (the default),
+**Featherweight** (2 kg), **Middleweight** (8 kg), **Heavyweight** (15 kg). A robot
+may still carry its own `root.budget = { massKg, points }` override.
+
+Pick the ruleset in SIMULATE → Battle. The Builder stats card and the lobby both
+show live **capacity meters** against it (`Mass 34.7 / 60 kg`, `Weapons 1 / 2`,
+`Parts 14 / 24`), so a cap is never a surprise at the start line. An **imported
+opponent JSON is judged by the same rules**, from the file, before it is spawned —
+`measureBuild` is pure, which is what makes that possible. The one cap it cannot
+check on a file is armour-per-side, because deciding which side a plate is on
+needs the live meshes; it is skipped rather than guessed, since a false block is
+worse than a missed one.
+
+> **Mind the two mass scales.** On the scale combat actually weighs robots (real
+> mesh volume x material density), the shipped 4-Wheel Chassis preset comes out
+> at about **35 kg** — far above the 2/8/15 kg the class names suggest, which are
+> the same thresholds `CombatStats` uses for its light/medium/heavy label. That is
+> why **Standard (60 kg) is the default and not Middleweight**: a cap below what
+> an ordinary build weighs would refuse every robot out of the box. The named
+> classes are for an event that deliberately builds to them. Reconciling the two
+> scales is a real outstanding job, not a quirk to design around.
+
 ---
 
 ## 9. Arena and match rules
@@ -232,14 +274,64 @@ taken / parts lost, and the full scorecard.
 ## 10. Feedback
 
 Hit sparks, smoke, debris, hit-flash, armour shards and destruction fire — all
-pooled. Floating damage numbers (a DOM overlay, aggregated per target). Camera
-shake scaled by event (recoil / explosion / destruction). Placeholder WebAudio
-combat sounds, which unlock on your first click. Subtle chassis lean, sway and
-suspension that are **visual only** — the physics is untouched.
+pooled and hard-capped (320 sparks, 120 debris, 44 smoke puffs), so a heavy
+exchange cannot allocate its way into a frame drop. Floating damage numbers (a DOM
+overlay, aggregated per target). Subtle chassis lean, sway and suspension that are
+**visual only** — the physics is untouched.
 
-The HUD shows player left / enemy right: armour, core, stability, heat, weapon and
-ammo, plus a crosshair, hit marker, ability bar, camera legend and an overheat
-vignette.
+**What you hit matters.** The struck component's material scales the impact: steel
+rings, throws a shower of hot sparks and barely marks; plastic cracks, throws big
+slow shards of its own colour and almost no sparks; aluminium sits between them.
+Each has its own synthesised clang, opened up by how hard the hit landed. The
+weapon's own signature is scaled, never replaced — a shotgun on steel still reads
+as a shotgun, and a flamethrower keeps its sizzle.
+
+**Camera shake is continuous in impact force**, not three steps, and multiplied by
+your own setting (SIMULATE → Battle → Feel, 0–150%; **0 really means none**).
+Every source goes through it — impacts, recoil, explosions, parts breaking off.
+
+Audio covers weapon fire and reloading, material impacts, part snap, an overheat
+warning that sounds *before* the weapon cuts out, and a KO horn on every ending.
+All synthesised, so there are no asset files; the context unlocks on your first
+click.
+
+### The HUD
+
+Player left / enemy right: large armour and HP bars with a **damage trail** (the
+old value drains to meet the new one, so you see how big the hit was) and a pulse
+under 25%, plus stability, heat, directional armour, critical systems, weapon and
+ammo — then a crosshair, hit marker, camera legend and overheat vignette.
+
+**Parts-status diagram.** A schematic of the robot as it is built: chassis in the
+middle, drive units on the flank they really sit on, weapons above, the rest
+below. Each cell is one component, shaded by how much of its integrity is used up —
+green intact, cyan scratched, amber damaged, red destroyed, struck through once it
+has come off. Fed from `RobotDamageView.partsStatus` at 4 Hz.
+
+It shades by **wear**, not by health: `partHealth` is quantised to four functional
+states, so a part reads 100% until it has taken 30% of its cap — most of a match on
+a 780 HP robot. Wear moves from the first hit, which is the only thing that makes a
+live diagram worth looking at.
+
+### Broadcast View — press `B`
+
+A clean overlay for a stream, a projector or a hall screen. It is not the player
+HUD with things hidden: a viewer needs different information from a driver, so
+there is no crosshair, no control legend and no weapon slots.
+
+- Top band: both nameplates with large armour/HP bars, and the clock between them.
+- Corner **compact parts diagrams**, so an audience sees a wheel go.
+- An **event ticker** — `WHEEL TORN OFF`, `OVERHEAT!`, `CRITICAL HIT!`,
+  `IN THE PIT!`, the closing `WINS BY …`. Capped at six lines, each living 4 s.
+- An automatic **camera director**, because on a stream nobody is driving the
+  camera. It cuts between Tactical (calm), the normal Combat chase, and a low
+  close `action` shot when something big lands — each with a minimum hold, because
+  a camera that cuts every half second is unwatchable. Pressing F1–F4 takes the
+  camera back by hand and the director stands down.
+
+Toggle it with `B` (skipped if you have bound `b` to driving — your keybinding
+wins), the HUD button, or the Battle panel. It is per-match: leaving the arena
+always restores the player HUD.
 
 ---
 
@@ -255,7 +347,10 @@ Read this before planning an event around it.
 | **Wheels, grip and gearing** | Per-wheel size/tread/gear in Properties, averaged into the robot's speed, acceleration and turn rate |
 | **Directional armour** | Plates are real parts; their side is derived from where they sit, and the material (`plastic`/`aluminium`/`steel`) scales incoming damage on that side |
 | **Live CoM dot + stats card** | A mass-weighted centre-of-mass marker in the viewport, and a live Weight/Speed/Armour/Power/Stability card |
-| **Weight + points budget** | Warns while building, blocks at pre-flight. Default 60 kg / 100 pts — **set this to your event's rules** |
+| **Fairness rulesets** | Open / Standard / Featherweight / Middleweight / Heavyweight, capping mass, points, weapons, parts, armour per side, wheels, motors and bounding size. Live capacity meters while you build; blocking violations at pre-flight with the exact numbers. An imported opponent JSON is judged by the same rules. Default **Standard** (60 kg / 100 pts) — **set this to your event's rules** |
+| **Parts-status diagram** | A schematic of the robot in the HUD, one cell per component, shaded by real wear — green intact through amber damaged to struck-through once it comes off |
+| **Broadcast View (`B`)** | A clean TV overlay: nameplates with large bars, corner parts diagrams, an event ticker, and an automatic camera director that cuts between tactical, combat and a low action shot |
+| **Material impact feel** | The struck component's material scales sparks, shards, flash and sound — steel rings, plastic cracks. Camera shake is continuous in impact force and has a player setting (0–150%, 0 = off) |
 | **Real mass properties** | Composite mass, centre-of-mass offset and principal inertia computed from the actual parts and handed to Rapier |
 | **Impulse-based ram damage** | Reduced mass × closing speed, normalised so a mid-weight pair lands near the old speed-only figure |
 | **Tipping and self-flip** | Pitch and roll are free; an upright-assist torque scaled by how top-heavy the build is keeps ordinary robots planted. Tipped robots self-right on **R** (cooldown-gated); the AI rights itself too. `TIPPING_ENABLED = false` in `CombatManager.js` restores the old lock |
@@ -275,7 +370,8 @@ Read this before planning an event around it.
 | **Battle report** | **Implemented.** A tab on the result screen: a plan-view heat-map of which side took the damage, a ranked list of which components absorbed it, an ordered failure timeline, and engineering tips that each name a number from the match and a change to make |
 | **Quick rebuild** | **Implemented.** “Edit bot” leaves the arena, restores the editor camera, selects the part that broke first and opens Properties on it |
 | **Test Arena** | **Implemented.** Practice against a configurable dummy — Stationary / Moving / Fires back, three weight classes, three armour materials — with no round clock, infinite ammo, a live DPS and accuracy readout, and a repair button. Ramps and obstacle blocks are not built |
-| **Real sound effects** | Placeholder synthesised WebAudio, not sourced SFX |
+| **Real sound effects** | Still synthesised, not sourced SFX — but the set is now full (material impacts, fire, reload, part snap, overheat warning, KO horn) and `ArenaAudio` is an event-to-generator registry, so swapping any one for a sample is a one-line change |
+| **Spectator / tournament bracket** | Not implemented. Broadcast View presents a match; it does not run an event — no bracket, no queue, no remote spectating (that needs the online layer above) |
 
 ---
 
@@ -379,12 +475,13 @@ of the fight. Finish it off to win — a disable alone does not end the match.
 | Area | Path |
 |---|---|
 | Combat logic (physics-independent) | `src/combat/` — `DamageManager`, `CombatStats`, `weaponRegistry`, `StabilitySystem`, `HeatSystem`, `StatusEffectSystem`, `ProjectileManager`, `ExplosionSystem`, `arenaReadiness`, `robotFront`, `stockOpponent` |
+| Fairness rules (the single legality gate) | `src/combat/fairnessRules.js` — rulesets, `measureBuild`, `checkCaps`, `assessFairness`, `assessFairnessJSON`. `buildBudget.js` is a thin back-compat layer over it |
 | Match orchestration | `src/managers/CombatManager.js`, `src/managers/WeaponManager.js` |
-| Arena layer | `src/managers/arena/` — AI, cameras, effects, `RobotDamageView`, `ArenaEnvironment` |
+| Arena layer | `src/managers/arena/` — AI, cameras, effects, `RobotDamageView`, `ArenaEnvironment`. `CameraShake` holds the player's shake scale; `ArenaCameraManager` holds the broadcast director; `ArenaCameraModes` has the low-angle `action` shot |
 | Mounting weapons in the editor | `src/managers/SurfaceMountManager.js` |
 | State | `src/stores/combatStore.js`, `src/stores/gameStore.js` |
 | UI | `src/components/BattlePanel.jsx`, `src/components/combat/CombatHUD.jsx` |
 
 ---
 
-**Last updated:** 2026-12-01 (learning loop) · Deployed build `constructa-battles` @ `a33ec41`
+**Last updated:** 2026-12-01 (feel & UI, fairness rules) · Deployed build `constructa-battles` @ `a33ec41`

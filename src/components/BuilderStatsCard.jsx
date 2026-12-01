@@ -6,6 +6,7 @@ import { useCombatStore } from '../stores/combatStore.js'
 import { buildAssemblies } from '../utils/robotAssembly.js'
 import { builderStats } from '../combat/CombatStats.js'
 import { SIDES, SIDE_LABEL, SIDE_GLYPH, ARMOR_MATERIALS } from '../combat/armorSides.js'
+import { capacityMeters } from '../combat/fairnessRules.js'
 import { Z } from './ui/zIndex.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -62,6 +63,8 @@ export default function BuilderStatsCard() {
   const bonds      = useRigidStore((s) => s.bonds)
   const simActive  = useUiStore((s) => s.simActive)
   const arenaActive = useCombatStore((s) => s.arenaActive)
+  // Changing the ruleset changes every cap, so the card has to recompute.
+  const ruleset    = useCombatStore((s) => s.ruleset)
   const showStats  = useUiStore((s) => s.showBuilderStats)
 
   // Recomputed only when the design or the selection changes — never per frame.
@@ -70,10 +73,14 @@ export default function BuilderStatsCard() {
     const asm = buildAssemblies().find(a => a.memberIds.includes(selectedId))
     if (!asm || asm.memberIds.length < 2) return null
     try { return { rootId: asm.rootId, ...builderStats(asm.rootId) } } catch { return null }
-  }, [objects, selectedId, bonds, simActive, arenaActive, showStats])
+  }, [objects, selectedId, bonds, simActive, arenaActive, showStats, ruleset])
 
   if (!data) return null
   const { bars, budget, armor, stats } = data
+  // `budget.fairness` is the full verdict from fairnessRules — every cap, not
+  // just mass and points.
+  const fairness = budget?.fairness || null
+  const meters = capacityMeters(fairness)
   const name = objects.find(o => o.id === data.rootId)?.name || 'Robot'
 
   return (
@@ -113,18 +120,43 @@ export default function BuilderStatsCard() {
         })}
       </div>
 
-      {/* Budget. The editor only warns — arenaReadiness is what actually blocks
-          an over-budget robot from entering a match. */}
+      {/* ── Capacity against the active ruleset ─────────────────────────────
+          Every limit the lobby will actually enforce, while you build, so a
+          robot is never finished and then refused. The editor only WARNS —
+          arenaReadiness is what blocks an illegal robot from a match. */}
       <div className="mt-2 pt-2" style={{ borderTop: '1px solid rgb(var(--g-800))' }}>
-        <div className="flex justify-between text-[9px]">
-          <span style={{ color: 'rgb(var(--g-500))' }}>Budget</span>
-          <span style={{ color: budget.legal ? 'rgb(var(--g-400))' : '#f87171', fontWeight: 600 }}>
-            {budget.mass.toFixed(1)}/{budget.cap.massKg} kg · {budget.points}/{budget.cap.points} pts
+        <div className="flex justify-between text-[9px] mb-1">
+          <span style={{ color: 'rgb(var(--g-500))' }}>Rules</span>
+          <span style={{ color: fairness?.legal === false ? '#f87171' : 'rgb(var(--g-400))', fontWeight: 700 }}>
+            {fairness?.rulesetLabel || 'Open'}{fairness?.legal === false ? ' · ILLEGAL' : ''}
           </span>
         </div>
-        {!budget.legal && (
+        {meters.length === 0 && (
+          <div className="text-[9px] leading-snug" style={{ color: 'rgb(var(--g-500))' }}>
+            No limits in this ruleset — anything you build can fight.
+          </div>
+        )}
+        {meters.map(m => (
+          <div key={m.key} className="mb-1" title={`${m.label} against the ${fairness?.rulesetLabel} cap`}>
+            <div className="flex justify-between text-[9px]">
+              <span style={{ color: m.over ? '#f87171' : 'rgb(var(--g-500))' }}>{m.label}</span>
+              <span style={{ color: m.over ? '#f87171' : 'rgb(var(--g-300))', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                {m.text}{m.over && ' · OVER'}
+              </span>
+            </div>
+            <div style={{ height: 3, borderRadius: 2, background: 'rgb(var(--g-800))', overflow: 'hidden' }}>
+              <div style={{
+                width: `${Math.round(m.frac * 100)}%`, height: '100%', borderRadius: 2,
+                background: m.over ? '#ef4444' : m.frac > 0.85 ? '#f59e0b' : '#38bdf8',
+                transition: 'width 140ms ease',
+              }} />
+            </div>
+          </div>
+        ))}
+        {fairness?.violations?.length > 0 && (
           <div className="text-[9px] mt-1 leading-snug" style={{ color: '#f87171' }}>
-            Over {budget.over.join(' and ')} — you can keep building, but this robot can’t enter a match.
+            {fairness.violations[0].msg}
+            {fairness.violations.length > 1 && ` (+${fairness.violations.length - 1} more)`}
           </div>
         )}
       </div>

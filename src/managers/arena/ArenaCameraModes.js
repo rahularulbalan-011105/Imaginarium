@@ -44,6 +44,15 @@ export const CAMERA_MODES = {
     distance: 15, height: 8, pitchDeg: 18, fov: 68, sideOffset: 0,
     followYaw: false, orbit: true, lookAhead: 0, armSmooth: 0.18,
   },
+  // ACTION — low, close, looking slightly UP at the robot. No function key:
+  // this is the broadcast director's dramatic shot, cut to when something big
+  // lands and held for a second or two. A negative pitch is what makes it read
+  // as heroic rather than as a chase cam that sank.
+  action: {
+    key: 'action', label: 'Action',
+    distance: 7.5, height: 1.5, pitchDeg: -6, fov: 78, sideOffset: 1.6,
+    followYaw: true, orbit: false, lookAhead: 0.4, armSmooth: 0.2,
+  },
   // F4 — TOP DOWN. Strategy view, world-fixed north-up.
   topdown: {
     key: 'topdown', label: 'Top-Down',

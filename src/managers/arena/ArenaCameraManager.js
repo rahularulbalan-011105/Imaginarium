@@ -4,6 +4,28 @@ import { physicsManager } from '../physics/PhysicsManager.js'
 import { ArenaCameraRig } from './ArenaCameraRig.js'
 import { CameraShake } from './CameraShake.js'
 import { CAMERA_MODES, MODE_KEYS, DEFAULT_MODE } from './ArenaCameraModes.js'
+import { useGameStore } from '../../stores/gameStore.js'
+
+// ── Broadcast director ──────────────────────────────────────────────────────
+// For streaming and spectating, a human is not driving the camera, so something
+// has to. The director cuts between three shots on the strength of what just
+// happened, and then LEAVES IT ALONE — a camera that cuts every half second is
+// unwatchable, which is why each shot has a minimum hold.
+//
+//   calm     nothing much happening → Tactical, so the whole arena reads
+//   combat   the robots are trading  → the normal Combat chase
+//   action   something big landed    → the low, close hero shot
+//
+// Cues come from the combat events that already exist (CombatEffectsManager
+// knows when a big hit lands, a part breaks, a robot dies). The director never
+// touches the camera itself; it only picks a mode, so every bit of framing,
+// collision and smoothing stays in the rig.
+const DIRECTOR = {
+  calm:   { mode: 'tactical', hold: 4.5 },
+  combat: { mode: 'default',  hold: 2.5 },
+  action: { mode: 'action',   hold: 2.2 },
+}
+const CALM_AFTER = 5           // s without a cue before it pulls back to Tactical
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ArenaCameraManager — owns the arena camera for the duration of a match ONLY.
@@ -27,6 +49,12 @@ export class ArenaCameraManager {
     this._saved = null
     this._onKey = null
     this._onMouseMove = null
+    // Broadcast director state.
+    this._director = false
+    this._shot = 'combat'
+    this._hold = 0             // s left on the current shot's minimum hold
+    this._quiet = 0            // s since the last cue
+    this._manual = false       // the operator pressed F1–F4: stop directing
   }
 
   get shakeRef() { return this.shake }
@@ -37,6 +65,12 @@ export class ArenaCameraManager {
     this._playerId = playerRobot?.bodyId ?? playerRobot?.id ?? null
     this._mode = DEFAULT_MODE
     this.shake.reset()
+    // Camera shake is the player's choice (gameStore.fx.shake); 0 = none.
+    this.shake.setScale(useGameStore.getState().fx?.shake ?? 1)
+    this._director = false
+    this._shot = 'combat'
+    this._hold = this._quiet = 0
+    this._manual = false
 
     // Snapshot the shared camera + controls so exit restores the editor exactly.
     this._saved = {
@@ -61,6 +95,9 @@ export class ArenaCameraManager {
       if (code in MODE_KEYS) {
         e.preventDefault()
         const next = MODE_KEYS[code]
+        // Taking the camera by hand overrides the director until it is turned
+        // back on — an operator who presses a key means it.
+        this._manual = true
         this.setMode(this._mode === next ? DEFAULT_MODE : next)   // press again → back to Default
       }
     }
@@ -99,6 +136,7 @@ export class ArenaCameraManager {
 
   update(dt) {
     if (!this._active || !this._playerId) return
+    this._stepDirector(dt)
     const body = physicsManager.getBody(this._playerId)
     if (!body) return
     this._rig.update(dt, body)
@@ -119,6 +157,51 @@ export class ArenaCameraManager {
 
   addShake(amount) { this.shake.add(amount) }
 
+  /** Re-read the player's shake preference (called when they change it). */
+  refreshShake() { this.shake.setScale(useGameStore.getState().fx?.shake ?? 1) }
+
+  // ── Broadcast director ────────────────────────────────────────────────────
+
+  /** Turn automatic camera direction on or off. Off restores the Combat view. */
+  setDirector(on) {
+    this._director = !!on
+    this._manual = false
+    this._hold = this._quiet = 0
+    if (on) { this._shot = 'combat'; this.setMode(DIRECTOR.combat.mode) }
+    else this.setMode(DEFAULT_MODE)
+  }
+
+  get directing() { return this._director && !this._manual }
+
+  /**
+   * Something happened worth cutting to. `weight` 0..1 — a graze is not a
+   * knockout. Only a strong cue can interrupt a shot that is still on hold,
+   * which is what keeps the cutting watchable.
+   */
+  cue(weight = 0.5) {
+    if (!this.directing) return
+    this._quiet = 0
+    const want = weight >= 0.5 ? 'action' : 'combat'
+    if (want === this._shot) { this._hold = Math.max(this._hold, DIRECTOR[want].hold * 0.6); return }
+    // A big moment may cut in early; settling back down waits its turn.
+    if (this._hold > 0 && !(want === 'action' && weight >= 0.75)) return
+    this._shot = want
+    this._hold = DIRECTOR[want].hold
+    this.setMode(DIRECTOR[want].mode)
+  }
+
+  _stepDirector(dt) {
+    if (!this.directing) return
+    this._hold = Math.max(0, this._hold - dt)
+    this._quiet += dt
+    // Long enough with nothing happening: pull back and show the arena.
+    if (this._quiet > CALM_AFTER && this._hold <= 0 && this._shot !== 'calm') {
+      this._shot = 'calm'
+      this._hold = DIRECTOR.calm.hold
+      this.setMode(DIRECTOR.calm.mode)
+    }
+  }
+
   stop() {
     this._active = false
     window.removeEventListener('keydown', this._onKey)
@@ -137,6 +220,8 @@ export class ArenaCameraManager {
     }
     this._saved = null
     this._playerId = null
+    this._director = false
+    this._manual = false
     this.shake.reset()
   }
 }

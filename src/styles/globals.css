@@ -221,3 +221,25 @@ textarea.code-text::placeholder { color: #6b8f6b; }
   border-color: color-mix(in srgb, var(--cat) 50%, transparent);
   background: color-mix(in srgb, var(--cat) 10%, transparent);
 }
+
+/* ── Battle Arena HUD ──────────────────────────────────────────────────────
+   A health bar under 25% breathes, so "nearly dead" registers without being
+   read. Kept here rather than inline because it is a keyframe, and scoped by
+   name so nothing else in the app can pick it up by accident. */
+@keyframes arena-critical {
+  0%, 100% { box-shadow: inset 0 0 0 1px rgba(239, 68, 68, .35); }
+  50%      { box-shadow: inset 0 0 0 1px rgba(239, 68, 68, .95), 0 0 10px rgba(239, 68, 68, .55); }
+}
+
+/* A component that has just broken off flashes, so losing a wheel is visible
+   on the parts diagram even when you are looking at the other robot. */
+@keyframes arena-part-lost {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: .35; }
+}
+
+/* An event-ticker line slides in from the side it is anchored to. */
+@keyframes arena-ticker-in {
+  from { transform: translateY(-6px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}

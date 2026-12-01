@@ -29,6 +29,28 @@ const SHAKE_PER_FRAME = 0.32          // trauma budget so stacked hits never sat
 const _v = new THREE.Vector3()
 const _bias = new THREE.Vector3()
 
+// ── What the thing you hit is made of ───────────────────────────────────────
+// A round on a steel plate and a round on a plastic shell are the same number
+// of damage and should not be the same event. Steel rings, throws a shower of
+// hot sparks and barely marks; plastic cracks, throws big slow shards of its
+// own colour and almost no sparks; aluminium is between the two.
+//
+// These multiply the signature the weapon already decided — they never replace
+// it, so a shotgun on steel still reads as a shotgun. `null` material (bare
+// structure, electronics, a wheel) keeps the unscaled behaviour, which is what
+// every robot did before this existed.
+const MATERIAL_FX = {
+  steel:     { sparks: 1.7, sparkSpeed: 1.25, debris: 0.5, debrisSpeed: 0.8, debrisSize: 0.8, flash: 1.3, color: 0xfff0b0, chunk: 0x8fa9b8, sound: 'impact_steel',     shake: 1.15 },
+  aluminium: { sparks: 1.15, sparkSpeed: 1.05, debris: 1,  debrisSpeed: 1,   debrisSize: 1,   flash: 1.1, color: 0xffe5a0, chunk: 0xaab6c2, sound: 'impact_aluminium', shake: 1 },
+  plastic:   { sparks: 0.35, sparkSpeed: 0.8,  debris: 1.9, debrisSpeed: 1.3, debrisSize: 1.2, flash: 0.7, color: 0xffd9c0, chunk: 0xc7d2fe, sound: 'impact_plastic',   shake: 0.8 },
+}
+const NO_MATERIAL = { sparks: 1, sparkSpeed: 1, debris: 1, debrisSpeed: 1, debrisSize: 1, flash: 1, color: null, chunk: null, sound: null, shake: 1 }
+
+// Shake from an impact, as a continuous function of how hard it landed rather
+// than three steps. `frac` = impact / the robot's structure, so a glancing
+// round barely moves the camera and a full-force ram throws it.
+const impactTrauma = (frac) => Math.min(0.34, 0.03 + 0.62 * Math.pow(Math.max(0, frac), 0.6))
+
 export class CombatEffectsManager {
   constructor() {
     this._hits = new HitEffects()
@@ -42,11 +64,15 @@ export class CombatEffectsManager {
     this._playerId = null
     this._lastDir = new Map()   // targetId → last hit direction (for the death fall)
     this._shakeLeft = SHAKE_PER_FRAME
+    this._cue = null
     this.lastImpact = null      // dev/test: the most recent impact description
   }
 
-  configure({ scene, camera, canvas, shake, getRobot, getActor = null, playerId = null, robots = [], onDetach = null, onWrecked = null }) {
+  configure({ scene, camera, canvas, shake, getRobot, getActor = null, playerId = null, robots = [], onDetach = null, onWrecked = null, cue = null }) {
     this._onWrecked = onWrecked
+    // Broadcast director cue (weight 0..1). Null outside broadcast mode, so in
+    // a normal match this costs one null check per event.
+    this._cue = cue
     this._hits.configure(scene)
     this._numbers.mount()
     this._camera = camera
@@ -178,6 +204,8 @@ export class CombatEffectsManager {
     const P = loc?.point ?? point
     const N = loc?.normal ?? dir.clone().negate()
     this._lastDir.set(targetId, dir)
+    // What the struck component is made of — scales the signature below.
+    const M = MATERIAL_FX[loc?.part?.material] || NO_MATERIAL
 
     if (dealt > 0) {
       const nk = result?.armorDealt > 0 && result?.coreDealt === 0 ? 'armor' : 'core'
@@ -198,33 +226,33 @@ export class CombatEffectsManager {
     let sound = null, gap = 0.04
     switch (kind) {
       case 'kinetic':
-        fx.flash(P, { size: 0.24 * s, life: 0.05 })
-        fx.sparks(P, N, { count: Math.round((crit ? 10 : 6) * s), speed: 15, spread: 0.55, color: hot, life: 0.2, bias: _bias })
-        if (level >= 2 && Math.random() < 0.6) fx.debris(P, N, { count: 1, speed: 5, size: 0.07, life: 0.8, up: 2 })
+        fx.flash(P, { size: 0.24 * s * M.flash, life: 0.05 })
+        fx.sparks(P, N, { count: Math.max(1, Math.round((crit ? 10 : 6) * s * M.sparks)), speed: 15 * M.sparkSpeed, spread: 0.55, color: M.color || hot, life: 0.2, bias: _bias })
+        if (level >= 2 && Math.random() < 0.6 * M.debris) fx.debris(P, N, { count: 1, speed: 5 * M.debrisSpeed, size: 0.07 * M.debrisSize, color: M.chunk ?? undefined, life: 0.8, up: 2 })
         info.mark = { type: evt?.ricochet ? 'wear' : 'bullet', size: (evt?.ricochet ? 0.22 : 0.34) * s }; info.force = 0.3
         info.kick = 0.3 * s; info.rock = 0.12 * s
         sound = 'impact_light'; gap = 0.05
         break
       case 'pellet':
-        fx.flash(P, { size: 0.16, life: 0.04 })
-        fx.sparks(P, N, { count: crit ? 5 : 3, speed: 12, spread: 0.8, color: hot, life: 0.17, bias: _bias })
-        if (Math.random() < 0.3) fx.debris(P, N, { count: 1, speed: 4.5, size: 0.06, life: 0.7, up: 2 })
+        fx.flash(P, { size: 0.16 * M.flash, life: 0.04 })
+        fx.sparks(P, N, { count: Math.max(1, Math.round((crit ? 5 : 3) * M.sparks)), speed: 12 * M.sparkSpeed, spread: 0.8, color: M.color || hot, life: 0.17, bias: _bias })
+        if (Math.random() < 0.3 * M.debris) fx.debris(P, N, { count: 1, speed: 4.5 * M.debrisSpeed, size: 0.06 * M.debrisSize, color: M.chunk ?? undefined, life: 0.7, up: 2 })
         info.mark = { type: 'bullet', size: 0.2 }; info.force = 0.35
         info.kick = 0.2; info.rock = 0.11
         sound = 'impact_pellet'; gap = 0.09
         break
       case 'blast':
-        fx.sparks(P, N, { count: 14, speed: 14, spread: 1, color: 0xffb648, life: 0.35 })
-        fx.debris(P, N, { count: 4, speed: 8, size: 0.15, life: 1.2 })
+        fx.sparks(P, N, { count: Math.max(2, Math.round(14 * M.sparks)), speed: 14 * M.sparkSpeed, spread: 1, color: 0xffb648, life: 0.35 })
+        fx.debris(P, N, { count: Math.max(1, Math.round(4 * M.debris)), speed: 8 * M.debrisSpeed, size: 0.15 * M.debrisSize, color: M.chunk ?? undefined, life: 1.2 })
         fx.smoke(P, { size: 0.6, rise: 2, life: 1, color: 0x6e7279, opacity: 0.45 })
         info.mark = { type: 'scorch', size: 1.5 }; info.force = 1
         info.glow = { color: 0xff6a1a, amount: 0.45 }
         info.kick = 1.2; info.rock = 1.2
         break
       case 'blunt':
-        fx.flash(P, { size: 0.42, color: 0xfff4dc, life: 0.07 })
-        fx.sparks(P, N, { count: 10, speed: 9, spread: 1.1, color: 0xfff1cf, life: 0.22 })
-        fx.debris(P, N, { count: 3, speed: 6, size: 0.14, life: 1.1 })
+        fx.flash(P, { size: 0.42 * M.flash, color: 0xfff4dc, life: 0.07 })
+        fx.sparks(P, N, { count: Math.max(2, Math.round(10 * M.sparks)), speed: 9 * M.sparkSpeed, spread: 1.1, color: M.color || 0xfff1cf, life: 0.22 })
+        fx.debris(P, N, { count: Math.max(1, Math.round(3 * M.debris)), speed: 6 * M.debrisSpeed, size: 0.14 * M.debrisSize, color: M.chunk ?? undefined, life: 1.1 })
         fx.smoke(P, { size: 0.35, rise: 0.8, life: 0.5, color: 0x777b82, opacity: 0.2 })
         info.mark = { type: 'dent', size: 0.9 }; info.force = 1
         info.kick = 1.1; info.rock = 1.3
@@ -238,11 +266,11 @@ export class CombatEffectsManager {
         sound = 'sizzle'; gap = 0.2
         break
       case 'collision': {
-        const n = Math.min(22, 6 + Math.round(dealt * 0.7))
-        fx.flash(P, { size: 0.3 + 0.03 * n, life: 0.06 })
-        fx.sparks(P, N, { count: n, speed: 11, spread: 1.2, color: 0xffc46a, life: 0.28 })
+        const n = Math.min(22, Math.round((6 + dealt * 0.7) * M.sparks))
+        fx.flash(P, { size: (0.3 + 0.03 * n) * M.flash, life: 0.06 })
+        fx.sparks(P, N, { count: Math.max(2, n), speed: 11 * M.sparkSpeed, spread: 1.2, color: M.color || 0xffc46a, life: 0.28 })
         fx.smoke(P, { size: 0.4, rise: 0.7, life: 0.55, color: 0x777b82, opacity: 0.2 })
-        if (level >= 2) fx.debris(P, N, { count: level, speed: 5, size: 0.11, life: 1 })
+        if (level >= 2) fx.debris(P, N, { count: Math.max(1, Math.round(level * M.debris)), speed: 5 * M.debrisSpeed, size: 0.11 * M.debrisSize, color: M.chunk ?? undefined, life: 1 })
         info.mark = { type: 'dent', size: 0.7 }; info.force = 0.7
         info.kick = 0.5 * s; info.rock = 0.7 * s
         sound = level >= 3 ? 'impact_heavy' : 'armor_impact'; gap = 0.06
@@ -290,9 +318,21 @@ export class CombatEffectsManager {
       }
     }
 
-    if (sound) arenaAudio.play(sound, { minGap: gap, level })
-    if (isPlayerTarget) this._addShake(armorBreak ? 0.22 : level === 1 ? 0.025 : level === 2 ? 0.07 : 0.2)
-    else if (evt?.sourceId === this._playerId && level === 3) this._addShake(0.05)
+    // A plate has its own voice. Only the kinetic-family impacts swap — a
+    // flamethrower's sizzle and a rocket's blast are the weapon's sound, not
+    // the plate's, and overriding them would be wrong.
+    if (sound && M.sound && (kind === 'kinetic' || kind === 'pellet' || kind === 'blunt' || kind === 'collision')) {
+      sound = M.sound
+    }
+    if (sound) arenaAudio.play(sound, { minGap: gap, level, frac })
+    // Shake scales with the real impact force, and with the material (steel
+    // transmits a hit, plastic absorbs it). armorBreak is its own jolt.
+    const trauma = impactTrauma(frac) * M.shake
+    // Tell the broadcast director how big that was, on the same 0..1 scale the
+    // shake uses — so what the camera cuts to and what the camera feels agree.
+    this._cue?.(armorBreak ? 0.8 : Math.min(1, frac / 0.09))
+    if (isPlayerTarget) this._addShake(armorBreak ? Math.max(0.22, trauma) : trauma)
+    else if (evt?.sourceId === this._playerId) this._addShake(trauma * 0.25)   // you feel your own hits land, faintly
 
     this.lastImpact = { attackerId: evt?.sourceId ?? null, targetId, weapon: evt?.weaponKey ?? null, kind, dealt, level, ricochet: !!evt?.ricochet, point: P, normal: N, dir, partId: loc?.part?.id ?? null, onSurface: !!loc?.surface, state: res?.state ?? null, detached: !!res?.detached, mounts: (res?.mounts ?? []).map(m => ({ partId: m.part.id, state: m.state, failed: m.failed })) }
     if (globalThis.__ARENA_DEBUG) console.debug('[impact]', this.lastImpact)
@@ -300,7 +340,9 @@ export class CombatEffectsManager {
 
   _onViewEvent(name, data) {
     if (name === 'part_break') {
-      arenaAudio.play('part_break')
+      // The mount letting go is its own sound — a snap, not another impact.
+      arenaAudio.play('part_snap')
+      this._cue?.(0.85)
       this._addShake(data.robotId === this._playerId ? 0.24 : 0.1)
     } else if (name === 'part_wrecked') {
       arenaAudio.play('armor_break', { minGap: 0.2 })
@@ -321,6 +363,7 @@ export class CombatEffectsManager {
     fx.smoke(g, { size: 1, rise: 2.4, life: 1.3, color: 0x5c6067, opacity: 0.45 })
     fx.smoke(g, { size: 0.7, rise: 1.4, life: 1, color: 0x8a8e96, opacity: 0.35 })
     arenaAudio.play('explosion')
+    this._cue?.(0.7)
     this._addShake(isNearPlayer ? 0.32 : 0.14)
   }
 
@@ -328,11 +371,23 @@ export class CombatEffectsManager {
   onDestroyed(robotId) {
     this._damage.destroyed(robotId, this._lastDir.get(robotId))
     arenaAudio.play('destruction')
+    this._cue?.(1)
     this._shakeLeft = 1
     this._addShake(robotId === this._playerId ? 0.7 : 0.45)
   }
 
   onOverheat() { arenaAudio.play('overheat') }
+
+  // Heat climbing toward the cut-out. Throttled hard: this is a warning, and a
+  // warning that fires every frame is noise.
+  onOverheatWarn() { arenaAudio.play('overheat_warn', { minGap: 1.4 }) }
+
+  // A weapon started a magazine change. Only the player's own guns: an AI
+  // reloading across the arena is not information the player can use.
+  onReload(isPlayer) { if (isPlayer) arenaAudio.play('reload', { minGap: 0.25 }) }
+
+  // The match ended, however it ended.
+  onMatchEnd() { arenaAudio.play('ko_horn') }
 
   // Per-frame, AFTER the robots' meshes were placed from physics.
   step(dt) {
@@ -353,6 +408,9 @@ export class CombatEffectsManager {
   // condition) — the AI's target picking reads only this.
   visibleParts(robotId) { return this._damage.visibleParts(robotId) }
 
+  // The compact per-component readout the HUD's parts diagram draws.
+  partsStatus(robotId) { return this._damage.partsStatus(robotId) }
+
   // Dev/test introspection.
   stats() { return { ...this._hits.stats(), loose: this._damage.looseCount } }
   partState(robotId) { return this._damage.snapshot(robotId) }
@@ -363,7 +421,7 @@ export class CombatEffectsManager {
     this._numbers.clear()
     arenaAudio.clear()
     this._lastDir.clear()
-    this._getRobot = this._getActor = null
+    this._getRobot = this._getActor = this._cue = null
     this.lastImpact = null
   }
 }

@@ -97,6 +97,9 @@ const UPRIGHT_K      = 26     // restoring stiffness toward level (per rad)
 const UPRIGHT_C      = 7.5    // damping on the tipping rates (per rad/s)
 const UPRIGHT_MIN    = 0.06   // assist left to the most top-heavy build (fraction)
 const TIP_ANGLE      = 1.05   // rad (~60°) past which the robot is "going over"
+// ms between parts-status pushes to the HUD (4 Hz). A component's condition
+// changes on a human timescale; the diagram does not need frame accuracy.
+const PARTS_HZ_MS   = 250
 const OVER_ANGLE     = 1.92   // rad (~110°) — on its side or roof; assist stops
 // Self-flip: a hard torque impulse about the robot's own forward axis, gated by
 // a cooldown and by still having power. It is a chance to recover, not a reset.
@@ -251,6 +254,26 @@ class CombatManager {
     useCombatStore.getState().sync({ paused: next })
   }
 
+  /**
+   * Broadcast View — the clean TV overlay for streaming and spectators.
+   *
+   * It is two things at once: the HUD drops the player's own furniture (cards,
+   * crosshair, control legend) for nameplates and a ticker, and the camera
+   * starts directing itself, because on a stream nobody is driving it. Turning
+   * it off puts both back exactly as they were.
+   */
+  toggleBroadcast(force = null) {
+    const next = typeof force === 'boolean' ? force : !this._broadcast
+    if (next === this._broadcast) return next
+    this._broadcast = next
+    arenaCameraManager.setDirector(next)
+    useCombatStore.getState().setBroadcast(next)
+    useCombatStore.getState().sync({ cameraMode: arenaCameraManager.mode })
+    return next
+  }
+
+  get broadcasting() { return !!this._broadcast }
+
   _build(ids) {
     // Drop focus from the launch button so Space/Enter fire weapons instead of
     // re-activating the focused button.
@@ -353,6 +376,13 @@ class CombatManager {
         if (evt?.sourceId === this._playerId && id !== this._playerId) {
           useCombatStore.getState().sync({ hitMarkerAt: performance.now() })
         }
+        // A critical hit is the one damage event worth announcing. Throttled,
+        // because a sustained weapon can crit several times a second and a
+        // ticker full of CRITICAL HIT tells a viewer nothing.
+        if (evt?.crit && dealt > 0 && performance.now() - (this._critAt || 0) > 2500) {
+          this._critAt = performance.now()
+          useCombatStore.getState().callout('CRITICAL HIT!', 'hit')
+        }
         if (result.destroyed) { this._effects.onDestroyed(id); this._checkWin() }
       },
     })
@@ -373,6 +403,7 @@ class CombatManager {
         this._analytics?.onFire(id)
         this._effects.onFire(id, def, id === this._playerId, mesh)
       },
+      onReload: (id) => this._effects.onReload(id === this._playerId),
       // The robot component model (RobotDamageView via the effects seam) is the
       // one authority for which part a shot meets and how well a part works.
       resolveShot: (id, entry, dir) => this._effects.resolveShot(id, entry, dir),
@@ -448,8 +479,20 @@ class CombatManager {
       getActor: (id) => this._actors[id], playerId: this._playerId, robots: this._robots,
       onDetach: (robotId, mesh, part) => this._onPartDetached(robotId, mesh, part),
       onWrecked: (robotId, part) => this._onPartWrecked(robotId, part),
+      // Broadcast View's camera director. Cheap no-op when it is off.
+      cue: (weight) => arenaCameraManager.cue(weight),
     })
     arenaAudio.resume()
+    // Audio is a player preference like shake is.
+    const fx = useGameStore.getState().fx
+    arenaAudio.setEnabled(fx?.audio !== false)
+    // Broadcast View is per-match, so a new match always starts on the normal
+    // player HUD; the key and the lobby button turn it on.
+    this._broadcast = false
+    arenaCameraManager.setDirector(false)
+    this._partsAt = 0
+    this._prevHeatWarn = {}
+    this._prevReload = {}
 
     arenaEnvironment.setMatch(this._actors[this._playerId]?.name, this._actors[this._enemyId]?.name)
     // Publish initial actor state + player/enemy ids to the HUD.
@@ -494,6 +537,9 @@ class CombatManager {
     const who = robotId === this._playerId ? 'You' : (this._actors[robotId]?.name || 'Enemy')
     const what = partObj?.name ? partObj.name.replace(/_\d+$/, '').replace(/^Weapon_/, '').replace(/_/g, ' ') : 'a part'
     useCombatStore.getState().notify(`${who} lost ${wasWeapon ? 'the ' : ''}${what}${wasWeapon ? ' — weapon offline' : ''}`)
+    // The same event, in broadcast language. A ticker line has to read in a
+    // glance from across a room, so it names the thing and shouts.
+    useCombatStore.getState().callout(`${what.toUpperCase()} TORN OFF`, 'break')
   }
 
   // A weapon / drive unit was shot to pieces but still hangs on: it no longer
@@ -505,6 +551,7 @@ class CombatManager {
     const obj = useSceneStore.getState().objects.find(o => o.id === part.id)
     const what = obj?.name ? obj.name.replace(/_\d+$/, '').replace(/^Weapon_/, '').replace(/_/g, ' ') : part.role === 'weapon' ? 'weapon' : 'drive unit'
     useCombatStore.getState().notify(`${who} ${what} ${part.role === 'weapon' ? 'destroyed — offline' : 'wrecked — mobility down'}`)
+    useCombatStore.getState().callout(`${what.toUpperCase()} DESTROYED!`, 'break')
   }
 
   // True if a world point is close to the player (for near-explosion shake).
@@ -796,9 +843,18 @@ class CombatManager {
       heatSystem.tick(a, dt)
       statusEffectSystem.tick(a, now, dt, (id, amt) =>
         damageManager.apply({ targetId: id, damageType: 'burn', amounts: { core: amt } }))
-      if (!wasOverheated && a.overheated) { this._effects.onOverheat(); this._analytics?.onOverheat(r.id, this._matchSeconds()) }
+      if (!wasOverheated && a.overheated) {
+        this._effects.onOverheat()
+        this._analytics?.onOverheat(r.id, this._matchSeconds())
+        useCombatStore.getState().callout(`${a.name.toUpperCase()}: OVERHEAT!`, 'warn')
+      }
       this._prevOverheat[r.id] = a.overheated
       this._checkCritical(r, a, now)
+      // Heat climbing toward the cut-out: warn BEFORE the weapon dies, because
+      // after it dies the information is useless.
+      const hot = !a.overheated && a.heat > a.heatMax * 0.8
+      if (hot && !this._prevHeatWarn[r.id] && r.id === this._playerId) this._effects.onOverheatWarn()
+      this._prevHeatWarn[r.id] = hot
       useCombatStore.getState().patchActor(r.id, {
         heat: a.heat, stability: a.stability, staggered: a.staggered, overheated: a.overheated,
         powerDown: a.powerDown, brainDead: a.brainDead, critical: a.critical, state: a.state,
@@ -806,6 +862,18 @@ class CombatManager {
         tipped: (r.tilt ?? 0) > TIP_ANGLE,
         flipReady: now >= (r.flipReadyAt || 0),
       })
+    }
+
+    // 2b''. Parts-status diagram. Component state changes on the scale of
+    // seconds, not frames, so this is pushed a few times a second — a per-frame
+    // React update of two part lists would cost more than the whole physics
+    // step.
+    if (now - this._partsAt > PARTS_HZ_MS) {
+      this._partsAt = now
+      for (const r of this._robots) {
+        const parts = this._effects.partsStatus(r.id)
+        if (parts) useCombatStore.getState().patchActor(r.id, { parts })
+      }
     }
 
     // 2b'. AI weapons. Normal/Hard aim like the player does with the mouse: the
@@ -1165,6 +1233,7 @@ class CombatManager {
       actor.effects = [...(actor.effects || []), { type: 'disabled', magnitude: 1, expiresAt: Infinity }]
       const what = downPower && downBrain ? 'power and controller' : downPower ? 'power' : 'controller'
       useCombatStore.getState().notify(`${actor.name}: ${what} destroyed — disabled`)
+      useCombatStore.getState().callout(`${actor.name.toUpperCase()} DISABLED — ${String(what).toUpperCase()} GONE`, 'ko')
       this._effects.onDisabled?.(r.id, r.id === this._playerId)
       this._analytics?.onDisabled(r.id, what, this._matchSeconds())
     } else if (!down && wasDown) {
@@ -1299,6 +1368,7 @@ class CombatManager {
       a.state = 'destroyed'            // out of the match, same as a KO for the win check
       useCombatStore.getState().patchActor(r.id, { state: a.state })
       useCombatStore.getState().notify(`${a.name} went into the pit`)
+      useCombatStore.getState().callout(`${a.name.toUpperCase()} IN THE PIT!`, 'ko')
       this._effects.onDestroyed?.(r.id)
       this._finish('RING-OUT', this._robots.find(o => o.id !== r.id)?.id ?? null)
       return
@@ -1474,6 +1544,13 @@ class CombatManager {
       },
     })
     trackEvent('arena_over', { outcome, elapsed, method })
+    // Every ending gets the horn and one last ticker line, whichever way it
+    // was won — a judge's decision is still the end of the match.
+    this._effects.onMatchEnd()
+    useCombatStore.getState().callout(
+      winner ? `${(this._actors[winner.id]?.name || 'WINNER').toUpperCase()} WINS BY ${method || 'KNOCKOUT'}` : 'DRAW',
+      'ko')
+    arenaCameraManager.setDirector(false)
 
     // Keep the replay. Every match is recorded, so nobody has to remember to
     // press record before the one fight worth watching again.
@@ -1566,6 +1643,11 @@ class CombatManager {
     this._mouse.primary = this._mouse.secondary = false
     this._onKeyDown = (e) => {
       if (e.key === 'Escape') { if (this._active && !e.repeat) { e.preventDefault(); this.togglePause() } return }
+      // B — Broadcast View. Skipped if the player has bound `b` to driving:
+      // their own keybinding always wins over a convenience hotkey.
+      if ((e.key === 'b' || e.key === 'B') && !e.repeat && !this._activeKeys.has('b')) {
+        e.preventDefault(); this.toggleBroadcast(); return
+      }
       if (this._paused) return
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
       if (this._activeKeys.has(k)) { this._keys.add(k); e.preventDefault() }
@@ -1725,6 +1807,8 @@ class CombatManager {
     this.aimPoint = null; this.aimTargetId = null
     this._releaseInput()
     this._paused = false
+    // Broadcast View never outlives the match it was turned on for.
+    this._broadcast = false
     this.aim.visible = false; this.aim.impactVisible = false
     // Restore the shared camera + tear down arena camera/effects/audio.
     arenaCameraManager.stop()

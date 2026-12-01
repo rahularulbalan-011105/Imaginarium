@@ -1,4 +1,18 @@
 import { create } from 'zustand'
+import { DEFAULT_RULESET, RULESETS, setActiveRuleset } from '../combat/fairnessRules.js'
+
+// The competitive ruleset in force, remembered between sessions. fairnessRules
+// holds the caps; this only remembers which set the player picked, and pushes
+// it back so pure build code (CombatStats, the Builder card) can read it
+// without importing a React store.
+const RULESET_KEY = 'arena.ruleset'
+function loadRuleset() {
+  try {
+    const k = localStorage.getItem(RULESET_KEY)
+    if (k && RULESETS[k]) return k
+  } catch (_) { /* private mode */ }
+  return DEFAULT_RULESET
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // combatStore — runtime state for the physics-based Arena (co-op combat) mode.
@@ -47,6 +61,8 @@ export function makeActor({ id, name, team = 0, armorMax = 100, coreMax = 100, h
 }
 
 let noticeSeq = 0
+let tickerSeq = 0
+const INITIAL_RULESET = setActiveRuleset(loadRuleset())
 
 export const useCombatStore = create((set) => ({
   arenaActive: false,
@@ -71,6 +87,14 @@ export const useCombatStore = create((set) => ({
   // Test arena: the dummy's setup plus the live DPS / accuracy readout.
   practice: null,
   difficulty: 'normal',
+  // Competitive rules the lobby enforces (combat/fairnessRules.js).
+  ruleset: INITIAL_RULESET,
+  // Broadcast View: the clean TV overlay for streaming and spectators. Off by
+  // default, toggled with B — a player's own HUD is the normal case.
+  broadcast: false,
+  // Esports event ticker: short, loud callouts ("WHEEL DESTROYED!"). Separate
+  // from `notices`, which are the player's own quiet warnings.
+  ticker: [],
   // { outcome, method: 'KNOCKOUT'|'RING-OUT'|"JUDGE'S DECISION"|'REFEREE DECISION',
   //   winnerName, elapsed, stats: { [id]: {hits,dealt,taken,partsLost} },
   //   scores: { [id]: {damage,aggression,control,total} } }
@@ -94,9 +118,25 @@ export const useCombatStore = create((set) => ({
 
   notify: (text) => set((s) => ({ notices: [...s.notices.slice(-3), { id: ++noticeSeq, text, at: performance.now() }] })),
 
+  // A broadcast-worthy moment. `tone`: 'hit' | 'break' | 'warn' | 'ko'.
+  callout: (text, tone = 'hit') => set((s) => ({
+    ticker: [...s.ticker.slice(-5), { id: ++tickerSeq, text, tone, at: performance.now() }],
+  })),
+
+  setRuleset: (key) => set(() => {
+    const k = setActiveRuleset(key)
+    try { localStorage.setItem(RULESET_KEY, k) } catch (_) { /* private mode */ }
+    return { ruleset: k }
+  }),
+
+  setBroadcast: (v) => set((s) => ({ broadcast: typeof v === 'boolean' ? v : !s.broadcast })),
+
   reset: () => set({
     arenaActive: false, status: 'idle', message: '', winnerTeam: null, actors: {},
     playerId: null, enemyId: null, hitMarkerAt: 0, cameraMode: 'default',
     paused: false, elapsed: 0, remaining: 180, result: null, notices: [], replay: null, practice: null,
+    // Broadcast View is a per-match presentation choice, not a saved setting:
+    // leaving the arena always puts the normal player HUD back.
+    broadcast: false, ticker: [],
   }),
 }))
