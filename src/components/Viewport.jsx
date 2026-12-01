@@ -337,6 +337,7 @@ export default function Viewport() {
       if (usePlacement.getState().pending || useUiStore.getState().simActive) return true
       if (surfaceToolRef.current || sceneManager.transformControls?.axis) return false
       const bounds = canvas.getBoundingClientRect()
+      if (useUiStore.getState().holeToolActive && !e.shiftKey && pickHole(e, bounds, sceneManager.camera)) return false
       if (handlesManager.isAt(e, bounds) || wireManager.isInteractiveAt(e, bounds)) return false
       return !sceneManager.pickObject(e, bounds)
     }
@@ -574,14 +575,15 @@ export default function Viewport() {
       suppressClick.current = true   // releasing it is not a click on whatever is under the cursor
       return
     }
-    if (handlesRef.current?.(e, bounds)) { trackDragRef.current?.(); return }   // pressing a Tinkercad handle
-    // Hole tool: pressing a hole (waiting or already cut) can drag it over the surface.
+    // Hole tool: pressing a hole (waiting or already cut) can drag it over the
+    // surface. It wins over a handle drawn across the hole.
     const grabbed = ui.holeToolActive && !e.shiftKey && pickHole(e, bounds, sceneManager.camera)
     if (grabbed) {
       gesture.current = { kind: 'hole', pick: grabbed, x: e.clientX, y: e.clientY, active: false }
       trackDragRef.current?.()
       return
     }
+    if (handlesRef.current?.(e, bounds)) { trackDragRef.current?.(); return }   // pressing a Tinkercad handle
     const hit = sceneManager.pickObject(e, bounds)
     // Hole tool: a press on the model being cut places a hole; it must not slide the model.
     if (ui.holeToolActive && hit?.userData.id === ui.holeTargetId) return
@@ -605,7 +607,10 @@ export default function Viewport() {
       if (!g.active && Math.hypot(e.clientX - g.x, e.clientY - g.y) > DRAG_THRESHOLD_PX) {
         // A plain drag on empty space turned the view — the release must not deselect.
         if (g.kind === 'empty' && !g.shift) { gesture.current = null; suppressClick.current = true; return }
-        g.active = g.kind === 'part' ? beginSlide({ clientX: g.x, clientY: g.y }, bounds, g.id) : true
+        const from = { clientX: g.x, clientY: g.y }
+        g.active = g.kind === 'part' ? beginSlide(from, bounds, g.id)
+          : g.kind === 'hole' ? startHoleDrag(g.pick, from, bounds, sceneManager.camera)
+          : true
         if (!g.active) { gesture.current = null; suppressClick.current = true }   // e.g. a locked part: no move, and no stray re-select on release
       }
       if (g.active && g.kind === 'part') { updateSlide(e, bounds); return }

@@ -71,7 +71,8 @@ function unpack(o) {
 // Put the uncut model and its holes back in place of the cut result.
 function lift(cut, grabbed) {
   const { base, holes } = unpack(cut)
-  const baseId = crypto.randomUUID()
+  // Its own id again when free: an imported model's shape is looked up by it.
+  const baseId = scene().objects.some((o) => o.id === base.id) ? crypto.randomUUID() : base.id
   const copy = (o) => ({ ...JSON.parse(JSON.stringify(o)), id: crypto.randomUUID() })
   const model = { ...copy(base), id: baseId, name: cut.name, color: cut.color, material: cut.material, locked: cut.locked }
   const freed = holes.map((h) => ({ ...copy(h), holeFor: baseId }))
