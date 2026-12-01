@@ -3,6 +3,7 @@ import Icon, { ICON_NAMES } from './ui/Icon.jsx'
 // Library card glyph per shape type (inline SVG from the shared icon set).
 const GLYPH = { box: 'cube' }
 import MechanicalLibrary from './MechanicalLibrary.jsx'
+import CodeLibrary from './CodeLibrary.jsx'
 import { useRef, useState } from 'react'
 import { v4 as uuidv4 } from 'uuid'
 import { useSceneStore } from '../stores/sceneStore.js'
@@ -308,6 +309,9 @@ export default function AssetLibrary() {
           </div>
         )}
       </section>
+
+      {/* ── Code files imported from the C++ editor ───────────────────────── */}
+      <CodeLibrary />
     </div>
   )
 }

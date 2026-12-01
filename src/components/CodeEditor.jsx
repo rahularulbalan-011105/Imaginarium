@@ -3,6 +3,7 @@ import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { runSketch, stopSketch, onSketchOutput, getSketchOutput } from '../managers/sketchRunner.js'
 import CompilerOutput from './CompilerOutput.jsx'
+import CodeImport from './CodeImport.jsx'
 import { analyzeArduino } from '../utils/arduinoDiagnostics.js'
 import { LEGGED_TEMPLATES } from '../utils/leggedTemplates.js'
 import { L298N_EXAMPLE_SKETCH } from '../utils/l298n.js'
@@ -385,6 +386,8 @@ export default function CodeEditor({ full = false }) {
           </IdeRound>
         )}
 
+        {/* Opening an imported file clears the old report, as typing does. */}
+        <CodeImport onOpened={() => setDiag(null)} />
       </div>
 
       {/* File tab */}
