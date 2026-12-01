@@ -6,6 +6,11 @@ import * as THREE from 'three'
 import { create } from 'zustand'
 import { useSceneStore, selectedIdsOf } from '../stores/sceneStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
+import { useRigidStore } from '../stores/rigidStore.js'
+import { useSurfaceStore } from '../stores/surfaceStore.js'
+import { useJointStore } from '../stores/jointStore.js'
+import { useRobotStore } from '../stores/robotStore.js'
+import { useUiStore } from '../stores/uiStore.js'
 import { recordSnapshot } from './history/editorDispatch.js'
 import { objectManager } from './ObjectManager.js'
 import { loadCSG } from '../utils/csgLib.js'
@@ -110,6 +115,32 @@ export function deleteSelection() {
   for (const id of doomed) s.removeObject(id)
   s.clearSelection()
   recordSnapshot('Delete')
+}
+
+// ── Clear ────────────────────────────────────────────────────────────────────
+/**
+ * Remove the whole model at once: every part (hidden and locked ones too) with
+ * its wires, bonds, joints and attach points. The project, its code and the world
+ * settings stay. One undo step brings everything back.
+ */
+export function clearModel() {
+  if (!scene().objects.length) return false
+  // Open tools point at parts that are about to go.
+  const ui = useUiStore.getState()
+  ui.setSurfaceTool(false); ui.setHoleTool(false); ui.setSliceTool(false); ui.setExtrudeTool(false)
+  scene().clearScene()
+  scene().clearSelection()
+  const electronics = useElectronicsStore.getState()
+  electronics.clearAttachments()
+  electronics.setConnections({})
+  useRigidStore.getState().setBonds({})
+  useSurfaceStore.getState().setPatches({})
+  useSurfaceStore.getState().clearPatchSelection()
+  useJointStore.getState().setJoints({})
+  useRobotStore.getState().setBlueprints({})
+  dupChain = null
+  recordSnapshot('Clear model')
+  return true
 }
 
 // ── Group / Ungroup (CSG: solids join, holes cut) ────────────────────────────
