@@ -48,8 +48,10 @@ export const PART_BLOCKS = [
     tooltip: 'Continuous-rotation servo: -100 (full backwards) … 0 (stop) … 100 (full forwards).' },
   { type: 'part_gripper', message0: 'claw on pin %1 %2', args0: [pin('PIN', 9), { type: 'field_dropdown', name: 'STATE', options: [['open', 'OPEN'], ['close', 'CLOSE']] }], ...stmt, colour: C.servo,
     tooltip: 'Opens or closes the servo claw (gripper).' },
-  { type: 'part_pca_servo', message0: 'PCA9685 servo channel %1 angle %2', args0: [{ type: 'field_number', name: 'CH', value: 0, min: 0, max: 15, precision: 1 }, num('ANGLE')], ...stmt, colour: C.servo,
-    tooltip: 'Moves a servo plugged into the 16-channel PCA9685 board (channel 0–15) to 0–180°.' },
+  { type: 'part_pca_servo', message0: 'PCA9685 %1 servo channel %2 angle %3', args0: [
+      { type: 'field_dropdown', name: 'ADDR', options: [['0x40', '0x40'], ['0x41', '0x41'], ['0x42', '0x42'], ['0x43', '0x43'], ['0x44', '0x44'], ['0x45', '0x45'], ['0x46', '0x46'], ['0x47', '0x47']] },
+      { type: 'field_number', name: 'CH', value: 0, min: 0, max: 15, precision: 1 }, num('ANGLE')], ...stmt, colour: C.servo,
+    tooltip: 'Moves a servo plugged into a 16-channel PCA9685 board (channel 0–15) to 0–180°. Pick the board’s I2C address (0x40 unless you changed its jumpers).' },
 
   // Sensors ──────────────────────────────────────────────────────────────────
   { type: 'part_ultrasonic_cm', message0: 'distance (cm)  TRIG %1  ECHO %2', args0: [pin('TRIG', 9), pin('ECHO', 10)], output: 'Number', inputsInline: true, colour: C.sensor,
@@ -141,13 +143,17 @@ G['part_gripper'] = (b, gen) => {
 }
 G['part_pca_servo'] = (b, gen) => {
   gen.includes_.add('<Wire.h>'); gen.includes_.add('<Adafruit_PWMServoDriver.h>')
-  def(gen, 'pca', `Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver();   // address 0x40
-bool pcaReady = false;
-void pcaServo(int channel, int angle) {
-  if (!pcaReady) { pwm.begin(); pwm.setPWMFreq(50); pcaReady = true; }
-  pwm.setPWM(channel, 0, map(constrain(angle, 0, 180), 0, 180, 110, 500));
+  // 0x40 keeps the original names; another address gets its own board object + helper.
+  const addr = b.getFieldValue('ADDR') || '0x40'
+  const sfx = addr === '0x40' ? '' : '_' + addr.slice(2)
+  def(gen, 'pca' + sfx, `Adafruit_PWMServoDriver pwm${sfx} = Adafruit_PWMServoDriver(${addr});   // address ${addr}
+bool pcaReady${sfx} = false;
+void pcaServo${sfx}(int channel, int angle) {
+  if (!pcaReady${sfx}) { pwm${sfx}.begin(); pwm${sfx}.setPWMFreq(50); pcaReady${sfx} = true; }
+  pwm${sfx}.setPWM(channel, 0, map(constrain(angle, 0, 180), 0, 180, 110, 500));
 }`)
-  return `pcaServo(${b.getFieldValue('CH')}, ${v(gen, b, 'ANGLE')});\n`
+  return `pcaServo${sfx}(${b.getFieldValue('CH')}, ${v(gen, b, 'ANGLE')});
+`
 }
 
 G['part_ultrasonic_cm'] = (b, gen) => {
@@ -169,9 +175,10 @@ G['part_imu_tilt'] = (b, gen) => {
 // Tilt in degrees: axis 0 = roll, 1 = pitch, 2 = yaw.
 float readTilt(int axis) {
   imu.update();
-  if (axis == 0) return imu.getRoll();
-  if (axis == 1) return imu.getPitch();
-  return imu.getYaw();
+  // The IMU reports radians; the block promises degrees.
+  if (axis == 0) return imu.getRoll() * 57.2958;
+  if (axis == 1) return imu.getPitch() * 57.2958;
+  return imu.getYaw() * 57.2958;
 }`)
   return [`readTilt(${{ Roll: 0, Pitch: 1, Yaw: 2 }[b.getFieldValue('AXIS')]})`, Order.ATOMIC]
 }
