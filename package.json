@@ -18,6 +18,7 @@
     "test:watch": "vitest",
     "check:bundle": "node tools/check-bundle.mjs",
     "optimize:models": "node tools/optimize-models.mjs",
+    "test:dashboard": "node tools/parts-dashboard.mjs",
     "mcp": "node tools/mcp/constructa-mcp.mjs",
     "test:mcp": "node tools/mcp/selftest.mjs"
   },

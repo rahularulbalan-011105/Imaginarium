@@ -3,6 +3,7 @@ import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { patchManager } from '../managers/PatchManager.js'
+import { useToolsStore } from '../stores/toolsStore.js'
 import { showAttachToast, hideAttachToast } from '../managers/attach.js'
 import TrixIcon, { TRIX } from './ui/TrixIcon.jsx'
 import ToolPopover from './ui/ToolPopover.jsx'
@@ -15,7 +16,7 @@ import { askConfirm } from './ui/dialog.jsx'
 // (Tinkercad-style: one quiet row of icon buttons, grouped by hairlines, names
 // in tooltips). It holds only the tools used constantly while modeling:
 //
-//   Select (Tinkercad handles) · Move · Rotate · Scale | Attach · Extrude · Slice | Snap ▾
+//   Select (Tinkercad handles) · Move · Rotate · Scale | Attach · Extrude · Slice · Hole | Workplane · Ruler · Note | Clear | Snap ▾
 //   (the Snap menu holds move/turn snap steps, guides, center lines, grid, axes and tool names)
 //
 // PRESENTATION ONLY: every control calls the same store action it always did.
@@ -46,6 +47,36 @@ function Tool({ icon, label, color, onClick, title, active, dataTour, badge, set
       {labels && <span className="trix-tool-label">{label}</span>}
       {badge != null && <span className="trix-badge">{badge}</span>}
     </button>
+  )
+}
+
+// Workplane / Ruler / Note: each arms a one-click pick in the viewport
+// (Viewport.handleClick). A second click on an armed tool disarms it; a set
+// workplane or ruler shows a small reset badge.
+function DesignTools({ labels }) {
+  const pickMode = useToolsStore(s => s.pickMode)
+  const workplane = useToolsStore(s => s.workplane)
+  const ruler = useToolsStore(s => s.ruler)
+  const setPickMode = useToolsStore(s => s.setPickMode)
+  const setWorkplane = useToolsStore(s => s.setWorkplane)
+  const setRuler = useToolsStore(s => s.setRuler)
+  return (
+    <>
+      <Tool icon="layers" label="Workplane" labels={labels} color={TRIX.orange} active={pickMode === 'workplane' || !!workplane} dataTour="tool-workplane"
+        onClick={() => (workplane && pickMode !== 'workplane' ? setWorkplane(null) : setPickMode('workplane'))}
+        badge={workplane ? '×' : null}
+        title={workplane ? 'Workplane is on a face: click to put it back on the floor'
+          : pickMode === 'workplane' ? 'Click any face to put the workplane on it (Esc to cancel)'
+          : 'Workplane: click, then click a face. New shapes are created on that face'} />
+      <Tool icon="sliders" label="Ruler" labels={labels} color={TRIX.orange} active={pickMode === 'ruler' || !!ruler} dataTour="tool-ruler"
+        onClick={() => (ruler && pickMode !== 'ruler' ? setRuler(null) : setPickMode('ruler'))}
+        badge={ruler ? '×' : null}
+        title={ruler ? 'Remove the ruler' : pickMode === 'ruler' ? 'Click where the ruler should start'
+          : 'Ruler: place it, then select an object to read and type exact positions and sizes'} />
+      <Tool icon="edit" label="Note" labels={labels} color={TRIX.orange} active={pickMode === 'note'} dataTour="tool-note"
+        onClick={() => setPickMode('note')}
+        title={pickMode === 'note' ? 'Click where the note should be pinned' : 'Note: pin a text note to a spot in the design'} />
+    </>
   )
 }
 
@@ -152,6 +183,8 @@ function ViewportToolbox() {
       <Tool icon="hole" label="Hole" labels={labels} color={TRIX.pink} active={holeToolActive} dataTour="tool-hole"
         onClick={() => { patchManager.clearExtrudeHover(); toggleHoleTool() }}
         title={holeToolActive ? 'Close the hole tool' : 'Hole: select a model, then click on it to cut holes'} />
+      <Sep />
+      <DesignTools labels={labels} />
       <Sep />
       <Tool icon="trash" label="Clear" labels={labels} color={TRIX.red} dataTour="tool-clear" onClick={handleClear}
         disabled={!partCount || simActive} title="Clear: remove the whole model at once" />

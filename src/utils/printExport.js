@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { STLExporter } from 'three/addons/exporters/STLExporter.js'
 import { objectManager } from '../managers/ObjectManager.js'
+import { ELECTRONICS_TYPES } from './elecTypes.js'
 import { loadCSG } from './csgLib.js'
 import { cutHoles } from './holeCut.js'
 import { watertightOf } from './sealSeams.js'
@@ -9,12 +10,12 @@ import { extractGeometry } from './csg.js'
 // 1 scene unit = 1 cm = 10 mm (matches SCENE_TO_M in EnvironmentConfig).
 export const MM_PER_UNIT = 10
 
-const ELECTRONICS = new Set(['arduino', 'subo', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'ir_sensor', 'ultrasonic', 'buzzer', 'oled', 'tft28', 'gas_sensor', 'l298n', 'stepper', 'uln2003', 'servo_cr', 'motor_enc', 'pca9685', 'gripper'])
+const ELECTRONICS = ELECTRONICS_TYPES   // utils/elecTypes.js (the old copy missed esp32, pca9685, gripper, colour/LDR/DHT11)
 
 // Objects worth sending to a 3D printer (skip boards/sensors/motors).
 export function printableObjects(objects) {
-  // A hole is empty space, never something to print (exportSTL cuts it out).
-  return objects.filter(o => o.visible !== false && !o.isHole && !ELECTRONICS.has(o.type))
+  // Notes are annotations and holes are empty space (exportSTL cuts them out): never printed.
+  return objects.filter(o => o.visible !== false && !o.isHole && !ELECTRONICS.has(o.type) && o.type !== 'note')
 }
 
 // World-space clone of every leaf mesh under an object3d, as plain Mesh nodes.
