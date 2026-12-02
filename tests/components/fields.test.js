@@ -22,12 +22,15 @@ describe('printed mats', () => {
   it('the figure 8 crosses itself in the middle', () => {
     expect(inkAt(FIELDS['line-figure8'], 0, 0)).toBe('black')
   })
-  it('sumo ring: black inside, a white edge, dark beyond', () => {
+  it('sumo ring: light grey inside, a black edge, white beyond', () => {
     const f = FIELDS.sumo
-    expect(inkAt(f, 20, 0)).toBe('black')
-    expect(inkAt(f, 37.2, 0)).toBe('white')
-    expect(reflectanceAt(f, 37.2, 0)).toBeGreaterThan(BLACK_BELOW)
-    expect(inkAt(f, 45, 0)).toBe('dark')
+    expect(inkAt(f, 20, 0)).toBe('floor')
+    expect(reflectanceAt(f, 20, 0)).toBeGreaterThan(BLACK_BELOW)
+    expect(inkAt(f, 37.2, 0)).toBe('black')
+    expect(reflectanceAt(f, 37.2, 0)).toBeLessThan(BLACK_BELOW)
+    expect(inkAt(f, 45, 0)).toBe('white')
+    // the start lines must not read as the edge
+    expect(reflectanceAt(f, 5, 0)).toBeGreaterThan(BLACK_BELOW)
   })
   it('off the mat there is no reading (the plain floor takes over)', () => {
     expect(inkAt(FIELDS['line-oval'], 100, 0)).toBeNull()

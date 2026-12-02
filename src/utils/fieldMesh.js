@@ -28,10 +28,14 @@ export function createFieldGroup(obj) {
   // The camera spans 0.01 … 10 000 units, so from a distance the mat, its slab
   // and the floor grid are too close in depth to tell apart — polygon offset
   // pulls the mat forward so it always wins (no stripes, no grid showing through).
+  // UNLIT: a printed mat should look like its print on every machine. A lit
+  // (Lambert) mat came out grey even at best, and on some GPUs the shadow
+  // pass turned most of it black (users saw dark mats). toneMapped: false so
+  // the ACES curve doesn't grey the white either. No fog: a big mat would
+  // fade at a distance.
   const mat = new THREE.Mesh(matGeometry(field),
-    new THREE.MeshLambertMaterial({ map: tex, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }))   // matte paper; no fog: a big mat would fade to grey at a distance
+    new THREE.MeshBasicMaterial({ map: tex, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }))
   mat.position.y = MAT_TOP
-  mat.receiveShadow = true
   mat.userData.fieldMat = true
   const slab = new THREE.Mesh(new THREE.BoxGeometry(field.w, MAT_TOP * 0.5, field.d), new THREE.MeshStandardMaterial({ color: 0x8a8f98, roughness: 0.9 }))
   slab.position.y = MAT_TOP * 0.25          // its top well under the mat

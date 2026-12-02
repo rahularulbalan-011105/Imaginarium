@@ -210,15 +210,15 @@ export const FIELDS = {
     hint: 'Right-hand rule: at each cell turn right if you can, else go straight, else turn left — until the floor is red.',
   },
   sumo: {
-    label: 'Sumo ring', group: 'Sumo', w: 100, d: 100, mat: 'dark',
+    label: 'Sumo ring', group: 'Sumo', w: 100, d: 100, mat: 'white',
     paints: [
-      { kind: 'disc', x: 0, z: 0, r: 38.5, ink: 'black' },             // 77 cm dohyo
-      { kind: 'ring', x: 0, z: 0, r0: 36, r1: 38.5, ink: 'white' },    // 2.5 cm white edge
-      { kind: 'rect', x: -5, z: 0, w: 1, d: 10, ink: 'brown' },        // start lines (shikiri)
-      { kind: 'rect', x: 5, z: 0, w: 1, d: 10, ink: 'brown' },
+      { kind: 'disc', x: 0, z: 0, r: 38.5, ink: 'floor' },             // 77 cm dohyo, light grey
+      { kind: 'ring', x: 0, z: 0, r0: 36, r1: 38.5, ink: 'black' },    // 2.5 cm black edge
+      { kind: 'rect', x: -5, z: 0, w: 1, d: 10, ink: 'grey' },         // start lines (shikiri): pale, never read as the edge
+      { kind: 'rect', x: 5, z: 0, w: 1, d: 10, ink: 'grey' },
     ],
     walls: [], start: { x: 0, z: -18 },
-    hint: 'Downward IR sensors see the white edge (LOW) — back off before you fall out.',
+    hint: 'Downward IR sensors see the black edge (HIGH) — back off before you fall out.',
   },
   'color-sort': {
     label: 'Colour patches', group: 'Colour & light', w: 90, d: 110, mat: 'white',
@@ -508,7 +508,7 @@ void loop() {
 `
 
 export const SUMO_EDGE_SKETCH = `// Sumo: stay in the ring. Two IR modules facing the floor at the front corners.
-// The ring is black with a white edge: a line sensor reads LOW over white.
+// The ring is light grey with a black edge: a line sensor reads HIGH over black.
 // Wiring: left IR OUT -> D2, right IR OUT -> D3 (VCC -> 5V, GND -> GND)
 //         left motor TERM_A -> D5, TERM_B -> D6; right motor TERM_A -> D9, TERM_B -> D10
 const int EDGE_L = 2, EDGE_R = 3;
@@ -527,10 +527,10 @@ void setup() {
 
 void loop() {
   int l = digitalRead(EDGE_L), r = digitalRead(EDGE_R);
-  if (l == LOW || r == LOW) {             // white edge under a front corner
-    Serial.println(l == LOW ? "edge on the left - backing off" : "edge on the right - backing off");
+  if (l == HIGH || r == HIGH) {           // black edge under a front corner
+    Serial.println(l == HIGH ? "edge on the left - backing off" : "edge on the right - backing off");
     go(-200, -200); delay(700);
-    if (l == LOW) go(200, -200);          // spin away from the edge
+    if (l == HIGH) go(200, -200);         // spin away from the edge
     else          go(-200, 200);
     delay(900);
   } else {
