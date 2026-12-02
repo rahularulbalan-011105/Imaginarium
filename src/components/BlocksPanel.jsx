@@ -94,9 +94,10 @@ export default function BlocksPanel({ workspace = false }) {
       // Blockly's default sounds load from blockly-demo.appspot.com, which the
       // app's CSP (media-src 'self') blocks — a console error on every drag.
       sounds: false,
-      // Scrollbars OFF — pan by dragging empty canvas, zoom with wheel/controls.
-      // (Their stale-track artifacts don't play well inside a resizable panel.)
-      move: { scrollbars: false, drag: true, wheel: true },
+      // Scroll bars on (right + bottom) so a long program can be reached and edited end to end.
+      // Also: drag empty canvas to pan, mouse wheel scrolls, Ctrl + wheel / the zoom buttons zoom.
+      // The refit() below re-measures the bars whenever the panel is resized.
+      move: { scrollbars: { horizontal: true, vertical: true }, drag: true, wheel: true },
       zoom: { controls: false, wheel: true, startScale: BASE_SCALE, maxScale: 1.8, minScale: 0.4, scaleSpeed: 1.15 },
     })
     wsRef.current = ws
