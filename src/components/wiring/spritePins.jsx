@@ -7,6 +7,8 @@
 //
 // `aspect` = sprite width / height, so the card keeps the model's true proportions (no stretching).
 
+import { PHYS_CM, PX_PER_CM } from './physical.jsx'
+
 const P = 0.0338                                    // Arduino header pitch (2.54 mm) as a fraction of board length
 const dx = (n) => (n <= 7 ? 0.924 - n * P : 0.924 - 7 * P - 1.6 * P - (n - 8) * P)   // D0 … D13 along the top header
 const arduino = () => {
@@ -37,7 +39,9 @@ export const SPRITE_PINS = {
   ultrasonic: { aspect: 360 / 209, silk: true, pins: row(['VCC', 'TRIG', 'ECHO', 'GND'], [0.409, 0.467, 0.521, 0.58], 0.705) },
   oled:       { aspect: 214 / 216, pins: row(['GND', 'VCC', 'SCL', 'SDA'], [0.361, 0.453, 0.544, 0.632], 0.045) },
   gas_sensor: { aspect: 134 / 256, pins: row(['VCC', 'GND', 'DO', 'AO'], [0.311, 0.428, 0.572, 0.692], 0.78) },
-  ir_sensor:  { aspect: 73 / 248,  pins: row(['OUT', 'GND', 'VCC'], [0.242, 0.457, 0.63], 0.785) },
+  // Keep the IR silk markings visible, but stagger the wiring labels so the
+  // closely spaced header pins remain easy to identify at the sensor's true size.
+  ir_sensor:  { aspect: 73 / 248, pins: row(['OUT', 'GND', 'VCC'], [0.242, 0.457, 0.63], 0.785) },
   dht11:      { aspect: 112 / 224, pins: row(['VCC', 'GND', 'DATA'], [0.31, 0.476, 0.65], 0.755) },
   motor_dc:   { aspect: 280 / 148, pins: { TERM_A: [0.14, 0.25], TERM_B: [0.14, 0.74] } },
   l298n:      { aspect: 260 / 259, pins: {} },       // terminals keep their (already correct) fractions; only the card's aspect changes
@@ -51,12 +55,15 @@ export const SPRITE_PINS = {
 export function applySpritePins(shape, type) {
   const spec = SPRITE_PINS[type]
   if (!spec) return shape
-  const w = shape.w, h = Math.round(w / spec.aspect)
+  const cm = PHYS_CM[type]                                  // true size → the card (one px/cm for every part)
+  const w = cm ? cm[0] * PX_PER_CM : shape.w, h = cm ? cm[1] * PX_PER_CM : Math.round(shape.w / spec.aspect)
   const pins = shape.pins.map((q) => {
     const f = spec.pins[q.pin]
     const silk = q.silk || spec.silk || (spec.silkRe && spec.silkRe.test(q.pin))     // the model prints its own labels / pitch is tight
     if (!f) return { ...q, silk, x: (q.x / shape.w) * w, y: (q.y / shape.h) * h }
     return { ...q, silk, x: f[0] * w, y: f[1] * h }
   })
-  return { ...shape, h, pins }
+  // the hand-drawn fallback art is stretched onto the same card, so it never mismatches the terminals
+  const art = <g transform={`scale(${w / shape.w} ${h / shape.h})`}>{shape.art}</g>
+  return { ...shape, w, h, pins, art }
 }

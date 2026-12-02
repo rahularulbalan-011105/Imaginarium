@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { SPRITE_PINS, applySpritePins } from '../../src/components/wiring/spritePins.js'
+import { SPRITE_PINS, applySpritePins } from '../../src/components/wiring/spritePins.jsx'
 import { shapeOf } from '../../src/components/WiringWorkbench.jsx'
 import { PIN_DEFS } from '../../src/utils/wiring.js'
 

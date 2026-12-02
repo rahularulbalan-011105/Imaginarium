@@ -5,8 +5,9 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
-export const SPRITE_PPC = 200     // pixels per scene unit (1 unit = 1 cm): an Uno is ~7 cm → ~1360 px, sharp even at the Workbench's 300 % zoom
+export const SPRITE_PPC = 320     // higher-resolution source keeps fine sensor details crisp when zoomed in
 const MAX_SPRITE_PX = 3200        // keep any one sprite inside typical GPU/canvas limits
+const SPRITE_PPC_BY_TYPE = { ultrasonic: 600 }
 
 let _r = null, _env = null
 function renderer() {
@@ -145,7 +146,7 @@ export function getSprite(type) {
     try {
       await ensureModels([modelKeyOf(type)])
       const g = orientForTop(EF[v.fn](), { up: v.up, yaw: v.yaw })
-      const s = renderTopDown(g)
+      const s = renderTopDown(g, { ppc: SPRITE_PPC_BY_TYPE[type] ?? SPRITE_PPC })
       _cache.set(type, s)
       return s
     } catch (e) {

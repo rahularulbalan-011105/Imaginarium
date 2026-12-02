@@ -12,7 +12,8 @@ import { ESP32_PINS } from '../utils/esp32Board.js'
 import { ArtDefs, microbitShape, arduinoShape, suboShape, servoShape, motorShape, ledShape, moduleShape, breadboardShape, resistorShape, pushbuttonShape, potentiometerShape, capacitorShape, diodeShape, transistorShape, batteryShape, slideswitchShape, fmtOhms, fmtFarads } from './wiring/componentArt.jsx'
 import { CATEGORIES } from './ElectronicsLibrary.jsx'
 import { SPRITE_VIEW, getSprite } from './wiring/spriteRenderer.js'
-import { applySpritePins } from './wiring/spritePins.js'
+import { applySpritePins } from './wiring/spritePins.jsx'
+import { PHYS_K, scaleShape, minPinGap } from './wiring/physical.jsx'
 import { ensureModels, isModelLoaded, hasModel, modelKeyOf } from '../utils/modelLoader.js'
 import { variantOverrides } from '../utils/componentVariants.js'
 import { duplicateSelection, deleteSelection } from '../managers/editActions.js'
@@ -247,7 +248,11 @@ const SHAPES = {
 // module art (which is how the ESP32 first appeared: one blue box, 30 pins on
 // a single edge).
 // `sprite` = use the measured 3D-model layout (card proportions + terminal positions). It applies from the first frame, so the card never jumps when the render arrives; only a failed render (`null`) reverts to the hand-drawn layout.
-export function shapeOf(type, obj, sprite = false) { const sh = baseShapeOf(type, obj); return sprite ? applySpritePins(sh, type) : sh }
+export function shapeOf(type, obj, sprite = false) {
+  const sh = baseShapeOf(type, obj)
+  const laid = sprite ? applySpritePins(sh, type) : sh
+  return laid === sh && PHYS_K[type] ? scaleShape(sh, PHYS_K[type]) : laid        // real size: sprite parts by cm table, SVG parts by factor
+}
 function baseShapeOf(type, obj) {
   if (type === 'breadboard') return breadboardShape()
   if (type === 'resistor') return resistorShape(obj?.resistance ?? 220)
@@ -288,6 +293,8 @@ function rotateShape(s, r) {
   }
   return { ...s, w, h, pins, rot: r, w0: s.w, h0: s.h }
 }
+// terminal dot size: 13 px normally, smaller where the real pitch is tight (so neighbours stay individually clickable)
+const withDot = (s) => ({ ...s, dot: s.pins.length > 60 ? 9 : Math.max(7, Math.min(13, minPinGap(s.pins) * 0.88)) })
 const rotTransform = (s) => {
   const r = s.rot ?? 0
   return r === 1 ? `translate(${s.h0} 0) rotate(90)` : r === 2 ? `translate(${s.w0} ${s.h0}) rotate(180)` : r === 3 ? `translate(0 ${s.w0}) rotate(270)` : undefined
@@ -346,7 +353,7 @@ export default function WiringWorkbench({ onClose, embedded = false }) {
     }
   }, [comps])   // eslint-disable-line react-hooks/exhaustive-deps
   const [rots, setRots] = useState(() => Object.fromEntries(savedRot))
-  const shapes = useMemo(() => Object.fromEntries(comps.map(c => [c.id, rotateShape(shapeOf(c.type, c, sprites[c.type] !== null), rots[c.id] ?? 0)])), [comps, rots, sprites])
+  const shapes = useMemo(() => Object.fromEntries(comps.map(c => [c.id, withDot(rotateShape(shapeOf(c.type, c, sprites[c.type] !== null), rots[c.id] ?? 0))])), [comps, rots, sprites])
   const selfOk = (id) => compById[id]?.type === 'breadboard'
   const compById = useMemo(() => Object.fromEntries(comps.map(c => [c.id, c])), [comps])
 
@@ -889,7 +896,7 @@ export default function WiringWorkbench({ onClose, embedded = false }) {
                         aria-label={`${c.name} pin ${label ?? pin}`}
                         className="absolute rounded-full transition-transform"
                         style={{
-                          left: LABEL_PAD + x - 6.5, top: LABEL_PAD + y - 6.5, width: 13, height: 13, zIndex: 3,
+                          left: LABEL_PAD + x - s.dot / 2, top: LABEL_PAD + y - s.dot / 2, width: s.dot, height: s.dot, zIndex: 3,
                           background: bad && hot ? '#ef4444' : hot ? '#22c55e' : ROLE_DOT[role],
                           border: `2px solid ${linked ? '#0f172a' : '#fff'}`,
                           cursor: bad ? 'not-allowed' : 'crosshair',
@@ -901,10 +908,10 @@ export default function WiringWorkbench({ onClose, embedded = false }) {
                             : '0 1px 3px rgb(0 0 0 / 0.35)',
                         }}
                       />
-                      {!silk && <span className="absolute text-[8.5px] font-mono font-semibold pointer-events-none whitespace-nowrap"
+                  {!silk && <span className={`absolute ${c.type === 'ir_sensor' ? 'text-[6px] font-sans' : 'text-[8.5px] font-mono'} font-semibold pointer-events-none whitespace-nowrap${c.type === 'ir_sensor' ? ' rounded bg-white/90 px-px' : ''}`}
                         style={{
-                          left: LABEL_PAD + x + lx, top: LABEL_PAD + y + ly,
-                          transform: side === 'left' ? 'translate(-100%, -50%)' : side === 'right' ? 'translate(0, -50%)' : 'translate(-50%, -50%)',
+                          left: LABEL_PAD + x + lx + (c.type === 'ir_sensor' ? ({ OUT: -3, GND: 0, VCC: 3 }[pin] ?? 0) : 0), top: LABEL_PAD + y + ly,
+                          transform: `${side === 'left' ? 'translate(-100%, -50%)' : side === 'right' ? 'translate(0, -50%)' : 'translate(-50%, -50%)'}${c.type === 'ir_sensor' ? ' scaleX(.78)' : ''}`,
                           color: INK.label,
                         }}>
                         {label ?? pin}

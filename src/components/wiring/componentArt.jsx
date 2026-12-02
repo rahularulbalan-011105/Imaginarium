@@ -7,7 +7,7 @@
 // Pin NAMES come from PIN_DEFS (utils/wiring.js) and never change here — only
 // their drawn position — so simulation, code and the pin list are unaffected.
 import { PIN_DEFS } from '../../utils/wiring.js'
-import { SPRITE_PINS } from './spritePins.js'
+import { SPRITE_PINS } from './spritePins.jsx'
 
 // Gradients shared by every part (rendered once by <ArtDefs/>).
 export function ArtDefs() {
@@ -291,15 +291,15 @@ export function motorShape(type) {
 // ─────────────────────────── 5 mm LED ─────────────────────────────────────
 export function ledShape() {
   const w = 92, h = 118
-  const pins = [{ pin: 'ANODE', x: w * 0.25, y: h, side: 'bottom' }, { pin: 'CATHODE', x: w * 0.75, y: h, side: 'bottom' }]
+  const pins = [{ pin: 'ANODE', x: w * 0.36, y: h, side: 'bottom' }, { pin: 'CATHODE', x: w * 0.64, y: h, side: 'bottom' }]
   const art = (
     <>
-      <path d={`M${w * 0.25} ${h} V 86 L ${w * 0.25} 70`} stroke="#b8bfc7" strokeWidth="3" fill="none" strokeLinecap="round" />
-      <path d={`M${w * 0.75} ${h} V 96 L ${w * 0.75} 70`} stroke="#b8bfc7" strokeWidth="3" fill="none" strokeLinecap="round" />
+      <path d={`M${w * 0.36} ${h} V 86 L ${w * 0.36} 70`} stroke="#b8bfc7" strokeWidth="3" fill="none" strokeLinecap="round" />
+      <path d={`M${w * 0.64} ${h} V 96 L ${w * 0.64} 70`} stroke="#b8bfc7" strokeWidth="3" fill="none" strokeLinecap="round" />
       <path d={`M${w * 0.2} 58 V 32 a${w * 0.28} ${w * 0.28} 0 0 1 ${w * 0.56} 0 V 58 Z`} fill="url(#gLedRed)" stroke="rgb(0 0 0 / 0.3)" strokeWidth="1.5" />
       <rect x={w * 0.14} y="56" width={w * 0.72} height="10" rx="3" fill="#dc2626" stroke="rgb(0 0 0 / 0.3)" />
       <path d={`M${w * 0.32} 28 q4 -9 12 -7`} stroke="#fff" strokeOpacity="0.75" strokeWidth="3.5" fill="none" strokeLinecap="round" />
-      <Silk x={w * 0.25 - 8} y={h - 22} fontSize="10" fontWeight="800" fill="#334155">+</Silk>
+      <Silk x={w * 0.36 - 8} y={h - 22} fontSize="10" fontWeight="800" fill="#334155">+</Silk>
     </>
   )
   return { w, h, title: 'LED', pins, art }
@@ -529,7 +529,7 @@ export function diodeShape() {
 
 export function transistorShape() {
   const w = 76, h = 118
-  const pins = edge(['C', 'B', 'E'], 'bottom', w, h, 0.25, 0.75)
+  const pins = edge(['C', 'B', 'E'], 'bottom', w, h, 0.09, 0.91)      // 2.54 mm pitch at the part's real scale
   const art = (
     <>
       {pins.map(q => <line key={q.pin} x1={q.x} y1="64" x2={q.x} y2={h} stroke="#b4bac2" strokeWidth="3" strokeLinecap="round" />)}
