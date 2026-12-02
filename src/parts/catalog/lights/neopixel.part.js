@@ -29,7 +29,13 @@ function led5050(g, i, x, y, z, rotY = 0) {
   const body = box(0.5, 0.16, 0.5, mat(0xf4f4f0, { rough: 0.5 }), x, y + 0.08, z)
   body.rotation.y = rotY
   g.add(body)
-  const lens = cyl(0.19, 0.012, mat(0xfafaf5, { rough: 0.25, emissive: 0x000000, opacity: 0.95 }), { seg: 20 })
+  // Keep RGB dies visibly colored in the parts library thumbnail. A pure white
+  // unlit lens disappears against the white library background, especially on
+  // the narrow strips. The small emissive lift reads as a powered-off lens
+  // without relying on simulation state.
+  const ledColors = [0xff3030, 0x36e070, 0x378bff, 0xffc83d, 0xe14dff, 0x35dddf]
+  const ledColor = ledColors[i % ledColors.length]
+  const lens = cyl(0.19, 0.012, mat(ledColor, { rough: 0.25, emissive: ledColor, opacity: 0.95 }), { seg: 20 })
   lens.name = `px_${i}`
   g.add(at(lens, x, y + 0.166, z))
 }
@@ -384,7 +390,9 @@ function strip(n) {
     pins: padPins([[padX, -0.3], [padX, 0.3], [padX, 0], [endX, 0]], y),
     build() {
       const g = new Group()
-      g.add(box(L, y, 1.0, mat(0xf2f2f2, { rough: 0.6 }), 0, y / 2, 0))
+      // Dark flexible PCB gives the 10 mm strip a clear silhouette on the
+      // white card background and matches common black/green WS2812 strips.
+      g.add(box(L, y, 1.0, mat(0x145232, { rough: 0.6 }), 0, y / 2, 0))
       for (let i = 0; i < n; i++) led5050(g, i, -L / 2 + PITCH60 * (i + 0.5), y, 0)
       for (const [x, z] of [[padX, -0.3], [padX, 0.3], [padX, 0], [endX, 0], [endX, -0.3], [endX, 0.3]]) g.add(box(0.2, 0.01, 0.18, TIN(), x, y + 0.005, z))
       return g

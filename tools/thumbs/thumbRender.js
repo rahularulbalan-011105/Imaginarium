@@ -5,6 +5,7 @@
 // the app.
 import * as THREE from 'three'
 import * as F from '../../src/utils/electronicsFactory.js'
+import { COMPONENT_VARIANTS } from '../../src/utils/componentVariants.js'
 import { ensureModels, cloneModel, modelKeyOf } from '../../src/utils/modelLoader.js'
 import { createGeometry, createMaterial } from '../../src/utils/geometryFactory.js'
 import { SHAPE_COLORS } from '../../src/utils/shapeColors.js'
@@ -22,6 +23,26 @@ const BUILDERS = {
   motor_enc: F.createEncoderMotorGroup, servo_cr: F.createContinuousServoGroup, gripper: F.createGripperGroup,
   stepper: F.createStepperGroup, led: () => F.createLEDGroup('#ef4444'), buzzer: F.createBuzzerGroup,
   l298n: F.createL298NGroup, pca9685: F.createPca9685Group, uln2003: F.createUln2003Group,
+}
+// Variant cards must show their own model and scale. This mirrors the models
+// and size overrides used when each variant is placed in the scene.
+for (const variant of Object.keys(COMPONENT_VARIANTS)) {
+  const def = COMPONENT_VARIANTS[variant]
+  if (['n20', 'n20_enc', 'metal_gear', 'metal_gear_enc'].includes(variant)) {
+    BUILDERS[variant] = () => F.createGearMotorGroup(variant)
+  } else {
+    BUILDERS[variant] = () => {
+      const group = variant.includes('servo') || ['sg90', 'mg996r', 'ds3218', 'ds3235', 'fs90r'].includes(variant)
+        ? (def.base === 'servo_cr' ? F.createContinuousServoGroup() : F.createServoGroup())
+        : variant.endsWith('_enc') ? F.createEncoderMotorGroup() : F.createMotorBOGroup()
+      const s = def.scale ?? 1
+      group.scale.setScalar(s)
+      return group
+    }
+  }
+}
+for (const type of ['pir_sensor', 'flame_sensor', 'soil_moisture', 'rain_sensor', 'sound_sensor', 'touch_sensor', 'bmp280', 'accelerometer', 'gyroscope', 'hall_sensor']) {
+  BUILDERS[type] = () => F.createModuleSensorGroup(type)
 }
 const SHAPES = ['box', 'cylinder', 'sphere', 'cone', 'rectprism', 'torus', 'capsule', 'tetrahedron', 'octahedron', 'dodecahedron', 'prism', 'hexagon', 'pyramid', 'pentpyramid', 'plane']
 for (const t of SHAPES) BUILDERS['shape_' + t] = () => {
@@ -43,10 +64,29 @@ Object.assign(BUILDERS, {
   mech_star: () => new THREE.Mesh(createGeometry('star'), createMaterial(MECH_GREY, 'metallic')),
 })
 const WEAPONS = ['weapon_autocannon', 'weapon_shotgun', 'weapon_rocket', 'weapon_flame']
+// These catalog entries intentionally share a physical model (size/behavior
+// variants, or the same MPU6050 board). Use different true three-quarter views
+// so the picker does not repeat the exact same thumbnail for each entry.
+const VIEW_DIRECTIONS = {
+  sg90: [1, 0.85, -1.25], mg996r: [-1, 0.95, 1.2],
+  ds3218: [1, 1.0, 1.0], ds3235: [-1, 0.8, -1.2], fs90r: [-1, 0.9, 1.25],
+  accelerometer: [-1, 0.9, 1.25], gyroscope: [1, 0.9, -1.25],
+  neopixel_strip_4: [0, 1.2, 1], neopixel_strip_20: [0, 1.2, 1],
+}
 
 export async function renderThumbs(size = 160, only = null) {
+  // Every catalogue component has a procedural Three.js model. Render those
+  // models into the same image set as the built-in electronics so every card
+  // in the merged Electronics library has a real part thumbnail.
+  const { default: catalogue } = await import('../../src/parts/catalog/index.js')
+  for (const part of catalogue) {
+    if (!BUILDERS[part.type] && !WEAPONS.includes(part.type)) {
+      BUILDERS[part.type] = () => part.build({ ...part.props })
+    }
+  }
   const keys = only ?? [...Object.keys(BUILDERS), ...WEAPONS]
-  await ensureModels([...new Set(keys.filter((k) => !k.startsWith('shape_')).map(modelKeyOf))])
+  const modelKey = (k) => COMPONENT_VARIANTS[k]?.base ?? modelKeyOf(k)
+  await ensureModels([...new Set(keys.filter((k) => !k.startsWith('shape_')).map(modelKey))])
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
   renderer.setPixelRatio(1)
@@ -89,8 +129,13 @@ export async function renderThumbs(size = 160, only = null) {
       new THREE.Vector3(q(xs, 0.01), q(ys, 0.01), q(zs, 0.01)),
       new THREE.Vector3(q(xs, 0.99), q(ys, 0.99), q(zs, 0.99)))
     const sphere = box.getBoundingSphere(new THREE.Sphere())
-    const dir = new THREE.Vector3(1, 0.9, 1.25).normalize()
-    const dist = sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.02
+    const dir = new THREE.Vector3(...(VIEW_DIRECTIONS[k] ?? [1, 0.9, 1.25])).normalize()
+    // The library's fit-to-frame camera normally erases size differences.
+    // Preserve the catalogued scale for variants (standard servos and TT gear
+    // motors are physically larger than their micro counterparts).
+    const variantScale = COMPONENT_VARIANTS[k]?.scale ?? 1
+    const detailZoom = k === 'neopixel_strip_4' ? 1.4 : k === 'neopixel_strip_20' ? 3.2 : 1
+    const dist = sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.02 / variantScale / detailZoom
     camera.position.copy(sphere.center).addScaledVector(dir, dist)
     camera.near = dist / 100; camera.far = dist * 10
     camera.updateProjectionMatrix()

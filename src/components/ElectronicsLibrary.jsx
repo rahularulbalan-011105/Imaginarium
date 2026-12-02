@@ -126,10 +126,10 @@ const THUMB = (type) => `${import.meta.env.BASE_URL}thumbs/${type}.webp`
 
 // A part's picture, rendered from its real 3D model (tools/thumbs). Parts with
 // no picture yet get a plain lettered tile instead of a broken image.
-function PartThumb({ type, label }) {
+function PartThumb({ type, variant, label }) {
   const [failed, setFailed] = useState(false)
   if (failed) return <span className="ui-lib-tile">{label.replace(/[^A-Za-z0-9 ]/g, '').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}</span>
-  return <img src={THUMB(type)} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />
+  return <img src={THUMB(variant ?? type)} alt={`${label} component`} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />
 }
 
 export default function ElectronicsLibrary() {
@@ -195,7 +195,7 @@ export default function ElectronicsLibrary() {
                     title={`${label} (${desc})\n${purpose}\nUsed for: ${usage}\n\nClick, then click the grid to place it, or drag it onto the grid.`}
                     className="ui-lib-card"
                   >
-                    <span className="ui-lib-glyph"><PartThumb type={type} label={label} /></span>
+                    <span className="ui-lib-glyph"><PartThumb type={type} variant={variant} label={label} /></span>
                     <span className="ui-lib-label">{label}</span>
                     {spec && <span className="ui-lib-spec">{spec}</span>}
                   </button>
