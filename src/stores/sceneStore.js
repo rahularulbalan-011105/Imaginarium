@@ -7,7 +7,7 @@ import { WHEEL_DEFAULTS, CASTER_DEFAULTS, WHEEL_RIM_COLOR, WHEEL_TYRE_COLOR, CAS
 
 // Default object names for parts whose type id isn't their real name.
 // Names match what the library calls the part (a Cube is Cube_1, not Box_1).
-const PART_NAMES = { box: 'Cube', rectprism: 'LongBox', prism: 'TrianglePrism', hexagon: 'HexPrism', pentpyramid: 'Pyramid5', motor_bo: 'WheelMotor', motor_dc: 'DCMotor', ultrasonic: 'DistanceSensor', ir_sensor: 'IRSensor', ldr_sensor: 'LightSensor', color_sensor: 'ColourSensor', gas_sensor: 'GasSensor', dht11: 'DHT11', oled: 'OLED', led: 'LED', l298n: 'L298N', uln2003: 'ULN2003', esp32: 'ESP32', servo_cr: 'ContServo', motor_enc: 'EncMotor', pca9685: 'PCA9685', gripper: 'Gripper', tft28: 'TFT28' }
+const PART_NAMES = { box: 'Cube', rectprism: 'LongBox', prism: 'TrianglePrism', hexagon: 'HexPrism', pentpyramid: 'Pyramid5', motor_bo: 'WheelMotor', motor_dc: 'DCMotor', ultrasonic: 'DistanceSensor', ir_sensor: 'IRSensor', ldr_sensor: 'LightSensor', color_sensor: 'ColourSensor', gas_sensor: 'GasSensor', dht11: 'DHT11', oled: 'OLED', led: 'LED', l298n: 'L298N', uln2003: 'ULN2003', esp32: 'ESP32', microbit: 'Microbit', servo_cr: 'ContServo', motor_enc: 'EncMotor', pca9685: 'PCA9685', gripper: 'Gripper', tft28: 'TFT28', breadboard: 'Breadboard', resistor: 'Resistor', pushbutton: 'Button', potentiometer: 'Pot', capacitor: 'Capacitor', diode: 'Diode', transistor: 'Transistor', battery: 'Battery', slideswitch: 'Switch' }
 
 const PALETTE = ['#8726F6','#FF2191','#19BCCF','#FF7104','#1ECE21','#2926DC','#FFC21A','#0E9AAA']
 let paletteIdx = 0
@@ -45,7 +45,7 @@ export const useSceneStore = create((set, get) => ({
     // get an electronics spawn offset (NOT the {0,1,0} default, which buries every
     // one inside the object already at the origin) + the electronics grey colour.
     const SENSOR_TYPES = ['ultrasonic', 'ir_sensor', 'gas_sensor', 'color_sensor', 'ldr_sensor', 'dht11', 'oled', 'tft28', 'buzzer']
-    const isElectronics = ['arduino', 'subo', 'esp32', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'servo_cr', 'motor_enc', 'l298n', 'stepper', 'uln2003', 'pca9685', 'gripper', ...SENSOR_TYPES].includes(type)
+    const isElectronics = ['arduino', 'subo', 'esp32', 'microbit', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'servo_cr', 'motor_enc', 'l298n', 'stepper', 'uln2003', 'pca9685', 'gripper', 'breadboard', 'resistor', 'pushbutton', 'potentiometer', 'capacitor', 'diode', 'transistor', 'battery', 'slideswitch', ...SENSOR_TYPES].includes(type)
     const mechTypes = ['gear', 'bolt', 'screw', 'wheel', 'caster']
     const isMech = mechTypes.includes(type)
     const isWeapon = typeof type === 'string' && type.startsWith('weapon_')
@@ -54,11 +54,19 @@ export const useSceneStore = create((set, get) => ({
       : type === 'arduino'                  ? { x: count * 8 - 4, y: 0.15, z: -5 }
       : type === 'subo'                   ? { x: count * 8 - 4, y: 0.15, z: -5 }
       : type === 'esp32'                  ? { x: count * 8 - 4, y: 0.15, z: -5 }
+      : type === 'microbit'               ? { x: count * 8 - 4, y: 0.15, z: -14 }
       : type === 'motor_bo'               ? { x: count * 8 - 4, y: 0.15, z: 5  }
       : type === 'motor_dc'               ? { x: count * 8 - 4, y: 0.15, z: 8  }
       : type === 'motor'                  ? { x: count * 8 - 4, y: 0.15, z: 5  }
       : type === 'motor_enc'              ? { x: count * 8 - 4, y: 0.15, z: 11 }
       : type === 'led'                    ? { x: count * 3 - 3, y: 0.15, z: 0  }
+      : type === 'breadboard'             ? { x: count * 10 - 4, y: 0,   z: 14 }
+      : type === 'resistor'               ? { x: count * 3 - 6,  y: 0.15, z: 21 }
+      : type === 'pushbutton'             ? { x: count * 3 - 6,  y: 0.15, z: 24 }
+      : type === 'potentiometer'          ? { x: count * 3 - 6,  y: 0.15, z: 27 }
+      : type === 'capacitor' || type === 'diode' || type === 'transistor' ? { x: count * 3 - 6, y: 0.15, z: 30 }
+      : type === 'battery'                ? { x: count * 4 - 6,  y: 0.15, z: 34 }
+      : type === 'slideswitch'            ? { x: count * 3 - 6,  y: 0.15, z: 38 }
       : type === 'servo'                  ? { x: count * 5 - 4, y: 0.15, z: 3  }
       : type === 'servo_cr'               ? { x: count * 4 - 4, y: 0.15, z: 7  }
       : type === 'gripper'                ? { x: 10 + count * 6, y: 0.62, z: 6 }
@@ -92,6 +100,8 @@ export const useSceneStore = create((set, get) => ({
     const roundDefaults = type === 'wheel' ? { ...WHEEL_DEFAULTS, tyreColor: WHEEL_TYRE_COLOR } : type === 'caster' ? { ...CASTER_DEFAULTS, ballColor: CASTER_BALL_COLOR } : {}
     const obj = {
       id: uuidv4(),
+      ...(type === 'resistor' ? { resistance: 220 } : {}),
+      ...(type === 'capacitor' ? { capacitance: 100 } : {}),
       // Part numbers keep their real spelling (L298N_1, not L298n_1).
       name: `${PART_NAMES[type] ?? type.charAt(0).toUpperCase() + type.slice(1)}_${displayCount}`,
       type,

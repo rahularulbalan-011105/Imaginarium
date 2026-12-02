@@ -163,7 +163,7 @@ export default function DrivePanel() {
   useEffect(() => {
     const t = setTimeout(() => {
       if (autoRan.current || simulationManager.isRunning()) return
-      const hasBoard = objects.some(o => o.type === 'arduino' || o.type === 'subo' || o.type === 'esp32')
+      const hasBoard = objects.some(o => o.type === 'arduino' || o.type === 'subo' || o.type === 'esp32' || o.type === 'microbit')
       if (!hasBoard || !hasConnections || !code?.trim()) return
       autoRan.current = true
       handleRun()

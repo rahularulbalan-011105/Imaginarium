@@ -1,5 +1,6 @@
 import { buildPinToComponentMap, buildSensorInputMap, isSensorPowered, isDriverGrounded, SENSOR_TYPES, useElectronicsStore, pinNameToNumber, isSupplyPinName, isGroundPinName } from '../stores/electronicsStore.js'
 import { buildDriverOutputMap, l298nOutputs } from '../utils/l298n.js'
+import { expandConnections } from '../utils/nets.js'
 import { crMotorSpeed } from '../utils/continuousServo.js'
 import { encoderWiring, outputRpm, stepRpm, quadCount, UNO_INTERRUPT_PINS } from '../utils/encoderMotor.js'
 import { ratioOf } from '../utils/gearMotor.js'
@@ -131,7 +132,9 @@ class SimulationManager {
   }
 
   configure(connections, objects, onMotorSpeed, onRuntimeError, onSerialOut, onLedBrightness, onServoAngle, onOled, onBuzzer) {
-    this._connections     = connections
+    // Breadboard strips / rails and resistors are resolved into plain pin↔pin pairs here,
+    // so every wiring helper below sees the real circuit (no-op without those parts).
+    this._connections     = expandConnections(connections, objects)
     this._objects         = objects
     this._onMotorSpeed    = onMotorSpeed    ?? null
     this._onRuntimeError  = onRuntimeError  ?? null
@@ -375,6 +378,8 @@ class SimulationManager {
       if (s) {
         if (s.type === 'ir_sensor')  return _read(s) ? 1 : 0
         if (s.type === 'gas_sensor') return (_read(s) > 512) ? 1 : 0    // DO threshold
+        if (s.type === 'pushbutton') return _store().sensorValues[s.id] ? 0 : 1   // pull-up: pressed = LOW
+        if (s.type === 'slideswitch') return ((_store().sensorValues[s.id] ? 'B' : 'A') === s.pin) ? 0 : 1   // LOW while MID joins the grounded contact
         return 0
       }
       // SUBO on-board push buttons (GPIO 47 = right, 1 = left). Real hardware

@@ -9,6 +9,7 @@ import { stepTraction } from './robot/legTraction.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { usePhysicsStore } from '../stores/physicsStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
+import { expandConnections } from '../utils/nets.js'
 import { totalMass, totalMomentOfInertia, maxFrontalArea } from './physics/MassCalculator.js'
 import { PhysicsIntegrator } from './physics/PhysicsIntegrator.js'
 import { SCENE_TO_M } from './physics/EnvironmentConfig.js'
@@ -948,7 +949,7 @@ class DriveManager {
       ...(() => {
         const ids = new Set(topLevel.map(o => o.id))
         const servos = all.filter(o => o.type === 'servo' && ids.has(o.id))
-        const wiring = servoWiring(servos, useElectronicsStore.getState().connections)
+        const wiring = servoWiring(servos, expandConnections(useElectronicsStore.getState().connections, all))
         return { wiring, wiringIssues: servoWiringIssues(servos, wiring) }
       })(),
       onIssue: reportIssue,

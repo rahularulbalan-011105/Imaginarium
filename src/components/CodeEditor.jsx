@@ -269,7 +269,7 @@ export default function CodeEditor({ full = false }) {
   // are runnable, not just actuator sketches).
   const CONTROLLABLE = ['motor', 'motor_bo', 'motor_dc', 'l298n', 'uln2003', 'pca9685', 'gripper', 'stepper','led', 'servo', 'servo_cr', 'motor_enc', 'ir_sensor', 'ultrasonic', 'buzzer', 'oled', 'gas_sensor', 'color_sensor', 'ldr_sensor', 'dht11', 'subo', 'esp32']
   const hasConnections  = Object.keys(connections).length > 0
-  const hasArduino      = objects.some(o => o.type === 'arduino' || o.type === 'subo' || o.type === 'esp32')
+  const hasArduino      = objects.some(o => o.type === 'arduino' || o.type === 'subo' || o.type === 'esp32' || o.type === 'microbit')
   // Count ANY controllable component (sensors/buzzer/OLED included), not just
   // motors/LEDs/servos — otherwise a scene with only an OLED or sensor wrongly
   // shows "add an electronics component" and disables Run.

@@ -4,6 +4,7 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { usePlacement, placeCardProps } from '../managers/placement.js'
 import { variantOverrides } from '../utils/componentVariants.js'
 import Icon from './ui/Icon.jsx'
+import { ArtDefs, microbitShape, breadboardShape, resistorShape, pushbuttonShape, potentiometerShape, suboShape, capacitorShape, diodeShape, transistorShape, batteryShape, slideswitchShape } from './wiring/componentArt.jsx'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ElectronicsLibrary — the dedicated "Electronics" section of the right
@@ -15,10 +16,25 @@ import Icon from './ui/Icon.jsx'
 
 export const CATEGORIES = [
   {
+    key: 'basics', label: 'Basics', color: '#64748b', icon: '🔌', blurb: 'Build real circuits on a breadboard.',
+    items: [
+      { type: 'breadboard', label: 'Breadboard', desc: 'Half-size · 400 points', purpose: 'A solderless breadboard: the five holes of each column strip are connected (a–e, and f–j below the centre gap) and every power-rail row is one connection. Plug parts and jumper wires into it like Tinkercad Circuits.', usage: 'prototyping · wiring without soldering' },
+      { type: 'resistor', label: 'Resistor', spec: '220 Ω', icon: '〰', desc: 'Value you can change', purpose: 'Limits current. Put one in series with an LED. Click it in the Workbench to choose its value; the colour bands follow.', usage: 'LED protection · pull-up / pull-down' },
+      { type: 'pushbutton', label: 'Push button', icon: '🔘', desc: 'Momentary switch', purpose: 'Connects its two legs while pressed. Wire one leg to a board pin and the other to GND, then read the pin with INPUT_PULLUP: it reads LOW while pressed. In a running simulation, hold the mouse on it in the Workbench.', usage: 'user input · triggers' },
+      { type: 'potentiometer', label: 'Potentiometer', icon: '🎛', desc: 'Variable resistor · 0–1023', purpose: 'A knob that sets a voltage. Wire VCC to 5V, GND to GND and WIPER to an analog pin, then analogRead() it. Drag its slider in the Workbench while the simulation runs.', usage: 'dimmers · speed knobs · analog input' },
+      { type: 'capacitor', label: 'Capacitor', spec: '100 µF', icon: '🔋', desc: 'Electrolytic · value you can change', purpose: 'Stores charge and smooths supply ripple. Blocks DC, so it never joins two nets in the simulation. The striped leg is negative.', usage: 'power smoothing · decoupling' },
+      { type: 'diode', label: 'Diode', icon: '➡', desc: '1N4007', purpose: 'Lets current flow one way, anode (A) to the banded cathode (K). The simulator treats it as conducting A → K; it does not model reverse blocking.', usage: 'protection · flyback' },
+      { type: 'transistor', label: 'Transistor', spec: 'NPN', icon: '🔀', desc: '2N2222 · logic switch', purpose: 'A switch controlled by the base: wire a board pin to B, a load (LED, motor…) between a supply and C, and E to GND. While the pin is HIGH the load is on. Modelled as an ideal switch (no gain or current limits).', usage: 'driving motors / LEDs from a pin' },
+      { type: 'battery', label: 'Battery', spec: '9 V', icon: '🔋', desc: '9 V PP3', purpose: 'A 9 V supply. Its + terminal counts as a positive rail and its − terminal as ground, so a sensor wired to both is powered.', usage: 'powering sensors and circuits' },
+      { type: 'slideswitch', label: 'Slide switch', icon: '🎚', desc: 'SPDT · click to slide', purpose: 'MID connects to A or to B. Wire a board pin to MID and GND to one contact: the pin reads LOW only while the switch is slid to that side (use INPUT_PULLUP). Click it in the Workbench to slide it.', usage: 'mode selection · on/off input' },
+    ],
+  },
+  {
     key: 'mcu', label: 'Boards', color: '#3b82f6', icon: '🧠', blurb: 'The brain that runs your code.',
     items: [
       { type: 'arduino', label: 'Arduino', icon: '🟢', desc: 'Microcontroller board', purpose: 'The programmable “brain”. Runs your code and controls everything wired to it.', usage: 'robot brains · automation · reading sensors' },
       { type: 'subo',    label: 'SUBO',    icon: '🟣', desc: 'ESP32 board (AtumX)', purpose: 'AtumX SUBO — an ESP32 board with an on-board 48-LED matrix, buzzer, 2 buttons and IO1–IO21 header pins. Programmed with the official Subo library.', usage: 'robotics · 48-LED matrix · buzzer · buttons · motor expansion' },
+      { type: 'microbit', label: 'micro:bit', icon: '🟥', desc: 'BBC micro:bit · edge pins 0 1 2 3V GND', purpose: 'The BBC micro:bit with its five big edge rings. P0, P1 and P2 are GPIO 0, 1 and 2 and run the same Arduino-style sketch as the other boards (digitalWrite, analogRead, Servo…); 3V and GND power parts. Its LED matrix, A/B buttons, radio and MakeCode are NOT simulated.', usage: 'learning · GPIO projects · sensors on pins 0–2' },
       { type: 'esp32',   label: 'ESP32',   icon: '🔵', desc: 'ESP32 DevKit V1', purpose: 'ESP32-WROOM-32 on the 30-pin DevKit V1 header. 3.3 V logic, 12-bit analog inputs, LEDC PWM on any output pin, plus simulated Wi-Fi and BLE. Programmed with the Arduino-ESP32 API.', usage: 'Wi-Fi · Bluetooth · sensors · motors · more GPIO than an Uno' },
     ],
   },
@@ -91,6 +107,12 @@ const THUMB = (type) => `${import.meta.env.BASE_URL}thumbs/${type}.webp`
 // no picture yet get a plain lettered tile instead of a broken image.
 function PartThumb({ type, label }) {
   const [failed, setFailed] = useState(false)
+  // Parts with no rendered picture yet are drawn from their Workbench 2D art instead of a lettered tile.
+  const art = { breadboard: breadboardShape, resistor: resistorShape, pushbutton: pushbuttonShape, potentiometer: potentiometerShape, subo: suboShape, microbit: microbitShape, capacitor: capacitorShape, diode: diodeShape, transistor: transistorShape, battery: batteryShape, slideswitch: slideswitchShape }[type]
+  if (failed && art) {
+    const sh = art()
+    return <svg viewBox={`-6 -6 ${sh.w + 12} ${sh.h + 12}`} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" style={{ overflow: 'visible' }} aria-hidden="true">{sh.art}</svg>
+  }
   if (failed) return <span className="ui-lib-tile">{label.replace(/[^A-Za-z0-9 ]/g, '').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}</span>
   return <img src={THUMB(type)} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />
 }
@@ -118,6 +140,7 @@ export default function ElectronicsLibrary() {
 
   return (
     <div className="flex flex-col h-full min-h-0">
+      <ArtDefs />
       <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-4">
         {groups.map((g) => (
           <section key={g.key}>

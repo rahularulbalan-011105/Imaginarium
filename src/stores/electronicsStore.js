@@ -209,6 +209,8 @@ export function pinNameToNumber(pinName) {
   if (!pinName) return null
   const d = pinName.match(/^D(\d+)$/)
   if (d) return parseInt(d[1], 10)
+  const pm = pinName.match(/^P(\d+)$/)               // micro:bit edge pins P0 / P1 / P2
+  if (pm) return parseInt(pm[1], 10)
   // SUBO IOn label → its GPIO number, so wiring to IOn maps the same as the code's pins
   if (pinName in SUBO_IO_TO_GPIO) return SUBO_IO_TO_GPIO[pinName]
   // ESP32 header pins are named by GPIO ('GPIO23'), and TX0/RX0 are GPIO1/3 —
@@ -265,8 +267,8 @@ export function buildPinToComponentMap(connections, objects) {
 }
 
 // Sensor components whose output pins feed a value back to the controller.
-export const SENSOR_TYPES = new Set(['ir_sensor', 'ultrasonic', 'gas_sensor', 'color_sensor', 'ldr_sensor', 'dht11'])
-const SENSOR_OUTPUT_PINS = ['OUT', 'DO', 'AO', 'ECHO', 'SIGNAL', 'DATA']
+export const SENSOR_TYPES = new Set(['ir_sensor', 'ultrasonic', 'gas_sensor', 'color_sensor', 'ldr_sensor', 'dht11', 'potentiometer'])
+const SENSOR_OUTPUT_PINS = ['OUT', 'DO', 'AO', 'ECHO', 'SIGNAL', 'DATA', 'WIPER']
 
 // ── Pin ROLE tests (by pin-key name, matching PIN_DEFS naming across boards) ──
 // A sensor's VCC must reach a positive supply rail; its GND must reach a ground
@@ -275,7 +277,7 @@ const SENSOR_OUTPUT_PINS = ['OUT', 'DO', 'AO', 'ECHO', 'SIGNAL', 'DATA']
 //   ground : Arduino GND/GND1/GND2 · SUBO IOn_G
 export function isSupplyPinName(name) {
   if (!name) return false
-  return /^(5V|3V3|VIN|VCC)$/.test(name) || name.endsWith('_V')
+  return /^(5V|3V3|3V|VIN|VCC)$/.test(name) || name.endsWith('_V')
 }
 export function isGroundPinName(name) {
   if (!name) return false
@@ -332,6 +334,40 @@ export function buildSensorInputMap(connections, objects) {
       if (!SENSOR_OUTPUT_PINS.includes(bPin)) continue
       if (!isSensorPowered(connections, objects, bComp)) continue
       map[pinNum] = { id: bComp, type: bObj.type, pin: bPin }
+    }
+  }
+  // Slide switch (SPDT): MID joins A (position 0) or B (position 1). A controller pin on one contact and
+  // ground on another makes an input; it reads LOW only while the switch connects those two contacts.
+  for (const o of objects) {
+    if (o.type !== 'slideswitch') continue
+    for (const [sig, gnd] of [['MID', 'A'], ['MID', 'B'], ['A', 'MID'], ['B', 'MID']]) {
+      const sigId = `${o.id}:${sig}`, gndId = `${o.id}:${gnd}`
+      let pinNum = null, grounded = false
+      for (const { fromPinId, toPinId } of Object.values(connections)) {
+        for (const [a, b] of [[fromPinId, toPinId], [toPinId, fromPinId]]) {
+          const [bComp, bPin] = b.split(':')
+          if (a === sigId && bComp !== o.id) { const n = pinNameToNumber(bPin); if (n !== null) pinNum = n }
+          if (a === gndId && bComp !== o.id && isGroundPinName(bPin)) grounded = true
+        }
+      }
+      if (pinNum !== null && grounded) map[pinNum] = { id: o.id, type: 'slideswitch', pin: sig === 'MID' ? gnd : sig }
+    }
+  }
+  // Push buttons: one leg reaches a controller pin, the other reaches ground. Pressing
+  // closes the switch, pulling the pin LOW (idle reads HIGH through INPUT_PULLUP).
+  for (const o of objects) {
+    if (o.type !== 'pushbutton') continue
+    for (const [sig, gnd] of [['PIN1', 'PIN2'], ['PIN2', 'PIN1']]) {
+      const sigId = `${o.id}:${sig}`, gndId = `${o.id}:${gnd}`
+      let pinNum = null, grounded = false
+      for (const { fromPinId, toPinId } of Object.values(connections)) {
+        for (const [a, b] of [[fromPinId, toPinId], [toPinId, fromPinId]]) {
+          const [bComp, bPin] = b.split(':')
+          if (a === sigId && bComp !== o.id) { const n = pinNameToNumber(bPin); if (n !== null) pinNum = n }
+          if (a === gndId && bComp !== o.id && isGroundPinName(bPin)) grounded = true
+        }
+      }
+      if (pinNum !== null && grounded) map[pinNum] = { id: o.id, type: 'pushbutton', pin: sig }
     }
   }
   return map

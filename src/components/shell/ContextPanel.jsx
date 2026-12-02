@@ -31,7 +31,7 @@ function Body({ panel }) {
     case 'workbench':
       return (
         <Placeholder title="Workbench">
-          Your board and parts are drawn flat in the main area. Click a pin, click to add bends, then click another pin to connect them (or drag pin to pin). Click a wire to recolour or delete it.
+          Your board and parts are drawn flat in the main area. Click a pin, click empty space to fix right-angle corners, then click another pin to connect them (or drag pin to pin). Click a wire to re-route it (drag corners and segments), reconnect an end, recolour or delete it. Red pins explain why they can’t be wired.
         </Placeholder>
       )
 

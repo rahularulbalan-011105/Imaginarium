@@ -3,6 +3,7 @@ import { BufferGeometryLoader } from 'three'
 import { WHEEL_DEFAULTS, CASTER_DEFAULTS, WHEEL_TYRE_COLOR, CASTER_BALL_COLOR } from '../utils/wheels.js'
 import { createGeometry, createMaterial, applyBendDeform, createSpurGearGeometry, createWheelParts, createMecanumParts, createCasterParts, createBoltGroup, createScrewGroup, createFilletedBoxGeometry, createPartialFilletedBoxGeometry, createTextGeometry } from '../utils/geometryFactory.js'
 import { createArduinoGroup, createSuboGroup, createEsp32Group, createMotorGroup, createMotorBOGroup, createMotorDCGroup, createLEDGroup, createServoGroup, createIRSensorGroup, createUltrasonicGroup, createBuzzerGroup, createGasSensorGroup, createOLEDGroup, createTft28Group, createColorSensorGroup, createLDRGroup, createDHT11Group, createL298NGroup, createStepperGroup, createUln2003Group, createContinuousServoGroup, createEncoderMotorGroup, createPca9685Group, createGripperGroup } from '../utils/electronicsFactory.js'
+import { createMicrobitGroup, createBreadboardGroup, createResistorGroup, createPushbuttonGroup, createPotentiometerGroup, createCapacitorGroup, createDiodeGroup, createTransistorGroup, createBatteryGroup, createSlideSwitchGroup } from '../utils/basicsFactory.js'
 import { cloneModel, loadWeaponModel } from '../utils/modelLoader.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
 import { wireManager } from './WireManager.js'
@@ -118,7 +119,7 @@ function fillRoundGroup(g, obj, geos) {
   }
 }
 
-const ELECTRONICS  = new Set(['arduino', 'subo', 'esp32', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'ir_sensor', 'ultrasonic', 'buzzer', 'oled', 'tft28', 'gas_sensor', 'color_sensor', 'ldr_sensor', 'dht11', 'l298n', 'stepper', 'uln2003', 'servo_cr', 'motor_enc', 'pca9685', 'gripper'])
+const ELECTRONICS  = new Set(['arduino', 'subo', 'esp32', 'microbit', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'ir_sensor', 'ultrasonic', 'buzzer', 'oled', 'tft28', 'gas_sensor', 'color_sensor', 'ldr_sensor', 'dht11', 'l298n', 'stepper', 'uln2003', 'servo_cr', 'motor_enc', 'pca9685', 'gripper', 'breadboard', 'resistor', 'pushbutton', 'potentiometer', 'capacitor', 'diode', 'transistor', 'battery', 'slideswitch'])
 const MOTOR_TYPES  = new Set(['motor', 'motor_bo', 'motor_dc', 'motor_enc'])
 // Types that expose a rotorGroup for prop attachment (motors + servos + steppers)
 const SHAFT_TYPES  = new Set(['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo', 'servo_cr', 'stepper'])
@@ -170,6 +171,8 @@ class ObjectManager {
 
     if (obj.type === 'arduino') {
       object3d = createArduinoGroup()
+    } else if (obj.type === 'microbit') {
+      object3d = createMicrobitGroup()
     } else if (obj.type === 'subo') {
       object3d = createSuboGroup()
     } else if (obj.type === 'esp32') {
@@ -212,6 +215,24 @@ class ObjectManager {
       object3d = createStepperGroup()  // 28BYJ-48 (utils/stepper.js has the logic)
     } else if (obj.type === 'gripper') {
       object3d = createGripperGroup()  // servo claw (utils/gripper.js, managers/GripperSystem.js)
+    } else if (obj.type === 'breadboard') {
+      object3d = createBreadboardGroup()
+    } else if (obj.type === 'resistor') {
+      object3d = createResistorGroup(obj.resistance)
+    } else if (obj.type === 'pushbutton') {
+      object3d = createPushbuttonGroup()
+    } else if (obj.type === 'potentiometer') {
+      object3d = createPotentiometerGroup()
+    } else if (obj.type === 'capacitor') {
+      object3d = createCapacitorGroup()
+    } else if (obj.type === 'diode') {
+      object3d = createDiodeGroup()
+    } else if (obj.type === 'transistor') {
+      object3d = createTransistorGroup()
+    } else if (obj.type === 'battery') {
+      object3d = createBatteryGroup()
+    } else if (obj.type === 'slideswitch') {
+      object3d = createSlideSwitchGroup()
     } else if (obj.type === 'pca9685') {
       object3d = createPca9685Group()  // 16-channel servo driver (utils/pca9685.js)
     } else if (obj.type === 'uln2003') {
