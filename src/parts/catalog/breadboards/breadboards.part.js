@@ -66,9 +66,11 @@ function makeBoard({ type, label, tinkercad, cols, rails, railHoles, dims, desc,
     labelOffset: { dx: 0, dy: 0.25, dz: 0 },
     build() {
       const g = new Group()
-      g.add(box(w, TOP, d, mat(0xf2f2ee, { rough: 0.85 }), 0, TOP / 2, 0))
+      // Slightly warm gray plastic holds visible edges and socket rows against
+      // the bright library canvas, as common white solderless boards do.
+      g.add(box(w, TOP, d, mat(0xd9d9d4, { rough: 0.85 }), 0, TOP / 2, 0))
       // Centre channel.
-      g.add(box(w - 0.4, 0.06, PITCH * 1.2, mat(0xd8d8d2, { rough: 0.9 }), 0, TOP - 0.02, 0))
+      g.add(box(w - 0.4, 0.06, PITCH * 1.2, mat(0xc7c7c2, { rough: 0.9 }), 0, TOP - 0.02, 0))
       // Holes: one instanced mesh (one draw call for hundreds of holes).
       const hole = new InstancedMesh(new BoxGeometry(0.11, 0.02, 0.11), mat(0x2a2a2a, { rough: 1 }), L.holes.length)
       const m = new Matrix4()

@@ -33,7 +33,10 @@ export default definePart({
     const g = new Group()
     g.add(lead([-HALF, 0, 0], [-HALF, LEG + 0.05, 0], { r: 0.025 }))
     g.add(lead([HALF, 0, 0], [HALF, LEG + 0.05, 0], { r: 0.025 }))
-    const clear = mat(0xe9eef2, { rough: 0.15, opacity: 0.55 })
+    // A pale blue tint keeps the clear phototransistor lens readable against
+    // the white parts-picker background while still looking like transparent
+    // optical plastic.
+    const clear = mat(0xb9d0df, { rough: 0.15, opacity: 0.78 })
     g.add(at(cyl(0.29, 0.1, clear), 0, LEG + 0.05, 0))                                       // flange
     g.add(box(0.06, 0.1, 0.4, mat(0xffffff, { opacity: 0.0 }), -0.29, LEG + 0.05, 0))          // flat marks the collector
     g.add(at(cyl(R, 0.51, clear), 0, LEG + 0.1 + 0.255, 0))

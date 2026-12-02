@@ -38,7 +38,7 @@ export default definePart({
   })),
   build() {
     const g = new Group()
-    const dome = mat(0xf2f2f2, { rough: 0.35, emissive: 0x000000, opacity: 0.92 })
+    const dome = mat(0xd5e1ed, { rough: 0.35, emissive: 0x000000, opacity: 0.92 })
     const flange = cyl(0.29, 0.1, dome, { seg: 28 }); flange.name = 'flange'
     g.add(at(flange, 0, BODY_Y + 0.05, 0))
     const body = cyl(0.25, 0.51, dome, { seg: 28 }); body.name = 'glow'
