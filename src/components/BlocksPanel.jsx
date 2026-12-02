@@ -26,6 +26,25 @@ const STARTER = {
 // Blocks open at the Trix size (shown as 100%).
 const BASE_SCALE = 0.8
 
+// Frame a loaded program so it reads from the top: zoom out just enough to fit it
+// (never below the minimum zoom, never above the Trix size), centre it sideways and
+// put its first block just under the note bar. scrollCenter() alone centres a long
+// program vertically, which cuts off its start (setup) and its end.
+const FRAME_TOP = 90
+function frameProgram(ws) {
+  try {
+    if (ws.getAllBlocks(false).length <= 3) { ws.scrollCenter(); return }
+    const bb = ws.getBlocksBoundingBox(), m = ws.getMetrics()
+    const w = bb.right - bb.left, h = bb.bottom - bb.top
+    if (!(w > 0 && h > 0)) { ws.scrollCenter(); return }
+    const fit = Math.min((m.viewWidth - 200) / (w + 48), (m.viewHeight - FRAME_TOP - 80) / h)
+    const scale = Math.max(0.4, Math.min(BASE_SCALE, fit))
+    ws.setScale(scale)
+    ws.scrollCenter()
+    ws.scroll(ws.scrollX, FRAME_TOP - bb.top * scale)
+  } catch (_) { /* framing is cosmetic */ }
+}
+
 export default function BlocksPanel({ workspace = false }) {
   const hostRef    = useRef(null)
   const blocklyDiv = useRef(null)
@@ -143,9 +162,11 @@ export default function BlocksPanel({ workspace = false }) {
     // times so the canvas + scrollbars match the container.
     const timers = [0, 60, 160, 350, 600].map(ms => setTimeout(refit, ms))
     const t0 = setTimeout(() => { regen(); ws.scrollCenter(); setTimeout(() => { ready = true }, 250) }, 80)
+    // Once the panel has its final size, frame the whole program (see frameProgram).
+    const tFrame = setTimeout(() => frameProgram(ws), 700)
 
     return () => {
-      clearTimeout(t0)
+      clearTimeout(t0); clearTimeout(tFrame)
       timers.forEach(clearTimeout)
       if (pending) clearTimeout(pending)
       if (rafId) cancelAnimationFrame(rafId)

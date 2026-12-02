@@ -16,7 +16,7 @@ const BlocksPanel = lazy(() => import('../BlocksPanel.jsx'))
  * TOP of the 3D viewport — the viewport stays mounted underneath, so the scene,
  * simulation and camera keep running and nothing re-initialises on switch back.
  */
-const COLLAPSED_W = 40          // px — width of the collapsed edge strip
+export const COLLAPSED_W = 40   // px — width of the collapsed edge strip (App insets the 3D view by this)
 const MIN_PCT = 25, MAX_PCT = 80 // split-mode drag limits (% of the workspace)
 
 // The controller the code runs on comes from the design (no board picker).

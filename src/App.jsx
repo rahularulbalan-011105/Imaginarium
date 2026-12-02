@@ -5,7 +5,7 @@ import Viewport from './components/Viewport.jsx'
 import StatusBar from './components/StatusBar.jsx'
 import NavRail from './components/shell/NavRail.jsx'
 import ContextPanel from './components/shell/ContextPanel.jsx'
-import CenterWorkspace from './components/shell/CenterWorkspace.jsx'
+import CenterWorkspace, { COLLAPSED_W } from './components/shell/CenterWorkspace.jsx'
 import WelcomeOverlay from './components/WelcomeOverlay.jsx'
 import ConstructaLogo from './components/ConstructaLogo.jsx'
 import EmailCapture from './components/EmailCapture.jsx'
@@ -109,6 +109,9 @@ function AppEditor() {
   const setActivePanel = useUiStore((s) => s.setActivePanel)
   const panelOpen = useUiStore((s) => s.panelOpen)
   const codeOpen = useUiStore((s) => s.activePanel === 'code' || s.activePanel === 'blocks')
+  // Code collapsed to its 40 px edge strip (CenterWorkspace): inset the 3D view by the strip's
+  // width so the toolbox, view controls, hint line and simulation panel aren't drawn under it.
+  const codeStrip = useUiStore((s) => (s.activePanel === 'code' || s.activePanel === 'blocks') && s.codePane.collapsed)
   const simActive = useUiStore((s) => s.simActive)
   const snapTranslate = useUiStore((s) => s.snapTranslate)
   const snapRotateDeg = useUiStore((s) => s.snapRotateDeg)
@@ -445,7 +448,7 @@ function AppEditor() {
       <div className="flex flex-1 min-h-0" style={{ background: 'rgb(var(--g-950))' }}>
         {/* Centre: the 3D viewport (Quick Tools float inside it). Code / Workbench
             take over this area as an overlay — the viewport stays mounted. */}
-        <div className="relative flex-1 min-w-0 flex">
+        <div className="relative flex-1 min-w-0 flex" style={{ paddingLeft: codeStrip ? COLLAPSED_W : 0 }}>
           <Viewport />
           <CenterWorkspace />
         </div>
