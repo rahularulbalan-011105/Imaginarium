@@ -25,6 +25,8 @@ const STARTER = {
 
 // Blocks open at the Trix size (shown as 100%).
 const BASE_SCALE = 0.8
+// Blocks in the palette (block list) are drawn at this size, independent of the program zoom.
+const FLYOUT_SCALE = 0.85
 
 // Frame a loaded program so it reads from the top: zoom out just enough to fit it
 // (never below the minimum zoom, never above the Trix size), centre it sideways and
@@ -38,7 +40,7 @@ function frameProgram(ws) {
     const w = bb.right - bb.left, h = bb.bottom - bb.top
     if (!(w > 0 && h > 0)) { ws.scrollCenter(); return }
     const fit = Math.min((m.viewWidth - 200) / (w + 48), (m.viewHeight - FRAME_TOP - 80) / h)
-    const scale = Math.max(0.4, Math.min(BASE_SCALE, fit))
+    const scale = Math.max(0.62, Math.min(BASE_SCALE, fit))
     ws.setScale(scale)
     ws.scrollCenter()
     ws.scroll(ws.scrollX, FRAME_TOP - bb.top * scale)
@@ -58,6 +60,9 @@ export default function BlocksPanel({ workspace = false }) {
   // Code → Blocks is itself the deliberate action (Blockly is lazy-loaded).
   const [started, setStarted] = useState(workspace)
   const [maximized, setMaximized] = useState(false)
+  // The "C++ is the active program" chip stays closed once dismissed.
+  const [noteClosed, setNoteClosed] = useState(() => { try { return localStorage.getItem('constructa.blocksCppNote.closed') === '1' } catch (_) { return false } })
+  const closeNote = () => { setNoteClosed(true); try { localStorage.setItem('constructa.blocksCppNote.closed', '1') } catch (_) { /* private mode */ } }
 
   const setCode       = useElectronicsStore(s => s.setCode)
   const setBlocksJson = useElectronicsStore(s => s.setBlocksJson)
@@ -101,6 +106,9 @@ export default function BlocksPanel({ workspace = false }) {
       zoom: { controls: false, wheel: true, startScale: BASE_SCALE, maxScale: 1.8, minScale: 0.4, scaleSpeed: 1.15 },
     })
     wsRef.current = ws
+    // The block list keeps a fixed, comfortable size no matter how far the program is zoomed out.
+    // autoClose off: the block list stays open while you drag blocks out of it.
+    try { const fl = ws.getFlyout(); if (fl) { fl.getFlyoutScale = () => FLYOUT_SCALE; fl.autoClose = false } } catch (_) { /* cosmetic */ }
 
     // Restore saved workspace, else load the starter
     const saved = useElectronicsStore.getState().blocksJson
@@ -238,11 +246,12 @@ export default function BlocksPanel({ workspace = false }) {
       {started ? (
         <div ref={hostRef} className="relative flex-1 min-h-0 overflow-hidden">
           <div ref={blocklyDiv} className="absolute inset-0" />
-          {handWritten && (
-            <div className="blocks-cpp-note" role="status">
-              <span>This project's program is written in C++, so these blocks don't change it.</span>
-              <button className="ui-btn" onClick={() => useUiStore.getState().setActivePanel('code')}>Open C++</button>
-              <button className="ui-btn ui-btn-quiet" onClick={useBlocksProgram}>Use blocks instead</button>
+          {handWritten && !noteClosed && (
+            <div className="blocks-cpp-note" role="status" title="This project's program is written in C++, so editing these blocks does not change it.">
+              <span>C++ is the active program</span>
+              <button className="blocks-cpp-link" onClick={() => useUiStore.getState().setActivePanel('code')}>Open C++</button>
+              <button className="blocks-cpp-link" onClick={useBlocksProgram}>Use blocks</button>
+              <button className="blocks-cpp-x" onClick={closeNote} title="Hide this note" aria-label="Hide this note">&#x2715;</button>
             </div>
           )}
           {/* Upload / Stop — the main action, big and round (Trix) */}
