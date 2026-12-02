@@ -28,7 +28,7 @@ const files = readdirSync(join('public', 'presets')).filter((f) => f.endsWith('.
     }, { base, file })
     await page.waitForTimeout(4000)
     // Frame every part from a three-quarter view; hide the grid, gizmo and all UI.
-    await page.evaluate(async (base) => {
+    await page.evaluate(async ({ base, file }) => {
       // Import the SAME module instances the app runs (in dev, Vite adds ?t=… /
       // ?v=… to some URLs; a bare URL would load a second, empty copy).
       const urls = performance.getEntriesByType('resource').map((e) => e.name)
@@ -47,15 +47,20 @@ const files = readdirSync(join('public', 'presets')).filter((f) => f.endsWith('.
       const center = box.getCenter(new THREE.Vector3())
       const r = box.getBoundingSphere(new THREE.Sphere()).radius
       const cam = sceneManager.camera
-      const dir = new THREE.Vector3(1, 0.85, 1.2).normalize()
-      cam.position.copy(center).addScaledVector(dir, r / Math.sin((cam.fov * Math.PI) / 360) * 0.85)
+      // Robots face −Z: a few starters read best from the front.
+      const FRONT = ['robot-dog', 'humanoid', 'k-1000', 'solarvision-rover']
+      const dir = new THREE.Vector3(1, 0.85, FRONT.includes(file) ? -1.2 : 1.2).normalize()
+      // The picture is 1.6:1, so a tall robot needs the camera further back to fit its height.
+      const size = box.getSize(new THREE.Vector3())
+      const tall = Math.max(1, size.y / Math.max(size.x, size.z) * 0.75)
+      cam.position.copy(center).addScaledVector(dir, r / Math.sin((cam.fov * Math.PI) / 360) * 0.85 * tall)
       sceneManager.orbitControls.target.copy(center)
       sceneManager.orbitControls.update()
       sceneManager.requestRender?.(500)
       const style = document.createElement('style')
       style.textContent = 'header,nav,footer,[role=toolbar],[role=dialog],[aria-label="View cube"],.absolute:not(canvas){visibility:hidden!important}'
       document.head.appendChild(style)
-    }, base)
+    }, { base, file })
     await page.waitForTimeout(1200)
     const canvas = page.locator('canvas').first()
     const bb = await canvas.boundingBox()

@@ -14,6 +14,8 @@ export default function HelpMenu() {
 
   const startTour      = useOnboardingStore((s) => s.startTour)
   const openShortcuts  = useOnboardingStore((s) => s.openShortcuts)
+  const startCoach     = useOnboardingStore((s) => s.startCoach)
+  const openGuide      = useOnboardingStore((s) => s.openGuide)
 
   useEffect(() => {
     if (!open) return
@@ -57,6 +59,10 @@ export default function HelpMenu() {
           className="absolute right-0 top-full mt-1 w-64 rounded-lg z-30 py-1 overflow-hidden"
           style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))', boxShadow: '0 8px 24px rgb(0 0 0 / 0.12)' }}
         >
+          {/* Hands-on first: learning by doing in the real workspace beats a tour. */}
+          <Item label="Build your first robot" sub="Step-by-step lesson: you do each step yourself" onClick={startCoach} />
+          <Item label="Beginner guide" sub="What everything is called, in plain words" onClick={openGuide} />
+          <div className="my-1" style={{ borderTop: '1px solid rgb(var(--g-700))' }} />
           <Item label="Take the tour" sub="See what each part of the screen does" dataTour="menu-tour" onClick={startTour} />
           <Item label="Keyboard shortcuts" sub="Every shortcut on one page" onClick={openShortcuts} />
           <div className="my-1" style={{ borderTop: '1px solid rgb(var(--g-700))' }} />

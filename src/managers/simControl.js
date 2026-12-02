@@ -6,6 +6,9 @@ import { useUiStore } from '../stores/uiStore.js'
 import { physicsManager } from './physics/PhysicsManager.js'
 import { preparePhysics } from './DriveManager.js'
 import { trackEvent } from '../utils/utmTracking.js'
+import { simulationManager } from './SimulationManager.js'
+import { objectManager } from './ObjectManager.js'
+import { useElectronicsStore } from '../stores/electronicsStore.js'
 
 let starting = null   // in-flight start, so two quick clicks don't start twice
 
@@ -20,8 +23,18 @@ export async function startSimulation() {
   useUiStore.getState().setSimActive(true)
 }
 
+/** Stop the simulation (and its sketch). Returns true if one was running. */
 export function stopSimulation() {
+  const was = useUiStore.getState().simActive
+  // Stopping the simulation stops the sketch too: otherwise it keeps running
+  // unseen and the next project's Simulate drives with the OLD code and wiring.
+  if (simulationManager.isRunning()) {
+    simulationManager.stop()
+    objectManager.resetAllLeds?.()
+    useElectronicsStore.getState().stopSimulation()
+  }
   useUiStore.getState().setSimActive(false)
+  return was
 }
 
 /** { simActive, preparing, toggle } for any Simulate / Stop button. */

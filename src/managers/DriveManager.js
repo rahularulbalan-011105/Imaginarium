@@ -307,6 +307,21 @@ class DriveManager {
       }
     }
 
+    // ── Wheeled robots on real physics ───────────────────────────────────────
+    // Motors spin their wheel joints and the wheels' grip on the ground moves
+    // the robot (no kinematic "slide the chassis"). Servos keep following their
+    // angles. Mecanum wheels need rollers the engine doesn't model yet, so a
+    // robot with them (or a user who chose 'kinematic') keeps the drive model below.
+    if (forcedPath === 'wheeled') {
+      const all = useSceneStore.getState().objects
+      const mecanum = all.some(o => isMecanum(o))
+      if (!mecanum && this._startArticulated(topLevel, standaloneObjects)) {
+        usePhysicsStore.getState().setSimMode('real')
+        return
+      }
+      if (this._articulatedFail) console.warn('[Drive] real-physics drive unavailable:', this._articulatedFail, '→ drive model')
+    }
+
     // Bonded (surface-welded) parts fall as ONE rigid body — a Rapier COMPOUND
     // body (a collider per part) so the weld tumbles and lands on a real face,
     // not as independent bodies (which let welded pieces dip below the floor).
@@ -942,7 +957,7 @@ class DriveManager {
     if (!ok) { this._articulatedFail = session.failReason || 'unknown reason'; return false }
     this._articulated = session
     this._lastTime = null
-    ps.setIsLeggedRobot(true)
+    ps.setIsLeggedRobot(session.walks && (session.robot?.legs?.length ?? 0) > 0)   // the walk D-pad is for legs only
     return true
   }
 

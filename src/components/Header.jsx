@@ -19,6 +19,7 @@ import HelpMenu from './onboarding/HelpMenu.jsx'
 import { useOnboardingStore } from '../onboarding/onboardingStore.js'
 import { getTheme, toggleTheme } from '../theme/theme.js'
 import Icon from './ui/Icon.jsx'
+import TrixIcon from './ui/TrixIcon.jsx'
 import { useHistoryStore } from '../stores/historyStore.js'
 import { undo as historyUndo, redo as historyRedo } from '../managers/history/editorDispatch.js'
 
@@ -34,18 +35,33 @@ function HistoryButton({ kind }) {
       disabled={!label}
       title={label ? `${name} ${label} (${keys})` : `Nothing to ${name.toLowerCase()} (${keys})`}
       aria-label={name}
-      className="w-8 h-8 rounded-lg flex items-center justify-center ui-icon-btn disabled:opacity-35 disabled:pointer-events-none"
+      className="w-8 h-8 rounded-full flex items-center justify-center transition-transform hover:scale-110 disabled:opacity-35 disabled:grayscale disabled:pointer-events-none"
     >
-      <Icon name={kind} size={16} />
+      <TrixIcon name={kind} size={26} mono />
     </button>
   )
 }
 import { useOverlay } from './ui/overlay.js'
-import { useSimToggle } from '../managers/simControl.js'
+import { useSimToggle, stopSimulation } from '../managers/simControl.js'
+import { WORLDS, currentWorldId, setWorld } from './worlds.jsx'
 import { v4 as uuidv4 } from 'uuid'
+import { sceneManager } from '../managers/SceneManager.js'
+import { objectManager } from '../managers/ObjectManager.js'
+import { askConfirm, tellUser } from './ui/dialog.jsx'
 
 // Reopen-last-project runs once per page load (not per Header mount).
 let restoreStarted = false
+
+// A freshly opened project is framed from the standard ¾ view, not left at the
+// last project's zoom (which could put the camera inside a wheel). Meshes are
+// created a little after the store changes (models load on demand), so wait for them.
+function frameWhenBuilt(objects, tries = 40) {
+  const ids = objects.map((o) => o.id)
+  const built = ids.every((id) => objectManager.getMesh(id))
+  if (!built && tries > 0) { setTimeout(() => frameWhenBuilt(objects, tries - 1), 100); return }
+  sceneManager.resetCamera?.()
+  if (ids.length) sceneManager.fitAll()
+}
 
 export default function Header() {
   const projectName    = useSceneStore((s) => s.projectName)
@@ -99,6 +115,10 @@ export default function Header() {
 
   // ── apply loaded / imported data to all stores ────────────────────────────
   const applyProjectData = useCallback(async (data) => {
+    // Never swap projects under a running simulation: stopping it later puts the
+    // OLD robot's parts back into the scene (they'd linger as ghosts).
+    // (the robot's meshes are restored on the next update, so give it a beat).
+    if (stopSimulation()) await new Promise((r) => setTimeout(r, 100))
     // Models load on demand: fetch exactly the GLBs this project uses before its
     // objects are created (pins anchor to real board geometry). The app shell is
     // already interactive; this shows its own project-loading progress.
@@ -118,12 +138,15 @@ export default function Header() {
       if (data.electronics.code       !== undefined) setCode(data.electronics.code)
       if (data.electronics.attachments !== undefined) setAttachments(data.electronics.attachments)
     }
+    // Blocks belong to their project: load this one's, or none (never the last project's).
+    useElectronicsStore.getState().loadBlocks(data.electronics?.blocksJson ?? null, data.electronics?.blocksCode ?? null)
     if (data.surface?.patches !== undefined) setPatches(data.surface.patches)
     if (data.rigid?.bonds     !== undefined) setBonds(data.rigid.bonds)
     if (data.joints?.joints   !== undefined) setJoints(data.joints.joints)
     setBlueprints(data.robots?.blueprints ?? {})   // absent in 1.0 files → cleared
     usePhysicsStore.getState().loadPhysics(data)    // absent in older files → defaults
     clearHistory()   // discard undo history; adopt the loaded/new doc as baseline
+    frameWhenBuilt(data.objects || [])
   }, [setProjectName, setProjectId, setObjects, clearAttachments, setConnections, setCode, setAttachments, setPatches, setBonds, setJoints, setBlueprints])
 
   // ── on mount: open a #share=… link, else reopen the last autosaved project ──
@@ -184,14 +207,21 @@ export default function Header() {
   }
 
   // ── new project ───────────────────────────────────────────────────────────
-  const handleNewProject = () => {
-    if (partCount() > 0 && !confirm('Start a new project? What is on screen now will be closed (it stays in File → Open if you saved it).')) return
+  const handleNewProject = async () => {
+    setShowMenu(false)
+    if (partCount() > 0 && !(await askConfirm({ title: 'Start a new project?', message: 'What is on screen now closes. It stays in File → Open if you saved it.', ok: 'New project' }))) return
+    // See applyProjectData: no project swap under a running simulation.
+    if (stopSimulation()) { setTimeout(handleNewProjectNow, 100); return }
+    handleNewProjectNow()
+  }
+  const handleNewProjectNow = () => {
     clearScene()
     clearAttachments()
     // Everything else the old project owned, or it leaks into the new one
     // (dangling wires to deleted parts, the old sketch, bonds/joints/patches).
     setConnections([])
     setCode(DEFAULT_CODE)
+    useElectronicsStore.getState().loadBlocks()
     setPatches({})
     setBonds({})
     setJoints({})
@@ -211,6 +241,21 @@ export default function Header() {
     setSavedProjects(projects.sort((a, b) => new Date(b.modified) - new Date(a.modified)))
     setShowOpenDlg(true)
   }
+  // ⌘S / Ctrl+S saves the project and ⌘O / Ctrl+O opens one (before this the
+  // browser's own "Save page as…" fired). Refs keep the latest handlers.
+  const saveRef = useRef(null); saveRef.current = handleSave
+  const openRef = useRef(null); openRef.current = handleOpenDialog
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      const k = e.key.toLowerCase()
+      if (k === 's') { e.preventDefault(); saveRef.current?.() }
+      else if (k === 'o') { e.preventDefault(); openRef.current?.() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
 
   const handleLoadProject = async (id) => {
     const data = await storageManager.loadProject(id)
@@ -221,7 +266,7 @@ export default function Header() {
 
   const handleDeleteSaved = async (id, e) => {
     e.stopPropagation()
-    if (!confirm('Delete this saved project? This cannot be undone.')) return
+    if (!(await askConfirm({ title: 'Delete this saved project?', message: 'This cannot be undone.', ok: 'Delete', danger: true }))) return
     await storageManager.deleteProject(id)
     setSavedProjects((p) => p.filter((proj) => proj.projectId !== id))
   }
@@ -247,26 +292,41 @@ export default function Header() {
       setTimeout(() => setShareMsg(null), 4500)
     } catch (e) {
       console.error('[share]', e)
-      alert('Could not create a share link: ' + (e?.message ?? e))
+      tellUser({ title: 'Could not create a share link', message: String(e?.message ?? e) })
     }
   }
 
   // ── export STL with a printability pre-check ──────────────────────────────
-  const handleExportSTL = () => {
+  const handleExportSTL = async () => {
     setShowMenu(false)
     const objs = useSceneStore.getState().objects
     const report = analyzePrintability(objs, useUiStore.getState().printBedSizeMm)
-    if (report.empty) { alert('Nothing to export yet — add some shapes first.'); return }
-    const lines = report.items.map((i) => {
-      const wt  = i.watertight === null ? '' : (i.watertight ? '  ✓ watertight' : `  ⚠ ${i.boundaryEdges} open edges`)
-      const fit = i.fits ? '' : '  ⚠ exceeds bed'
-      return `• ${i.name}: ${i.sizeMm.x}×${i.sizeMm.y}×${i.sizeMm.z} mm${wt}${fit}`
-    }).join('\n')
-    const verdict = (report.anyOpen || !report.allFit)
-      ? '\n\n⚠ Some objects may not print cleanly (non-watertight, or larger than the build plate).'
-      : '\n\n✓ All objects look print-ready.'
-    if (!confirm(`Printability check (build plate ${report.bedMm} mm):\n\n${lines}${verdict}\n\nExport STL now?`)) return
-    exportSTL(objs, `${projectName || 'model'}.stl`)
+    if (report.empty) { tellUser({ title: 'Nothing to export yet', message: 'Add some shapes first.' }); return }
+    // Only the parts with a problem are listed; a big robot has 100+ parts.
+    const bad = report.items.filter((i) => i.watertight === false || !i.fits)
+    const SHOWN = 8
+    const message = (
+      <>
+        <p style={{ marginTop: 0 }}>
+          {report.items.length} {report.items.length === 1 ? 'part' : 'parts'} checked.{' '}
+          {bad.length === 0 ? 'Everything looks ready to print.' : `${bad.length} may not print cleanly:`}
+        </p>
+        {bad.length > 0 && (
+          <ul className="app-dialog-list">
+            {bad.slice(0, SHOWN).map((i, k) => (
+              <li key={k}>
+                <span>{i.name}</span>
+                {i.watertight === false && <span className="app-dialog-warn">{i.boundaryEdges} open edges</span>}
+                {!i.fits && <span className="app-dialog-warn">{i.sizeMm.x} × {i.sizeMm.y} × {i.sizeMm.z} mm, bigger than the plate</span>}
+              </li>
+            ))}
+            {bad.length > SHOWN && <li><span>and {bad.length - SHOWN} more</span></li>}
+          </ul>
+        )}
+      </>
+    )
+    if (!(await askConfirm({ title: `Print check (${report.bedMm} mm plate)`, message, ok: 'Download STL' }))) return
+    await exportSTL(objs, `${projectName || 'model'}.stl`)
   }
 
   const handleImportClick = () => {
@@ -281,7 +341,7 @@ export default function Header() {
       const data = await readJSONFile(file)
       applyProjectData(data)
     } catch {
-      alert('Failed to import project. Make sure it is a valid JSON file.')
+      tellUser({ title: 'Could not open that file', message: 'It is not a Constructa project file (.json).' })
     }
     e.target.value = ''
   }
@@ -290,8 +350,12 @@ export default function Header() {
     <>
       <header data-tour="header" className="flex items-center gap-2 pl-4 pr-3 h-12 shrink-0 relative z-40"
         style={{ background: 'rgb(var(--g-900))', borderBottom: '1px solid rgb(var(--g-700))' }}>
-        {/* Logo */}
-        <span className="text-[15px] font-extrabold tracking-tight mr-3" style={{ color: 'rgb(var(--a-600))' }}>Constructa</span>
+        {/* Logo = Home: opens the start screen (starter projects / empty / guided).
+            Nothing on screen changes unless you pick something; Esc closes it. */}
+        <button onClick={() => useOnboardingStore.getState().openWelcome()} title="Home" aria-label="Constructa home"
+          className="brand-home mr-2">
+          <img src={`${import.meta.env.BASE_URL}constructa-mark.png`} alt="" draggable={false} />
+        </button>
 
         {/* Project name — looks like text until you hover or click it */}
         <input
@@ -312,18 +376,10 @@ export default function Header() {
 
         <div className="flex-1" />
 
-        {/* Autosave status — reflects the 30s IndexedDB autosave + manual saves */}
-        {autosave && (
-          <span
-            title="Your project saves itself in this browser about every 30 seconds"
-            className="text-[12px] whitespace-nowrap mr-1"
-            style={{ color: autosave.state === 'error' ? '#dc2626' : 'rgb(var(--g-500))' }}
-          >
-            {autosave.state === 'saving'
-              ? 'Saving…'
-              : autosave.state === 'error'
-                ? 'Couldn’t save'
-                : 'Saved ' + relAgo(autosave.at)}
+        {/* Autosave runs quietly; only a failure is shown (so work is never lost silently). */}
+        {autosave?.state === 'error' && (
+          <span title="Your project could not be saved in this browser" className="text-[12px] whitespace-nowrap mr-1" style={{ color: '#dc2626' }}>
+            Couldn’t save
           </span>
         )}
 
@@ -355,27 +411,15 @@ export default function Header() {
               <div className="absolute right-0 top-full mt-1 w-52 rounded-lg z-20 py-1"
                 style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))', boxShadow: '0 8px 24px rgb(0 0 0 / 0.12)' }}>
                 <MenuItem onClick={handleNewProject}  label="New project" />
-                <MenuItem onClick={handleOpenDialog}  label="Open…" />
+                <MenuItem onClick={() => { setShowMenu(false); handleSave() }} label="Save" keys={isMac ? '⌘S' : 'Ctrl+S'} />
+                <MenuItem onClick={handleOpenDialog}  label="Open…" keys={isMac ? '⌘O' : 'Ctrl+O'} />
                 <div className="my-1" style={{ borderTop: '1px solid rgb(var(--g-700))' }} />
-                <MenuItem onClick={handleImportClick} label="Import project file…" />
-                <MenuItem onClick={handleExportJSON}  label="Download project file" />
                 <MenuItem onClick={handleExportSTL}   label="Download STL for 3D printing" />
-                <div className="my-1" style={{ borderTop: '1px solid rgb(var(--g-700))' }} />
-                <MenuItem onClick={handleShareLink}   label="Copy share link" />
               </div>
             </>
           )}
         </div>
 
-        {/* Save — secondary: the project also saves itself every ~30 s */}
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="ui-btn disabled:opacity-60"
-          style={{ minWidth: 60 }}
-        >
-          {saving ? 'Saving…' : saveFlash ? 'Saved' : 'Save'}
-        </button>
 
         <span className="w-px h-6 mx-1" style={{ background: 'rgb(var(--g-700))' }} aria-hidden="true" />
 
@@ -475,28 +519,68 @@ export default function Header() {
 
 function SimulateButton() {
   const { simActive, preparing, toggle } = useSimToggle()
+  const open = useUiStore((s) => s.simMenuOpen)
+  const tab = useUiStore((s) => s.simMenuTab)
+  const setOpen = useUiStore((s) => s.setSimMenuOpen)
+  const ref = useRef(null)
+  // Pressing Simulate first asks which world to run in; picking one starts it.
+  const [picking, setPicking] = useState(false)
+  useOverlay('sim-menu', open || picking)
+  useEffect(() => {
+    if (!open && !picking) return
+    const close = () => { setOpen(false); setPicking(false) }
+    const off = (e) => { if (!ref.current?.contains(e.target)) close() }
+    const esc = (e) => { if (e.key === 'Escape') close() }
+    document.addEventListener('mousedown', off); window.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', off); window.removeEventListener('keydown', esc) }
+  }, [open, picking, setOpen])
+  const onMain = () => {
+    if (simActive || preparing) { toggle(); return }
+    setOpen(false); setPicking((p) => !p)
+  }
+  const startIn = (id) => { setWorld(id); setPicking(false); toggle() }
+  const primary = !simActive
   return (
-    <button
-      data-tour="simulate-header"
-      onClick={toggle}
-      disabled={preparing}
-      title={simActive ? 'Stop the simulation and go back to editing' : 'Run your robot with real physics'}
-      className={simActive ? 'ui-btn' : 'ui-btn ui-btn-primary'}
-      style={{ minWidth: 118, ...(simActive ? { color: '#b91c1c', borderColor: 'rgb(220 38 38 / 0.45)' } : null) }}
-    >
-      <Icon name={simActive ? 'stop' : 'play'} size={13} />
-      {preparing ? 'Starting…' : simActive ? 'Stop' : 'Simulate'}
-    </button>
+    <div className="relative flex" ref={ref}>
+      <button
+        data-tour="simulate-header"
+        onClick={onMain}
+        aria-expanded={!simActive ? picking : undefined}
+        disabled={preparing}
+        title={simActive ? 'Stop the simulation and go back to editing' : 'Run your robot with real physics'}
+        className={primary ? 'ui-btn ui-btn-primary' : 'ui-btn'}
+        style={{ minWidth: 112, fontWeight: 700, ...(simActive ? { borderColor: 'var(--trix-ink)', borderWidth: 2 } : null) }}
+      >
+        {/* Simulate is the primary action, so it alone keeps the accent colour. */}
+        <TrixIcon glyph={simActive ? 'stop' : 'play'} shape="circle" size={18} flat mono={simActive}
+          selected={!simActive} color={simActive ? undefined : 'rgb(var(--a-600))'} />
+        {preparing ? 'Starting…' : simActive ? 'Stop' : 'Simulate'}
+      </button>
+      {picking && (
+        <div className="sim-menu sim-worlds" role="dialog" aria-label="Choose a world">
+          <div className="sim-worlds-title">Choose a world</div>
+          <div className="grid grid-cols-3 gap-2">
+            {WORLDS.map((w) => (
+              <button key={w.id} className="world-card" aria-pressed={currentWorldId() === w.id} title={w.blurb} onClick={() => startIn(w.id)}>
+                <svg viewBox="0 0 64 40" aria-hidden="true">{w.art}</svg>
+                <span>{w.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
-function MenuItem({ onClick, label }) {
+function MenuItem({ onClick, label, keys }) {
   return (
     <button
       onClick={onClick}
-      className="w-full text-left px-3 py-1.5 text-[13px] text-gray-300 hover:bg-gray-800 hover:text-gray-50 transition-colors"
+      className="w-full flex items-center gap-4 text-left px-3 py-1.5 text-[13px] text-gray-300 hover:bg-gray-800 hover:text-gray-50 transition-colors"
     >
-      {label}
+      <span className="flex-1">{label}</span>
+      {keys && <kbd className="text-[11px] font-sans" style={{ color: 'rgb(var(--g-500))' }}>{keys}</kbd>}
     </button>
   )
 }

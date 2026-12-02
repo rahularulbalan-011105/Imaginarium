@@ -54,6 +54,35 @@ function stampFilletKey(geo, obj, radius, segs) {
   geo.userData._filletSegs = segs
 }
 
+// A material's own look, captured before the editor first changes it, so that
+// highlighting / un-holing a part gives back exactly what an imported model had.
+// (A WeakMap, not userData: userData is copied when a material is cloned.)
+const _baseLook = new WeakMap()
+function baseLook(m) {
+  let b = _baseLook.get(m)
+  if (!b) {
+    b = { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, color: m.color?.clone(), emissive: m.emissive?.clone() }
+    _baseLook.set(m, b)
+  }
+  return b
+}
+
+// Past this, edge outlines on every mesh pile up (drawn through the model) into
+// a solid cyan blob that hides it — one box around the part is used instead.
+const OUTLINE_MAX_MESHES = 24
+const OUTLINE_MAX_SEGMENTS = 2000
+
+// Box around `meshes` in `root`'s own frame (so it turns and scales with it).
+function meshesBox(root, meshes) {
+  root.updateMatrixWorld(true)
+  const toRoot = root.matrixWorld.clone().invert(), m = new THREE.Matrix4(), box = new THREE.Box3()
+  for (const mesh of meshes) {
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+    box.union(mesh.geometry.boundingBox.clone().applyMatrix4(m.multiplyMatrices(toRoot, mesh.matrixWorld)))
+  }
+  return box
+}
+
 // Render a shape as a translucent "hole" (Tinkercad-style) or as a normal solid.
 // Holes are see-through and don't write depth so overlapping solids stay visible.
 function applyHoleStyle(object3d, obj) {
@@ -61,14 +90,17 @@ function applyHoleStyle(object3d, obj) {
   const wantTransp = obj.material === 'transparent'
   object3d.traverse(child => {
     if (!child.isMesh || !child.material) return
-    const m = child.material
-    const transparent = wantHole || wantTransp
-    // Only flag a material rebuild when its render state really changes — this runs
-    // on every transform update (each frame of a gizmo drag).
-    if (m.transparent !== transparent || m.depthWrite !== !wantHole) m.needsUpdate = true
-    m.transparent = transparent
-    m.opacity     = wantHole ? 0.28 : (wantTransp ? 0.45 : 1)
-    m.depthWrite  = !wantHole
+    for (const m of [].concat(child.material)) {
+      const base = baseLook(m)
+      const transparent = wantHole || wantTransp || base.transparent
+      const depthWrite = wantHole ? false : base.depthWrite
+      // Only flag a material rebuild when its render state really changes — this runs
+      // on every transform update (each frame of a gizmo drag).
+      if (m.transparent !== transparent || m.depthWrite !== depthWrite) m.needsUpdate = true
+      m.transparent = transparent
+      m.opacity     = wantHole ? 0.28 : (wantTransp ? 0.45 : base.opacity)
+      m.depthWrite  = depthWrite
+    }
   })
 }
 
@@ -108,7 +140,7 @@ const ROUND_PART_SPECS = {
     { part: 'ball', colorKey: 'ballColor', defaultColor: CASTER_BALL_COLOR, fixedMaterial: 'steel' },
   ],
 }
-function buildRoundGroup(obj) {
+export function buildRoundGroup(obj) {
   const g = new THREE.Group()
   fillRoundGroup(g, obj, roundParts(obj))
   g.userData._roundKey = roundPartKey(obj)
@@ -277,6 +309,7 @@ class ObjectManager {
     } else if (obj.type === 'csg' && obj.geometryJSON) {
       const geo = new BufferGeometryLoader().parse(obj.geometryJSON)
       const mat = createMaterial(obj.color, obj.material)
+      if (obj.doubleSided) mat.side = THREE.DoubleSide   // a cut imported model
       object3d = new THREE.Mesh(geo, mat)
     } else if (obj.type === 'model') {
       // Built-in library models (and reloads) resolve from the preloaded cache by
@@ -315,6 +348,8 @@ class ObjectManager {
 
     object3d.userData.id = obj.id
     object3d.userData.type = obj.type
+    // An imported model keeps its own colours until the user picks a new one.
+    if (obj.type === 'model' && !object3d.isMesh) object3d.userData.ownColors = { initial: obj.color, applied: obj.color }
     // Mark every descendant so raycasting can walk up to the root
     object3d.traverse(child => { child.userData.rootId = obj.id })
 
@@ -408,6 +443,11 @@ class ObjectManager {
     // wheels and CSG/boolean results (these were previously skipped, which is why
     // recolouring them did nothing).
     if (!ELECTRONICS.has(obj.type)) {
+      // Selecting / moving must not repaint a multi-colour model: only a colour
+      // change does, and returning to the first colour restores its own colours.
+      const own = o.userData.ownColors
+      const repaint = !own || own.applied !== obj.color
+      if (own) own.applied = obj.color
       o.traverse(child => {
         if (!child.isMesh || !child.material?.color) return
         // A sub-part may take its colour from another field (wheel tyre →
@@ -415,10 +455,15 @@ class ObjectManager {
         const ud = child.userData
         const color = ud.colorKey ? (obj[ud.colorKey] ?? ud.defaultColor) : obj.color
         const matType = ud.fixedMaterial ?? obj.material
-        child.material.color.set(color)
+        if (repaint) {
+          const base = baseLook(child.material)
+          if (own && color === own.initial) child.material.color.copy(base.color)
+          else child.material.color.set(color)
+        }
         if (matType && child.material.userData.matType !== matType) {
           const newMat = createMaterial(color, matType)
           newMat.userData.matType = matType
+          newMat.side = child.material.side
           child.material.dispose()
           child.material = newMat
         }
@@ -887,8 +932,10 @@ class ObjectManager {
       const d = box.distanceToPoint(origin)   // 0 if origin is inside the box
       if (d >= best) continue
       if (d > 0.001) {
-        // Reject objects outside the forward cone (direction to the object's centre).
-        dir.copy(box.getCenter(center)).sub(origin).normalize()
+        // Reject objects outside the forward cone. Aim at the object's NEAREST
+        // point (where a real echo returns from), not its centre — a wide wall
+        // whose centre is off to one side must still echo straight ahead.
+        dir.copy(box.clampPoint(origin, center)).sub(origin).normalize()
         if (dir.dot(fwd) < CONE_COS) continue
       }
       best = d
@@ -1063,6 +1110,9 @@ class ObjectManager {
   animateMotor(id, speed) {
     const o = this.objects.get(id)
     if (!o) return
+    // Real physics turns the wheel itself (its rotor is a physics joint) — adding
+    // a visual spin on top would double it.
+    if (this._servoRouter) return
     const clamped = Math.max(-255, Math.min(255, speed))
     const radsPerFrame = (clamped / 255) * (Math.PI * 2 * 4) / 60
     const axis = o.userData.rotorAxis ?? 'y'
@@ -1265,15 +1315,18 @@ class ObjectManager {
   setSelectionHighlights(primaryId, secondaryId, extraIds = []) {
     const extras = new Set(extraIds)
     this.objects.forEach((o, id) => {
-      const emissive = id === primaryId || extras.has(id)
+      const tint = id === primaryId || extras.has(id)
         ? new THREE.Color(0x1a2a66)
         : id === secondaryId
           ? new THREE.Color(0x662a00)
-          : new THREE.Color(0x000000)
+          : null
 
       o.traverse(child => {
-        if (child.isMesh && child.material?.emissive !== undefined) {
-          child.material.emissive.copy(emissive)
+        if (!child.isMesh) return
+        for (const m of [].concat(child.material ?? [])) {
+          if (!m.emissive) continue
+          const base = baseLook(m)   // glowing parts of a model get their glow back
+          m.emissive.copy(tint ?? base.emissive)
         }
       })
 
@@ -1308,20 +1361,38 @@ class ObjectManager {
       for (const c of node.children) walk(c)
     }
     walk(obj)
-    const outlines = []
-    for (const m of meshes) {
-      // A mesh may offer a simpler outline shape (wheel tyre: the smooth ring,
-      // without hundreds of tread-block edges that would turn into a wireframe).
-      const ls = createOutline(_outlineGeo.get(m) ?? m.geometry, color, 20)   // 20° crease threshold, 3 px wide
-      if (!ls) continue             // too dense to outline legibly
+    let outlines = []
+    const add = (ls, source) => {
       ls.userData.isSelectionOutline = true
       ls.renderOrder = 999          // draw over the surface
       ls.raycast = () => {}         // never intercept clicks
       ls.matrixAutoUpdate = false   // placed on its source mesh by _syncOutlines
       ls.frustumCulled = false
-      ls.userData.source = m
+      ls.userData.source = source
       this._outlineLayer.add(ls)
       outlines.push(ls)
+    }
+    let crowded = meshes.length > OUTLINE_MAX_MESHES, segments = 0
+    for (const m of crowded ? [] : meshes) {
+      // A mesh may offer a simpler outline shape (wheel tyre: the smooth ring,
+      // without hundreds of tread-block edges that would turn into a wireframe).
+      const ls = createOutline(_outlineGeo.get(m) ?? m.geometry, color, 20)   // 20° crease threshold, 3 px wide
+      if (!ls) continue             // too dense to outline legibly
+      add(ls, m)
+      segments += ls.geometry.attributes.instanceStart.count
+      if (meshes.length > 1 && segments > OUTLINE_MAX_SEGMENTS) { crowded = true; break }
+    }
+    // Crowded, or nothing legible at all: one box so the selection still shows.
+    if (crowded || (!outlines.length && meshes.length)) {
+      for (const ls of outlines) { ls.removeFromParent(); ls.geometry.dispose(); ls.material.dispose() }
+      outlines = []
+      const box = meshesBox(obj, meshes)
+      if (!box.isEmpty()) {
+        const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3())
+        const geo = new THREE.BoxGeometry(size.x, size.y, size.z).translate(mid.x, mid.y, mid.z)
+        add(createOutline(geo, color), obj)
+        geo.dispose()
+      }
     }
     obj.userData._outlines = outlines
   }
@@ -1419,7 +1490,8 @@ class ObjectManager {
     // removeFromParent works whether parent is the scene or a rotorGroup
     o.removeFromParent()
     o.traverse(disposeNode)
-    _importedGeoms.delete(id)
+    // The imported source stays registered: undoing a delete rebuilds this id and
+    // must get the real model back, not a stand-in.
     this.objects.delete(id)
   }
 

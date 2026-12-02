@@ -21,13 +21,13 @@ export const COMPONENT_VARIANTS = {
   sg90: {
     base:  'servo',
     name:  'SG90',
-    scale: 0.6,                                    // 23 mm body vs ~40 mm standard servo
+    scale: 1.0,                                    // the servo model IS an SG90 (32 mm across the tabs)
     physics: { mass: 0.009, servo: { preset: 'sg90' } },   // 9 g, 1.8 kg·cm stall
   },
   mg996r: {
     base:  'servo',
     name:  'MG996R',
-    scale: 1.0,                                    // standard size, 40.7 × 19.7 × 42.9 mm
+    scale: 1.69,                                   // standard size: 54 mm across the tabs (SG90 32 mm)
     physics: { mass: 0.055, servo: { preset: 'mg996r' } }, // 55 g, 11 kg·cm stall @ 6 V
   },
   // FS90R: a variant of the CONTINUOUS servo type (servo_cr), not of 'servo' —
@@ -35,14 +35,20 @@ export const COMPONENT_VARIANTS = {
   fs90r: {
     base:  'servo_cr',
     name:  'FS90R',
-    scale: 0.6,                                    // SG90-size micro servo body
+    scale: 1.0,                                    // SG90-size micro servo body
     physics: { mass: 0.011 },                      // 11 g
   },
   ds3218: {
     base:  'servo',
     name:  'DS3218',
-    scale: 1.0,                                    // standard size, 40 × 20 × 40.5 mm
+    scale: 1.69,                                   // standard size: 54 mm across the tabs
     physics: { mass: 0.060, servo: { preset: 'ds3218' } }, // 60 g, 21 kg·cm stall @ 6.8 V
+  },
+  ds3235: {
+    base:  'servo',
+    name:  'DS3235',
+    scale: 1.69,                                   // standard size: 54 mm across the tabs
+    physics: { mass: 0.066, servo: { preset: 'ds3235' } }, // 66 g, 35 kg·cm stall @ 6.8 V
   },
 
   // ── Gear motors ────────────────────────────────────────────────────────────

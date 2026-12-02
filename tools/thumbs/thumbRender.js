@@ -9,6 +9,9 @@ import { ensureModels, cloneModel, modelKeyOf } from '../../src/utils/modelLoade
 import { createGeometry, createMaterial } from '../../src/utils/geometryFactory.js'
 import { SHAPE_COLORS } from '../../src/utils/shapeColors.js'
 import { isNonPhysical } from '../../src/managers/physics/robotics/sceneGraph.js'
+import { createSpurGearGeometry, createBoltGroup, createScrewGroup } from '../../src/utils/geometryFactory.js'
+import { buildRoundGroup } from '../../src/managers/ObjectManager.js'
+import { WHEEL_DEFAULTS, WHEEL_TYRE_COLOR, WHEEL_RIM_COLOR, CASTER_DEFAULTS, CASTER_BALL_COLOR, CASTER_BODY_COLOR } from '../../src/utils/wheels.js'
 
 const BUILDERS = {
   arduino: F.createArduinoGroup, subo: F.createSuboGroup, esp32: F.createEsp32Group,
@@ -26,10 +29,23 @@ for (const t of SHAPES) BUILDERS['shape_' + t] = () => {
   if (t === 'plane') m.rotation.x = -Math.PI / 2
   return m
 }
+// Mechanical parts (Build → Mechanical), with the same defaults sceneStore gives them.
+const MECH_GREY = '#9ca3af'
+const wheel = (extra = {}) => buildRoundGroup({ id: 'thumb', type: 'wheel', color: WHEEL_RIM_COLOR, material: 'standard', ...WHEEL_DEFAULTS, tyreColor: WHEEL_TYRE_COLOR, ...extra })
+Object.assign(BUILDERS, {
+  mech_wheel: () => wheel(),
+  'mech_mecanum-A': () => wheel({ wheelStyle: 'mecanum', rollerHand: 'A', color: '#ffd23f', tyreColor: '#1c1d21' }),
+  'mech_mecanum-B': () => wheel({ wheelStyle: 'mecanum', rollerHand: 'B', color: '#ffd23f', tyreColor: '#1c1d21' }),
+  mech_caster: () => buildRoundGroup({ id: 'thumb', type: 'caster', color: CASTER_BODY_COLOR, material: 'standard', ...CASTER_DEFAULTS, ballColor: CASTER_BALL_COLOR }),
+  mech_gear: () => new THREE.Mesh(createSpurGearGeometry({ teeth: 12, module: 0.25, faceWidth: 0.5 }), createMaterial(MECH_GREY, 'metallic')),
+  mech_bolt: () => createBoltGroup(MECH_GREY),
+  mech_screw: () => createScrewGroup(MECH_GREY),
+  mech_star: () => new THREE.Mesh(createGeometry('star'), createMaterial(MECH_GREY, 'metallic')),
+})
 const WEAPONS = ['weapon_autocannon', 'weapon_shotgun', 'weapon_rocket', 'weapon_flame']
 
-export async function renderThumbs(size = 160) {
-  const keys = [...Object.keys(BUILDERS), ...WEAPONS]
+export async function renderThumbs(size = 160, only = null) {
+  const keys = only ?? [...Object.keys(BUILDERS), ...WEAPONS]
   await ensureModels([...new Set(keys.filter((k) => !k.startsWith('shape_')).map(modelKeyOf))])
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
@@ -39,6 +55,10 @@ export async function renderThumbs(size = 160) {
   renderer.outputColorSpace = THREE.SRGBColorSpace
 
   const scene = new THREE.Scene()
+  const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js')
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+  scene.environmentIntensity = 0.6
   scene.add(new THREE.HemisphereLight(0xffffff, 0xb8c4d6, 1.6))
   const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(4, 8, 6); scene.add(key)
   const rim = new THREE.DirectionalLight(0xffffff, 0.5); rim.position.set(-6, 3, -4); scene.add(rim)

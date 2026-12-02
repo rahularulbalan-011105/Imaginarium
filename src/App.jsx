@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import Header from './components/Header.jsx'
 import Viewport from './components/Viewport.jsx'
 import StatusBar from './components/StatusBar.jsx'
-import { isBooleanCandidate } from './components/BooleanPanel.jsx'
 import NavRail from './components/shell/NavRail.jsx'
 import ContextPanel from './components/shell/ContextPanel.jsx'
 import CenterWorkspace from './components/shell/CenterWorkspace.jsx'
@@ -48,6 +47,7 @@ import { trackEvent } from './utils/utmTracking.js'
 import { loadCSG } from './utils/csgLib.js'
 import * as edit from './managers/editActions.js'
 import { hasGearbox, gearSpeedFactor, ratioOf } from './utils/gearMotor.js'
+import DialogHost from './components/ui/dialog.jsx'
 
 const SHAPE_KEYS = { '1': 'cylinder', '2': 'cone', '3': 'box', '4': 'sphere', '5': 'tetrahedron', '6': 'pyramid', '7': 'pentpyramid', '8': 'octahedron', '9': 'dodecahedron', '0': 'rectprism' }
 const ELEC_TYPES = ['arduino', 'subo', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'servo_cr', 'motor_enc', 'gripper']
@@ -108,6 +108,7 @@ function AppEditor() {
   const activePanel = useUiStore((s) => s.activePanel)
   const setActivePanel = useUiStore((s) => s.setActivePanel)
   const panelOpen = useUiStore((s) => s.panelOpen)
+  const codeOpen = useUiStore((s) => s.activePanel === 'code' || s.activePanel === 'blocks')
   const simActive = useUiStore((s) => s.simActive)
   const snapTranslate = useUiStore((s) => s.snapTranslate)
   const snapRotateDeg = useUiStore((s) => s.snapRotateDeg)
@@ -144,25 +145,11 @@ function AppEditor() {
   const addWireConnection    = useElectronicsStore((s) => s.addWireConnection)
   const removeWireConnection = useElectronicsStore((s) => s.removeWireConnection)
 
-  // Boolean panel now supports both geometry + electronics pairs. Selected as a
-  // primitive so the whole editor does NOT re-render on every transform tick
-  // (subscribing to `objects` here re-rendered every panel on each drag move).
-  const bothBoolean = useSceneStore((s) => {
-    if (!s.secondaryId) return false
-    const a = s.objects.find(o => o.id === s.selectedId), b = s.objects.find(o => o.id === s.secondaryId)
-    return isBooleanCandidate(a) && isBooleanCandidate(b)
-  })
 
-  // Selecting a second shape no longer yanks the panel to Combine — the
-  // bottom toast in the 3D view offers a "Combine" button instead. When the
-  // pair is broken while Combine is open, go back to the Library.
-  const prevBothBoolean = useRef(false)
-  useEffect(() => {
-    if (!bothBoolean && prevBothBoolean.current && activePanel === 'boolean') {
-      setActivePanel('library')
-    }
-    prevBothBoolean.current = bothBoolean
-  }, [bothBoolean, activePanel, setActivePanel])
+  // Selecting a second shape doesn't yank the panel to Combine — the bottom
+  // toast in the 3D view offers a "Group" button instead. Combine stays open when
+  // the selection changes: it handles any selection (and shows Ungroup right
+  // after a Group), so it no longer bounces back to the Library.
 
   // ── Motor + LED animation, and differential drive physics ────────────────
   const simActiveRef = useRef(false)
@@ -286,7 +273,7 @@ function AppEditor() {
   // Wiring panel is open, or just the selected board's pins otherwise. Keeps the GLB
   // boards clean (no floating helper spheres/labels) until the user is actually wiring.
   useEffect(() => {
-    if (activePanel === 'wiring') wireManager.setReveal({ all: true })
+    if (activePanel === 'workbench') wireManager.setReveal({ all: true })
     else if (selectedId)         wireManager.setReveal({ components: [selectedId] })
     else                         wireManager.setReveal({ components: [] })
   }, [activePanel, selectedId])
@@ -413,7 +400,7 @@ function AppEditor() {
         case 'g': case 'G': toggleGrid(); break
         case 'a': case 'A': toggleAxes(); break
         case 'f': case 'F':
-          if (selectedId) sceneManager.fitToView(selectedId); else sceneManager.resetCamera(); break
+          if (selectedId) sceneManager.fitToView(selectedId); else sceneManager.fitAll(); break
         case 'Escape':
           if (wireManager.isDragging) { wireManager.onKeyDown(e) }
           else useSceneStore.getState().clearSelection()
@@ -464,8 +451,9 @@ function AppEditor() {
         </div>
 
         {/* Right: context panel (level 2/3) beside the permanent nav rail (level 1). */}
-        {panelOpen && <ResizeHandle onMouseDown={startRightResize} />}
-        {panelOpen && <ContextPanel width={rightWidth} />}
+        {/* Code has no side panel: its switches sit on top of the editor. */}
+        {panelOpen && !codeOpen && <ResizeHandle onMouseDown={startRightResize} />}
+        {panelOpen && !codeOpen && <ContextPanel width={rightWidth} />}
         <NavRail />
       </div>
       <StatusBar />
@@ -474,6 +462,7 @@ function AppEditor() {
       {/* Mirrors onboarding flags into the overlay coordinator so the View Cube
           yields to the welcome card / tour / coach / reference modals. */}
       <OverlayBridge />
+      <DialogHost />
       <CloudSaveBar />
       <EmailCapture />
       <EmailGate />

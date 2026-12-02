@@ -1,8 +1,10 @@
 import { useEffect, useRef, useCallback, useState } from 'react'
+import { stickAfterDrop, stickSelection, useAttachToast, hideAttachToast, mountPair, mountSelection } from '../managers/attach.js'
 import * as THREE from 'three'
 import { sceneManager } from '../managers/SceneManager.js'
 import { objectManager } from '../managers/ObjectManager.js'
 import { alignmentManager } from '../managers/AlignmentManager.js'
+import { centerLines } from '../managers/CenterLines.js'
 import { wireManager } from '../managers/WireManager.js'
 import { patchManager } from '../managers/PatchManager.js'
 import { recordSnapshot } from '../managers/history/editorDispatch.js'
@@ -18,22 +20,28 @@ import { jointPickEvents } from './JointPanel.jsx'
 import { jointManager } from '../managers/JointManager.js'
 import DimensionOverlay from './DimensionOverlay.jsx'
 import SlicePolylineOverlay from './SlicePolylineOverlay.jsx'
+import HolePanel from './HolePanel.jsx'
+import { holeClick } from '../managers/holeTool.js'
+import { pickHole, startHoleDrag, moveHoleDrag, endHoleDrag } from '../managers/holeDrag.js'
 import SurfaceAttachPrompt from './SurfaceAttachPrompt.jsx'
 import ExtrudePanel from './ExtrudePanel.jsx'
 import ViewGizmo from './ViewGizmo.jsx'
 import SelectionInspector from './SelectionInspector.jsx'
+import DragReadout from './DragReadout.jsx'
 import EditBar from './EditBar.jsx'
-import { handlesManager, useHandleDrag } from '../managers/HandlesManager.js'
+import { handlesManager, useHandleDrag, noResize } from '../managers/HandlesManager.js'
 import * as edit from '../managers/editActions.js'
 import { applyMouseMapping, beginSlide, updateSlide, endSlide, isSliding, boxSelect, DRAG_THRESHOLD_PX } from '../managers/directManipulation.js'
-import ViewControls from './ViewControls.jsx'
 import { usePlacement, placeAt, groundPointFromEvent, showMarkerAt, hideMarker, cancelPlacement, viewCenterPoint } from '../managers/placement.js'
 import ViewportToolbox from './ViewportToolbox.jsx'
+import { importPose } from '../managers/importPose.js'
+import { frameRequests, requestFrame, fitIntoRect, screenRect, overlaps } from '../managers/viewFit.js'
+import { visibleBox } from '../managers/attach.js'
 import { WORKSPACE_PANELS } from './shell/nav.js'
 import DrivePanel from './DrivePanel.jsx'
 import { useHistory } from '../hooks/useHistory.js'
 import { driveManager } from '../managers/DriveManager.js'
-import { loadGLTFFromFile, loadSTLFromFile, loadModel, isModelLoaded, modelKeysFor } from '../utils/modelLoader.js'
+import { loadGLTFFromFile, loadSTLFromFile, flattenToGeometry, loadModel, isModelLoaded, modelKeysFor } from '../utils/modelLoader.js'
 import { storeImportedGeometry } from '../managers/ObjectManager.js'
 import { readDragPayload, screenToPlane } from '../utils/dropPlacement.js'
 import { initPlugging } from '../parts/plugManager.js'
@@ -44,6 +52,7 @@ import NotesOverlay from './NotesOverlay.jsx'
 import { ensureModels, hasModel, modelKeyOf } from '../utils/modelLoader.js'
 import { variantOverrides } from '../utils/componentVariants.js'
 import { v4 as uuidv4 } from 'uuid'
+const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 
 // Surface tool: pointer travel (px) below which a press is a click on a face,
 // not the start of drawing a custom patch.
@@ -80,6 +89,7 @@ export default function Viewport() {
   const surfaceToolActive = useUiStore((s) => s.surfaceToolActive)
   const extrudeToolActive = useUiStore((s) => s.extrudeToolActive)
   const sliceToolActive   = useUiStore((s) => s.sliceToolActive)
+  const holeToolActive    = useUiStore((s) => s.holeToolActive)
   const extrudeState      = useUiStore((s) => s.extrudeState)
   const simActive         = useUiStore((s) => s.simActive)
   const activePanel       = useUiStore((s) => s.activePanel)
@@ -109,6 +119,7 @@ export default function Viewport() {
   const suppressClick = useRef(false)   // a drag/box just ended → the click that follows is not a selection
   const [marquee, setMarquee] = useState(null)   // { x0, y0, x1, y1 } in container px
   const patchDrawingRef = useRef(false)                   // true while drawing a new patch
+  const patchMovedRef = useRef(false)
   const patchDownRef    = useRef(null)                    // screen point where a surface press began
 
   // Feature-pick joint mode: { picks: [feat, ...] }  (null = inactive)
@@ -192,6 +203,7 @@ export default function Viewport() {
     driveManager.init(sceneManager.scene, objectManager)
     alignmentManager.init(sceneManager.scene, sceneManager.camera, sceneManager.renderer)
     handlesManager.init()
+    centerLines.init(sceneManager.scene)
     handlesRef.current = (e, bounds) => handlesManager.pointerDown(e, bounds)
     initialized.current = true
 
@@ -208,6 +220,16 @@ export default function Viewport() {
       const ui = useUiStore.getState()
       if (ui.transformMode === 'translate' && ui.smartGuides && !ui.simActive) {
         alignmentManager.update(mesh, { object: ui.snapObject, surface: ui.snapSurface, axis: tc?.axis })
+      }
+
+      // Live angle next to the part while the rotate gizmo turns it.
+      if (ui.transformMode === 'rotate' && tc.dragging) {
+        const p = mesh.getWorldPosition(new THREE.Vector3()).project(sceneManager.camera)
+        const { width, height } = container.getBoundingClientRect()
+        useHandleDrag.setState({
+          label: `${Math.round(THREE.MathUtils.radToDeg(tc.rotationAngle))}°`,
+          x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height,
+        })
       }
 
       const id = mesh.userData.id
@@ -275,8 +297,9 @@ export default function Viewport() {
         return    // drag just started — preview only, no history yet
       }
 
-      // Drag released — fade the guides out.
+      // Drag released — fade the guides out and hide the angle.
       alignmentManager.endDrag()
+      useHandleDrag.setState({ label: null })
 
       // ── Drag just ended → commit ONE undo step for the whole move/rotate/scale ──
       const tc = sceneManager.transformControls
@@ -296,6 +319,10 @@ export default function Viewport() {
           }
         }
       }
+
+      // Drop-to-attach: a moved part sticks to what it now touches (or snaps onto a
+      // shaft); pulled clear of its old parent, it unsticks. Same undo step.
+      if (objectId && useUiStore.getState().transformMode === 'translate') stickAfterDrop(objectId)
 
       // One canonical history entry for the entire drag. Captures the full document
       // (objects + attachments + bonds + patches + joints) — fixes the old bug where
@@ -317,10 +344,21 @@ export default function Viewport() {
     // By firing first (capture=true) and disabling orbit before OrbitControls
     // sees the event, we prevent the camera from spinning during wire drags.
     const canvas = canvasRef.current
-    // Tinkercad mouse buttons. OrbitControls reads them on pointerdown (which
-    // fires before mousedown), so map them in a capture-phase pointerdown.
+    // Mouse buttons. OrbitControls reads them on pointerdown (which fires before
+    // mousedown), so map them in a capture-phase pointerdown.
     applyMouseMapping({ altKey: false, shiftKey: false })
-    const mapButtons = (e) => applyMouseMapping(e)
+    // A left press turns the view unless it lands on something draggable: a part,
+    // a handle, the gizmo or a pin. While simulating or placing, parts don't drag.
+    const leftTurnsView = (e) => {
+      if (e.button !== 0 || !initialized.current) return false
+      if (usePlacement.getState().pending || useUiStore.getState().simActive) return true
+      if (surfaceToolRef.current || sceneManager.transformControls?.axis) return false
+      const bounds = canvas.getBoundingClientRect()
+      if (useUiStore.getState().holeToolActive && !e.shiftKey && pickHole(e, bounds, sceneManager.camera)) return false
+      if (handlesManager.isAt(e, bounds) || wireManager.isInteractiveAt(e, bounds)) return false
+      return !sceneManager.pickObject(e, bounds)
+    }
+    const mapButtons = (e) => applyMouseMapping(e, leftTurnsView(e))
     canvas.addEventListener('pointerdown', mapButtons, { capture: true })
     const captureDown = (e) => {
       if (!initialized.current) return
@@ -345,6 +383,7 @@ export default function Viewport() {
       canvas.removeEventListener('mousemove', captureMove, { capture: true })
       alignmentManager.dispose()
       handlesManager.dispose()
+      centerLines.dispose()
       sceneManager.dispose()
       initialized.current = false
       dragging.current = false
@@ -360,7 +399,8 @@ export default function Viewport() {
 
     for (const [id, prevObj] of prev) {
       if (!curr.has(id)) {
-        if (id === selectedId) sceneManager.detachTransform()
+        const doomed = objectManager.getMesh(id)
+        if (doomed && sceneManager.transformControls?.object === doomed) sceneManager.detachTransform()
         // When a motor is deleted, clean up all its rotor attachments in the store
         if (['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo_cr', 'stepper'].includes(prevObj.type)) {
           const elStore = useElectronicsStore.getState()
@@ -463,7 +503,10 @@ export default function Viewport() {
     // locked part, not while several parts are selected (drag those on the grid)
     // and not in Tinkercad-handles mode (the handles replace them).
     const extras = extraFor && extraFor === selectedId ? extraIds : []
-    if (selectedId && !attachments[selectedId] && !primaryLocked && !secondaryId && transformMode !== 'handles') {
+    // In the Hole tool a hole is moved by dragging it, so no move arrows on it.
+    const draggedByHand = holeToolActive && transformMode === 'translate' &&
+      useSceneStore.getState().objects.find((o) => o.id === selectedId)?.isHole
+    if (selectedId && !attachments[selectedId] && !primaryLocked && !secondaryId && transformMode !== 'handles' && !draggedByHand) {
       const mesh = objectManager.getMesh(selectedId)
       sceneManager.attachTransformTo(mesh || null)
     } else {
@@ -472,7 +515,7 @@ export default function Viewport() {
     objectManager.setSelectionHighlights(selectedId, secondaryId, extras)
     const showHandles = selectedId && !secondaryId && !attachments[selectedId] && !primaryLocked && transformMode === 'handles'
     handlesManager.setTarget(showHandles ? selectedId : null)
-  }, [selectedId, secondaryId, extraIds, extraFor, attachments, simActive, transformMode, primaryLocked])
+  }, [selectedId, secondaryId, extraIds, extraFor, attachments, simActive, transformMode, primaryLocked, holeToolActive])
 
   // Sync grid/axes visibility
   useEffect(() => {
@@ -487,8 +530,8 @@ export default function Viewport() {
   useEffect(() => {
     if (!initialized.current) return
     const selObj = objects.find(o => o.id === selectedId)
-    const ELEC = ['arduino', 'subo', 'motor', 'motor_bo', 'motor_dc', 'led']
-    const mode = (selObj && ELEC.includes(selObj.type) && transformMode === 'scale')
+    // Same rule as the Tinkercad handles: boards, sensors and motors never resize.
+    const mode = (selObj && noResize(selObj) && transformMode === 'scale')
       ? 'translate'
       : transformMode
     if (mode !== 'handles') sceneManager.setTransformMode(mode)   // handles mode has no gizmo
@@ -496,34 +539,41 @@ export default function Viewport() {
 
 
   const [wireDragging, setWireDragging] = useState(false)
+  const uncoverRef = useRef(null)
   const rightDown = useRef(null)        // where a right-press started (orbit vs. right-click)
   const handlesRef = useRef(null)       // (e, bounds) → true when a Tinkercad handle took the press
   const placing = usePlacement((s) => s.pending)
-  const handleLabel = useHandleDrag((s) => s.label)
+  const attachToast = useAttachToast((s) => s.toast)
   const downAt = useRef(null)   // mouse-down position: a click that moved is an orbit, not a placement
 
   const handleMouseDown = useCallback((e) => {
     if (!initialized.current) return
     const bounds = canvasRef.current.getBoundingClientRect()
     downAt.current = { x: e.clientX, y: e.clientY }
+    // A drag released outside the canvas gets no click — don't let it eat this one.
+    suppressClick.current = false
     if (e.button === 2) rightDown.current = { x: e.clientX, y: e.clientY }
     if (usePlacement.getState().pending) return   // placing: orbit still works, nothing else starts
 
     if (surfaceToolRef.current) {
+      if (e.button !== 0 || e.altKey) return   // right / middle / Alt drag moves the view
+      patchDownRef.current = { x: e.clientX, y: e.clientY }
+      patchDrawingRef.current = false
+      patchMovedRef.current = false
       // Surface mode: pick existing patch/handle to move/resize, or start drawing a new one
       const hit = patchManager.pick(e, bounds)
       if (hit) {
         const patch = patchesRef.current[hit.patchId]
         if (patch) {
           const type = hit.type === 'handle' ? 'resize' : 'move'
-          patchManager.startInteract(e, bounds, hit.patchId, type, hit.handleIdx, patch)
+          if (patchManager.startInteract(e, bounds, hit.patchId, type, hit.handleIdx, patch)) trackDragRef.current?.()
         }
       } else {
         const started = patchManager.startDraw(e, bounds)
         if (started) {
-          patchDownRef.current = { x: e.clientX, y: e.clientY }
           patchDrawingRef.current = true
           if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = false
+          trackDragRef.current?.()
         }
       }
       return
@@ -533,14 +583,29 @@ export default function Viewport() {
     if (consumed) { setWireDragging(true); return }
 
     // ── Tinkercad direct manipulation: left-drag a part slides it on the grid,
-    //    left-drag on empty space draws a selection box. Not in tool modes, not
+    //    left-drag on empty space turns the view (OrbitControls), with Shift it
+    //    draws a selection box. Not in tool modes, not
     //    while simulating, and not when the press lands on the gizmo / a handle.
     const ui = useUiStore.getState()
     if (e.button !== 0 || e.altKey || ui.simActive || extrudeToolRef.current || ui.sliceToolActive || jointPickRef.current || pickModeRef.current) return
-    if (sceneManager.transformControls?.axis) return          // pressing the move/rotate/scale gizmo
-    if (handlesRef.current?.(e, bounds)) return                // pressing a Tinkercad handle
+    if (sceneManager.transformControls?.axis) {               // pressing the move/rotate/scale gizmo
+      suppressClick.current = true   // releasing it is not a click on whatever is under the cursor
+      return
+    }
+    // Hole tool: pressing a hole (waiting or already cut) can drag it over the
+    // surface. It wins over a handle drawn across the hole.
+    const grabbed = ui.holeToolActive && !e.shiftKey && pickHole(e, bounds, sceneManager.camera)
+    if (grabbed) {
+      gesture.current = { kind: 'hole', pick: grabbed, x: e.clientX, y: e.clientY, active: false }
+      trackDragRef.current?.()
+      return
+    }
+    if (handlesRef.current?.(e, bounds)) { trackDragRef.current?.(); return }   // pressing a Tinkercad handle
     const hit = sceneManager.pickObject(e, bounds)
+    // Hole tool: a press on the model being cut places a hole; it must not slide the model.
+    if (ui.holeToolActive && hit?.userData.id === ui.holeTargetId) return
     gesture.current = { kind: hit ? 'part' : 'empty', id: hit?.userData.id, x: e.clientX, y: e.clientY, shift: e.shiftKey, active: false }
+    trackDragRef.current?.()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleMouseMove = useCallback((e) => {
@@ -557,10 +622,16 @@ export default function Viewport() {
     const g = gesture.current
     if (g) {
       if (!g.active && Math.hypot(e.clientX - g.x, e.clientY - g.y) > DRAG_THRESHOLD_PX) {
-        g.active = g.kind === 'part' ? beginSlide({ clientX: g.x, clientY: g.y }, bounds, g.id) : true
+        // A plain drag on empty space turned the view — the release must not deselect.
+        if (g.kind === 'empty' && !g.shift) { gesture.current = null; suppressClick.current = true; return }
+        const from = { clientX: g.x, clientY: g.y }
+        g.active = g.kind === 'part' ? beginSlide(from, bounds, g.id)
+          : g.kind === 'hole' ? startHoleDrag(g.pick, from, bounds, sceneManager.camera)
+          : true
         if (!g.active) { gesture.current = null; suppressClick.current = true }   // e.g. a locked part: no move, and no stray re-select on release
       }
       if (g.active && g.kind === 'part') { updateSlide(e, bounds); return }
+      if (g.active && g.kind === 'hole') { moveHoleDrag(e, bounds, sceneManager.camera); return }
       if (g.active && g.kind === 'empty') {
         const c = containerRef.current.getBoundingClientRect()
         setMarquee({ x0: Math.min(g.x, e.clientX) - c.left, y0: Math.min(g.y, e.clientY) - c.top, x1: Math.max(g.x, e.clientX) - c.left, y1: Math.max(g.y, e.clientY) - c.top })
@@ -570,7 +641,10 @@ export default function Viewport() {
 
     if (surfaceToolRef.current) {
       if (patchManager.isDrawing) patchManager.updateDraw(e, bounds)
-      if (patchManager.isDragging) {
+      // A click wobbles a few pixels: only a real drag moves a patch.
+      const down = patchDownRef.current
+      if (patchManager.isDragging && (patchMovedRef.current || Math.hypot(e.clientX - down.x, e.clientY - down.y) >= DRAW_MIN_PX)) {
+        patchMovedRef.current = true
         const result = patchManager.updateInteract(e, bounds)
         if (result) useSurfaceStore.getState().updatePatch(result.id, result.updates)
       }
@@ -612,10 +686,20 @@ export default function Viewport() {
           patchDrawingRef.current = false
         }
       }
-      if (patchManager.isDragging) patchManager.endInteract()
+      if (patchManager.isDragging) {
+        patchManager.endInteract()
+        if (patchMovedRef.current) {
+          patchMovedRef.current = false
+          patchDrawingRef.current = true   // the click that follows must not unselect it
+          snapshot()
+        }
+      }
       if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = true
       return
     }
+
+    // After a drag, once the release (and its click) is done: uncover the part.
+    if (gesture.current?.active || handlesManager.active) setTimeout(() => uncoverRef.current?.(), 60)
 
     if (handlesManager.pointerUp()) { suppressClick.current = true; gesture.current = null; return }
 
@@ -624,6 +708,7 @@ export default function Viewport() {
     if (g?.active) {
       suppressClick.current = true
       if (g.kind === 'part') endSlide()
+      else if (g.kind === 'hole') endHoleDrag()
       else {
         const r = { x0: Math.min(g.x, e.clientX), y0: Math.min(g.y, e.clientY), x1: Math.max(g.x, e.clientX), y1: Math.max(g.y, e.clientY) }
         boxSelect(r, bounds, g.shift)
@@ -637,8 +722,36 @@ export default function Viewport() {
     setWireDragging(false)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // While a part, box-select or handle drag is on, follow the mouse on the whole
+  // window: passing over a floating card (or off the view) must not cut the drag.
+  const trackDragRef = useRef(null)
+  const stopTracking = useRef(null)
+  trackDragRef.current = () => {
+    stopTracking.current?.()
+    let last = { clientX: downAt.current?.x ?? 0, clientY: downAt.current?.y ?? 0 }
+    const stop = () => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      window.removeEventListener('blur', blur)
+      stopTracking.current = null
+    }
+    const up = (e) => { stop(); handleMouseUp(e) }
+    const move = (e) => {
+      if (!(e.buttons & 1)) { up(e); return }   // the release happened where we couldn't see it
+      last = e
+      handleMouseMove(e)
+    }
+    const blur = () => up(last)
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+    window.addEventListener('blur', blur)
+    stopTracking.current = stop
+  }
+  useEffect(() => () => stopTracking.current?.(), [])
+
   const handleMouseLeave = useCallback(() => {
     hideMarker()
+    if (stopTracking.current) return   // the window listeners own this drag
     if (gesture.current?.active) { if (isSliding()) endSlide(); setMarquee(null) }
     handlesManager.pointerUp()
     gesture.current = null
@@ -699,6 +812,9 @@ export default function Viewport() {
       return
     }
     const files = Array.from(e.dataTransfer.files)
+    // Read now: the event's position is gone once a file has been awaited.
+    const dropPoint = groundPointFromEvent(e, canvasRef.current.getBoundingClientRect())
+    let first = true
     for (const file of files) {
       const ext  = file.name.split('.').pop().toLowerCase()
       const name = file.name.replace(/\.[^.]+$/, '')
@@ -711,19 +827,84 @@ export default function Viewport() {
       if (!geometry) continue
       const objId = uuidv4()
       storeImportedGeometry(objId, geometry)
+      useUiStore.getState().resetTransformMode()
       const geometryJSON = geometry.isBufferGeometry ? geometry.toJSON() : null
       insertObject({
         id: objId, name, type: 'model',
         geometryJSON,
-        position: { x: 0, y: 1, z: 0 },
+        position: importPose(geometry, first ? dropPoint : null),   // more files line up beside it
         rotation: { x: 0, y: 0, z: 0 },
         scale:    { x: 1, y: 1, z: 1 },
         color: '#a8c8e8', material: 'standard', visible: true,
         metadata: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
       })
       snapshot()
+      first = false
+      requestFrame(objId)
     }
   }, [insertObject, snapshot])
+
+  // Bring a part wholly into view, clear of the properties card on the right.
+  // `force` (a newly imported model) always fits it; otherwise the view only
+  // moves when the card is actually covering the selected part.
+  const keepInView = useCallback((id, force) => {
+    const canvas = canvasRef.current
+    if (!initialized.current || !canvas || useUiStore.getState().simActive) return
+    const box = visibleBox([id])
+    if (box.isEmpty()) return
+    const view = canvas.getBoundingClientRect()
+    const el = containerRef.current.querySelector('[data-inspector]')
+    const card = el && getComputedStyle(el).visibility !== 'hidden' ? el.getBoundingClientRect() : null
+    const camera = sceneManager.camera, oc = sceneManager.orbitControls
+    if (!force) {
+      if (!card) return
+      const r = screenRect(camera, box, view.width, view.height)
+      // Zoomed in so far that the part is bigger than the view: leave it be.
+      if (!r || r.right - r.left > view.width || r.bottom - r.top > view.height) return
+      const covered = { left: card.left - view.left, top: card.top - view.top, right: card.right - view.left, bottom: card.bottom - view.top }
+      if (!overlaps(r, covered)) return
+    }
+    const right = card ? card.left - view.left - 16 : view.width - 24
+    const free = {
+      left: 24,
+      top: view.height > 420 ? 132 : 16,          // below the toolbar rows
+      right: right > 220 ? right : view.width - 24,   // a very narrow window has no clear side
+      bottom: view.height - 48,
+    }
+    if (fitIntoRect(camera, oc.target, box, free, view.width, view.height, oc.maxDistance)) {
+      oc.update()
+      sceneManager.requestRender?.(600, true)
+    }
+  }, [])
+
+  useEffect(() => {
+    let raf = 0
+    const onFrame = (e) => {
+      const { id } = e.detail
+      let tries = 0
+      const wait = () => {   // the mesh and the card appear on the next renders
+        if (objectManager.getMesh(id) && tries > 1) keepInView(id, true)
+        else if (++tries < 60) raf = requestAnimationFrame(wait)
+      }
+      raf = requestAnimationFrame(wait)
+    }
+    frameRequests.addEventListener('frame', onFrame)
+    return () => { frameRequests.removeEventListener('frame', onFrame); cancelAnimationFrame(raf) }
+  }, [keepInView])
+
+  // Selecting a part (or widening its card) must not leave it under the card.
+  // Never while the mouse is dragging: the view would move under the cursor.
+  const inspectorMore = useUiStore((s) => s.inspectorMore)
+  const uncover = useCallback(() => {
+    const s = useSceneStore.getState()
+    // Not while placing holes: the view must hold still between clicks.
+    if (s.selectedId && !s.secondaryId && !stopTracking.current && !useUiStore.getState().holeToolActive) keepInView(s.selectedId, false)
+  }, [keepInView])
+  uncoverRef.current = uncover
+  useEffect(() => {
+    const t = setTimeout(uncover, 60)
+    return () => clearTimeout(t)
+  }, [selectedId, inspectorMore, uncover])
 
   const handleClick = useCallback(
     (e) => {
@@ -865,6 +1046,17 @@ export default function Viewport() {
         return
       }
 
+      // ── Hole tool: click the model to place a hole, click a hole to select it ──
+      if (useUiStore.getState().holeToolActive && !useUiStore.getState().simActive && !e.shiftKey) {
+        const d = downAt.current
+        if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return   // that was a drag
+        const ray = new THREE.Raycaster()
+        ray.setFromCamera(new THREE.Vector2(
+          ((e.clientX - bounds.left) / bounds.width) * 2 - 1,
+          -((e.clientY - bounds.top) / bounds.height) * 2 + 1), sceneManager.camera)
+        if (holeClick(ray)) return
+      }
+
       const hit = sceneManager.pickObject(e, bounds)
 
       // Shift+click adds a part to the selection (or takes it out again).
@@ -885,7 +1077,9 @@ export default function Viewport() {
   const hasBothSelected = selectedId && secondaryId
   // Both objects must be solid/electronics shapes for a Boolean — a wheel, sensor,
   // etc. can't be combined, so don't promise a panel that won't appear.
-  const bothBooleanReady = !!(
+  // A board / sensor / motor with another part: offer Mount instead of Group.
+  const mountReady = hasBothSelected ? mountPair([objects.find((o) => o.id === selectedId), objects.find((o) => o.id === secondaryId)].filter(Boolean)) : null
+  const bothBooleanReady = !mountReady && !!(
     hasBothSelected &&
     isBooleanCandidate(objects.find((o) => o.id === selectedId)) &&
     isBooleanCandidate(objects.find((o) => o.id === secondaryId))
@@ -895,7 +1089,7 @@ export default function Viewport() {
     <div
       ref={containerRef}
       data-tour="viewport"
-      className="relative flex-1 overflow-hidden bg-white"
+      className="relative flex-1 min-w-0 overflow-clip bg-white"
       onDragOver={(e) => {
         e.preventDefault()
         if (usePlacement.getState().pending) { showMarkerAt(groundPointFromEvent(e, canvasRef.current.getBoundingClientRect())); return }
@@ -927,11 +1121,11 @@ export default function Viewport() {
       <canvas
         ref={canvasRef}
         className={`block w-full h-full ${
-          placing || surfaceToolActive || extrudeToolActive || jointPick ? 'cursor-crosshair' : pickMode ? 'cursor-cell' : 'cursor-default'
+          placing || surfaceToolActive || extrudeToolActive || holeToolActive || jointPick ? 'cursor-crosshair' : pickMode ? 'cursor-cell' : 'cursor-default'
         }`}
         onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
+        onMouseMove={(e) => { if (!stopTracking.current) handleMouseMove(e) }}
+        onMouseUp={(e) => { if (!stopTracking.current) handleMouseUp(e) }}
         onMouseLeave={handleMouseLeave}
         onContextMenu={handleContextMenu}
         onClick={handleClick}
@@ -940,11 +1134,15 @@ export default function Viewport() {
       {/* Slice tool — editable cut-line overlay */}
       {sliceToolActive && <SlicePolylineOverlay containerRef={containerRef} />}
 
+      {holeToolActive && !simActive && <HolePanel />}
+
       {marquee && (
         <div className="absolute z-20 pointer-events-none rounded-sm"
           style={{ left: marquee.x0, top: marquee.y0, width: marquee.x1 - marquee.x0, height: marquee.y1 - marquee.y0,
             border: '1px solid rgb(var(--a-600))', background: 'rgb(var(--a-600) / 0.08)' }} />
       )}
+
+      <DragReadout />
 
       {/* Mode hints — one quiet toast at the bottom centre, so they never sit
           on top of the toolbar or the view cube. At most one shows at a time,
@@ -952,22 +1150,25 @@ export default function Viewport() {
       {(() => {
         const ui = useUiStore.getState()
         const hint =
-            handleLabel ? { text: handleLabel }
-          : placing ? { text: `Click the grid to place the ${placing.label}. Hold Shift to place more.`,
+            placing ? { text: `Click the grid to place the ${placing.label}. Hold Shift to place more.`,
                         actions: [
                           { label: 'Put in the middle', onClick: () => placeAt(viewCenterPoint()) },
                           { label: 'Cancel', onClick: cancelPlacement },
                         ] }
-          : surfaceToolActive ? { text: 'Attach: click a face on the first part, then a face on the second. Hold and drag to draw your own patch.', action: 'Done', onAction: () => ui.setSurfaceTool(false) }
+          // What just happened (e.g. a part backed out) shows here too, keeping Done.
+          : surfaceToolActive ? { text: attachToast?.text ?? 'Attach: click a face or hole on the first part, then on the second. Drag a marker to move it.', action: 'Done', onAction: () => ui.setSurfaceTool(false) }
           : jointPick         ? { text: jointPick.picks.length === 0 ? 'Click a corner, edge or face on the first part.' : 'Now click a corner, edge or face on the second part.', action: 'Cancel', onAction: () => setJointPick(null) }
           : pickMode          ? { text: 'Click the exact spot where the motor shaft should connect.', action: 'Cancel', onAction: () => setPickMode(null) }
           : extrudeToolActive && !extrudeState ? { text: 'Extrude: click a face to pull it outward.', action: 'Done', onAction: () => ui.setExtrudeTool(false) }
           : wireDragging      ? { text: 'Drop on a pin to connect. Esc cancels.' }
-          : hasBothSelected && bothBooleanReady  ? { text: 'Group joins the selected shapes into one. Set a shape to Hole first to cut it out instead.', action: 'Group', onAction: () => edit.groupSelection() }
+          : attachToast       ? { text: attachToast.text, actions: [...attachToast.actions.map((a) => ({ ...a, onClick: () => { hideAttachToast(); a.onClick() } })), { label: 'OK', onClick: hideAttachToast }] }
+          : mountReady ? { text: mountReady.shaft ? `Mount puts ${mountReady.mover.name} on ${mountReady.base.name}’s shaft.` : `Mount puts ${mountReady.mover.name} on ${mountReady.base.name} and sticks it there.`, actions: [{ label: 'Mount', onClick: () => mountSelection() }] }
+          : hasBothSelected && bothBooleanReady  ? { text: 'Group joins the selected shapes into one, or Stick keeps them separate but joined. Set a shape to Hole first to cut it out.', actions: [{ label: 'Group', onClick: () => edit.groupSelection() }, { label: 'Stick', onClick: () => stickSelection() }] }
           : null
-        if (!hint) return null
-        return (
-          <div className="absolute bottom-10 left-1/2 -translate-x-1/2 z-20 pointer-events-none select-none max-w-[min(560px,90%)]">
+        const bar = hint && !ui.holeToolActive && (   // the hole tool has its own bar
+          <div className={`pointer-events-none select-none ${surfaceToolActive
+            ? 'shrink-0 max-w-[min(360px,100%)]'
+            : 'absolute bottom-10 left-1/2 -translate-x-1/2 z-20 max-w-[min(560px,90%)]'}`}>
             <div className="flex items-center gap-3 pl-4 pr-1.5 py-1.5 rounded-lg text-[12px] text-white"
               style={{ background: 'rgba(31,41,55,0.94)', boxShadow: '0 6px 20px rgba(0,0,0,0.18)', minHeight: 36 }}>
               <span className="leading-snug">{hint.text}</span>
@@ -976,6 +1177,17 @@ export default function Viewport() {
               ))}
               {!hint.actions && !hint.action && <span className="w-2" />}
             </div>
+          </div>
+        )
+        if (!surfaceToolActive) return bar || null
+        // Attach mode has two messages: stack them in one column, so they can't
+        // cover each other at any size. The column is narrow and in the bottom-left
+        // corner, away from the middle where the parts are, and clear of the
+        // toolbar rows (top), view buttons (left) and controls line (bottom).
+        return (
+          <div data-attach-dock className="absolute z-20 top-32 bottom-10 left-14 right-14 flex flex-col items-start justify-end gap-2 pointer-events-none">
+            <SurfaceAttachPrompt />
+            {bar}
           </div>
         )
       })()}
@@ -996,7 +1208,6 @@ export default function Viewport() {
           stays reachable during simulation. */}
       <ViewportToolbox />
       {!WORKSPACE_PANELS.has(activePanel) && <EditBar />}
-      {!WORKSPACE_PANELS.has(activePanel) && <ViewControls />}
 
       {/* Interactive view cube + quick-view switcher (top-right corner) */}
       {!simActive && !WORKSPACE_PANELS.has(activePanel) && <ViewGizmo />}
@@ -1007,14 +1218,17 @@ export default function Viewport() {
       <DimensionOverlay />
       <RulerPanel />
       <NotesOverlay />
-      <SurfaceAttachPrompt />
       <ExtrudePanel />
 
       {simActive && <DrivePanel />}
 
       {!simActive && (
-        <div className="absolute bottom-2 left-3 text-[11px] text-[#9CA3AF] pointer-events-none select-none">
-          Drag a part to move it · Drag empty space to select · Right-drag to orbit · Middle-drag to pan · Scroll to zoom
+        <div className="absolute bottom-2 left-3 right-3 w-fit max-w-full truncate px-2 py-0.5 rounded-md text-[12px] font-medium text-[#4B5563] pointer-events-none select-none"
+          style={{ background: 'rgb(255 255 255 / 0.82)' }}>
+          {/* Copy / duplicate / delete are keyboard-only, so say so while a part is selected. */}
+          {selectedId
+            ? <>Delete removes it · {MOD}+D duplicates · {MOD}+C / {MOD}+V copy · F frames it</>
+            : <>Drag a part to move it · Drag empty space to turn the view · Shift+drag to box-select · Middle-drag to pan · Scroll to zoom · F frames everything</>}
         </div>
       )}
     </div>

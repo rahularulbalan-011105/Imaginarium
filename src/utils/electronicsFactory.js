@@ -172,9 +172,6 @@ const suboPinStyle = (io) => SUBO_ADC.has(io)
   ? { color: 0x3b82f6, type: 'analog' }    // ADC → Blue (Analog)
   : { color: 0x22cc55, type: 'digital' }   // GPIO → Green (Digital)
 
-// The official Subo header (silk order): G · 5V · IO4 … IO21 · G, plus IO1–IO3.
-export const SUBO_HEADER_A = ['GND1', '5V', 'IO4', 'IO5', 'IO6', 'IO7', 'IO8', 'IO9', 'IO10', 'IO11', 'IO12', 'IO13', 'IO14', 'IO15', 'IO16', 'IO17', 'IO18', 'IO19', 'IO20', 'IO21', 'GND2']
-export const SUBO_HEADER_B = ['IO1', 'IO2', 'IO3']
 // Wiring-panel order — the full official IO header, IO1..IO21 ascending, then the power rails.
 export const SUBO_PIN_ORDER = [...Array.from({ length: 21 }, (_, i) => `IO${i + 1}`), '5V', 'GND1', 'GND2']
 const suboPinDef = (name) => name.startsWith('IO')
@@ -182,39 +179,17 @@ const suboPinDef = (name) => name.startsWith('IO')
   : name === '5V' ? { color: 0xff2222, type: 'power' } : { color: 0x111111, type: 'gnd' }
 const suboPinLabel = (name) => name.startsWith('IO') ? name : name === '5V' ? '5V' : 'GND'
 
-// SUBO connector spheres — smaller than the 0.17 default (per-pin `r`, honoured by
-// addPinSpheresToGroup) so the dense IO header stays clean.
-const SUBO_PIN_R = 0.11
-
-// Lay the official IO header in two rows on the "bottom" of the board (Row A = the main
-// 21-pin header, Row B = IO1–IO3), matching the physical silk. Center-anchored with
-// ABSOLUTE-capped spacing so it stays compact on the board at any GLB size.
-function placeSuboHeaders(pins, geo) {
-  const { A, B, thinAxis, aCtr, bCtr, aSpan, bSpan, above } = geo
-  const belowOff = Math.min(aSpan * 0.28, 1.8)     // header sits below the LED matrix (−A)
-  const rowGap   = Math.min(aSpan * 0.10, 0.5)     // gap between the two header rows
-  const place = (names, aRow) => {
-    const span = Math.min(bSpan * 0.85, Math.max(names.length - 1, 1) * 0.32)   // capped row width
-    const gap  = names.length > 1 ? span / (names.length - 1) : 0
-    names.forEach((name, i) => {
-      const pos = { x: 0, y: 0, z: 0 }
-      pos[B] = bCtr - span / 2 + i * gap
-      pos[A] = aCtr - belowOff + aRow
-      pos[thinAxis] = above
-      pins[name] = { ...pos, r: SUBO_PIN_R, ...suboPinDef(name), label: suboPinLabel(name) }
-    })
-  }
-  place(SUBO_HEADER_A, +rowGap)   // main 21-pin header (rear row)
-  place(SUBO_HEADER_B, -rowGap)   // IO1 · IO2 · IO3 (front row)
-}
-
-// Static fallback layout (only used if the GLB is missing; the GLB path auto-places the
-// headers over the real board via buildSuboFromGLB → placeSuboHeaders).
-export const SUBO_PINS = (() => {
-  const pins = {}
-  placeSuboHeaders(pins, { A: 'z', B: 'x', thinAxis: 'y', aCtr: 0, bCtr: 0, aSpan: 4.0, bSpan: 5.6, above: 0.18 })
-  return pins
-})()
+// Positions match the GLB (tools/models/subo.model.js). The four 3-pin headers on
+// the front edge are IO1–IO4 (S · 5V · G): each IO sits on its header's S pin, 5V
+// on IO1's middle pin, the two grounds on the outer headers' G pins. IO5–IO21 have
+// no header on the front of the board; they run along its back edge.
+const SUBO_FRONT = { IO1: -3.806, IO2: -2.836, IO3: 2.302, IO4: 3.311, '5V': -3.552, GND1: -3.298, GND2: 3.819 }
+const SUBO_BACK = Array.from({ length: 17 }, (_, i) => `IO${i + 5}`)
+const suboPin = (name, x, z, ldy) => [name, { x, y: 0.22, z, r: 0.09, ...suboPinDef(name), label: suboPinLabel(name), ldy }]
+export const SUBO_PINS = Object.fromEntries([
+  ...Object.entries(SUBO_FRONT).map(([name, x]) => suboPin(name, x, 1.97, name === '5V' ? 0.3 : 0)),
+  ...SUBO_BACK.map((name, i) => suboPin(name, -2.03 + i * 0.254, -2.18, (i % 3) * 0.24)),
+])
 
 // L298N dual motor driver (~4.3 units square like the real 43 mm module).
 // Positions match the GLB (tools/models/l298n.model.js, L298N_LAYOUT): motor
@@ -653,123 +628,53 @@ function _hsv(h, s, v) {
   return { r: Math.round((r + m) * 255), g: Math.round((g + m) * 255), b: Math.round((b + m) * 255) }
 }
 
-// World-space bounding box of the actual SUBO board substrate.
-// The SUBO GLB is a MIXED-UNIT hierarchy: several meshes are named *PCB* but only
-// the board substrate spans the full footprint (~6.45 × 6.8 world units) while other
-// /pcb/i sub-parts are tiny (down to ~0.3 units). Picking the *first* pcb mesh landed
-// on one of those tiny parts, which clustered every pin at the board centre and shrank
-// the LED-matrix panel to a speck. Pick the LARGEST pcb mesh (the real board) so pins
-// and the matrix always span the true board footprint — robust to the unit mismatch.
-function suboBoardBox(root) {
-  root.updateMatrixWorld(true)
-  const tmp = new THREE.Box3(), size = new THREE.Vector3()
-  let best = null, bestDim = -1
-  root.traverse(c => {
-    if (!c.isMesh || !/pcb/i.test(c.name || '')) return
-    tmp.setFromObject(c); tmp.getSize(size)
-    const d = Math.max(size.x, size.y, size.z)
-    if (d > bestDim) { bestDim = d; best = c }
-  })
-  const box = new THREE.Box3()
-  return best ? box.setFromObject(best) : box.setFromObject(root)
-}
-
 // ─── SUBO on-board 48-LED NeoPixel matrix ────────────────────────────────────
-// The LED matrix is the GLB's OWN geometry, rendered exactly as exported — we add
-// NO procedural geometry here (no canvas panel, no PlaneGeometry). The matrix API
-// instead drives the EMISSIVE of the GLB's LED material(s) so setAllLED / stripclear
-// / playLEDSeq still light the real on-board LEDs. Exposes root.userData.suboMatrix
-// { clear, all, one, seq }. If the GLB has no identifiable LED material the API is a
-// safe no-op (simulation runtime still runs unchanged; only the glow is skipped).
+// The GLB carries one lens mesh per LED, led_1 … led_48, counted row by row from
+// the top-left star. The matrix API changes only their materials (cloneModel gives
+// every board its own). Exposes root.userData.suboMatrix { clear, all, one, seq };
+// without those meshes (fallback model) the API does nothing.
 function attachSuboMatrix(root) {
-  const ledMats = new Set()
+  const leds = []
   root.traverse(c => {
-    if (!c.isMesh || !c.material) return
-    const mats = Array.isArray(c.material) ? c.material : [c.material]
-    for (const m of mats) {
-      if (m && m.emissive && /led|emiss|neopix|pixel|matrix/i.test(m.name || '')) ledMats.add(m)
-    }
+    const n = c.isMesh && /^led_(\d+)$/.exec(c.material?.name || '')
+    if (n) leds[n[1] - 1] = { mat: c.material, off: c.material.color.clone() }
   })
   const clamp = (v) => Math.max(0, Math.min(255, Math.round(Number(v) || 0)))
-  const setEmissive = (r, g, b) => {
-    const on = (clamp(r) || clamp(g) || clamp(b))
-    for (const m of ledMats) {
-      m.emissive.setRGB(clamp(r) / 255, clamp(g) / 255, clamp(b) / 255)
-      if ('emissiveIntensity' in m) m.emissiveIntensity = on ? 1.4 : 1
-      m.needsUpdate = true
-    }
+  const paint = (led, r, g, b) => {
+    if (!led) return
+    const rgb = [clamp(r) / 255, clamp(g) / 255, clamp(b) / 255]
+    const on = rgb.some(Boolean)
+    // a lit LED turns dark underneath so its colour isn't washed out by the white lens
+    if (on) led.mat.color.setRGB(...rgb).multiplyScalar(0.25)
+    else led.mat.color.copy(led.off)
+    led.mat.emissive.setRGB(...rgb)
+    led.mat.emissiveIntensity = on ? 1.4 : 1
   }
-  // Merged single-mesh GLBs can't isolate one cell, so setSingleLED tints the matrix.
+  const all = (r, g, b) => leds.forEach(led => paint(led, r, g, b))
   root.userData.suboMatrix = {
-    clear: () => setEmissive(0, 0, 0),
-    all:   (r, g, b) => setEmissive(r, g, b),
-    one:   (_n, r, g, b) => setEmissive(r, g, b),
-    seq:   (id) => { const p = _hsv(((Math.round(id) || 1) * 53) % 360, 1, 1); setEmissive(p.r, p.g, p.b) },
+    clear: () => all(0, 0, 0),
+    all,
+    one:   (n, r, g, b) => paint(leds[Math.round(n) - 1], r, g, b),   // n is 1-based, as in Subo.h
+    seq:   (id) => { const p = _hsv(((Math.round(id) || 1) * 53) % 360, 1, 1); all(p.r, p.g, p.b) },
   }
 }
 
 function buildSuboFromGLB(scene) {
-  // subo_calibrated.glb is authored to its final size directly in Blender and loaded
-  // WITHOUT rescale/normalisation (MODEL_SCALE_TARGET.subo = null). root stays at scale
-  // 1 so pin spheres added to it land in true world coordinates.
+  // subo.glb is generated in scene units, lying flat, in the same frame as
+  // SUBO_PINS — no rescale or rotation, so the pins land on the headers.
   const root = new THREE.Group()
   root.add(scene)
-  // The board is authored FLAT already (thin axis = Y up, PCB substrate resting on the
-  // workplane, LED matrix facing up), so NO rotation is applied here — the old upright
-  // GLB needed a -90° X flatten; the calibrated GLB does not. pins + matrix anchor to
-  // the real board substrate via suboBoardBox, so they span the board in any orientation.
   root.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true } })
-  root.updateMatrixWorld(true)
-
-  // Anchor pins to the true board substrate bounds (see suboBoardBox) — the largest
-  // /pcb/i mesh — so the two header rows span the full board instead of collapsing
-  // onto a tiny sub-part.
-  const box  = suboBoardBox(root)
-  const size = box.getSize(new THREE.Vector3())
-  const sorted = [['x', size.x], ['y', size.y], ['z', size.z]].sort((a, b) => a[1] - b[1])
-  const thinAxis = sorted[0][0]   // thickness
-  const medAxis  = sorted[1][0]   // shorter dim (connectors spread along this)
-  const longAxis = sorted[2][0]   // longer dim — headers on the left/right wings
-
-  // Seat the pin spheres just above the PCB top face, but CAP the height so an oversized
-  // GLB can't push the connector bank far off the workplane.
-  const thinCtr  = (box.min[thinAxis] + box.max[thinAxis]) / 2
-  const thinHalf = (box.max[thinAxis] - box.min[thinAxis]) / 2
-  const above = thinCtr + Math.min(thinHalf + SUBO_PIN_R * 0.5, 0.55)
-  const pins = {}
-
-  // Eight 3-pin IO headers laid over the real PCB: IO1–IO4 on the LEFT of the LED matrix,
-  // IO5–IO8 on the RIGHT (see placeSuboHeaders). longAxis = left↔right (matrix centred,
-  // groups flank it); medAxis = the axis the 4 headers stack along. The GLB models no
-  // header geometry, so anchors are derived from the measured PCB bbox with uniform spacing.
-  placeSuboHeaders(pins, {
-    A: medAxis, B: longAxis, thinAxis,
-    aCtr: (box.min[medAxis] + box.max[medAxis]) / 2,
-    bCtr: (box.min[longAxis] + box.max[longAxis]) / 2,
-    aSpan: size[medAxis], bSpan: size[longAxis], above,
-  })
-
-  // Render the GLB's own LED-matrix geometry exactly as exported — the GLB is the
-  // visual source of truth. (Previously the GLB LEDs were hidden and a procedural
-  // canvas matrix panel replaced them; that procedural geometry has been removed, so
-  // nothing hides or redraws the imported LEDs.)
-
-  root.userData.dynamicPins = pins
-  // Labels sit just ABOVE the pin along the board normal (thin axis) — readable,
-  // never intersecting the PCB. Shrunk (labelScale) so the dense 3-pin headers never overlap.
-  const lo = { dx: 0, dy: 0, dz: 0 }
-  if (thinAxis === 'x') lo.dx = 0.28
-  else if (thinAxis === 'z') lo.dz = 0.28
-  else lo.dy = 0.28
-  root.userData.labelOffset = lo
-  root.userData.labelScale = 0.5
-
+  root.userData.dynamicPins = SUBO_PINS
+  // Small labels just above each pin, so the dense rows don't overlap.
+  root.userData.labelOffset = { dx: 0, dy: 0.28, dz: 0 }
+  root.userData.labelScale = 0.4
   return root
 }
 
 function buildSuboProcedural() {
   const root = new THREE.Group()
-  const board = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 4.0), mat(0x0b0b14, { roughness: 0.7 }))
+  const board = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.16, 4.3), mat(0x0b0b14, { roughness: 0.7 }))
   root.add(board)
   // 6×8 LED matrix hint
   const matrix = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.02, 1.8), mat(0x1a1a22, { roughness: 1 }))

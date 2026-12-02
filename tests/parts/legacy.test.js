@@ -138,13 +138,13 @@ const ITEMS = [
   {
     name: 'Ultrasonic Distance Sensor (4-pin)', type: 'ultrasonic', glb: 'ultrasonic', pins: 4,
     sim() {
-      // 20 units = 100 cm → echo 100 · 58 = 5800 µs; nothing in range → 400 cm (its max).
-      expect(ultrasonicCm(20)).toBe(100); expect(ultrasonicEchoUs(100)).toBe(5800)
+      // 100 units = 100 cm → echo 100 · 58 = 5800 µs; nothing in range → 400 cm (its max).
+      expect(ultrasonicCm(100)).toBe(100); expect(ultrasonicEchoUs(100)).toBe(5800)
       expect(ultrasonicCm(null)).toBe(400); expect(ultrasonicCm(500)).toBe(400)
       // The classic sketch's conversion recovers the distance from the echo.
-      expect(Math.round(ultrasonicEchoUs(ultrasonicCm(7)) / 58)).toBe(35)
+      expect(Math.round(ultrasonicEchoUs(ultrasonicCm(35)) / 58)).toBe(35)
       // The neighbouring IR obstacle module trips within 30 cm.
-      expect(irDetects(6)).toBe(1); expect(irDetects(7)).toBe(0)
+      expect(irDetects(30)).toBe(1); expect(irDetects(31)).toBe(0)
     },
     code: () => compiles('const int trig = 9, echo = 10;\nvoid setup() { Serial.begin(9600); pinMode(trig, OUTPUT); pinMode(echo, INPUT); }\nvoid loop() { digitalWrite(trig, LOW); delayMicroseconds(2); digitalWrite(trig, HIGH); delayMicroseconds(10); digitalWrite(trig, LOW); long d = pulseIn(echo, HIGH) / 58; Serial.println(d); delay(100); }'),
   },

@@ -28,6 +28,8 @@ const ELEC_MASS = {
   soil_moisture: 0.008,  // YL-69 probe + YL-38 board + lead
   rain_sensor: 0.010,    // FC-37 plate + comparator + lead
   bmp280: 0.001, accelerometer: 0.002, gyroscope: 0.002,   // GY-BMP280 · GY-521
+  wheel: 0.040,   // a robot wheel with rubber tyre (hollow hub — not a solid disc)
+  caster: 0.015,  // ball caster
 }
 
 // Returns geometry volume in m³, using scene-unit scale (scale.x etc. = dimensionless

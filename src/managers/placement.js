@@ -8,6 +8,8 @@
 // decides WHERE. `create()` must add the object(s) and return the new scene
 // object (or its id) — its default height (which already rests it on the
 // workplane) is kept, only x/z move to the chosen point.
+import { restEnabled, otherBoxes, restOnSurface, stickAfterDrop } from './attach.js'
+import { objectManager } from './ObjectManager.js'
 import * as THREE from 'three'
 import { create } from 'zustand'
 import { useSceneStore } from '../stores/sceneStore.js'
@@ -21,6 +23,7 @@ export function beginPlacement(p) {
   const cur = usePlacement.getState().pending
   // Choosing the same card again puts it back down (cancels).
   if (cur && cur.key === p.key) { cancelPlacement(); return }
+  useUiStore.getState().resetTransformMode()   // as soon as the part is picked up
   usePlacement.setState({ pending: p })
 }
 
@@ -42,7 +45,12 @@ export function groundPointFromEvent(e, bounds) {
   )
   ray.setFromCamera(ndc, cam)
   const hit = new THREE.Vector3()
-  if (!ray.ray.intersectPlane(ground, hit)) return null
+  // Clicking ON a part places the new one where you clicked on it (it then rests
+  // on top and sticks); otherwise use the point on the grid.
+  const parts = objectManager.getAllMeshes().filter((m) => m.visible !== false && !m.userData?.isWire)
+  const onPart = ray.intersectObjects(parts, true).find((h) => h.object.isMesh && h.object.visible !== false && h.object.userData?.pinId == null)
+  if (onPart) hit.copy(onPart.point)
+  else if (!ray.ray.intersectPlane(ground, hit)) return null
   const step = useUiStore.getState().snapTranslate || 0.5
   return { x: Math.round(hit.x / step) * step, z: Math.round(hit.z / step) * step }
 }
@@ -52,6 +60,17 @@ export function viewCenterPoint() {
   const t = sceneManager.orbitControls?.target
   const step = useUiStore.getState().snapTranslate || 0.5
   return t ? { x: Math.round(t.x / step) * step, z: Math.round(t.z / step) * step } : { x: 0, z: 0 }
+}
+
+// GLB parts get their mesh once the model has loaded — wait briefly for it.
+async function waitForMesh(id, ms = 2500) {
+  const t0 = performance.now()
+  while (performance.now() - t0 < ms) {
+    const m = objectManager.getMesh(id)
+    if (m) return m
+    await new Promise((r) => requestAnimationFrame(r))
+  }
+  return null
 }
 
 /** Create the pending part at `pt` ({x, z}). Shift (`keep`) stays in placing mode. */
@@ -66,6 +85,15 @@ export async function placeAt(pt, keep = false) {
   if (obj) {
     scene.updateObject(obj.id, { position: { ...obj.position, x: pt.x, z: pt.z } })
     scene.selectObject(obj.id)
+    // Placed on top of the part under it (stuck to it only if drop-to-attach is on).
+    if (restEnabled()) {
+      const mesh = await waitForMesh(obj.id)
+      if (mesh) {
+        mesh.position.x = pt.x; mesh.position.z = pt.z; mesh.updateMatrixWorld(true)
+        restOnSurface([obj.id], otherBoxes(new Set([obj.id])))
+        stickAfterDrop(obj.id)
+      }
+    }
   }
   recordSnapshot(`Add ${p.label}`)
   return obj ?? null

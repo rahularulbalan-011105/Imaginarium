@@ -3,6 +3,8 @@ import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { runSketch, stopSketch, onSketchOutput, getSketchOutput } from '../managers/sketchRunner.js'
 import CompilerOutput from './CompilerOutput.jsx'
+import CodeImport from './CodeImport.jsx'
+import { analyzeArduino } from '../utils/arduinoDiagnostics.js'
 import { LEGGED_TEMPLATES } from '../utils/leggedTemplates.js'
 import { L298N_EXAMPLE_SKETCH } from '../utils/l298n.js'
 import { STEPPER_EXAMPLE_SKETCH } from '../utils/stepper.js'
@@ -357,181 +359,200 @@ export default function CodeEditor({ full = false }) {
   const hasMotorSpeeds = Object.keys(simulation.motorSpeeds ?? {}).length > 0
   const hasServoAngles = Object.keys(simulation.servoAngles ?? {}).length > 0
 
+  const boardName = hasEsp32 ? 'ESP32 DevKit V1' : hasSubo ? 'SUBO' : 'Arduino Uno'
+  const canRun = hasArduino && hasControllable && (hasConnections || standalone)
+  const [bottomTab, setBottomTab] = useState('output')     // 'output' | 'serial'
+  const [cursor, setCursor] = useState({ line: 1, col: 1 })
+  const hlRef = useRef(null)
+
+  // Verify = the compiler check on its own (Arduino IDE's ✓): report only, nothing runs.
+  const handleVerify = () => { setDiag(analyzeArduino(code, { board })); setBottomTab('output') }
+  const trackCursor = (e) => {
+    const ta = e.currentTarget, before = ta.value.slice(0, ta.selectionStart).split('\n')
+    setCursor({ line: before.length, col: before[before.length - 1].length + 1 })
+  }
+  const syncScroll = (e) => {
+    const { scrollTop, scrollLeft } = e.currentTarget
+    if (gutterRef.current) gutterRef.current.scrollTop = scrollTop
+    if (hlRef.current) { hlRef.current.scrollTop = scrollTop; hlRef.current.scrollLeft = scrollLeft }
+  }
+
+  const fontSize = full ? 13 : 12
+  const mono = { fontFamily: "'Fira Code', 'Consolas', 'Menlo', monospace", fontSize, lineHeight: 1.6, tabSize: 2 }
+
   return (
-    <div className={`flex flex-col h-full ${full ? '' : 'bg-slate-950'}`} style={full ? { background: 'rgb(var(--g-900))' } : undefined}>
+    <div className="ide flex flex-col h-full" style={{ background: IDE.page }}>
 
-      {/* Header */}
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-700/50 shrink-0">
-        <span className="text-[13px] font-semibold text-gray-200">{full ? 'C++' : 'Arduino code'}</span>
-        {full && (
-          <span className="text-[10px] text-gray-500">
-            {hasEsp32
-              ? 'ESP32 DevKit V1 target · simulated in the browser (no compile/flash)'
-              : 'Arduino sketch · the Blocks tab edits this same code'}
-          </span>
-        )}
-
-        {/* Templates dropdown */}
-        <div className="relative ml-1" ref={templatesRef}>
-          <button
-            onClick={() => setShowTemplates(v => !v)}
-            title="Insert a code template"
-            className="text-[10px] text-gray-500 hover:text-gray-300 px-1.5 py-0.5 rounded border border-gray-700/50 hover:border-gray-500 transition-colors leading-none"
-          >
-            Templates ▾
-          </button>
-          {showTemplates && (
-            <div className="absolute left-0 top-full mt-1 z-50 bg-gray-800 border border-gray-700 rounded shadow-xl min-w-[130px]">
-              {templates.map((t) => (
-                <button
-                  key={t.label}
-                  onClick={() => { setCode(t.code); setShowTemplates(false) }}
-                  className="block w-full text-left px-3 py-1.5 text-[11px] text-gray-300 hover:bg-gray-700 transition-colors"
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className={`ml-auto w-2 h-2 rounded-full ${simulation.running ? 'bg-green-400 animate-pulse' : 'bg-gray-600'}`} />
-        <span className="text-[10px] text-gray-500">{simulation.running ? 'Running' : 'Idle'}</span>
-      </div>
-
-      {/* Prerequisite hints */}
-      {(noArduino || noComponent || noConnection) && (
-        <div className="px-3 py-2 space-y-1 shrink-0 border-b border-gray-700/30">
-          {noArduino   && <Hint icon="⚠" text="Add an Arduino, ESP32 or SUBO board to the scene" />}
-          {noComponent && <Hint icon="⚠" text="Add an electronics component (motor, servo, LED, sensor, buzzer, OLED…)" />}
-          {!noArduino && !noComponent && noConnection && (
-            <Hint icon="⚠" text="Draw a wire from an Arduino pin to the component" />
-          )}
-        </div>
-      )}
-
-      {/* Code textarea (+ line-number gutter in the full editor) */}
-      <div className="flex flex-1 min-h-0">
-        {full && (
-          <div ref={gutterRef} aria-hidden="true"
-            className="code-text shrink-0 overflow-hidden select-none text-right font-mono py-3 pl-3 pr-2 leading-relaxed text-[13px]"
-            style={{ fontFamily: "'Fira Code', 'Consolas', monospace", color: '#64748b', background: '#0b1222', minWidth: 44 }}>
-            {Array.from({ length: Math.max(1, code.split('\n').length) }, (_, i) => <div key={i}>{i + 1}</div>)}
-          </div>
-        )}
-        <textarea
-          ref={codeRef}
-          value={code}
-          aria-label="Arduino C++ code"
-          onChange={e => { setCode(e.target.value); if (diag) setDiag(null) }}
-          onScroll={full ? (e) => { if (gutterRef.current) gutterRef.current.scrollTop = e.currentTarget.scrollTop } : undefined}
-          spellCheck={false}
-          wrap={full ? 'off' : undefined}
-          className={`code-text flex-1 bg-slate-950 text-green-300 font-mono p-3 resize-none focus:outline-none border-0 leading-relaxed min-h-0 ${full ? 'text-[13px]' : 'text-xs'}`}
-          style={{ fontFamily: "'Fira Code', 'Consolas', monospace", tabSize: 2 }}
-        />
-      </div>
-
-      {/* Run/Stop controls */}
-      <div data-tour="code-run" className="flex gap-2 px-3 py-2 border-t border-gray-700/50 shrink-0">
+      {/* Toolbar — Arduino IDE 2: round Verify / Upload, board selector, serial monitor on the right */}
+      <div className="flex items-center gap-2 px-3 shrink-0" style={{ height: 52, background: IDE.toolbar, borderBottom: `1px solid ${IDE.line}` }}>
+        <IdeRound title="Verify — check the sketch for errors" onClick={handleVerify}>
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </IdeRound>
         {simulation.running ? (
-          <button
-            onClick={handleStop}
-            className="flex-1 flex items-center justify-center gap-2 py-2 rounded bg-red-700 hover:bg-red-600 text-white text-xs font-medium transition-colors"
-          >
-            <span>■</span> Stop
-          </button>
+          <IdeRound title="Stop the sketch" onClick={handleStop} data-tour="code-run" stop>
+            <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" />
+          </IdeRound>
         ) : (
-          <button
-            onClick={handleRun}
-            disabled={!hasArduino || !hasControllable || (!hasConnections && !standalone)}
-            className="flex-1 flex items-center justify-center gap-2 py-2 rounded bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-medium transition-colors"
-          >
-            <span>▶</span> Run
-          </button>
+          <IdeRound title={canRun ? 'Upload — run the sketch in the simulator' : 'Add a board and a part (and wire them) to run'} onClick={handleRun} disabled={!canRun} data-tour="code-run">
+            <path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5" />
+          </IdeRound>
         )}
+
+        {/* Opening an imported file clears the old report, as typing does. */}
+        <CodeImport onOpened={() => setDiag(null)} />
       </div>
 
-      {/* Compiler output — Arduino-IDE-style diagnostics (errors/warnings/success) */}
-      <CompilerOutput result={diag} onJump={jumpTo} />
-
-      {/* Runtime error (thrown while executing) */}
-      {runtimeError && (
-        <div className="mx-3 mb-2 px-2.5 py-2 bg-red-900/30 border border-red-700/50 rounded text-[11px] text-red-300 font-mono shrink-0 leading-snug">
-          <div className="text-red-400 font-semibold text-[10px] uppercase tracking-wide mb-0.5">⚠ Runtime Error</div>
-          {runtimeError}
+      {/* File tab */}
+      <div className="flex items-end px-2 shrink-0" style={{ height: 34, background: IDE.tabBar, borderBottom: `1px solid ${IDE.line}` }}>
+        <div className="px-4 h-[30px] flex items-center text-[12.5px] font-semibold rounded-t-md"
+          style={{ background: '#fff', color: IDE.ink, borderTop: `2px solid ${IDE.teal}`, border: `1px solid ${IDE.line}`, borderBottom: 'none', borderTopColor: IDE.teal, borderTopWidth: 2 }}>
+          sketch.ino
         </div>
-      )}
+      </div>
 
-      {/* Component state indicators */}
-      {simulation.running && (hasMotorSpeeds || hasServoAngles) && (
-        <div className="px-3 pb-1 shrink-0 space-y-1">
-          {hasMotorSpeeds && (
+      {/* Editor: line numbers + syntax-highlighted layer under a transparent textarea */}
+      <div className="flex flex-1 min-h-0" style={{ background: '#fff' }}>
+        <div ref={gutterRef} aria-hidden="true" className="shrink-0 overflow-hidden select-none text-right py-3 pl-3 pr-3"
+          style={{ ...mono, color: IDE.lineNo, minWidth: 46, background: '#fff' }}>
+          {Array.from({ length: Math.max(1, code.split('\n').length) }, (_, i) => (
+            <div key={i} style={{ color: i + 1 === cursor.line ? IDE.ink : undefined }}>{i + 1}</div>
+          ))}
+        </div>
+        <div className="relative flex-1 min-w-0">
+          <pre ref={hlRef} aria-hidden="true" className="absolute inset-0 m-0 p-3 overflow-hidden pointer-events-none whitespace-pre"
+            style={{ ...mono, color: IDE.ink }}
+            dangerouslySetInnerHTML={{ __html: highlightArduino(code) + '\n' }} />
+          <textarea
+            ref={codeRef}
+            value={code}
+            aria-label="Arduino C++ code"
+            onChange={e => { setCode(e.target.value); if (diag) setDiag(null); trackCursor(e) }}
+            onKeyUp={trackCursor} onClick={trackCursor}
+            onScroll={syncScroll}
+            spellCheck={false}
+            wrap="off"
+            className="ide-code absolute inset-0 w-full h-full p-3 resize-none focus:outline-none border-0 whitespace-pre"
+            style={{ ...mono, color: 'transparent', background: 'transparent', caretColor: IDE.ink }}
+          />
+        </div>
+      </div>
+
+      {/* Bottom panel — Output (compiler report) */}
+      {/* data-theme="dark": the console is always dark, so the compiler report uses its dark tokens */}
+      <div data-theme="dark" className="shrink-0 flex flex-col" style={{ background: IDE.console, borderTop: `1px solid ${IDE.line}`, maxHeight: '42%' }}>
+        <div className="flex items-center gap-1 px-2 shrink-0" style={{ height: 30, background: IDE.consoleBar }}>
+          {[['output', 'Output']].map(([id, label]) => (
+            <button key={id} onClick={() => setBottomTab(id)}
+              className="px-3 h-full text-[11.5px] font-semibold"
+              style={{ color: bottomTab === id ? '#fff' : '#9aa5a6', borderBottom: bottomTab === id ? `2px solid ${IDE.tealBright}` : '2px solid transparent' }}>
+              {label}
+            </button>
+          ))}
+          <div className="flex-1" />
+        </div>
+
+        <div className="overflow-y-auto pt-2" style={{ minHeight: 64 }}>
+          {bottomTab === 'output' ? (
             <>
-              <div className="text-[9px] text-gray-500 uppercase tracking-wider">Motors</div>
-              {Object.entries(simulation.motorSpeeds).map(([id, speed]) => {
-                const obj = objects.find(o => o.id === id)
-                return (
-                  <div key={id} className="flex items-center gap-2 text-[10px] text-gray-400">
-                    <span className="truncate max-w-[70px]">{obj?.name ?? id}</span>
-                    <div className="flex-1 h-1.5 bg-gray-800 rounded-full overflow-hidden">
-                      <div className="h-full bg-green-500 transition-all duration-100" style={{ width: `${(Math.abs(speed) / 255) * 100}%` }} />
-                    </div>
-                    <span className="w-7 text-right tabular-nums">{speed}</span>
-                  </div>
-                )
-              })}
+              {!diag && !runtimeError && (
+                <div className="px-3 pb-3 text-[11.5px]" style={{ ...mono, fontSize: 11.5, color: '#9aa5a6' }}>
+                  Press ✓ Verify to check the sketch, or → Upload to run it.
+                </div>
+              )}
+              <CompilerOutput result={diag} onJump={jumpTo} />
+              {runtimeError && (
+                <div className="mx-3 mb-2 px-2.5 py-2 rounded text-[11px] font-mono leading-snug" style={{ background: 'rgb(127 29 29 / 0.35)', border: '1px solid rgb(185 28 28 / 0.6)', color: '#fca5a5' }}>
+                  <div className="font-semibold text-[10px] uppercase tracking-wide mb-0.5" style={{ color: '#f87171' }}>⚠ Runtime Error</div>
+                  {runtimeError}
+                </div>
+              )}
+              {simulation.running && (hasMotorSpeeds || hasServoAngles) && (
+                <div className="px-3 pb-2 space-y-1">
+                  {hasMotorSpeeds && Object.entries(simulation.motorSpeeds).map(([id, speed]) => (
+                    <Meter key={id} label={objects.find(o => o.id === id)?.name ?? id} value={speed} pct={Math.abs(speed) / 255} />
+                  ))}
+                  {hasServoAngles && Object.entries(simulation.servoAngles).map(([id, angle]) => (
+                    <Meter key={id} label={objects.find(o => o.id === id)?.name ?? id} value={`${angle}°`} pct={angle / 180} />
+                  ))}
+                </div>
+              )}
             </>
-          )}
-          {hasServoAngles && (
-            <>
-              <div className="text-[9px] text-gray-500 uppercase tracking-wider mt-1">Servos</div>
-              {Object.entries(simulation.servoAngles).map(([id, angle]) => {
-                const obj = objects.find(o => o.id === id)
-                return (
-                  <div key={id} className="flex items-center gap-2 text-[10px] text-gray-400">
-                    <span className="truncate max-w-[70px]">{obj?.name ?? id}</span>
-                    <div className="flex-1 h-1.5 bg-gray-800 rounded-full overflow-hidden">
-                      <div className="h-full bg-indigo-500 transition-all duration-100" style={{ width: `${(angle / 180) * 100}%` }} />
-                    </div>
-                    <span className="w-8 text-right tabular-nums">{angle}°</span>
-                  </div>
-                )
-              })}
-            </>
+          ) : (
+            <pre ref={serialRef} className="m-0 px-3 pb-3 whitespace-pre-wrap break-words overflow-y-auto"
+              style={{ ...mono, fontSize: 11.5, color: '#e6eaea', maxHeight: 180 }}>
+              {serialLog || <span style={{ color: '#7d8a8b' }}>{simulation.running ? 'Waiting for Serial output…' : 'Not running. Upload the sketch to see Serial output.'}</span>}
+            </pre>
           )}
         </div>
-      )}
+      </div>
 
-      {/* Serial monitor */}
-      {(simulation.running || serialLog) && (
-        <div className="px-3 pb-3 shrink-0">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[9px] text-gray-500 uppercase tracking-wider">Serial Monitor</span>
-            {serialLog && (
-              <button
-                onClick={() => setSerialLog('')}
-                className="text-[9px] text-gray-600 hover:text-gray-400 transition-colors"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-          <pre
-            ref={serialRef}
-            className="bg-slate-900 text-green-400 font-mono text-[10px] p-2 rounded border border-slate-700/40 h-20 overflow-y-auto whitespace-pre-wrap break-words"
-          >
-            {serialLog || <span className="text-gray-600 not-italic">No output yet…</span>}
-          </pre>
-        </div>
-      )}
+      {/* Status bar */}
+      <div className="flex items-center gap-4 px-3 shrink-0 text-[11px]" style={{ height: 24, background: IDE.teal, color: '#fff' }}>
+        <span>Ln {cursor.line}, Col {cursor.col}</span>
+        <span className="opacity-80">UTF-8</span>
+        <div className="flex-1" />
+        <span className="flex items-center gap-1.5">
+          <span className={`w-2 h-2 rounded-full ${simulation.running ? 'animate-pulse' : ''}`} style={{ background: simulation.running ? '#7CFC9A' : 'rgb(255 255 255 / 0.45)' }} />
+          {simulation.running ? 'Running' : 'Idle'}
+        </span>
+      </div>
     </div>
   )
 }
 
+// ── Arduino IDE look ───────────────────────────────────────────────────────
+const IDE = {
+  teal: '#006468', tealBright: '#17A1A5', tealSoft: '#E5F2F2',
+  page: '#ffffff', toolbar: '#F7F9F9', tabBar: '#ECF1F1', line: '#DAE3E3',
+  ink: '#1D2B2C', muted: '#7F8C8D', lineNo: '#A0AEAF',
+  console: '#1E2424', consoleBar: '#151A1A',
+}
+
+function IdeRound({ title, onClick, disabled, outline, stop, children, ...rest }) {
+  return (
+    <button onClick={onClick} disabled={disabled} title={title} aria-label={title} {...rest}
+      className="ide-round w-8 h-8 rounded-full flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+      style={outline
+        ? { background: '#fff', color: IDE.teal, border: `1.5px solid ${IDE.teal}` }
+        : { background: stop ? '#C0392B' : IDE.teal, color: '#fff' }}>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
+    </button>
+  )
+}
+
+function Meter({ label, value, pct }) {
+  return (
+    <div className="flex items-center gap-2 text-[10.5px]" style={{ color: '#c9d1d1' }}>
+      <span className="truncate w-[90px]">{label}</span>
+      <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: '#334040' }}>
+        <div className="h-full transition-all duration-100" style={{ width: `${Math.min(1, pct) * 100}%`, background: IDE.tealBright }} />
+      </div>
+      <span className="w-9 text-right tabular-nums">{value}</span>
+    </div>
+  )
+}
+
+// Arduino IDE syntax colours: types/keywords/constants teal, Arduino API
+// functions orange, comments grey, strings/numbers dark teal, #directives olive.
+const KEYWORDS = new Set('void int long short unsigned signed char float double bool boolean byte word String const static volatile struct class enum return if else for while do switch case break continue default goto sizeof new delete true false HIGH LOW INPUT OUTPUT INPUT_PULLUP LED_BUILTIN NULL nullptr uint8_t uint16_t uint32_t int8_t int16_t int32_t size_t auto'.split(' '))
+const API = new Set('setup loop pinMode digitalWrite digitalRead analogRead analogWrite delay delayMicroseconds millis micros map constrain min max abs random randomSeed tone noTone pulseIn attachInterrupt detachInterrupt Serial begin print println available read write attach detach Servo Wire SPI ledcSetup ledcAttachPin ledcWrite dacWrite touchRead sqrt pow sin cos'.split(' '))
+const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const TOKEN = /(\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(^[ \t]*#[^\n]*)|(\b\d+(?:\.\d+)?[fFuUlL]?\b|\b0x[0-9a-fA-F]+\b)|([A-Za-z_]\w*)/gm
+export function highlightArduino(src) {
+  let out = '', last = 0
+  src.replace(TOKEN, (m, comment, str, dir, num, word, idx) => {
+    out += esc(src.slice(last, idx)); last = idx + m.length
+    const c = comment ? 'ide-c' : str ? 'ide-s' : dir ? 'ide-d' : num ? 'ide-n'
+      : KEYWORDS.has(word) ? 'ide-k' : API.has(word) ? 'ide-f' : null
+    out += c ? `<span class="${c}">${esc(m)}</span>` : esc(m)
+    return m
+  })
+  return out + esc(src.slice(last))
+}
+
 function Hint({ icon, text }) {
   return (
-    <div className="flex items-center gap-1.5 text-[10px] text-yellow-500">
+    <div className="flex items-center gap-1.5 text-[11px]" style={{ color: '#8A5A00' }}>
       <span>{icon}</span>
       <span>{text}</span>
     </div>

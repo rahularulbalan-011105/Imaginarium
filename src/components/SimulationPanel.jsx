@@ -42,26 +42,6 @@ export default function SimulationPanel() {
 
   return (
     <div className="p-3 flex flex-col gap-4">
-      {/* ── Run / Stop ─────────────────────────────────────────────────────── */}
-      <div>
-        <SectionTitle>Run</SectionTitle>
-        <button
-          data-tour="simulate"
-          onClick={toggle}
-          disabled={preparing}
-          className={`w-full ${simActive ? 'ui-btn' : 'ui-btn ui-btn-primary'}`}
-          style={{ height: 36, ...(simActive ? { color: '#b91c1c', borderColor: 'rgb(220 38 38 / 0.45)' } : null) }}
-        >
-          <Icon name={simActive ? 'stop' : 'play'} size={14} />
-          {preparing ? 'Starting…' : simActive ? 'Stop simulation' : 'Start simulation'}
-        </button>
-        <div className="text-[12px] mt-2 leading-snug" style={{ color: 'rgb(var(--g-500))' }}>
-          {simActive
-            ? 'Running. Drive controls are at the bottom of the 3D view.'
-            : 'Adds gravity, friction and wind so you can drive and test what you built. The Simulate button in the top bar does the same.'}
-        </div>
-      </div>
-
       {/* ── Environment ────────────────────────────────────────────────────── */}
       <div>
         <SectionTitle>Environment</SectionTitle>

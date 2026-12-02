@@ -1,23 +1,23 @@
 import { useCallback, memo } from 'react'
 import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useUiStore } from '../stores/uiStore.js'
-import { useRigidStore } from '../stores/rigidStore.js'
 import { useSceneStore } from '../stores/sceneStore.js'
-import { objectManager } from '../managers/ObjectManager.js'
+import { patchManager } from '../managers/PatchManager.js'
+import { connectPatches } from '../managers/surfaceAttach.js'
 import { useHistory } from '../hooks/useHistory.js'
 
-// One bar, one position, whatever the tool has to say — so the prompt never
+// One card, one place, whatever the tool has to say — so the prompt never
 // just vanishes.
 function Shell({ accent, children }) {
   return (
-    <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 pointer-events-auto select-none">
+    <div className="min-h-0 max-w-full overflow-y-auto pointer-events-auto select-none">
       <div
         className="flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl"
         style={{
           background: 'linear-gradient(135deg,#0c1a24 0%,#0f2230 100%)',
           border: `1.5px solid ${accent}`,
           boxShadow: '0 4px 24px rgba(0,0,0,0.5)',
-          maxWidth: 'min(92vw, 460px)',
+          maxWidth: 'min(100%, 360px)',
         }}
       >
         {children}
@@ -26,19 +26,45 @@ function Shell({ accent, children }) {
   )
 }
 
+// Exact placement: how far this spot sits from where it was picked.
+function SpotRow({ patch, name, onMove, onDone }) {
+  const offset = patchManager.patchOffset(patch)
+  if (!offset) return null
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+      <span className="text-cyan-200 flex-1 min-w-0 truncate">{name}</span>
+      {[['u', '↔', 'sideways'], ['v', '↕', 'up or down']].map(([axis, label, way]) => (
+        <label key={axis} className="flex items-center gap-1 text-cyan-200">
+          {label}
+          <input
+            type="number"
+            step="0.1"
+            aria-label={`Move the spot on ${name} ${way}`}
+            value={Math.round(offset[axis] * 1000) / 1000}
+            onChange={e => {
+              const value = parseFloat(e.target.value)
+              if (Number.isNaN(value)) return
+              const next = { ...offset, [axis]: value }
+              onMove(patch.id, patchManager.moveTo(patch, next.u, next.v))
+            }}
+            onBlur={onDone}
+            className="w-20 px-1.5 py-0.5 rounded text-xs"
+            style={{ background: 'rgb(var(--g-900))' }}
+          />
+        </label>
+      ))}
+    </div>
+  )
+}
+
 function SurfaceAttachPrompt() {
   const surfaceToolActive = useUiStore(s => s.surfaceToolActive)
   const patches          = useSurfaceStore(s => s.patches)
   const selectedPatchIds = useSurfaceStore(s => s.selectedIds)
-  const removePatch         = useSurfaceStore(s => s.removePatch)
   const clearPatchSelection = useSurfaceStore(s => s.clearPatchSelection)
 
-  const bonds      = useRigidStore(s => s.bonds)
-  const addBond    = useRigidStore(s => s.addBond)
-  const updateBond = useRigidStore(s => s.updateBond)
-
-  const objects      = useSceneStore(s => s.objects)
-  const updateObject = useSceneStore(s => s.updateObject)
+  const updatePatch = useSurfaceStore(s => s.updatePatch)
+  const objects     = useSceneStore(s => s.objects)
 
   const { snapshot } = useHistory()
 
@@ -46,33 +72,9 @@ function SurfaceAttachPrompt() {
   const canAttach = selectedPatches.length === 2 &&
     selectedPatches[0]?.objectId !== selectedPatches[1]?.objectId
 
-  const cascadeBonds = useCallback((parentId, currentBonds) => {
-    Object.values(currentBonds).forEach(bond => {
-      if (bond.parentId !== parentId) return
-      const r = objectManager.propagateBond(parentId, bond.relativeMatrix, true, bond.childId)
-      if (r) { updateObject(bond.childId, r); cascadeBonds(bond.childId, currentBonds) }
-    })
-  }, [updateObject]) // eslint-disable-line react-hooks/exhaustive-deps
-
   const handleAttach = useCallback(() => {
-    let [pA, pB] = selectedPatches
-    const pBIsParent = Object.values(bonds).some(b => b.parentId === pB.objectId)
-    const pAIsParent = Object.values(bonds).some(b => b.parentId === pA.objectId)
-    if (pBIsParent && !pAIsParent) [pA, pB] = [pB, pA]
-
-    const result = objectManager.attachBySurface(pA, pB)
-    if (result) {
-      updateObject(pB.objectId, { position: result.position, rotation: result.rotation })
-      cascadeBonds(pB.objectId, bonds)
-      addBond(pA.objectId, pB.objectId, result.relativeMatrix, pA.localNormal, pA.localCenter)
-      // Remove the patches entirely so their 3D meshes are destroyed and
-      // don't intercept future raycasts / object selection clicks.
-      removePatch(pA.id)
-      removePatch(pB.id)
-      clearPatchSelection()
-      snapshot()
-    }
-  }, [selectedPatches, bonds, updateObject, cascadeBonds, addBond, removePatch, clearPatchSelection, snapshot])
+    if (connectPatches(...selectedPatches)) snapshot()
+  }, [selectedPatches, snapshot])
 
   // The tool is off: nothing to say.
   if (!surfaceToolActive) return null
@@ -115,33 +117,35 @@ function SurfaceAttachPrompt() {
   const objB = objects.find(o => o.id === pB.objectId)
 
   return (
-    <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 pointer-events-auto select-none">
+    <div className="min-h-0 w-[360px] max-w-full overflow-y-auto pointer-events-auto select-none">
       <div
-        className="flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl"
+        className="rounded-xl shadow-2xl"
         style={{
           background: 'linear-gradient(135deg,#0c1a24 0%,#0f2230 100%)',
           border: '1.5px solid rgba(6,182,212,0.55)',
           boxShadow: '0 0 24px rgba(6,182,212,0.18), 0 4px 24px rgba(0,0,0,0.5)',
         }}
       >
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2">
         {/* Icon */}
         <div className="text-cyan-400 text-lg shrink-0">⬡</div>
 
         {/* Info */}
-        <div className="text-xs">
+        <div className="text-xs flex-1 basis-28 min-w-0">
           <div className="text-cyan-300 font-semibold leading-tight mb-0.5">2 surfaces selected</div>
-          <div className="text-gray-400 leading-tight">
+          <div className="text-gray-400 leading-tight truncate" title={`${objA?.name ?? '?'} ↔ ${objB?.name ?? '?'}`}>
             <span className="text-white font-medium">{objA?.name ?? '?'}</span>
             <span className="text-cyan-600 mx-1.5">↔</span>
             <span className="text-cyan-200 font-medium">{objB?.name ?? '?'}</span>
           </div>
         </div>
 
+        <div className="flex items-center gap-1 ml-auto">
         {/* Connect button */}
         <button
           onClick={handleAttach}
           data-tour="surface-bond"
-          className="px-4 py-1.5 text-xs font-bold rounded-lg transition-all whitespace-nowrap"
+          className="px-3 py-1.5 text-xs font-bold rounded-lg transition-all whitespace-nowrap"
           style={{
             background: 'linear-gradient(90deg,#0e7490,#0891b2)',
             color: 'white',
@@ -161,6 +165,13 @@ function SurfaceAttachPrompt() {
         >
           ✕
         </button>
+        </div>
+      </div>
+      <div className="flex flex-col gap-1 px-3 pb-2 text-xs">
+        {[[pA, objA], [pB, objB]].map(([p, o]) => (
+          <SpotRow key={p.id} patch={p} name={o?.name ?? '?'} onMove={updatePatch} onDone={() => snapshot()} />
+        ))}
+      </div>
       </div>
     </div>
   )

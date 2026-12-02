@@ -1,7 +1,9 @@
 import Icon from './ui/Icon.jsx'
+import { getTrixTheme } from '../blockly/trixTheme.js'
+import TrixIcon from './ui/TrixIcon.jsx'
 import { useEffect, useRef, useState } from 'react'
 import * as Blockly from 'blockly'
-import { useElectronicsStore } from '../stores/electronicsStore.js'
+import { useElectronicsStore, isHandWrittenCode } from '../stores/electronicsStore.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { simulationManager } from '../managers/SimulationManager.js'
@@ -12,6 +14,7 @@ import { arduinoGenerator } from '../blockly/arduinoGenerator.js'
 import { analyzeArduino } from '../utils/arduinoDiagnostics.js'
 import { enterSimForCode } from '../managers/simForCode.js'
 import CompilerOutput from './CompilerOutput.jsx'
+import { askConfirm } from './ui/dialog.jsx'
 
 // A fresh workspace starts with a setup/loop container.
 const STARTER = {
@@ -21,12 +24,17 @@ const STARTER = {
   },
 }
 
+// Blocks open at the Trix size (shown as 100%).
+const BASE_SCALE = 0.8
+
 export default function BlocksPanel({ workspace = false }) {
   const hostRef    = useRef(null)
   const blocklyDiv = useRef(null)
   const wsRef      = useRef(null)
   const [code, setLocalCode] = useState('')
   const [error, setError]    = useState(null)
+  const [blockCount, setBlockCount] = useState(0)
+  const [zoom, setZoom] = useState(100)
   const [diag, setDiag]      = useState(null)   // same compiler diagnostics as the Code editor
   // Gate Blockly init behind a click — except in the main workspace, where opening
   // Code → Blocks is itself the deliberate action (Blockly is lazy-loaded).
@@ -35,6 +43,9 @@ export default function BlocksPanel({ workspace = false }) {
 
   const setCode       = useElectronicsStore(s => s.setCode)
   const setBlocksJson = useElectronicsStore(s => s.setBlocksJson)
+  const setBlocksCode = useElectronicsStore(s => s.setBlocksCode)
+  // A program written in C++ is never overwritten by the blocks unless the user says so.
+  const handWritten   = useElectronicsStore(isHandWrittenCode)
   const simulation    = useElectronicsStore(s => s.simulation)
   const connections   = useElectronicsStore(s => s.connections)
   const startSimulation = useElectronicsStore(s => s.startSimulation)
@@ -59,13 +70,20 @@ export default function BlocksPanel({ workspace = false }) {
     const ws = Blockly.inject(blocklyDiv.current, {
       toolbox: toolboxWithParts(),
       trashcan: true,
+      // Trix house style: palette theme + chunky rounded blocks.
+      theme: getTrixTheme(),
+      renderer: 'thrasos',
+      // Trix canvas: light dots, no snapping.
+      grid: { spacing: 26, length: 2, colour: '#D3D5DB', snap: false },
+      // Blockly's zoom/trash sprites, served locally (the default CDN is blocked by the CSP).
+      media: `${import.meta.env.BASE_URL}blockly-media/`,
       // Blockly's default sounds load from blockly-demo.appspot.com, which the
       // app's CSP (media-src 'self') blocks — a console error on every drag.
       sounds: false,
       // Scrollbars OFF — pan by dragging empty canvas, zoom with wheel/controls.
       // (Their stale-track artifacts don't play well inside a resizable panel.)
       move: { scrollbars: false, drag: true, wheel: true },
-      zoom: { controls: true, wheel: true, startScale: 0.8, maxScale: 2, minScale: 0.4 },
+      zoom: { controls: false, wheel: true, startScale: BASE_SCALE, maxScale: 1.8, minScale: 0.4, scaleSpeed: 1.15 },
     })
     wsRef.current = ws
 
@@ -92,6 +110,10 @@ export default function BlocksPanel({ workspace = false }) {
       let gen = ''
       try { gen = arduinoGenerator.workspaceToCode(ws) } catch (e) { gen = '// ' + e.message }
       setLocalCode(gen)
+      setBlockCount(ws.getAllBlocks(false).length)
+      // Live: once you edit blocks, the C++ tab shows the code they make —
+      // unless the program was written in C++ (then only "Use blocks" replaces it).
+      if (edited && !isHandWrittenCode(useElectronicsStore.getState())) { setCode(gen); setBlocksCode(gen) }
       try { setBlocksJson(Blockly.serialization.workspaces.save(ws)) } catch (_) { /* ignore */ }
     }
 
@@ -99,11 +121,23 @@ export default function BlocksPanel({ workspace = false }) {
     // selection), which fire constantly. Debounced. Refit too: adding/removing
     // blocks changes content bounds and can leave the scrollbar mispositioned.
     let pending = null
+    // Events from loading the saved blocks arrive a tick late — they are not
+    // edits, so they never overwrite the C++ tab. Only real edits after that do.
+    let ready = false, edited = false
     const onChange = (e) => {
+      if (e.type === Blockly.Events.VIEWPORT_CHANGE) setZoom(Math.round((ws.scale / BASE_SCALE) * 100))
       if (e.isUiEvent || ws.isDragging()) return
+      // Only the user's own edits count. Loading saved blocks and greying out
+      // loose blocks fire events too, but with recordUndo off — those must
+      // never write code (they used to wipe a project's C++ on a slow load).
+      if (!ready || !e.recordUndo) return
+      edited = true
       if (pending) clearTimeout(pending)
       pending = setTimeout(() => { regen(); refit() }, 200)
     }
+    // Blocks not inside "Arduino setup / loop" are greyed out and skipped, so a
+    // loose block never writes code outside a function into the C++ tab.
+    ws.addChangeListener(Blockly.Events.disableOrphans)
     ws.addChangeListener(onChange)
 
     window.addEventListener('resize', refit)
@@ -113,7 +147,7 @@ export default function BlocksPanel({ workspace = false }) {
     // Layout for a freshly-shown panel settles over a few frames — refit a few
     // times so the canvas + scrollbars match the container.
     const timers = [0, 60, 160, 350, 600].map(ms => setTimeout(refit, ms))
-    const t0 = setTimeout(() => { regen(); ws.scrollCenter() }, 80)
+    const t0 = setTimeout(() => { regen(); ws.scrollCenter(); setTimeout(() => { ready = true }, 250) }, 80)
 
     return () => {
       clearTimeout(t0)
@@ -126,18 +160,24 @@ export default function BlocksPanel({ workspace = false }) {
     }
   }, [started, partsReady]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const sendToEditor = () => { setCode(code); useUiStore.getState().setActivePanel('code') }
+  // Replace a C++ program with what these blocks make (the user asked for it).
+  const useBlocksProgram = async () => {
+    if (!(await askConfirm({ title: 'Use blocks for this program?', message: 'The C++ program is replaced by the program these blocks make. The C++ you wrote will be gone.', ok: 'Replace with blocks', danger: true }))) return
+    setCode(code); setBlocksCode(code)
+  }
 
   const handleRun = async () => {
     setError(null)
-    setCode(code)
+    // A C++ program the blocks don't own runs as it is; otherwise the blocks' program runs.
+    const program = isHandWrittenCode(useElectronicsStore.getState()) ? useElectronicsStore.getState().code : code
+    if (program === code) { setCode(code); setBlocksCode(code) }
     window.dispatchEvent(new Event('constructa:code-run'))   // → community popup (first run only)
     const objects = useSceneStore.getState().objects
     // Same compiler diagnostics as the text editor, run on the generated C++.
     const board = objects.some(o => o.type === 'subo') ? 'subo'
       : (!objects.some(o => o.type === 'arduino') && objects.some(o => o.type === 'attiny85')) ? 'attiny85'
       : (!objects.some(o => o.type === 'arduino') && objects.some(o => o.type === 'microbit')) ? 'microbit' : 'arduino'
-    const report = analyzeArduino(code, { board })
+    const report = analyzeArduino(program, { board })
     setDiag(report)
     if (!report.ok) return   // blocking errors — withhold execution
     await enterSimForCode()   // robot moves only under the simulator (no-op if on / no actuators)
@@ -148,7 +188,7 @@ export default function BlocksPanel({ workspace = false }) {
       (ledId, brightness) => objectManager.animateLed(ledId, brightness),
       (servoId, angle) => setServoAngle(servoId, angle),
     )
-    const err = simulationManager.start(code)
+    const err = simulationManager.start(program)
     if (err) setError(err.error)
     else startSimulation()
   }
@@ -178,51 +218,41 @@ export default function BlocksPanel({ workspace = false }) {
         ? 'flex flex-col bg-gray-950 fixed inset-3 z-50 rounded-xl border border-gray-700 shadow-2xl overflow-hidden'
         : 'flex flex-col h-full min-h-0 bg-gray-950 overflow-hidden'
     }>
-      <div className="flex items-center gap-2 px-3 h-11 shrink-0" style={{ background: 'rgb(var(--g-900))', borderBottom: '1px solid rgb(var(--g-700))' }}>
-        {/* Run is the main action of this screen, so it leads the bar. */}
-        {simulation.running ? (
-          <button onClick={handleStop} className="ui-btn" style={{ color: '#b91c1c', borderColor: 'rgb(220 38 38 / 0.45)' }}>
-            <Icon name="stop" size={13} /> Stop
-          </button>
-        ) : (
-          <button onClick={handleRun} className="ui-btn ui-btn-primary">
-            <Icon name="play" size={13} /> Run blocks
-          </button>
-        )}
-        <button onClick={sendToEditor}
-          title="Copy the C++ these blocks make into the C++ tab (replaces the sketch there)"
-          className="ui-btn">
-          Use in C++
-        </button>
-        {started && (
-          <>
-            {!workspace && <button
-              onClick={() => setMaximized(m => !m)}
-              title={maximized ? 'Restore to panel' : 'Maximize editor'}
-              className="ui-btn ui-btn-quiet"
-            >
-              {maximized ? 'Restore' : 'Maximize'}
-            </button>}
-            <button
-              onClick={resetBlocks}
-              title="Clear all blocks back to a clean start"
-              className="ui-btn ui-btn-quiet"
-            >
-              Clear
-            </button>
-          </>
-        )}
-        <span className="ml-auto flex items-center gap-1.5 text-[12px] text-gray-500">
-          <span className={`w-2 h-2 rounded-full ${simulation.running ? 'bg-green-500' : 'bg-gray-600'}`} />
-          {simulation.running ? 'Running' : 'Stopped'}
-        </span>
-      </div>
-
       {/* Workspace — Blockly fills an absolutely-positioned box inside a sized,
           clipped host so its size is unambiguous and never overflows the panel */}
       {started ? (
         <div ref={hostRef} className="relative flex-1 min-h-0 overflow-hidden">
           <div ref={blocklyDiv} className="absolute inset-0" />
+          {handWritten && (
+            <div className="blocks-cpp-note" role="status">
+              <span>This project's program is written in C++, so these blocks don't change it.</span>
+              <button className="ui-btn" onClick={() => useUiStore.getState().setActivePanel('code')}>Open C++</button>
+              <button className="ui-btn ui-btn-quiet" onClick={useBlocksProgram}>Use blocks instead</button>
+            </div>
+          )}
+          {/* Upload / Stop — the main action, big and round (Trix) */}
+          {simulation.running ? (
+            <button onClick={handleStop} className="blocks-run" title="Stop" aria-label="Stop">
+              <TrixIcon name="stop" size={54} flat />
+            </button>
+          ) : (
+            <button onClick={handleRun} className="blocks-run" title="Upload blocks" aria-label="Upload blocks">
+              <TrixIcon name="run" size={54} flat />
+            </button>
+          )}
+          {/* Undo · redo · zoom · clear */}
+          <div className="blocks-controls" role="toolbar" aria-label="Block editor controls">
+            <button onClick={() => wsRef.current?.undo(false)} title="Undo" aria-label="Undo"><TrixIcon name="undo" size={24} flat /></button>
+            <button onClick={() => wsRef.current?.undo(true)} title="Redo" aria-label="Redo"><TrixIcon name="redo" size={24} flat /></button>
+            <span className="blocks-controls-sep" aria-hidden="true" />
+            <button onClick={() => wsRef.current?.zoomCenter(1)} title="Zoom in" aria-label="Zoom in"><TrixIcon name="zoomIn" size={24} flat /></button>
+            <span className="blocks-zoom" aria-live="polite">{zoom}%</span>
+            <button onClick={() => wsRef.current?.zoomCenter(-1)} title="Zoom out" aria-label="Zoom out"><TrixIcon name="zoomOut" size={24} flat /></button>
+            <span className="blocks-controls-sep" aria-hidden="true" />
+            <button onClick={async () => { if (blockCount <= 1 || await askConfirm({ title: 'Delete all blocks?', ok: 'Delete all', danger: true })) resetBlocks() }} title="Delete all blocks" aria-label="Delete all blocks">
+              <TrixIcon glyph="trash" shape="circle" color="#FF2C11" size={24} flat />
+            </button>
+          </div>
         </div>
       ) : (
         <div className="flex-1 min-h-[240px] flex flex-col items-center justify-center gap-3 p-4 text-center">
@@ -235,7 +265,7 @@ export default function BlocksPanel({ workspace = false }) {
         </div>
       )}
 
-      {/* Compiler diagnostics on the generated C++ (line numbers refer to the preview below) */}
+      {/* Compiler diagnostics on the generated C++ (line numbers match the C++ tab) */}
       <CompilerOutput result={diag} />
 
       {error && (
@@ -245,12 +275,15 @@ export default function BlocksPanel({ workspace = false }) {
         </div>
       )}
 
-      {/* Live generated-code preview */}
-      <div className="px-3 pb-3 shrink-0">
-        <div className="text-[12px] font-medium text-gray-400 mb-1 mt-2">C++ made by your blocks</div>
-        <pre className="bg-gray-900 text-green-400 font-mono text-[10px] p-2 rounded border border-gray-700/40 h-24 overflow-auto whitespace-pre-wrap break-words">
-          {code || <span className="text-gray-600">Drag blocks to generate code…</span>}
-        </pre>
+      {/* Status bar — matches the C++ editor's bottom bar */}
+      <div className="blocks-statusbar">
+        <span>{blockCount} {blockCount === 1 ? 'block' : 'blocks'}</span>
+        <span className="opacity-80">{handWritten ? 'C++ program kept as written' : 'C++ updates as you edit'}</span>
+        <div className="flex-1" />
+        <span className="flex items-center gap-1.5">
+          <span className={`w-2 h-2 rounded-full ${simulation.running ? 'animate-pulse' : ''}`} style={{ background: simulation.running ? '#7CFC9A' : 'rgb(255 255 255 / 0.45)' }} />
+          {simulation.running ? 'Running' : 'Idle'}
+        </span>
       </div>
     </div>
   )

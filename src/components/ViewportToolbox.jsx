@@ -3,15 +3,21 @@ import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { patchManager } from '../managers/PatchManager.js'
-import Icon from './ui/Icon.jsx'
 import { useToolsStore } from '../stores/toolsStore.js'
+import { showAttachToast, hideAttachToast } from '../managers/attach.js'
+import TrixIcon, { TRIX } from './ui/TrixIcon.jsx'
+import ToolPopover from './ui/ToolPopover.jsx'
+import { toggleHoleTool } from '../managers/holeTool.js'
+import { clearModel } from '../managers/editActions.js'
+import { askConfirm } from './ui/dialog.jsx'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ViewportToolbox — the editing toolbar docked at the top-left of the 3D view
 // (Tinkercad-style: one quiet row of icon buttons, grouped by hairlines, names
 // in tooltips). It holds only the tools used constantly while modeling:
 //
-//   Select (Tinkercad handles) · Move · Rotate · Scale | Attach · Extrude · Slice | Workplane · Ruler · Note | Snap · Turn snap · Guides | Grid · Axes
+//   Select (Tinkercad handles) · Move · Rotate · Scale | Attach · Extrude · Slice · Hole | Workplane · Ruler · Note | Clear | Snap ▾
+//   (the Snap menu holds move/turn snap steps, guides, center lines, grid, axes and tool names)
 //
 // PRESENTATION ONLY: every control calls the same store action it always did.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -26,15 +32,20 @@ const TRANSFORM_MODES = [
 const TRANSLATE_STEPS = [0, 0.5, 1, 2]
 const ROTATE_STEPS    = [0, 15, 45, 90]
 const cycle = (arr, cur) => arr[(arr.indexOf(cur) + 1) % arr.length] ?? arr[0]
-function Tool({ icon, onClick, title, active, dataTour, badge, setting }) {
+// Trix-style tool tile, black & white: a black tile with a white glyph; the
+// active tool / a switched-on setting flips to the Trix "selected" look
+// (white tile, black glyph, black rim).
+// `label` = the short name shown under the tile when "Show tool names" is on;
+// `title` = the tooltip (hover AND keyboard focus), which names the shortcut.
+function Tool({ icon, label, color, onClick, title, active, dataTour, badge, setting, labels, disabled }) {
   return (
-    <button onClick={onClick} title={title} aria-label={title} aria-pressed={!!active} data-tour={dataTour}
-      className={setting ? 'ui-tool ui-tool-setting' : 'ui-tool'}>
-      <Icon name={icon} size={18} />
-      {badge != null && (
-        <span className="absolute bottom-0.5 right-0.5 text-[8.5px] font-semibold leading-none px-0.5 rounded"
-          style={{ background: 'rgb(var(--g-900))', color: 'rgb(var(--a-700))' }}>{badge}</span>
-      )}
+    <button onClick={onClick} disabled={disabled} data-tip={title} aria-label={title} aria-pressed={!!active} data-tour={dataTour}
+      data-labeled={labels ? 'true' : undefined} data-setting={setting ? '' : undefined} className="trix-tool">
+      {/* Current tool = accent; settings (snap/grid…) = black when on, grey when off. */}
+      <TrixIcon glyph={icon} color={color} size={labels ? 24 : 27}
+        mono selected={!setting && !!active} muted={!!setting && !active} />
+      {labels && <span className="trix-tool-label">{label}</span>}
+      {badge != null && <span className="trix-badge">{badge}</span>}
     </button>
   )
 }
@@ -42,7 +53,7 @@ function Tool({ icon, onClick, title, active, dataTour, badge, setting }) {
 // Workplane / Ruler / Note: each arms a one-click pick in the viewport
 // (Viewport.handleClick). A second click on an armed tool disarms it; a set
 // workplane or ruler shows a small reset badge.
-function DesignTools() {
+function DesignTools({ labels }) {
   const pickMode = useToolsStore(s => s.pickMode)
   const workplane = useToolsStore(s => s.workplane)
   const ruler = useToolsStore(s => s.ruler)
@@ -51,25 +62,48 @@ function DesignTools() {
   const setRuler = useToolsStore(s => s.setRuler)
   return (
     <>
-      <Tool icon="layers" active={pickMode === 'workplane' || !!workplane} dataTour="tool-workplane"
+      <Tool icon="layers" label="Workplane" labels={labels} color={TRIX.orange} active={pickMode === 'workplane' || !!workplane} dataTour="tool-workplane"
         onClick={() => (workplane && pickMode !== 'workplane' ? setWorkplane(null) : setPickMode('workplane'))}
         badge={workplane ? '×' : null}
         title={workplane ? 'Workplane is on a face: click to put it back on the floor'
           : pickMode === 'workplane' ? 'Click any face to put the workplane on it (Esc to cancel)'
           : 'Workplane: click, then click a face. New shapes are created on that face'} />
-      <Tool icon="sliders" active={pickMode === 'ruler' || !!ruler} dataTour="tool-ruler"
+      <Tool icon="sliders" label="Ruler" labels={labels} color={TRIX.orange} active={pickMode === 'ruler' || !!ruler} dataTour="tool-ruler"
         onClick={() => (ruler && pickMode !== 'ruler' ? setRuler(null) : setPickMode('ruler'))}
         badge={ruler ? '×' : null}
         title={ruler ? 'Remove the ruler' : pickMode === 'ruler' ? 'Click where the ruler should start'
           : 'Ruler: place it, then select an object to read and type exact positions and sizes'} />
-      <Tool icon="edit" active={pickMode === 'note'} dataTour="tool-note"
+      <Tool icon="edit" label="Note" labels={labels} color={TRIX.orange} active={pickMode === 'note'} dataTour="tool-note"
         onClick={() => setPickMode('note')}
         title={pickMode === 'note' ? 'Click where the note should be pinned' : 'Note: pin a text note to a spot in the design'} />
     </>
   )
 }
 
-const Sep = () => <span className="ui-tool-sep" aria-hidden="true" />
+const Sep = () => <span className="trix-tool-sep" aria-hidden="true" />
+
+// Snap menu rows: a step picker and an on/off switch.
+function MenuSeg({ label, value, steps, fmt, onChange }) {
+  return (
+    <div>
+      <div className="tool-popover-label">{label}</div>
+      <div className="ui-seg" role="radiogroup" aria-label={label}>
+        {steps.map((v) => (
+          <button key={v} role="radio" aria-checked={value === v} aria-selected={value === v} onClick={() => onChange(v)}>{fmt(v)}</button>
+        ))}
+      </div>
+    </div>
+  )
+}
+function MenuToggle({ label, keys, on, onClick }) {
+  return (
+    <button className="tool-popover-row" role="switch" aria-checked={!!on} onClick={onClick}>
+      <span className="flex-1 text-left">{label}</span>
+      {keys && <kbd>{keys}</kbd>}
+      <span className="tool-switch" data-on={on ? 'true' : undefined} aria-hidden="true" />
+    </button>
+  )
+}
 
 function ViewportToolbox() {
   const gridVisible       = useSceneStore((s) => s.gridVisible)
@@ -90,7 +124,23 @@ function ViewportToolbox() {
   const setSnapRotateDeg  = useUiStore((s) => s.setSnapRotateDeg)
   const smartGuides       = useUiStore((s) => s.smartGuides)
   const setSmartGuides    = useUiStore((s) => s.setSmartGuides)
+  const holeToolActive    = useUiStore((s) => s.holeToolActive)
+  const centerLines       = useUiStore((s) => s.centerLines)
+  const setCenterLines    = useUiStore((s) => s.setCenterLines)
   const patchCount        = Object.keys(useSurfaceStore((s) => s.patches)).length
+  const labels            = useUiStore((s) => s.toolLabels)
+  const setLabels         = useUiStore((s) => s.setToolLabels)
+  const simActive         = useUiStore((s) => s.simActive)
+  const partCount         = useSceneStore((s) => s.objects.length)
+
+  const handleClear = async () => {
+    const sure = await askConfirm({
+      title: 'Clear the whole model?',
+      message: `This removes all ${partCount === 1 ? '1 part' : `${partCount} parts`}, including hidden and locked ones, with their wiring. Your code stays. Undo brings the model back.`,
+      ok: 'Clear model', danger: true,
+    })
+    if (sure) { patchManager.clearExtrudeHover(); clearModel() }
+  }
 
   const handleSurfaceTool = () => {
     if (!surfaceToolActive) { setExtrudeTool(false); setSliceTool(false); patchManager.clearExtrudeHover() }
@@ -102,7 +152,12 @@ function ViewportToolbox() {
     setExtrudeTool(!extrudeToolActive)
   }
   const handleSliceTool = () => {
-    if (!sliceToolActive) { setSurfaceTool(false); setExtrudeTool(false); patchManager.clearExtrudeHover() }
+    if (!sliceToolActive) {
+      setSurfaceTool(false); setExtrudeTool(false); patchManager.clearExtrudeHover()
+      // Slicing needs a shape to cut: say so instead of opening the tool.
+      if (!useSceneStore.getState().selectedId) { showAttachToast('Select the object to slice first.'); return }
+      hideAttachToast()
+    }
     setSliceTool(!sliceToolActive)
   }
 
@@ -111,35 +166,46 @@ function ViewportToolbox() {
       data-tour="toolbar"
       role="toolbar"
       aria-label="Edit tools"
-      className="absolute z-20 top-3 left-3 flex items-center gap-0.5 p-1 rounded-lg pointer-events-auto"
-      style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))', boxShadow: '0 1px 3px rgb(0 0 0 / 0.08)' }}
+      className="trix-tray absolute z-[25] top-3 left-3 pointer-events-auto"
     >
       {TRANSFORM_MODES.map(({ mode, label, icon, key, desc }) => (
-        <Tool key={mode} dataTour={`mode-${mode}`} icon={icon} active={transformMode === mode}
+        <Tool key={mode} dataTour={`mode-${mode}`} icon={icon} label={label} labels={labels} color={TRIX.purple} active={transformMode === mode}
           onClick={() => setTransformMode(mode)} title={`${label} (${key}): ${desc}`} />
       ))}
       <Sep />
-      <Tool icon="surface" active={surfaceToolActive} onClick={handleSurfaceTool} dataTour="tool-surface"
+      <Tool icon="surface" label="Attach" labels={labels} color={TRIX.pink} active={surfaceToolActive} onClick={handleSurfaceTool} dataTour="tool-surface"
         badge={patchCount > 0 ? patchCount : null}
         title={surfaceToolActive ? 'Stop attaching' : 'Attach: click a face on each part to stick them together'} />
-      <Tool icon="extrude" active={extrudeToolActive} onClick={handleExtrudeTool}
+      <Tool icon="extrude" label="Extrude" labels={labels} color={TRIX.pink} active={extrudeToolActive} onClick={handleExtrudeTool}
         title={extrudeToolActive ? 'Stop extruding' : 'Extrude: click a face and pull it out'} />
-      <Tool icon="slice" active={sliceToolActive} onClick={handleSliceTool}
+      <Tool icon="slice" label="Slice" labels={labels} color={TRIX.pink} active={sliceToolActive} onClick={handleSliceTool}
         title={sliceToolActive ? 'Stop slicing' : 'Slice: draw a line across a shape to cut it in two'} />
+      <Tool icon="hole" label="Hole" labels={labels} color={TRIX.pink} active={holeToolActive} dataTour="tool-hole"
+        onClick={() => { patchManager.clearExtrudeHover(); toggleHoleTool() }}
+        title={holeToolActive ? 'Close the hole tool' : 'Hole: select a model, then click on it to cut holes'} />
       <Sep />
-      <DesignTools />
+      <DesignTools labels={labels} />
       <Sep />
-      <Tool icon="magnet" setting active={snapTranslate > 0} badge={snapTranslate > 0 ? snapTranslate : null}
-        onClick={() => setSnapTranslate(cycle(TRANSLATE_STEPS, snapTranslate))}
-        title={`Move snap: ${snapTranslate > 0 ? snapTranslate + ' units' : 'off'} (click to change)`} />
-      <Tool icon="rotate" setting active={snapRotateDeg > 0} badge={snapRotateDeg > 0 ? snapRotateDeg + '°' : null}
-        onClick={() => setSnapRotateDeg(cycle(ROTATE_STEPS, snapRotateDeg))}
-        title={`Turn snap: ${snapRotateDeg > 0 ? snapRotateDeg + '°' : 'off'} (click to change)`} />
-      <Tool icon="guides" setting active={smartGuides} onClick={() => setSmartGuides(!smartGuides)}
-        title={smartGuides ? 'Alignment guides: on' : 'Alignment guides: off'} />
+      <Tool icon="trash" label="Clear" labels={labels} color={TRIX.red} dataTour="tool-clear" onClick={handleClear}
+        disabled={!partCount || simActive} title="Clear: remove the whole model at once" />
       <Sep />
-      <Tool icon="grid" setting active={gridVisible} onClick={toggleGrid} title="Show grid (G)" />
-      <Tool icon="axes" setting active={axesVisible} onClick={toggleAxes} title="Show axes (A)" />
+      <ToolPopover id="snap-menu" width={252} button={(open, toggle) => (
+        <Tool icon="magnet" label="Snap" labels={labels} active={open}
+          badge={snapTranslate > 0 ? snapTranslate : null} onClick={toggle}
+          title="Snap, guides, center lines, grid and axes" />
+      )}>
+        <div className="flex flex-col gap-3">
+          <MenuSeg label="Move snap" value={snapTranslate} steps={TRANSLATE_STEPS} fmt={(v) => (v ? `${v}` : 'Off')} onChange={setSnapTranslate} />
+          <MenuSeg label="Turn snap" value={snapRotateDeg} steps={ROTATE_STEPS} fmt={(v) => (v ? `${v}°` : 'Off')} onChange={setSnapRotateDeg} />
+          <div className="flex flex-col">
+            <MenuToggle label="Alignment guides" on={smartGuides} onClick={() => setSmartGuides(!smartGuides)} />
+            <MenuToggle label="Center lines" on={centerLines} onClick={() => setCenterLines(!centerLines)} />
+            <MenuToggle label="Grid" keys="G" on={gridVisible} onClick={toggleGrid} />
+            <MenuToggle label="Axes" keys="A" on={axesVisible} onClick={toggleAxes} />
+            <MenuToggle label="Tool names" on={labels} onClick={() => setLabels(!labels)} />
+          </div>
+        </div>
+      </ToolPopover>
     </div>
   )
 }

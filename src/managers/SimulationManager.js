@@ -428,7 +428,6 @@ class SimulationManager {
       if (s.type === 'gas_sensor') return st.sensorValues[s.id] ?? 0   // gas: always manual
       if (st.autoSense) {
         const d  = objectManager.senseDistance(s.id)        // scene units, or null
-        const cm = d == null ? null : Math.round(d * 5)     // 1 scene unit = 5 cm
         if (s.type === 'ultrasonic') { const v = ultrasonicCm(d); _report(s.id, v); return v }
         if (s.type === 'ir_sensor')  { const v = irDetects(d);    _report(s.id, v); return v }
       }
