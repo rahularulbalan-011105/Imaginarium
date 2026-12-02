@@ -12,6 +12,7 @@ import { defineArduinoBlocks, ARDUINO_TOOLBOX } from '../blockly/arduinoBlocks.j
 import { arduinoGenerator } from '../blockly/arduinoGenerator.js'
 import { analyzeArduino } from '../utils/arduinoDiagnostics.js'
 import { enterSimForCode } from '../managers/simForCode.js'
+import { resetRobotToStart } from '../managers/simControl.js'
 import CompilerOutput from './CompilerOutput.jsx'
 import { askConfirm } from './ui/dialog.jsx'
 
@@ -193,9 +194,11 @@ export default function BlocksPanel({ workspace = false }) {
 
   const handleRun = async () => {
     setError(null)
-    // A C++ program the blocks don't own runs as it is; otherwise the blocks' program runs.
-    const program = isHandWrittenCode(useElectronicsStore.getState()) ? useElectronicsStore.getState().code : code
-    if (program === code) { setCode(code); setBlocksCode(code) }
+    // This button always runs the blocks on screen. The C++ tab is only updated when the blocks own
+    // the program; a hand-written C++ program is left as it is (use "Use blocks" to replace it).
+    let program = code
+    try { program = arduinoGenerator.workspaceToCode(wsRef.current) } catch (_) { /* fall back to the last generated code */ }
+    if (!isHandWrittenCode(useElectronicsStore.getState())) { setCode(program); setBlocksCode(program) }
     window.dispatchEvent(new Event('constructa:code-run'))   // → community popup (first run only)
     const objects = useSceneStore.getState().objects
     // Same compiler diagnostics as the text editor, run on the generated C++.
@@ -221,6 +224,7 @@ export default function BlocksPanel({ workspace = false }) {
     objectManager.resetAllLeds()
     stopSimulation()
     setError(null)
+    resetRobotToStart()   // robot returns to its start pose
   }
 
   // Wipe the workspace back to a single clean starter (clears persisted junk).
@@ -247,8 +251,8 @@ export default function BlocksPanel({ workspace = false }) {
         <div ref={hostRef} className="relative flex-1 min-h-0 overflow-hidden">
           <div ref={blocklyDiv} className="absolute inset-0" />
           {handWritten && !noteClosed && (
-            <div className="blocks-cpp-note" role="status" title="This project's program is written in C++, so editing these blocks does not change it.">
-              <span>C++ is the active program</span>
+            <div className="blocks-cpp-note" role="status" title="This project's program is written in C++. The green play button here runs these blocks, but editing them does not change the C++ tab (other Run buttons run the C++).">
+              <span>C++ tab keeps its own program</span>
               <button className="blocks-cpp-link" onClick={() => useUiStore.getState().setActivePanel('code')}>Open C++</button>
               <button className="blocks-cpp-link" onClick={useBlocksProgram}>Use blocks</button>
               <button className="blocks-cpp-x" onClick={closeNote} title="Hide this note" aria-label="Hide this note">&#x2715;</button>

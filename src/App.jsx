@@ -234,14 +234,30 @@ function AppEditor() {
     return () => { sceneManager.onAnimationTick = null }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const startPoseRef = useRef(null)   // part poses captured when the simulation starts
   // ── Enter / exit drive mode when simActive toggles ───────────────────────
   useEffect(() => {
     if (simActive) {
       objectManager.resetGearAngles()
-      driveManager.enter(useSceneStore.getState().objects)
+      // Remember where every part stood, so Stop can put the robot back there.
+      const objs = useSceneStore.getState().objects
+      startPoseRef.current = new Map(objs.map((o) => [o.id, { position: { ...o.position }, rotation: { ...o.rotation } }]))
+      driveManager.enter(objs)
     } else {
       objectManager.resetGearAngles()
       driveManager.exit((id, updates) => useSceneStore.getState().updateObject(id, updates))
+      // After a run (finished or stopped) the robot returns to where it started (the centre of the
+      // grid for the starter projects), so the view is not left pointing at wherever it drove to.
+      const start = startPoseRef.current
+      startPoseRef.current = null
+      if (start) {
+        const st = useSceneStore.getState()
+        for (const o of st.objects) {
+          const p = start.get(o.id)
+          if (p) st.updateObject(o.id, { position: { ...p.position }, rotation: { ...p.rotation } })
+        }
+        sceneManager.requestRender?.()
+      }
     }
   }, [simActive])
 

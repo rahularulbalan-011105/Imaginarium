@@ -9,6 +9,7 @@ import { usePhysicsStore } from '../stores/physicsStore.js'
 import { driveManager } from '../managers/DriveManager.js'
 import { ENVIRONMENTS } from '../managers/physics/EnvironmentConfig.js'
 import SimIssues, { SimModeBadge } from './SimIssues.jsx'
+import { resetRobotToStart, autoRunSuppressed } from '../managers/simControl.js'
 import Icon from './ui/Icon.jsx'
 
 const LEGGED_SPEED = 8     // scene units/s
@@ -139,6 +140,7 @@ export default function DrivePanel() {
     simulationManager.stop()
     objectManager.resetAllLeds?.()
     stopSim()
+    resetRobotToStart()   // robot returns to its start pose
     setError(null)
     setOledText('')
     setBuzzFreq(0)
@@ -166,7 +168,7 @@ export default function DrivePanel() {
   const autoRan = useRef(false)
   useEffect(() => {
     const t = setTimeout(() => {
-      if (autoRan.current || simulationManager.isRunning()) return
+      if (autoRan.current || simulationManager.isRunning() || autoRunSuppressed()) return
       const hasBoard = objects.some(o => o.type === 'arduino' || o.type === 'subo' || o.type === 'esp32')
       if (!hasBoard || !hasConnections || !code?.trim()) return
       autoRan.current = true

@@ -37,6 +37,22 @@ export function stopSimulation() {
   return was
 }
 
+/**
+ * Put the robot back where it started (the centre of the grid for the starter projects) and keep the
+ * simulator on. Leaving and re-entering the simulation does it: leaving restores the start pose (App.jsx).
+ */
+let noAutoRunUntil = 0
+/** True while the simulator is being re-entered just to reset the robot (the program must not auto-run then). */
+export const autoRunSuppressed = () => Date.now() < noAutoRunUntil
+
+export async function resetRobotToStart() {
+  if (!useUiStore.getState().simActive) return
+  noAutoRunUntil = Date.now() + 1500
+  useUiStore.getState().setSimActive(false)
+  await new Promise((r) => setTimeout(r, 60))
+  useUiStore.getState().setSimActive(true)
+}
+
 /** { simActive, preparing, toggle } for any Simulate / Stop button. */
 export function useSimToggle() {
   const simActive = useUiStore((s) => s.simActive)

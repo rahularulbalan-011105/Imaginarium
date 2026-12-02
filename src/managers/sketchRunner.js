@@ -12,6 +12,7 @@ import { simulationManager } from './SimulationManager.js'
 import { objectManager } from './ObjectManager.js'
 import { analyzeArduino } from '../utils/arduinoDiagnostics.js'
 import { enterSimForCode } from './simForCode.js'
+import { resetRobotToStart } from './simControl.js'
 
 const SERIAL_CAP = 8000
 let serial = ''
@@ -78,4 +79,5 @@ export function stopSketch() {
   objectManager.resetAllLeds()
   useElectronicsStore.getState().stopSimulation()
   runtimeError = null; emit()
+  resetRobotToStart()   // robot returns to its start pose
 }
