@@ -9,10 +9,10 @@ export const UNO_DIGITAL = Array.from({ length: 14 }, (_, i) => `D${i}`)
 export const UNO_ANALOG = ['A0', 'A1', 'A2', 'A3', 'A4', 'A5']
 const UNO = {
   vlogic: 5,
-  supplies: { '5V': 5, '3V3': 3.3 },
+  supplies: { '5V': 5, '3V3': 3.3, IOREF: 5 },   // IOREF is tied to 5V on the Uno
   ground: ['GND1', 'GND2', 'GND3'],
   // SDA/SCL beside AREF are wired to A4/A5 on the board; the three GND pins are one plane.
-  internal: [['GND1', 'GND2', 'GND3'], ['SDA', 'A4'], ['SCL', 'A5']],
+  internal: [['GND1', 'GND2', 'GND3'], ['SDA', 'A4'], ['SCL', 'A5'], ['5V', 'IOREF']],
   io: { ...Object.fromEntries(UNO_DIGITAL.map((n, i) => [n, i])), ...Object.fromEntries(UNO_ANALOG.map((n, i) => [n, 14 + i])) },
 }
 
@@ -27,9 +27,9 @@ const ESP32 = (() => {
 
 const SUBO = {
   vlogic: 3.3,
-  supplies: { '5V': 5 },
-  ground: ['GND1', 'GND2'],
-  internal: [['GND1', 'GND2']],
+  supplies: { '5V': 5, IO2_V: 5, IO3_V: 5, IO4_V: 5 },
+  ground: ['GND1', 'GND2', 'IO2_G', 'IO3_G'],
+  internal: [['GND1', 'GND2', 'IO2_G', 'IO3_G'], ['5V', 'IO2_V', 'IO3_V', 'IO4_V']],
   io: { ...SUBO_IO_TO_GPIO },
 }
 

@@ -30,8 +30,8 @@ function Body({ panel }) {
     case 'wiring':
     case 'workbench':
       return (
-        <Placeholder title="Workbench">
-          Your board and parts are drawn flat in the main area. Click a pin, click to add bends, then click another pin to connect them (or drag pin to pin). Click a wire to recolour or delete it.
+        <Placeholder title="Wiring">
+          Your 3D parts are shown in the main area. Click a pin, click to turn corners, then click another pin to connect them (or drag pin to pin). Drag a part to move it here without changing your design. Drag a wire segment to reroute it.
         </Placeholder>
       )
 

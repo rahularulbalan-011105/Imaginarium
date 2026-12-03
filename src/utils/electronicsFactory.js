@@ -22,8 +22,14 @@ export const UNO_LAYOUT = [
   ...Array.from({ length: 14 }, (_, k) => 13 - k).map((n, k) => ({ name: `D${n}`, row: 'dig', t: 0.36 + k * 0.037 + (n <= 7 ? 0.035 : 0) })),
   ...['3V3', '5V', 'GND1', 'GND2', 'VIN'].map((name, i) => ({ name, row: 'pwr', t: 0.37 + i * 0.037 })),
   ...['A0', 'A1', 'A2', 'A3', 'A4', 'A5'].map((name, i) => ({ name, row: 'pwr', t: 0.6 + i * 0.037 })),
+  { name: 'AREF', row: 'dig', t: 0.314 },
+  // Two spare holes this 3D model has before D7 (a real Uno has none): not connected.
+  ...['NC2', 'NC3'].map((name, i) => ({ name, row: 'dig', t: 0.655 + i * 0.018 })),
+  ...['NC', 'IOREF', 'RESET'].map((name, i) => ({ name, row: 'pwr', t: 0.259 + i * 0.037 })),
 ]
 export function unoPinStyle(name) {
+  if (name === 'IOREF') return { color: 0xff2222, type: 'power', label: name }
+  if (name === 'AREF' || name === 'RESET' || name.startsWith('NC')) return { color: 0x3b82f6, type: 'digital', label: name.startsWith('NC') ? 'NC' : name }
   const d = name.match(/^D(\d+)$/)
   if (d) { const n = +d[1]; return UNO_PWM.has(n) ? { color: 0xff8800, type: 'pwm', label: `~${n}` } : { color: 0xffcc00, type: 'digital', label: `${n}` } }
   if (/^A\d$/.test(name)) return { color: 0x22cc88, type: 'analog', label: name }
@@ -42,46 +48,55 @@ export const MOTOR_PINS = {
   TERM_B: { x: -2.55, y:  0.25, z: 0, color: 0x111111, type: 'gnd',   label: '−' },
 }
 
+// Solder tabs measured on motor_bo.glb / motor_dc.glb.
+const motorTabs = (a, b) => ({
+  TERM_A: { ...MOTOR_PINS.TERM_A, ...a, r: 0.1 },
+  TERM_B: { ...MOTOR_PINS.TERM_B, ...b, r: 0.1 },
+})
+export const MOTOR_BO_PINS = motorTabs({ x: -3.0, y: 0.79, z: 0.6 }, { x: -3.0, y: 0.81, z: -0.71 })
+export const MOTOR_DC_PINS = motorTabs({ x: -0.44, y: 0.6, z: 1.11 }, { x: 0.47, y: 0.6, z: 1.11 })
+
 export const LED_PINS = {
-  ANODE:   { x: 0,  y: -0.55, z:  0.12, color: 0xff2222, type: 'power', label: '+' },
-  CATHODE: { x: 0,  y: -0.55, z: -0.12, color: 0x333333, type: 'gnd',   label: '−' },
+  ANODE:   { x: -0.06, y: -0.586, z: 0.011, r: 0.06, color: 0xff2222, type: 'power', label: '+' },
+  CATHODE: { x: 0.077, y: -0.463, z: 0.011, r: 0.06, color: 0x333333, type: 'gnd',   label: '−' },
 }
 
 export const SERVO_PINS = {
-  SIGNAL:  { x: -2.2, y: 0.4, z:  0.4, color: 0xff8800, type: 'pwm',   label: 'SIG' },
-  VCC:     { x: -2.2, y: 0.4, z:  0,   color: 0xff2222, type: 'power', label: 'VCC' },
-  GND:     { x: -2.2, y: 0.4, z: -0.4, color: 0x222222, type: 'gnd',   label: 'GND' },
+  SIGNAL:  { x: -0.115, y: -0.957, z: 1.6, r: 0.055, color: 0xff8800, type: 'pwm',   label: 'SIG' },
+  VCC:     { x: 0, y: -0.957, z: 1.6, r: 0.055, color: 0xff2222, type: 'power', label: 'VCC' },
+  GND:     { x: 0.115, y: -0.957, z: 1.6, r: 0.055, color: 0x222222, type: 'gnd',   label: 'GND' },
 }
 
 // ─── Sensors & extra outputs ──────────────────────────────────────────────────
 // Static pin layouts (used since these GLBs don't auto-compute dynamic pins).
 // Pins sit in a small fanned row near the model so they're easy to click + wire.
 export const IR_PINS = {
-  OUT: { x:  0.7, y: -0.1, z: 1.2, color: 0xffcc00, type: 'digital', label: 'OUT' },
-  GND: { x:  0.0, y: -0.1, z: 1.2, color: 0x333333, type: 'gnd',     label: 'GND' },
-  VCC: { x: -0.7, y: -0.1, z: 1.2, color: 0xff2222, type: 'power',   label: 'VCC' },
+  OUT: { x: -0.238, y: -1.5, z: 0, r: 0.08, color: 0xffcc00, type: 'digital', label: 'OUT' },
+  GND: { x: -0.056, y: -1.5, z: 0, r: 0.08, color: 0x333333, type: 'gnd',     label: 'GND' },
+  VCC: { x: 0.126, y: -1.5, z: 0, r: 0.08, color: 0xff2222, type: 'power',   label: 'VCC' },
 }
+// Measured on ultrasonic.glb: the four 2.54 mm header pads on the board face.
 export const ULTRASONIC_PINS = {
-  VCC:  { x: -1.2, y: -0.2, z: 1.3, color: 0xff2222, type: 'power',   label: 'VCC'  },
-  TRIG: { x: -0.4, y: -0.2, z: 1.3, color: 0xff8800, type: 'pwm',     label: 'TRIG' },
-  ECHO: { x:  0.4, y: -0.2, z: 1.3, color: 0xffcc00, type: 'digital', label: 'ECHO' },
-  GND:  { x:  1.2, y: -0.2, z: 1.3, color: 0x333333, type: 'gnd',     label: 'GND'  },
+  VCC:  { x: -0.381, y: -0.5, z: -0.18, r: 0.1, color: 0xff2222, type: 'power',   label: 'VCC'  },
+  TRIG: { x: -0.127, y: -0.5, z: -0.18, r: 0.1, color: 0xff8800, type: 'pwm',     label: 'TRIG' },
+  ECHO: { x:  0.127, y: -0.5, z: -0.18, r: 0.1, color: 0xffcc00, type: 'digital', label: 'ECHO' },
+  GND:  { x:  0.381, y: -0.5, z: -0.18, r: 0.1, color: 0x333333, type: 'gnd',     label: 'GND'  },
 }
 export const BUZZER_PINS = {
-  SIGNAL: { x:  0.4, y: -0.1, z: 0.9, color: 0xff8800, type: 'pwm', label: 'I/O' },
-  GND:    { x: -0.4, y: -0.1, z: 0.9, color: 0x333333, type: 'gnd', label: 'GND' },
+  SIGNAL: { x: 0.54, y: -1.014, z: 0.035, r: 0.1, color: 0xff8800, type: 'pwm', label: 'I/O' },
+  GND:    { x: -0.54, y: -1.014, z: 0.035, r: 0.1, color: 0x333333, type: 'gnd', label: 'GND' },
 }
 export const OLED_PINS = {
-  GND: { x: -1.2, y: -0.1, z: 1.1, color: 0x333333, type: 'gnd',     label: 'GND' },
-  VCC: { x: -0.4, y: -0.1, z: 1.1, color: 0xff2222, type: 'power',   label: 'VCC' },
-  SCL: { x:  0.4, y: -0.1, z: 1.1, color: 0x66aaff, type: 'digital', label: 'SCL' },
-  SDA: { x:  1.2, y: -0.1, z: 1.1, color: 0x66aaff, type: 'digital', label: 'SDA' },
+  GND: { x: -1.084, y: 0.36, z: 1.33, r: 0.1, color: 0x333333, type: 'gnd',     label: 'GND' },
+  VCC: { x: -0.685, y: 0.36, z: 1.33, r: 0.1, color: 0xff2222, type: 'power',   label: 'VCC' },
+  SCL: { x: 0.685, y: 0.36, z: 1.33, r: 0.1, color: 0x66aaff, type: 'digital', label: 'SCL' },
+  SDA: { x: 1.084, y: 0.36, z: 1.33, r: 0.1, color: 0x66aaff, type: 'digital', label: 'SDA' },
 }
 export const GAS_PINS = {
-  VCC: { x: -1.2, y: -0.1, z: 1.2, color: 0xff2222, type: 'power',   label: 'VCC' },
-  GND: { x: -0.4, y: -0.1, z: 1.2, color: 0x333333, type: 'gnd',     label: 'GND' },
-  DO:  { x:  0.4, y: -0.1, z: 1.2, color: 0xffcc00, type: 'digital', label: 'DO'  },
-  AO:  { x:  1.2, y: -0.1, z: 1.2, color: 0x22cc88, type: 'analog',  label: 'AO'  },
+  VCC: { x: -0.3, y: -0.79, z: 1.57, r: 0.085, color: 0xff2222, type: 'power',   label: 'VCC' },
+  GND: { x: -0.1, y: -0.79, z: 1.57, r: 0.085, color: 0x333333, type: 'gnd',     label: 'GND' },
+  DO:  { x: 0.1, y: -0.79, z: 1.57, r: 0.085, color: 0xffcc00, type: 'digital', label: 'DO'  },
+  AO:  { x: 0.3, y: -0.79, z: 1.57, r: 0.085, color: 0x22cc88, type: 'analog',  label: 'AO'  },
 }
 // TCS3200 colour sensor — VCC/GND + S0/S1 (freq scale), S2/S3 (filter), OUT.
 export const COLOR_PINS = {
@@ -95,16 +110,16 @@ export const COLOR_PINS = {
 }
 // LDR (photoresistor) module — analog + digital-threshold outputs.
 export const LDR_PINS = {
-  VCC: { x: -1.05, y: -0.1, z: 1.0, color: 0xff2222, type: 'power',   label: 'VCC' },
-  GND: { x: -0.35, y: -0.1, z: 1.0, color: 0x333333, type: 'gnd',     label: 'GND' },
-  AO:  { x:  0.35, y: -0.1, z: 1.0, color: 0x22cc88, type: 'analog',  label: 'AO'  },
-  DO:  { x:  1.05, y: -0.1, z: 1.0, color: 0xffcc00, type: 'digital', label: 'DO'  },
+  VCC: { x: 0.19, y: -1.325, z: 0.227, r: 0.085, color: 0xff2222, type: 'power',   label: 'VCC' },
+  GND: { x: -0.015, y: -1.325, z: 0.227, r: 0.085, color: 0x333333, type: 'gnd',     label: 'GND' },
+  AO:  { x: 0.394, y: -1.325, z: 0.227, r: 0.085, color: 0x22cc88, type: 'analog',  label: 'AO'  },
+  DO:  { x: -0.219, y: -1.325, z: 0.227, r: 0.085, color: 0xffcc00, type: 'digital', label: 'DO'  },
 }
 // DHT11 temperature + humidity — single one-wire DATA line.
 export const DHT11_PINS = {
-  VCC:  { x: -0.7, y: -0.1, z: 1.0, color: 0xff2222, type: 'power',   label: 'VCC'  },
-  GND:  { x:  0.0, y: -0.1, z: 1.0, color: 0x333333, type: 'gnd',     label: 'GND'  },
-  DATA: { x:  0.7, y: -0.1, z: 1.0, color: 0xffcc00, type: 'digital', label: 'DATA' },
+  VCC:  { x: -0.28, y: -1.32, z: 0.3, r: 0.1, color: 0xff2222, type: 'power',   label: 'VCC'  },
+  GND:  { x: 0, y: -1.32, z: 0.3, r: 0.1, color: 0x333333, type: 'gnd',     label: 'GND'  },
+  DATA: { x: 0.28, y: -1.32, z: 0.3, r: 0.1, color: 0xffcc00, type: 'digital', label: 'DATA' },
 }
 
 // ─── Module sensors (procedural models, real module sizes — 1 unit = 1 cm) ───
@@ -173,22 +188,24 @@ const suboPinStyle = (io) => SUBO_ADC.has(io)
   : { color: 0x22cc55, type: 'digital' }   // GPIO → Green (Digital)
 
 // Wiring-panel order — the full official IO header, IO1..IO21 ascending, then the power rails.
-export const SUBO_PIN_ORDER = [...Array.from({ length: 21 }, (_, i) => `IO${i + 1}`), '5V', 'GND1', 'GND2']
-const suboPinDef = (name) => name.startsWith('IO')
+export const SUBO_PIN_ORDER = [...Array.from({ length: 21 }, (_, i) => `IO${i + 1}`), '5V', 'GND1', 'GND2', 'IO2_V', 'IO2_G', 'IO3_V', 'IO3_G', 'IO4_V']
+const suboPinDef = (name) => name.startsWith('IO') && !name.includes('_')
   ? suboPinStyle(name)
-  : name === '5V' ? { color: 0xff2222, type: 'power' } : { color: 0x111111, type: 'gnd' }
-const suboPinLabel = (name) => name.startsWith('IO') ? name : name === '5V' ? '5V' : 'GND'
+  : name === '5V' || name.endsWith('_V') ? { color: 0xff2222, type: 'power' } : { color: 0x111111, type: 'gnd' }
+const suboRail = (name) => name === '5V' || name.endsWith('_V') ? '5V' : name.startsWith('GND') || name.endsWith('_G') ? 'GND' : null
+const suboPinLabel = (name) => suboRail(name) ?? name
 
 // Positions match the GLB (tools/models/subo.model.js). The four 3-pin headers on
-// the front edge are IO1–IO4 (S · 5V · G): each IO sits on its header's S pin, 5V
-// on IO1's middle pin, the two grounds on the outer headers' G pins. IO5–IO21 have
+// the front edge are IO1–IO4 (S · 5V · G), one pin point on every header pin. IO1's
+// 5V/G are '5V'/'GND1', IO4's G is 'GND2' (older wires use those names). IO5–IO21 have
 // no header on the front of the board; they run along its back edge.
-const SUBO_FRONT = { IO1: -3.806, IO2: -2.836, IO3: 2.302, IO4: 3.311, '5V': -3.552, GND1: -3.298, GND2: 3.819 }
+const SUBO_FRONT = { IO1: -3.806, IO2: -2.836, IO3: 2.302, IO4: 3.311, '5V': -3.552, GND1: -3.298, GND2: 3.819,
+  IO2_V: -2.582, IO2_G: -2.328, IO3_V: 2.556, IO3_G: 2.81, IO4_V: 3.565 }
 const SUBO_BACK = Array.from({ length: 17 }, (_, i) => `IO${i + 5}`)
-const suboPin = (name, x, z, ldy) => [name, { x, y: 0.22, z, r: 0.09, ...suboPinDef(name), label: suboPinLabel(name), ldy }]
+const suboPin = (name, x, z, ldy, y = 0.22) => [name, { x, y, z, r: 0.09, ...suboPinDef(name), label: suboPinLabel(name), ldy }]
 export const SUBO_PINS = Object.fromEntries([
-  ...Object.entries(SUBO_FRONT).map(([name, x]) => suboPin(name, x, 1.97, name === '5V' ? 0.3 : 0)),
-  ...SUBO_BACK.map((name, i) => suboPin(name, -2.03 + i * 0.254, -2.18, (i % 3) * 0.24)),
+  ...Object.entries(SUBO_FRONT).map(([name, x]) => suboPin(name, x, 1.97, suboRail(name) === '5V' ? 0.3 : 0)),
+  ...SUBO_BACK.map((name, i) => suboPin(name, -2.03 + i * 0.254, -1.91, (i % 3) * 0.24, 0.1)),   // on the board, behind the LEDs
 ])
 
 // L298N dual motor driver (~4.3 units square like the real 43 mm module).
@@ -290,8 +307,8 @@ export const PIN_DEFS = {
   arduino:  ARDUINO_PINS,
   subo:     SUBO_PINS,
   motor:    MOTOR_PINS,
-  motor_bo: MOTOR_PINS,
-  motor_dc: MOTOR_PINS,
+  motor_bo: MOTOR_BO_PINS,
+  motor_dc: MOTOR_DC_PINS,
   led:      LED_PINS,
   servo:    SERVO_PINS,
   servo_cr: SERVO_PINS,     // continuous servo: same 3-wire lead as a servo
@@ -420,59 +437,31 @@ export function createArduinoGroup() {
   return buildArduinoProcedural()
 }
 
+// Socket centres measured on arduino_uno.glb (long axis X, face +Z, digital row +Y).
+const UNO_SOCKETS = (() => {
+  const row = (xs, y, z) => Object.entries(xs).map(([name, x]) => [name, { x, y, z }])
+  return Object.fromEntries([
+    ...row({ SCL: -1.155, SDA: -0.96, GND3: -0.51, D13: -0.29, D12: -0.053, D11: 0.17, D10: 0.407, D9: 0.634, D8: 0.854 }, 2.166, 0.18),
+    ...row({ D7: 1.604, D6: 1.781, D5: 1.962, D4: 2.15, D3: 2.33, D2: 2.518, D1: 2.699, D0: 2.879 }, 2.175, 0.187),
+    ...row({ AREF: -0.735 }, 2.166, 0.18),
+    ...row({ NC2: 1.246, NC3: 1.425 }, 2.175, 0.187),
+    ...row({ NC: -0.361, IOREF: -0.123, RESET: 0.115 }, -2.124, 0.18),
+    ...row({ '3V3': 0.354, '5V': 0.591, GND1: 0.839, GND2: 1.077, VIN: 1.314 }, -2.124, 0.18),
+    ...row({ A0: 1.718, A1: 1.951, A2: 2.182, A3: 2.412, A4: 2.639, A5: 2.862 }, -2.106, 0.16),
+  ])
+})()
+
 function buildArduinoFromGLB(scene) {
   const root = new THREE.Group()
   root.add(scene)
   root.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true } })
 
-  root.updateMatrixWorld(true)
-  const box  = new THREE.Box3().setFromObject(root)
-  const size = box.getSize(new THREE.Vector3())
-
-  // Sort axes by dimension:
-  //   thinAxis = board PCB thickness  (smallest)
-  //   medAxis  = board width          (middle) — pin ROWS run parallel to this edge
-  //   longAxis = board length         (largest) — pins are SPACED along this axis
-  //
-  // Arduino Uno pin layout:
-  //   • Digital row  (D0-D13): one long edge  → medAxis = box.max[medAxis]
-  //   • Power row (5V/GND):    other long edge → medAxis = box.min[medAxis]
-  //   Both rows span the full board LENGTH (longAxis).
-  const sorted = [['x', size.x], ['y', size.y], ['z', size.z]].sort((a, b) => a[1] - b[1])
-  const thinAxis = sorted[0][0]
-  const medAxis  = sorted[1][0]
-  const longAxis = sorted[2][0]
-
-  // Slightly above the top face of the board
-  const above = box.max[thinAxis] + 0.32
-
-  // Digital pin row sits at the MAX medAxis edge; power at MIN
-  const digRow = box.max[medAxis] - 0.1
-  const pwrRow = box.min[medAxis] + 0.1
-
-  // Spread pins from ~12% to ~88% of the board's long dimension
-  const longMin  = box.min[longAxis]
-  const longSpan = size[longAxis]
-
-  // Full Uno header (UNO_LAYOUT): digital row on the max-medAxis edge, power +
-  // analog on the min edge, each at its real fraction of the board length.
   const pins = {}
-  UNO_LAYOUT.forEach(({ name, row, t }, i) => {
-    const p = { x: 0, y: 0, z: 0 }
-    p[longAxis] = longMin + longSpan * t
-    p[medAxis]  = row === 'dig' ? digRow : pwrRow
-    p[thinAxis] = above
-    pins[name] = { ...p, r: 0.1, ...unoPinStyle(name), ldy: i % 2 ? 0.3 : 0 }
+  UNO_LAYOUT.forEach(({ name }, i) => {
+    pins[name] = { ...UNO_SOCKETS[name], r: 0.1, ...unoPinStyle(name), ldy: i % 2 ? 0.3 : 0 }
   })
-
   root.userData.dynamicPins = pins
-
-  // Labels float away from the board face (thinAxis direction)
-  const lo = { dx: 0, dy: 0, dz: 0 }
-  if (thinAxis === 'x') lo.dx = 0.55
-  else if (thinAxis === 'z') lo.dz = 0.55
-  else lo.dy = 0.55
-  root.userData.labelOffset = lo
+  root.userData.labelOffset = { dx: 0, dy: 0, dz: 0.55 }   // labels float off the board face
 
   return root
 }
@@ -539,6 +528,8 @@ function buildArduinoProcedural() {
 // Pins come from the ONE board table (utils/esp32Board.js) and are placed on the
 // real GLB's two header edges, so the 3D board and the wiring UI can never drift
 // apart. Same dynamic-placement approach as the Arduino board.
+const ESP32_HOLES = { x0: -1.819, pitch: 0.2646, left: { y: 0.4, z: -1.158 }, right: { y: 0.41, z: 1.217 } }
+
 export function createEsp32Group() {
   const glbScene = cloneModel('esp32')
   if (!glbScene) return buildEsp32Procedural()
@@ -546,27 +537,12 @@ export function createEsp32Group() {
   const root = new THREE.Group()
   root.add(glbScene)
   root.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true } })
-  root.updateMatrixWorld(true)
-
-  const box  = new THREE.Box3().setFromObject(root)
-  const size = box.getSize(new THREE.Vector3())
-  // thin = PCB thickness, med = board width (header rows sit on its two edges),
-  // long = board length (pins are spaced along it).
-  const sorted   = [['x', size.x], ['y', size.y], ['z', size.z]].sort((a, b) => a[1] - b[1])
-  const thinAxis = sorted[0][0], medAxis = sorted[1][0], longAxis = sorted[2][0]
-  const above    = box.max[thinAxis] + 0.3
-  const rowFor   = (side) => (side === 'left' ? box.min[medAxis] + 0.1 : box.max[medAxis] - 0.1)
-  const longMin  = box.min[longAxis], longSpan = size[longAxis]
-
   const COLOR = { power: 0xff2222, gnd: 0x333333, enable: 0x9b59b6, digital: 0xffcc00 }
-  const perSide = Math.max(...ESP32_PINS.map(p => p.index)) + 1      // 15
   const pins = {}
   for (const p of ESP32_PINS) {
-    const t = perSide > 1 ? p.index / (perSide - 1) : 0.5
-    const pos = { x: 0, y: 0, z: 0 }
-    pos[longAxis] = longMin + longSpan * (0.08 + t * 0.84)
-    pos[medAxis]  = rowFor(p.side)
-    pos[thinAxis] = above
+    // Hole centres measured on esp32_wroom.glb.
+    const row = p.side === 'left' ? ESP32_HOLES.left : ESP32_HOLES.right
+    const pos = { x: ESP32_HOLES.x0 + p.index * ESP32_HOLES.pitch, ...row, r: 0.09, ldy: p.index % 2 ? 0.3 : 0 }
     // ADC-capable GPIOs get the analog colour so the header reads at a glance.
     const color = p.kind !== 'digital' ? COLOR[p.kind]
       : p.adc ? 0x3aa3ff : (p.pwm ? 0xff8800 : COLOR.digital)
@@ -1368,6 +1344,8 @@ export function createEncoderMotorGroup() {
   }
   enc.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.userData.noOutline = true } })
   root.add(enc)
+  root.userData.dynamicPins = Object.fromEntries(Object.entries(ENC_MOTOR_PINS)
+    .map(([name, def]) => [name, { ...def, x: x0 - 0.12, y: 1.16 }]))
   root.userData.hasEncoder = true
   return root
 }

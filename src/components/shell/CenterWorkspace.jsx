@@ -5,7 +5,7 @@ import { useSceneStore } from '../../stores/sceneStore.js'
 import { useShallow } from 'zustand/react/shallow'
 import Icon from '../ui/Icon.jsx'
 import CodeEditor from '../CodeEditor.jsx'
-import WiringWorkbench from '../WiringWorkbench.jsx'
+import WiringView from '../WiringView.jsx'
 import PanelErrorBoundary from '../PanelErrorBoundary.jsx'
 
 // Blockly (~700 KB) loads only when Block Coding is opened.
@@ -154,7 +154,7 @@ function CenterWorkspace() {
   if (activePanel === 'workbench') {
     return (
       <div className="absolute inset-0 z-[25]">
-        <WiringWorkbench embedded onClose={() => setActivePanel('electronics')} />
+        <WiringView onClose={() => setActivePanel('electronics')} />
       </div>
     )
   }
