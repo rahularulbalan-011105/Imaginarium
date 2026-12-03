@@ -9,6 +9,7 @@ import { objectManager } from '../managers/ObjectManager.js'
 import { onModelLoaded } from '../utils/modelLoader.js'
 import { ELEC_TYPES, pinRole, wireStyle, isDuplicate, friendlyPin, ROLE_COLORS, ROLE_LABEL } from '../utils/wiring.js'
 import { orthoPath, moveSegment } from '../utils/wireRoute.js'
+import { finishWiringPart } from '../utils/wiringFinish.js'
 import ConnectionMenu from './ConnectionMenu.jsx'
 import Icon from './ui/Icon.jsx'
 
@@ -24,8 +25,18 @@ import Icon from './ui/Icon.jsx'
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Models whose face looks along +Z (standing up); all others already face +Y.
-const UPRIGHT = new Set(['arduino', 'ultrasonic', 'dht11', 'ir_sensor', 'ldr_sensor', 'led', 'buzzer'])
+const UPRIGHT = new Set([
+  'arduino', 'ultrasonic', 'dht11', 'ir_sensor', 'ldr_sensor', 'led', 'buzzer', 'ping_sensor',
+  'capacitor', 'polarized_capacitor', 'inductor', 'potentiometer', 'slideswitch', 'light_bulb', 'rgb_led',
+  'regulator_lm317', 'regulator_lm7805', 'n_mosfet', 'p_mosfet', 'npn_transistor', 'pnp_transistor', 'tmp36',
+  'ambient_light_sensor', 'photodiode', 'photoresistor', 'tilt_sensor', 'ir_receiver', 'flex_sensor',
+  'function_generator', 'oscilloscope', 'power_supply', 'diode', 'zener_diode', 'resistor',
+])
 const LAY_DOWN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2)
+// Parts that are hard to recognise dead flat get a slight 3D turn (tipped towards
+// the viewer, then swung to show one side).
+const TURN_3D = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3, -0.55, 0))
+const ANGLED = { capacitor: TURN_3D, diode: TURN_3D, zener_diode: TURN_3D, resistor: TURN_3D }
 
 const ZMIN = 4, ZMAX = 600          // px per scene unit (1 su = 1 cm)
 const SNAP = 0.127                  // half a 2.54 mm pin pitch
@@ -104,11 +115,13 @@ function readPart(obj, others) {
   const yaw = new THREE.Euler().setFromQuaternion(mesh.quaternion, 'YXZ').y
   mesh.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)
   if (UPRIGHT.has(obj.type)) mesh.quaternion.multiply(LAY_DOWN)
+  if (ANGLED[obj.type]) mesh.quaternion.multiply(ANGLED[obj.type])
   mesh.position.y = 0
   mesh.updateMatrixWorld(true)
   const toPart = root.matrixWorld.clone().invert()
   mesh.userData.partId = obj.id
   sharpenTextures(mesh)
+  finishWiringPart(obj.type, mesh)
   const pins = []
   const v = new THREE.Vector3()
   const walk = (n) => {
