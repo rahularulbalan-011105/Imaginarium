@@ -71,7 +71,7 @@ const num = (ws, v) => { const n = ws.newBlock('math_number'); n.setFieldValue(S
 
 const ITEMS = [
   {
-    name: 'Arduino Uno R3', type: 'arduino', glb: 'arduino_uno', pins: 28,
+    name: 'Arduino Uno R3', type: 'arduino', glb: 'arduino_uno', pins: 34,
     sim(kit) {
       kit.scene({ U: 'arduino', R: { type: 'resistor', resistance: 1000 } }, [['U:D13', 'R:1'], ['R:2', 'U:GND1']])
       kit.pinMode(13, 'output'); kit.write(13, 1); kit.step(0.02)
