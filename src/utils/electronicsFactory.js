@@ -75,12 +75,12 @@ export const IR_PINS = {
   GND: { x: -0.056, y: -1.5, z: 0, r: 0.08, color: 0x333333, type: 'gnd',     label: 'GND' },
   VCC: { x: 0.126, y: -1.5, z: 0, r: 0.08, color: 0xff2222, type: 'power',   label: 'VCC' },
 }
-// Measured on ultrasonic.glb: the four 2.54 mm header pads on the board face.
+// Measured on ultrasonic.glb: the ends of the four header legs below the board.
 export const ULTRASONIC_PINS = {
-  VCC:  { x: -0.381, y: -0.5, z: -0.18, r: 0.1, color: 0xff2222, type: 'power',   label: 'VCC'  },
-  TRIG: { x: -0.127, y: -0.5, z: -0.18, r: 0.1, color: 0xff8800, type: 'pwm',     label: 'TRIG' },
-  ECHO: { x:  0.127, y: -0.5, z: -0.18, r: 0.1, color: 0xffcc00, type: 'digital', label: 'ECHO' },
-  GND:  { x:  0.381, y: -0.5, z: -0.18, r: 0.1, color: 0x333333, type: 'gnd',     label: 'GND'  },
+  VCC:  { x: -0.41, y: -1.25, z: -0.84, r: 0.1, color: 0xff2222, type: 'power',   label: 'VCC'  },
+  TRIG: { x: -0.152, y: -1.25, z: -0.84, r: 0.1, color: 0xff8800, type: 'pwm',     label: 'TRIG' },
+  ECHO: { x: 0.098, y: -1.25, z: -0.84, r: 0.1, color: 0xffcc00, type: 'digital', label: 'ECHO' },
+  GND:  { x: 0.346, y: -1.25, z: -0.84, r: 0.1, color: 0x333333, type: 'gnd',     label: 'GND'  },
 }
 export const BUZZER_PINS = {
   SIGNAL: { x: 0.54, y: -1.014, z: 0.035, r: 0.1, color: 0xff8800, type: 'pwm', label: 'I/O' },
