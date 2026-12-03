@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { v4 as uuidv4 } from 'uuid'
@@ -9,6 +9,7 @@ import { objectManager } from '../managers/ObjectManager.js'
 import { onModelLoaded } from '../utils/modelLoader.js'
 import { ELEC_TYPES, pinRole, wireStyle, isDuplicate, friendlyPin, ROLE_COLORS, ROLE_LABEL } from '../utils/wiring.js'
 import { orthoPath, moveSegment } from '../utils/wireRoute.js'
+import { spreadParts } from '../utils/spreadParts.js'
 import { finishWiringPart } from '../utils/wiringFinish.js'
 import ConnectionMenu from './ConnectionMenu.jsx'
 import Icon from './ui/Icon.jsx'
@@ -36,7 +37,10 @@ const LAY_DOWN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0,
 // Parts that are hard to recognise dead flat get a slight 3D turn (tipped towards
 // the viewer, then swung to show one side).
 const TURN_3D = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3, -0.55, 0))
-const ANGLED = { capacitor: TURN_3D, diode: TURN_3D, zener_diode: TURN_3D, resistor: TURN_3D }
+// A servo seen from its shaft end is just a thin bar: roll it onto its side so the
+// label face, mounting tabs and horn shaft show, with the lead still pointing down.
+const SERVO_SIDE = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 1.13))
+const ANGLED = { capacitor: TURN_3D, diode: TURN_3D, zener_diode: TURN_3D, resistor: TURN_3D, servo: SERVO_SIDE, servo_cr: SERVO_SIDE }
 
 const ZMIN = 4, ZMAX = 600          // px per scene unit (1 su = 1 cm)
 const SNAP = 0.127                  // half a 2.54 mm pin pitch
@@ -52,6 +56,7 @@ const WIRE_COLORS = [
 const polyPath = (pts) => pts.map((p, i) => `${i ? 'L' : 'M'} ${p.x} ${p.y}`).join(' ')
 
 let savedView = null                // camera survives leaving and re-opening
+let savedIds = new Set()            // the parts it was looking at
 let gl = null                       // one renderer for the app's lifetime (shared geometry stays cached)
 
 function wiringRenderer() {
@@ -133,6 +138,14 @@ function readPart(obj, others) {
     n.children.forEach(walk)
   }
   walk(root)
+  // A servo lead's wires sit closer together than a pin box is wide (more so rolled
+  // on its side): fan the three boxes out about their middle so each is clickable.
+  if (ANGLED[obj.type] === SERVO_SIDE && pins.length === 3) {
+    const cx = (pins[0].x + pins[1].x + pins[2].x) / 3, cy = (pins[0].y + pins[1].y + pins[2].y) / 3
+    const gap = Math.max(...pins.map(p => Math.hypot(p.x - cx, p.y - cy)))
+    const k = Math.max(1, 0.2 / (gap || 0.2))
+    for (const p of pins) { p.x = cx + (p.x - cx) * k; p.y = cy + (p.y - cy) * k }
+  }
   const box = new THREE.Box3().setFromObject(mesh)
   return { id: obj.id, name: obj.name, mesh, base: mesh.position.clone(), box, pins }
 }
@@ -157,7 +170,9 @@ export default function WiringView({ onClose }) {
   const [hoverPin, setHoverPin] = useState(null)   // pinId
   const [menu, setMenu]         = useState(null)
   const [reconnect, setReconnect] = useState(null)
-  const fitted = useRef(!!savedView)
+  // Parts not yet placed by hand are spread so none hides under another. Worked out
+  // from the CAD positions alone, so dragging one part never shifts the rest.
+  const auto = useMemo(() => spreadParts(parts.map(p => ({ id: p.id, minX: p.box.min.x, maxX: p.box.max.x, minZ: p.box.min.z, maxZ: p.box.max.z }))), [parts])
 
   const setView = (v) => setViewState(prev => (savedView = typeof v === 'function' ? v(prev) : v))
 
@@ -172,7 +187,7 @@ export default function WiringView({ onClose }) {
     return () => cancelAnimationFrame(frame)
   }, [objects, loadTick])
 
-  const offsetOf = (id) => moving?.id === id ? moving : objects.find(o => o.id === id)?.wiringOffset ?? NO_OFFSET
+  const offsetOf = (id) => moving?.id === id ? moving : objects.find(o => o.id === id)?.wiringOffset ?? auto.get(id) ?? NO_OFFSET
 
   useEffect(() => {
     const el = surfRef.current
@@ -230,7 +245,12 @@ export default function WiringView({ onClose }) {
     }
     setView({ cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, s: clampZoom(Math.min((size.w - 64) / (x1 - x0 || 1), (size.h - 64) / (z1 - z0 || 1))) })
   }
-  useEffect(() => { if (!fitted.current && parts.length && size.w) { fitted.current = true; fit() } }, [parts, size])   // eslint-disable-line react-hooks/exhaustive-deps
+  // Frame the design on first opening, and again when it is a different project.
+  useEffect(() => {
+    if (!parts.length || !size.w) return
+    if (!savedView || !parts.some(p => savedIds.has(p.id))) fit()
+    savedIds = new Set(parts.map(p => p.id))
+  }, [parts, size])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const zoomAt = (f, sx, sy) => setView(v => {
     const s = clampZoom(v.s * f), dx = sx - size.w / 2, dy = sy - size.h / 2
