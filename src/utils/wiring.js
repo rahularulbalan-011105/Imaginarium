@@ -29,10 +29,10 @@ export const PIN_DEFS = {
   // Full Uno R3 header (real silk order): digital D0–D13 + GND + SDA/SCL on top;
   // power (3V3 5V GND GND VIN) and analog A0–A5 along the bottom. SDA/SCL are
   // the same copper as A4/A5 (circuit/boards.js joins them).
-  arduino:  [...Array.from({ length: 14 }, (_, i) => `D${i}`), 'GND3', 'SDA', 'SCL', '3V3', '5V', 'GND1', 'GND2', 'VIN', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5'],
+  arduino:  [...Array.from({ length: 14 }, (_, i) => `D${i}`), 'GND3', 'SDA', 'SCL', '3V3', '5V', 'GND1', 'GND2', 'VIN', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'AREF', 'NC', 'IOREF', 'RESET', 'NC2', 'NC3'],
   // Official Subo IO header (Subo.h): IO1..IO21 + power rails. Matches SUBO_PIN_ORDER in
   // electronicsFactory so these map to the same pinIds as the 3D pin spheres.
-  subo:     ['IO1','IO2','IO3','IO4','IO5','IO6','IO7','IO8','IO9','IO10','IO11','IO12','IO13','IO14','IO15','IO16','IO17','IO18','IO19','IO20','IO21','5V','GND1','GND2'],
+  subo:     ['IO1','IO2','IO3','IO4','IO5','IO6','IO7','IO8','IO9','IO10','IO11','IO12','IO13','IO14','IO15','IO16','IO17','IO18','IO19','IO20','IO21','5V','GND1','GND2','IO2_V','IO2_G','IO3_V','IO3_G','IO4_V'],
   motor:    ['TERM_A','TERM_B'],
   motor_bo: ['TERM_A','TERM_B'],
   motor_dc: ['TERM_A','TERM_B'],
@@ -71,7 +71,9 @@ export function pinNamesFor(obj) { return (obj && partPinNames(obj.type, obj)) ?
 
 /** 'power' | 'gnd' | 'signal' for a pin name. */
 export function pinRole(pin) {
-  if (/^(5V|3V3|3V|12V|VCC|VIN|V\+|ANODE|COM|RED|POS)$/i.test(pin)) return 'power'
+  if (/^IO\d+_V$/.test(pin)) return 'power'     // SUBO header 5V / G pins
+  if (/^IO\d+_G$/.test(pin)) return 'gnd'
+  if (/^(IOREF|5V|3V3|3V|12V|VCC|VIN|V\+|ANODE|COM|RED|POS)$/i.test(pin)) return 'power'
   if (/^(GND\d*|CATHODE|NEG)$/i.test(pin)) return 'gnd'
   return 'signal'
 }
