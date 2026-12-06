@@ -65,6 +65,23 @@ const PRESETS = [
   { file: 'robotic-head',    label: 'Robotic Head',    icon: '🤖' },
   { file: 'propeller',       label: 'Propeller',       icon: '🌀' },
   { file: 'name-plate',      label: 'Name Plate',      icon: '🏷️' },
+  // Battle weapons — powered (motor/servo + Arduino + code)
+  { file: 'weapon-vertical-spinner', label: 'Vertical Spinner (powered)', icon: '⚙️' },
+  { file: 'weapon-hammer',           label: 'Hammer (powered)',           icon: '🔨' },
+  { file: 'weapon-hammer-saw',       label: 'Hammer Saw (powered)',       icon: '🪚' },
+  // Battle weapons — static models (no motor or code yet)
+  { file: 'model-vertical-spinner',       label: 'Vertical Spinner',       icon: '⚔️' },
+  { file: 'model-horizontal-bar-spinner', label: 'Horizontal Bar Spinner', icon: '⚔️' },
+  { file: 'model-horizontal-disc-spinner',label: 'Horizontal Disc Spinner',icon: '⚔️' },
+  { file: 'model-drum-spinner',           label: 'Drum Spinner',           icon: '⚔️' },
+  { file: 'model-eggbeater',              label: 'Eggbeater',              icon: '⚔️' },
+  { file: 'model-hammer',                 label: 'Hammer',                 icon: '⚔️' },
+  { file: 'model-pickaxe-sting',          label: 'Pickaxe Sting',          icon: '⚔️' },
+  { file: 'model-hammer-saw',             label: 'Hammer Saw',             icon: '⚔️' },
+  { file: 'model-flipper',                label: 'Flipper',                icon: '⚔️' },
+  { file: 'model-lifter-forks',           label: 'Lifter Forks',           icon: '⚔️' },
+  { file: 'model-crusher-jaw',            label: 'Crusher Jaw',            icon: '⚔️' },
+  { file: 'model-grabber-claws',          label: 'Grabber Claws',          icon: '⚔️' },
 ]
 
 const LABEL_COLORS = {
