@@ -152,21 +152,13 @@ const STEP_VIDEOS = {
 
 // Mission chapters — give the long tutorial a sense of place and a near goal.
 const CHAPTERS = [
-  { label: '🔨 BUILD', ids: ['mission-start', 'add-chassis', 'flatten-chassis', 'add-motors', 'bond-motor', 'add-wheels', 'attach-both', 'attach-wheels'] },
-  { label: '⚡ WIRE',  ids: ['add-brain', 'wire-all'] },
-  { label: '💻 CODE',  ids: ['open-code', 'run-code'] },
-  { label: '🚗 DRIVE', ids: ['drive-it', 'mission-done'] },
+  { label: 'Build', ids: ['mission-start', 'add-chassis', 'flatten-chassis', 'add-motors', 'bond-motor', 'add-wheels', 'attach-both', 'attach-wheels'] },
+  { label: 'Wire',  ids: ['add-brain', 'wire-all'] },
+  { label: 'Code',  ids: ['open-code', 'run-code'] },
+  { label: 'Drive', ids: ['drive-it', 'mission-done'] },
 ]
 const chapterOf = (id) => CHAPTERS.find((c) => c.ids.includes(id))?.label
 
-// Badges earned at each chapter's final step — shown in that step's success card
-// and all together on the finale card.
-const BADGES = {
-  'attach-wheels': { icon: '🔧', name: 'Engineer' },     // end of BUILD
-  'wire-all':      { icon: '⚡', name: 'Electrician' },  // end of WIRE
-  'run-code':      { icon: '💻', name: 'Programmer' },   // end of CODE
-  'drive-it':      { icon: '🧑‍✈️', name: 'Pilot' },       // end of DRIVE
-}
 
 // Tiny completion chime (WebAudio, no assets). `big` = end-of-mission fanfare.
 function ding(big = false) {
@@ -186,33 +178,6 @@ function ding(big = false) {
     })
     setTimeout(() => { try { ctx.close() } catch { /* ignore */ } }, big ? 1200 : 700)
   } catch { /* audio blocked — fine */ }
-}
-
-// Confetti burst on step completion (Web Animations API, self-cleaning).
-function Burst({ n = 16 }) {
-  const ref = useRef(null)
-  useEffect(() => {
-    const host = ref.current
-    if (!host) return
-    const EMO = ['🎉', '✨', '⚙️', '🔩', '🟠', '💫', '⭐']
-    for (let i = 0; i < n; i++) {
-      const s = document.createElement('span')
-      s.textContent = EMO[i % EMO.length]
-      s.style.cssText = 'position:absolute;left:50%;top:35%;font-size:13px;pointer-events:none;will-change:transform,opacity'
-      host.appendChild(s)
-      const ang  = (Math.PI * 2 * i) / n + Math.random() * 0.6
-      const dist = 55 + Math.random() * 75
-      const dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist - 20
-      s.animate(
-        [
-          { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 },
-          { transform: `translate(calc(-50% + ${dx.toFixed(0)}px), calc(-50% + ${dy.toFixed(0)}px)) scale(0.5) rotate(${(Math.random() * 300 - 150).toFixed(0)}deg)`, opacity: 0 },
-        ],
-        { duration: 650 + Math.random() * 450, easing: 'cubic-bezier(.2,.8,.3,1)' }
-      ).onfinish = () => s.remove()
-    }
-  }, [n])
-  return <div ref={ref} className="absolute inset-0 pointer-events-none" style={{ overflow: 'visible' }} />
 }
 
 // Gate: the coach's detection hooks subscribe to the whole scene; mount them only
@@ -433,6 +398,7 @@ function GuidedCoachActive() {
         const min = d.min || 2.6            // default cylinder longest dim = 2; >2.6 ≈ scaled ≥1.3×
         let n = 0
         for (const o of objects) {
+          if (o.type === 'wheel') { n++; continue }   // a Mechanical Robot Wheel counts as-is
           if (o.type !== 'cylinder') continue
           const mesh = objectManager.getMesh(o.id)
           if (!mesh) continue
@@ -653,7 +619,7 @@ function GuidedCoachActive() {
   // ── Auto-advance shortly after success (still skippable via button) ─────────
   useEffect(() => {
     if (!success) return
-    ding(isLast)   // 🎵 completion chime (fanfare on the final step)
+    ding()   // short completion tick (no fanfare)
     // Analytics: one event per completed step → the dashboard's Tutorial funnel
     // (per-user sid, so we can see exactly how far each user gets).
     trackEvent('tutorial_step', { step: stepIdx + 1, step_id: step?.id })
@@ -786,47 +752,38 @@ function GuidedCoachActive() {
       {/* Coaching card — the only interactive part of the overlay */}
       <div
         ref={cardRef}
-        className="absolute rounded-xl shadow-2xl p-4 pointer-events-auto"
-        style={{ ...cardStyle, background: 'rgba(20,21,27,0.98)', color: '#e5e7eb', border: `1px solid ${success ? 'rgba(34,197,94,0.5)' : 'rgb(var(--a-500) / 0.4)'}` }}
+        className="absolute sheet p-4 pointer-events-auto"
+        style={{ ...cardStyle, background: 'rgb(var(--g-900))', color: 'rgb(var(--g-200))' }}
       >
         {/* Header doubles as the drag handle — move the card anywhere on screen */}
         <div onMouseDown={onDragStart} className="flex items-center justify-between mb-1.5 cursor-move select-none">
-          <span className="text-[10px] uppercase tracking-wider font-semibold flex items-center gap-1.5" style={{ color: 'rgb(var(--a-400))' }}>
-            <span className="opacity-50" title="Drag to move">⠿</span>
-            Tutorial · {stepIdx + 1}/{total}
+          <span className="text-[11px] font-semibold flex items-center gap-1.5" style={{ color: '#EA580C' }}>
+            Lesson · {stepIdx + 1} of {total}
             {chapterOf(step.id) && (
               <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold tracking-wide"
-                style={{ background: 'rgb(var(--a-500) / 0.18)', border: '1px solid rgb(var(--a-500) / 0.35)', color: 'rgb(var(--a-400))' }}>
+                style={{ background: 'rgb(var(--a-500) / 0.18)', border: '1px solid rgb(var(--a-500) / 0.35)', color: '#EA580C' }}>
                 {chapterOf(step.id)}
               </span>
             )}
           </span>
           <div className="flex items-center gap-2">
             {stepIdx > 0 && (
-              <button onClick={prevStep} className="text-white/60 hover:text-white text-xs leading-none" title="Go back a step">← Back</button>
+              <button onClick={prevStep} className="text-gray-500 hover:text-gray-100 text-xs leading-none" title="Go back a step">Back</button>
             )}
-            <button onClick={exitEarly} className="text-white/60 hover:text-white text-xs leading-none">✕ Exit</button>
+            <button onClick={exitEarly} className="text-gray-500 hover:text-gray-100 text-xs leading-none">Exit</button>
           </div>
         </div>
 
-        {success && <Burst n={isLast ? 36 : 16} />}
 
         {success ? (
           // ── Success state ──
           <div className="py-1">
             <div className="flex items-center gap-2 mb-1">
-              <span className="text-xl">✅</span>
-              <h3 className="text-sm font-bold text-green-400">{step.success}</h3>
+              <span className="text-green-600 font-bold" aria-hidden="true">✓</span>
+              <h3 className="text-sm font-semibold text-green-600">{step.success}</h3>
             </div>
-            {BADGES[step.id] && (
-              <div className="mt-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5"
-                style={{ background: 'rgb(var(--a-500) / 0.12)', border: '1px solid rgb(var(--a-500) / 0.35)', color: 'rgb(var(--a-600))' }}>
-                <span className="text-base">{BADGES[step.id].icon}</span>
-                Badge earned: {BADGES[step.id].name}!
-              </div>
-            )}
             {/* No Continue button — steps auto-advance after the success flash. */}
-            <div className="mt-3 h-1 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.15)' }}>
+            <div className="mt-3 h-1 rounded-full overflow-hidden" style={{ background: 'rgb(var(--g-700))' }}>
               <div className="h-full bg-green-500 animate-pulse" style={{ width: '100%' }} />
             </div>
           </div>
@@ -834,8 +791,7 @@ function GuidedCoachActive() {
           // ── Teaching state ──
           <>
             <div className="flex items-center gap-2 mb-2">
-              <span className="text-lg">{step.icon}</span>
-              <h3 className="text-sm font-bold text-white">{step.title}</h3>
+              <h3 className="text-sm font-semibold text-gray-50">{step.title}</h3>
             </div>
 
             {videoName ? (
@@ -846,10 +802,10 @@ function GuidedCoachActive() {
                   className="w-full rounded-lg mb-1 flex flex-col items-center justify-center text-center px-3"
                   style={{ minHeight: 150, background: '#000', border: '1px dashed rgb(var(--a-500) / 0.45)' }}
                 >
-                  <div className="text-2xl mb-1">🎬</div>
-                  <div className="text-[11px] text-white/90 font-semibold">Tutorial video</div>
-                  <div className="text-[10px] text-white/50 mt-0.5">
-                    plays here once <code className="text-white/60">{videoName}</code> is added
+                  
+                  <div className="text-[11px] text-gray-200 font-semibold">Tutorial video</div>
+                  <div className="text-[10px] text-gray-500 mt-0.5">
+                    plays here once <code className="text-gray-400">{videoName}</code> is added
                   </div>
                 </div>
               ) : (
@@ -864,16 +820,10 @@ function GuidedCoachActive() {
               )
             ) : (
               <>
-                {/* the robot speaks — its personality carries the tutorial */}
-                <div className="flex items-start gap-1.5 mb-2">
-                  <span className="text-xl leading-none mt-0.5">🤖</span>
-                  <div className="text-[11px] text-white/90 leading-snug rounded-lg rounded-tl-sm px-2.5 py-1.5 flex-1"
-                    style={{ background: 'rgb(var(--a-500) / 0.12)', border: '1px solid rgb(var(--a-500) / 0.25)' }}>
-                    {step.why}
-                  </div>
-                </div>
-                <p className="text-[11px] text-white/80 leading-snug">
-                  <span className="text-indigo-400 font-semibold">Do this: </span>{step.how}
+                {/* why this step matters — one plain line */}
+                <p className="text-[12px] text-gray-200 leading-snug mb-2">{step.why}</p>
+                <p className="text-[11px] text-gray-300 leading-snug">
+                  <span className="text-orange-600 font-semibold">Do this: </span>{step.how}
                 </p>
                 <Demo kind={step.demo} />
               </>
@@ -882,28 +832,28 @@ function GuidedCoachActive() {
             {/* Small "what this tool does" note — shown even on video steps */}
             {step.toolTip && (
               <div className="mt-2 px-2.5 py-1.5 rounded-lg text-[10px] leading-snug"
-                style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', color: '#cbd5e1' }}>
-                <span className="font-semibold" style={{ color: 'rgb(var(--a-400))' }}>{step.toolTip.tool} tool: </span>{step.toolTip.text}
+                style={{ background: 'rgb(var(--g-800))', border: '1px solid rgb(var(--g-700))', color: 'rgb(var(--g-400))' }}>
+                <span className="font-semibold" style={{ color: '#EA580C' }}>{step.toolTip.tool} tool: </span>{step.toolTip.text}
               </div>
             )}
 
             {/* Scroll hint — the target is below the fold; we auto-scroll to it */}
             {needsScroll && (
               <div className="mt-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium flex items-center gap-1.5"
-                style={{ background: 'rgb(var(--a-500) / 0.14)', border: '1px solid rgb(var(--a-500) / 0.3)', color: '#fdba74' }}>
+                style={{ background: 'rgb(var(--a-500) / 0.14)', border: '1px solid rgb(var(--a-500) / 0.3)', color: '#C2410C' }}>
                 <span className="animate-bounce">↓</span>
-                <span>Scroll the panel to find it — I'm scrolling to it now; watch for the arrow.</span>
+                <span>Scrolling the panel to it — watch for the arrow.</span>
               </div>
             )}
 
             {/* CTA (hidden on the intro — there the single button below IS the CTA) */}
             {step.detect.type !== 'ack' && (
               <div className="mt-3 px-2.5 py-2 rounded-lg text-[11px] font-medium flex items-center gap-2"
-                style={{ background: 'rgb(var(--a-500) / 0.14)', border: '1px solid rgb(var(--a-500) / 0.3)', color: '#fdba74' }}>
-                <span className="flex-1">👉 {step.cta}</span>
+                style={{ background: 'rgb(var(--a-500) / 0.14)', border: '1px solid rgb(var(--a-500) / 0.3)', color: '#C2410C' }}>
+                <span className="flex-1">{step.cta}</span>
                 {prog && prog[1] > 1 && (
                   <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-bold"
-                    style={{ background: prog[0] > 0 ? 'rgba(34,197,94,0.22)' : 'rgba(255,255,255,0.12)', color: prog[0] > 0 ? '#4ade80' : '#fdba74' }}>
+                    style={{ background: prog[0] > 0 ? 'rgba(34,197,94,0.22)' : 'rgb(var(--g-700))', color: prog[0] > 0 ? '#15803D' : '#C2410C' }}>
                     {prog[0]}/{prog[1]} ✓
                   </span>
                 )}
@@ -913,29 +863,18 @@ function GuidedCoachActive() {
             {/* Wrong-wiring alert (Step 9) — the arrow points at the wire to cut */}
             {wireWrong && (
               <div className="mt-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium flex items-start gap-1.5"
-                style={{ background: 'rgba(239,68,68,0.16)', border: '1px solid rgba(239,68,68,0.45)', color: '#fca5a5' }}>
+                style={{ background: 'rgba(239,68,68,0.16)', border: '1px solid rgba(239,68,68,0.45)', color: '#B91C1C' }}>
                 <span>⚠</span>
-                <span>That wire’s wrong! Follow the arrow, click it and choose <b>Delete</b>, then wire it the right way (TERM_A→D5/D6, TERM_B→GND).</span>
+                <span>This wire goes to the wrong pin. Click the wire the arrow points at and press Delete, then wire TERM_A → D3 and TERM_B → GND.</span>
               </div>
             )}
 
-            {/* Finale — show off every badge earned on the journey */}
-            {step.id === 'mission-done' && (
-              <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
-                {Object.values(BADGES).map((b) => (
-                  <span key={b.name} className="px-2 py-1 rounded-full text-[10px] font-bold flex items-center gap-1"
-                    style={{ background: 'rgb(var(--a-500) / 0.12)', border: '1px solid rgb(var(--a-500) / 0.3)', color: 'rgb(var(--a-600))' }}>
-                    {b.icon} {b.name}
-                  </span>
-                ))}
-              </div>
-            )}
 
             {/* Manual continue — for understanding beats and already-satisfied states */}
             {manualReady && (
               <>
                 {step.detect.type !== 'ack' && (
-                  <div className="mt-2 text-[10px] text-green-400">
+                  <div className="mt-2 text-[10px] text-green-600">
                     ✓ {step.detect.type === 'activate'
                       ? 'This tool is already active (it’s the default).'
                       : 'This panel is already open.'} Continue when ready.
@@ -944,15 +883,15 @@ function GuidedCoachActive() {
                 <button
                   onClick={finishStep}
                   className="mt-2 w-full py-2 rounded-lg text-xs font-semibold text-white hover:brightness-110 transition-all"
-                  style={{ background: 'linear-gradient(90deg,rgb(var(--a-500)),rgb(var(--a-600)))' }}
+                  style={{ background: '#F97316' }}
                 >
-                  {step.detect.type === 'ack' ? step.cta : 'Continue →'}
+                  {step.detect.type === 'ack' ? step.cta : 'Continue'}
                 </button>
               </>
             )}
 
             {/* Slim progress bar (no shape row) */}
-            <div className="mt-3 h-1 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.1)' }}>
+            <div className="mt-3 h-1 rounded-full overflow-hidden" style={{ background: 'rgb(var(--g-700))' }}>
               <div className="h-full rounded-full transition-all"
                 style={{ width: `${Math.round((stepIdx / Math.max(1, total - 1)) * 100)}%`, background: 'rgb(var(--a-500))' }} />
             </div>

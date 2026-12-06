@@ -3,7 +3,7 @@ import { modelKeysFor, isModelLoaded, ensureModels } from '../utils/modelLoader.
 import { usePhysicsStore } from '../stores/physicsStore.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
-import { useElectronicsStore } from '../stores/electronicsStore.js'
+import { useElectronicsStore, DEFAULT_CODE } from '../stores/electronicsStore.js'
 import { buildShareUrl, readShareFromHash, clearShareHash } from '../utils/share.js'
 import { trackEvent } from '../utils/utmTracking.js'
 import { exportSTL, analyzePrintability } from '../utils/printExport.js'
@@ -16,8 +16,12 @@ import { clear as clearHistory } from '../managers/history/editorDispatch.js'
 import { saveJSONToFile, readJSONFile } from '../utils/export.js'
 import { buildProjectSnapshot } from '../utils/helpers.js'
 import HelpMenu from './onboarding/HelpMenu.jsx'
+import { useOnboardingStore } from '../onboarding/onboardingStore.js'
 import { getTheme, toggleTheme } from '../theme/theme.js'
 import Icon from './ui/Icon.jsx'
+import TrixIcon from './ui/TrixIcon.jsx'
+import FieldMenu, { FIELD_NAMES } from './FieldMenu.jsx'
+import { useFieldStore, showField, senseFloorSensors } from '../managers/testField.js'
 import { useHistoryStore } from '../stores/historyStore.js'
 import { undo as historyUndo, redo as historyRedo } from '../managers/history/editorDispatch.js'
 
@@ -33,14 +37,32 @@ function HistoryButton({ kind }) {
       disabled={!label}
       title={label ? `${name} ${label} (${keys})` : `Nothing to ${name.toLowerCase()} (${keys})`}
       aria-label={name}
-      className="w-8 h-8 rounded-lg flex items-center justify-center ui-icon-btn disabled:opacity-35 disabled:pointer-events-none"
+      className="w-8 h-8 rounded-full flex items-center justify-center transition-transform hover:scale-110 disabled:opacity-35 disabled:grayscale disabled:pointer-events-none"
     >
-      <Icon name={kind} size={16} />
+      <TrixIcon name={kind} size={26} mono />
     </button>
   )
 }
 import { useOverlay } from './ui/overlay.js'
+import { useSimToggle, stopSimulation } from '../managers/simControl.js'
 import { v4 as uuidv4 } from 'uuid'
+import { sceneManager } from '../managers/SceneManager.js'
+import { objectManager } from '../managers/ObjectManager.js'
+import { askConfirm, tellUser } from './ui/dialog.jsx'
+
+// Reopen-last-project runs once per page load (not per Header mount).
+let restoreStarted = false
+
+// A freshly opened project is framed from the standard ¾ view, not left at the
+// last project's zoom (which could put the camera inside a wheel). Meshes are
+// created a little after the store changes (models load on demand), so wait for them.
+function frameWhenBuilt(objects, tries = 40) {
+  const ids = objects.map((o) => o.id)
+  const built = ids.every((id) => objectManager.getMesh(id))
+  if (!built && tries > 0) { setTimeout(() => frameWhenBuilt(objects, tries - 1), 100); return }
+  sceneManager.resetCamera?.()
+  if (ids.length) sceneManager.fitAll()
+}
 
 export default function Header() {
   const projectName    = useSceneStore((s) => s.projectName)
@@ -94,6 +116,10 @@ export default function Header() {
 
   // ── apply loaded / imported data to all stores ────────────────────────────
   const applyProjectData = useCallback(async (data) => {
+    // Never swap projects under a running simulation: stopping it later puts the
+    // OLD robot's parts back into the scene (they'd linger as ghosts).
+    // (the robot's meshes are restored on the next update, so give it a beat).
+    if (stopSimulation()) await new Promise((r) => setTimeout(r, 100))
     // Models load on demand: fetch exactly the GLBs this project uses before its
     // objects are created (pins anchor to real board geometry). The app shell is
     // already interactive; this shows its own project-loading progress.
@@ -113,18 +139,29 @@ export default function Header() {
       if (data.electronics.code       !== undefined) setCode(data.electronics.code)
       if (data.electronics.attachments !== undefined) setAttachments(data.electronics.attachments)
     }
+    // Blocks belong to their project: load this one's, or none (never the last project's).
+    useElectronicsStore.getState().loadBlocks(data.electronics?.blocksJson ?? null, data.electronics?.blocksCode ?? null)
     if (data.surface?.patches !== undefined) setPatches(data.surface.patches)
     if (data.rigid?.bonds     !== undefined) setBonds(data.rigid.bonds)
     if (data.joints?.joints   !== undefined) setJoints(data.joints.joints)
     setBlueprints(data.robots?.blueprints ?? {})   // absent in 1.0 files → cleared
     usePhysicsStore.getState().loadPhysics(data)    // absent in older files → defaults
     clearHistory()   // discard undo history; adopt the loaded/new doc as baseline
+    frameWhenBuilt(data.objects || [])
   }, [setProjectName, setProjectId, setObjects, clearAttachments, setConnections, setCode, setAttachments, setPatches, setBonds, setJoints, setBlueprints])
 
-  // ── open a project shared via #share=… link (once, on mount) ──────────────
+  // ── on mount: open a #share=… link, else reopen the last autosaved project ──
   useEffect(() => {
-    readShareFromHash().then((data) => {
-      if (data) { applyProjectData(data); clearShareHash() }
+    readShareFromHash().then(async (data) => {
+      if (data) { applyProjectData(data); clearShareHash(); return }
+      // Cloud links (?project= / ?share=) are loaded by CloudProjectManager.
+      const q = new URLSearchParams(window.location.search)
+      if (q.has('project') || q.has('share')) return
+      if (restoreStarted) return          // StrictMode runs mount effects twice in dev
+      restoreStarted = true
+      const last = await storageManager.loadLastProject().catch(() => null)
+      // Don't clobber anything the user (or the MCP bridge) built meanwhile.
+      if (last && useSceneStore.getState().objects.length === 0) await applyProjectData(last)
     })
   }, [applyProjectData])
 
@@ -171,15 +208,31 @@ export default function Header() {
   }
 
   // ── new project ───────────────────────────────────────────────────────────
-  const handleNewProject = () => {
-    if (partCount() > 0 && !confirm('Start a new project? Unsaved changes will be lost.')) return
+  const handleNewProject = async () => {
+    setShowMenu(false)
+    if (partCount() > 0 && !(await askConfirm({ title: 'Start a new project?', message: 'What is on screen now closes. It stays in File → Open if you saved it.', ok: 'New project' }))) return
+    // See applyProjectData: no project swap under a running simulation.
+    if (stopSimulation()) { setTimeout(handleNewProjectNow, 100); return }
+    handleNewProjectNow()
+  }
+  const handleNewProjectNow = () => {
     clearScene()
     clearAttachments()
+    // Everything else the old project owned, or it leaks into the new one
+    // (dangling wires to deleted parts, the old sketch, bonds/joints/patches).
+    setConnections([])
+    setCode(DEFAULT_CODE)
+    useElectronicsStore.getState().loadBlocks()
+    setPatches({})
+    setBonds({})
+    setJoints({})
+    setBlueprints({})
     usePhysicsStore.getState().loadPhysics({})       // new project → default world physics
     setProjectId(uuidv4())
     setProjectName('Untitled Project')
     clearHistory()   // discard undo history; adopt the loaded/new doc as baseline
     setShowMenu(false)
+    useOnboardingStore.getState().openWelcome()   // → start screen: guided / starter / empty
   }
 
   // ── open saved projects dialog ────────────────────────────────────────────
@@ -189,6 +242,21 @@ export default function Header() {
     setSavedProjects(projects.sort((a, b) => new Date(b.modified) - new Date(a.modified)))
     setShowOpenDlg(true)
   }
+  // ⌘S / Ctrl+S saves the project and ⌘O / Ctrl+O opens one (before this the
+  // browser's own "Save page as…" fired). Refs keep the latest handlers.
+  const saveRef = useRef(null); saveRef.current = handleSave
+  const openRef = useRef(null); openRef.current = handleOpenDialog
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      const k = e.key.toLowerCase()
+      if (k === 's') { e.preventDefault(); saveRef.current?.() }
+      else if (k === 'o') { e.preventDefault(); openRef.current?.() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
 
   const handleLoadProject = async (id) => {
     const data = await storageManager.loadProject(id)
@@ -199,7 +267,7 @@ export default function Header() {
 
   const handleDeleteSaved = async (id, e) => {
     e.stopPropagation()
-    if (!confirm('Delete this saved project? This cannot be undone.')) return
+    if (!(await askConfirm({ title: 'Delete this saved project?', message: 'This cannot be undone.', ok: 'Delete', danger: true }))) return
     await storageManager.deleteProject(id)
     setSavedProjects((p) => p.filter((proj) => proj.projectId !== id))
   }
@@ -220,31 +288,46 @@ export default function Header() {
       trackEvent('share_link_created', { parts: partCount() })
       history.replaceState(null, '', url)   // reflect the shareable URL in the address bar
       setShareMsg(url.length > 12000
-        ? `Link copied (~${Math.round(url.length / 1024)} KB). It's long — for big projects, Export JSON is more reliable.`
+        ? "Link copied. It's long — for big projects, Export JSON is more reliable."
         : 'Share link copied to clipboard!')
       setTimeout(() => setShareMsg(null), 4500)
     } catch (e) {
       console.error('[share]', e)
-      alert('Could not create a share link: ' + (e?.message ?? e))
+      tellUser({ title: 'Could not create a share link', message: String(e?.message ?? e) })
     }
   }
 
   // ── export STL with a printability pre-check ──────────────────────────────
-  const handleExportSTL = () => {
+  const handleExportSTL = async () => {
     setShowMenu(false)
     const objs = useSceneStore.getState().objects
     const report = analyzePrintability(objs, useUiStore.getState().printBedSizeMm)
-    if (report.empty) { alert('Nothing to export yet — add some shapes first.'); return }
-    const lines = report.items.map((i) => {
-      const wt  = i.watertight === null ? '' : (i.watertight ? '  ✓ watertight' : `  ⚠ ${i.boundaryEdges} open edges`)
-      const fit = i.fits ? '' : '  ⚠ exceeds bed'
-      return `• ${i.name}: ${i.sizeMm.x}×${i.sizeMm.y}×${i.sizeMm.z} mm${wt}${fit}`
-    }).join('\n')
-    const verdict = (report.anyOpen || !report.allFit)
-      ? '\n\n⚠ Some objects may not print cleanly (non-watertight, or larger than the build plate).'
-      : '\n\n✓ All objects look print-ready.'
-    if (!confirm(`Printability check (build plate ${report.bedMm} mm):\n\n${lines}${verdict}\n\nExport STL now?`)) return
-    exportSTL(objs, `${projectName || 'model'}.stl`)
+    if (report.empty) { tellUser({ title: 'Nothing to export yet', message: 'Add some shapes first.' }); return }
+    // Only the parts with a problem are listed; a big robot has 100+ parts.
+    const bad = report.items.filter((i) => i.watertight === false || !i.fits)
+    const SHOWN = 8
+    const message = (
+      <>
+        <p style={{ marginTop: 0 }}>
+          {report.items.length} {report.items.length === 1 ? 'part' : 'parts'} checked.{' '}
+          {bad.length === 0 ? 'Everything looks ready to print.' : `${bad.length} may not print cleanly:`}
+        </p>
+        {bad.length > 0 && (
+          <ul className="app-dialog-list">
+            {bad.slice(0, SHOWN).map((i, k) => (
+              <li key={k}>
+                <span>{i.name}</span>
+                {i.watertight === false && <span className="app-dialog-warn">{i.boundaryEdges} open edges</span>}
+                {!i.fits && <span className="app-dialog-warn">{i.sizeMm.x} × {i.sizeMm.y} × {i.sizeMm.z} mm, bigger than the plate</span>}
+              </li>
+            ))}
+            {bad.length > SHOWN && <li><span>and {bad.length - SHOWN} more</span></li>}
+          </ul>
+        )}
+      </>
+    )
+    if (!(await askConfirm({ title: `Print check (${report.bedMm} mm plate)`, message, ok: 'Download STL' }))) return
+    await exportSTL(objs, `${projectName || 'model'}.stl`)
   }
 
   const handleImportClick = () => {
@@ -259,27 +342,30 @@ export default function Header() {
       const data = await readJSONFile(file)
       applyProjectData(data)
     } catch {
-      alert('Failed to import project. Make sure it is a valid JSON file.')
+      tellUser({ title: 'Could not open that file', message: 'It is not a Constructa project file (.json).' })
     }
     e.target.value = ''
   }
 
   return (
     <>
-      <header data-tour="header" className="flex items-center gap-3 px-4 h-12 shrink-0 relative z-40"
-        style={{ background: 'rgb(var(--g-900))', borderBottom: '1px solid rgb(var(--g-700) / 0.55)' }}>
-        {/* Logo */}
-        <div className="flex items-center gap-2 mr-2">
-          <span className="text-[15px] font-black tracking-tight" style={{ color: 'rgb(var(--a-600))' }}>Constructa</span>
-        </div>
+      <header data-tour="header" className="flex items-center gap-2 pl-4 pr-3 h-12 shrink-0 relative z-40"
+        style={{ background: 'rgb(var(--g-900))', borderBottom: '1px solid rgb(var(--g-700))' }}>
+        {/* Logo = Home: opens the start screen (starter projects / empty / guided).
+            Nothing on screen changes unless you pick something; Esc closes it. */}
+        <button onClick={() => useOnboardingStore.getState().openWelcome()} title="Home" aria-label="Constructa home"
+          className="brand-home mr-2">
+          <img src={`${import.meta.env.BASE_URL}constructa-mark.png`} alt="" draggable={false} />
+        </button>
 
-        {/* Project name */}
+        {/* Project name — looks like text until you hover or click it */}
         <input
           type="text"
           value={projectName}
           onChange={(e) => setProjectName(e.target.value)}
-          className="bg-transparent text-sm text-gray-200 px-1 py-0.5 focus:outline-none w-40 min-w-0"
-          style={{ borderBottom: '1px solid rgb(var(--a-600) / 0.35)' }}
+          aria-label="Project name"
+          title="Rename project"
+          className="bg-transparent text-[13px] font-medium px-2 h-8 rounded-md w-48 min-w-0 border border-transparent hover:border-gray-600 focus:border-gray-500 focus:outline-none"
         />
 
         {/* Global undo / redo — the one editor history (editorDispatch). Ctrl/Cmd+Z,
@@ -291,77 +377,55 @@ export default function Header() {
 
         <div className="flex-1" />
 
-        {/* Theme toggle — light / dark palette switch */}
-        <button
-          onClick={handleToggleTheme}
-          title={theme === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode'}
-          aria-label="Toggle colour theme"
-          className="px-3 py-1 text-xs text-gray-300 hover:text-gray-50 rounded transition-colors"
-          style={{ background: 'rgb(var(--a-600) / 0.1)', border: '1px solid rgb(var(--a-600) / 0.25)' }}
-        >
-          {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
-        </button>
+        {/* Autosave runs quietly; only a failure is shown (so work is never lost silently). */}
+        {autosave?.state === 'error' && (
+          <span title="Your project could not be saved in this browser" className="text-[12px] whitespace-nowrap mr-1" style={{ color: '#dc2626' }}>
+            Couldn’t save
+          </span>
+        )}
 
         {/* Help menu — tutorials, product tour, shortcuts, beginner guide */}
         <HelpMenu />
 
-        {/* Autosave status — reflects the 30s IndexedDB autosave + manual saves */}
-        {autosave && (
-          <span
-            title="Your project autosaves to this browser (IndexedDB) about every 30s"
-            className={autosave.state === 'error' ? 'text-red-400' : autosave.state === 'saving' ? 'text-amber-400' : 'text-emerald-400'}
-            style={{ fontSize: 11, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4 }}
-          >
-            {autosave.state === 'saving'
-              ? '● Saving…'
-              : autosave.state === 'error'
-                ? '⚠ Save failed'
-                : '✓ Saved ' + relAgo(autosave.at)}
-          </span>
-        )}
-
-        {/* Save */}
+        {/* Theme toggle — light / dark palette switch */}
         <button
-          onClick={handleSave}
-          disabled={saving}
-          className={`px-3 py-1 text-xs font-semibold rounded transition-all disabled:opacity-50 ${
-            saveFlash
-              ? 'text-white'
-              : 'text-white hover:brightness-110'
-          }`}
-          style={saveFlash
-            ? { background: 'linear-gradient(90deg,#16a34a,#15803d)', boxShadow: '0 0 8px rgba(63,185,80,0.4)' }
-            : { background: 'linear-gradient(90deg,rgb(var(--a-500)),rgb(var(--a-600)))', boxShadow: '0 0 8px rgb(var(--a-600) / 0.3)' }}
+          onClick={handleToggleTheme}
+          title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-label="Toggle colour theme"
+          className="w-8 h-8 flex items-center justify-center ui-icon-btn"
         >
-          {saving ? 'Saving…' : saveFlash ? '✓ Saved' : '💾 Save'}
+          <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
         </button>
 
         {/* File menu */}
         <div className="relative">
           <button
             onClick={() => setShowMenu((v) => !v)}
-            className="px-3 py-1 text-xs text-gray-300 hover:text-gray-50 rounded transition-colors"
-            style={{ background: 'rgb(var(--a-600) / 0.1)', border: '1px solid rgb(var(--a-600) / 0.25)' }}
+            aria-expanded={showMenu}
+            className="ui-btn ui-btn-quiet"
           >
-            ☰ File
+            File <Icon name="chevronDown" size={13} />
           </button>
           {showMenu && (
             <>
               <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)} />
-              <div className="absolute right-0 top-full mt-1 w-48 rounded shadow-2xl z-20 py-1"
-                style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--a-600) / 0.25)' }}>
-                <MenuItem onClick={handleNewProject}  icon="📄" label="New Project" />
-                <MenuItem onClick={handleOpenDialog}  icon="📂" label="Open Saved…" />
-                <div className="my-1" style={{ borderTop: '1px solid rgb(var(--a-600) / 0.15)' }} />
-                <MenuItem onClick={handleExportJSON}  icon="⬇" label="Export JSON" />
-                <MenuItem onClick={handleImportClick} icon="⬆" label="Import JSON" />
-                <div className="my-1" style={{ borderTop: '1px solid rgba(99,102,241,0.15)' }} />
-                <MenuItem onClick={handleShareLink}   icon="🔗" label="Copy Share Link" />
-                <MenuItem onClick={handleExportSTL}   icon="🖨" label="Export STL (3D print)" />
+              <div className="menu absolute right-0 top-full mt-1.5 w-56 z-20"
+                >
+                <MenuItem onClick={handleNewProject}  label="New project" />
+                <MenuItem onClick={() => { setShowMenu(false); handleSave() }} label="Save" keys={isMac ? '⌘S' : 'Ctrl+S'} />
+                <MenuItem onClick={handleOpenDialog}  label="Open…" keys={isMac ? '⌘O' : 'Ctrl+O'} />
+                <div className="my-1" style={{ borderTop: '1px solid rgb(var(--g-700))' }} />
+                <MenuItem onClick={handleExportSTL}   label="Download STL for 3D printing" />
               </div>
             </>
           )}
         </div>
+
+
+        <span className="w-px h-6 mx-1" style={{ background: 'rgb(var(--g-700))' }} aria-hidden="true" />
+
+        {/* Simulate — THE primary action: always one click away, from any section */}
+        <SimulateButton />
 
         <input
           ref={importRef}
@@ -374,9 +438,8 @@ export default function Header() {
 
       {/* Share-link confirmation toast */}
       {shareMsg && (
-        <div className="fixed top-14 right-4 z-50 max-w-xs px-4 py-2.5 rounded-lg shadow-xl text-xs text-white"
-          style={{ background: 'linear-gradient(90deg,#4f46e5,#6366f1)' }}>
-          🔗 {shareMsg}
+        <div className="hud fixed top-14 right-4 z-50 max-w-xs">
+          {shareMsg}
         </div>
       )}
 
@@ -384,16 +447,16 @@ export default function Header() {
       {showOpenDlg && (
         <>
           <div
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm"
+            className="sheet-dim fixed inset-0 z-50"
             onClick={() => setShowOpenDlg(false)}
           />
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-            <div className="rounded-xl shadow-2xl w-full max-w-md pointer-events-auto"
-              style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--a-600) / 0.25)' }}>
+            <div className="sheet w-full max-w-md pointer-events-auto"
+              style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))' }}>
 
               {/* Dialog header */}
               <div className="flex items-center justify-between px-5 py-3.5"
-                style={{ borderBottom: '1px solid rgb(var(--a-600) / 0.15)' }}>
+                style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
                 <h2 className="text-sm font-semibold text-gray-50">Open Saved Project</h2>
                 <button
                   onClick={() => setShowOpenDlg(false)}
@@ -407,9 +470,8 @@ export default function Header() {
               <div className="max-h-96 overflow-y-auto">
                 {savedProjects.length === 0 ? (
                   <div className="flex flex-col items-center gap-2 py-12 text-gray-500">
-                    <span className="text-3xl">📭</span>
                     <span className="text-sm">No saved projects yet</span>
-                    <span className="text-xs text-gray-600">Click 💾 Save to store your work</span>
+                    <span className="text-xs text-gray-600">Press Save to keep your work here.</span>
                   </div>
                 ) : (
                   savedProjects.map((proj) => (
@@ -417,13 +479,12 @@ export default function Header() {
                       key={proj.projectId}
                       onClick={() => handleLoadProject(proj.projectId)}
                       className="flex items-center gap-3 px-5 py-3.5 cursor-pointer last:border-0 group transition-colors"
-                      style={{ borderBottom: '1px solid rgb(var(--a-600) / 0.1)' }}
-                      onMouseEnter={e => e.currentTarget.style.background='rgb(var(--a-600) / 0.07)'}
+                      style={{ borderBottom: '1px solid rgb(var(--g-700))' }}
+                      onMouseEnter={e => e.currentTarget.style.background='rgb(var(--g-800))'}
                       onMouseLeave={e => e.currentTarget.style.background='transparent'}
                     >
-                      <span className="text-2xl shrink-0">📁</span>
                       <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium text-gray-50 truncate group-hover:text-indigo-300 transition-colors">
+                        <div className="text-sm font-medium text-gray-50 truncate  transition-colors">
                           {proj.name || 'Untitled Project'}
                         </div>
                         <div className="text-xs text-gray-500 mt-0.5">
@@ -435,7 +496,7 @@ export default function Header() {
                         className="shrink-0 opacity-0 group-hover:opacity-100 text-gray-500 hover:text-red-400 text-sm px-2 py-1 rounded hover:bg-red-900/20 transition-all"
                         title="Delete project"
                       >
-                        🗑
+                        <Icon name="trash" size={14} />
                       </button>
                     </div>
                   ))
@@ -456,17 +517,65 @@ export default function Header() {
   )
 }
 
-function MenuItem({ onClick, icon, label }) {
+function SimulateButton() {
+  const { simActive, preparing, toggle } = useSimToggle()
+  const open = useUiStore((s) => s.simMenuOpen)
+  const tab = useUiStore((s) => s.simMenuTab)
+  const setOpen = useUiStore((s) => s.setSimMenuOpen)
+  const ref = useRef(null)
+  // Simulate starts at once; pressing it again stops. The arrow picks the test field.
+  const field = useFieldStore((s) => s.kind)
+  useEffect(() => {
+    const wait = setInterval(() => { if (showField()) clearInterval(wait) }, 200)
+    const sense = setInterval(senseFloorSensors, 20)
+    return () => { clearInterval(wait); clearInterval(sense) }
+  }, [])
+  useEffect(() => { if (simActive && open) setOpen(false) }, [simActive, open, setOpen])
+  useOverlay('sim-menu', open)
+  useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false)
+    const off = (e) => { if (!ref.current?.contains(e.target)) close() }
+    const esc = (e) => { if (e.key === 'Escape') close() }
+    document.addEventListener('mousedown', off); window.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', off); window.removeEventListener('keydown', esc) }
+  }, [open, setOpen])
+  const onMain = () => { setOpen(false); toggle() }
+  const primary = !simActive
+  return (
+    <div className="relative flex items-center" ref={ref}>
+      {simActive && field && <span className="field-chip">{FIELD_NAMES[field]}</span>}
+      <button
+        data-tour="simulate-header"
+        onClick={onMain}
+        disabled={preparing}
+        title={simActive ? 'Stop the simulation and go back to editing' : 'Run your robot with real physics'}
+        className={primary ? 'ui-btn ui-btn-primary sim-split' : 'ui-btn'}
+        style={{ minWidth: 112, fontWeight: 700, ...(simActive ? { borderColor: 'var(--trix-ink)', borderWidth: 2 } : null) }}
+      >
+        {/* White on the orange primary button; follows the text colour while running. */}
+        <TrixIcon glyph={simActive ? 'stop' : 'play'} size={18} mono style={simActive ? undefined : { color: '#fff' }} />
+        {preparing ? 'Starting…' : simActive ? 'Stop' : 'Simulate'}
+      </button>
+      {!simActive && (
+        <button className="ui-btn ui-btn-primary sim-more" onClick={() => setOpen(!open)} disabled={preparing}
+          title="Choose a test field" aria-label="Choose a test field" aria-expanded={open}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" /></svg>
+        </button>
+      )}
+      {open && !simActive && <FieldMenu />}
+    </div>
+  )
+}
+
+function MenuItem({ onClick, label, keys }) {
   return (
     <button
       onClick={onClick}
-      className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-gray-300 hover:text-gray-50 transition-colors"
-      style={{ background: 'transparent' }}
-      onMouseEnter={e => e.currentTarget.style.background = 'rgb(var(--a-600) / 0.1)'}
-      onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+      className="w-full flex items-center gap-4 text-left px-3 py-1.5 text-[13px] text-gray-300 hover:bg-gray-800 hover:text-gray-50 transition-colors"
     >
-      <span>{icon}</span>
-      <span>{label}</span>
+      <span className="flex-1">{label}</span>
+      {keys && <kbd className="text-[11px] font-sans" style={{ color: 'rgb(var(--g-500))' }}>{keys}</kbd>}
     </button>
   )
 }

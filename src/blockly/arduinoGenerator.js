@@ -1,4 +1,5 @@
 import * as Blockly from 'blockly'
+import { onPartsRegistered } from '../parts/registry.js'
 
 // ──────────────────────────────────────────────────────────────────────────
 // Arduino C++ code generator for the block workspace.
@@ -31,6 +32,7 @@ arduinoGenerator.init = function (workspace) {
   this._workspace = workspace
   this.includes_ = new Set(['<Arduino.h>'])
   this.definitions_ = Object.create(null)
+  this.setups_ = Object.create(null)       // lines a part block needs at the top of setup() (lcd.begin …)
   this._loopVar = 0
 
   // Variable name database — required for getVariableName()
@@ -75,7 +77,9 @@ const G = arduinoGenerator.forBlock
 G['arduino_setup_loop'] = function (block, gen) {
   const setup = gen.statementToCode(block, 'SETUP')
   const loop  = gen.statementToCode(block, 'LOOP')
-  return `void setup() {\n${setup}}\n\nvoid loop() {\n${loop}}\n`
+  // Once-only lines part blocks registered (lcd.begin, strip.begin …) open setup().
+  const pre = Object.values(gen.setups_ ?? {}).map(l => gen.INDENT + l + '\n').join('')
+  return `void setup() {\n${pre}${setup}}\n\nvoid loop() {\n${loop}}\n`
 }
 
 // ── Pins / IO ───────────────────────────────────────────────────────────────
@@ -161,6 +165,51 @@ G['arduino_read_color'] = function (block, gen) {
   const pin = block.getFieldValue('PIN')
   ensureColor(gen, pin)
   return [`color_pin${pin}.readColor()`, Order.ATOMIC]
+}
+
+// ── Module sensors: plain pin reads with each module's REAL polarity ─────────
+G['sensor_pir_motion']     = (block) => [`(digitalRead(${block.getFieldValue('PIN')}) == HIGH)`, Order.EQUALITY]
+G['sensor_flame_detected'] = (block) => [`(digitalRead(${block.getFieldValue('PIN')}) == LOW)`, Order.EQUALITY]
+G['sensor_rain_detected']  = (block) => [`(digitalRead(${block.getFieldValue('PIN')}) == LOW)`, Order.EQUALITY]
+G['sensor_sound_detected'] = (block) => [`(digitalRead(${block.getFieldValue('PIN')}) == HIGH)`, Order.EQUALITY]
+G['sensor_touch']          = (block) => [`(digitalRead(${block.getFieldValue('PIN')}) == HIGH)`, Order.EQUALITY]
+G['sensor_hall_magnet']    = (block) => [`(digitalRead(${block.getFieldValue('PIN')}) == LOW)`, Order.EQUALITY]
+G['sensor_sound_level']    = (block) => [`analogRead(${block.getFieldValue('PIN')})`, Order.ATOMIC]
+G['sensor_soil_moisture']  = (block) => [`map(analogRead(${block.getFieldValue('PIN')}), 1023, 0, 0, 100)`, Order.ATOMIC]
+
+// ── I²C sensors (Adafruit_BMP280 · MPU6050_light) ───────────────────────────
+function ensureBMP(gen) {
+  gen.includes_.add('<Wire.h>')
+  gen.includes_.add('<Adafruit_BMP280.h>')
+  gen.definitions_['bmp280'] = 'Adafruit_BMP280 bmp;'
+}
+function ensureMPU(gen) {
+  gen.includes_.add('<Wire.h>')
+  gen.includes_.add('<MPU6050_light.h>')
+  gen.definitions_['mpu6050'] = 'MPU6050 mpu(Wire);'
+}
+G['sensor_bmp280_begin'] = function (block, gen) {
+  ensureBMP(gen)
+  return `bmp.begin(${block.getFieldValue('ADDR')});\n`
+}
+G['sensor_bmp280_read'] = function (block, gen) {
+  ensureBMP(gen)
+  const w = block.getFieldValue('WHAT')
+  if (w === 'T') return ['bmp.readTemperature()', Order.ATOMIC]
+  if (w === 'A') return ['bmp.readAltitude(1013.25)', Order.ATOMIC]
+  return ['(bmp.readPressure() / 100.0)', Order.ATOMIC]
+}
+G['sensor_mpu6050_begin'] = function (block, gen) {
+  ensureMPU(gen)
+  return 'Wire.begin();\nmpu.begin();\nmpu.calcOffsets();\n'
+}
+G['sensor_mpu6050_update'] = function (block, gen) {
+  ensureMPU(gen)
+  return 'mpu.update();\n'
+}
+G['sensor_mpu6050_read'] = function (block, gen) {
+  ensureMPU(gen)
+  return [`mpu.${block.getFieldValue('WHAT')}()`, Order.ATOMIC]
 }
 
 // ── SUBO board (official Subo library) ───────────────────────────────────────
@@ -291,3 +340,18 @@ G['text_print'] = function (block, gen) {
   const v = gen.valueToCode(block, 'TEXT', Order.NONE) || '""'
   return `Serial.println(${v});\n`
 }
+
+// ── Catalogue parts (src/parts): each part's blocks bring their generators ────
+// helpers handed to a part generator: include('<LiquidCrystal.h>'), define(key,
+// line) for a global, setup(key, line) for a once-only setup() line.
+export const PART_GEN_HELPERS = {
+  Order,
+  include: (gen, inc) => gen.includes_.add(inc),
+  define: (gen, key, line) => { gen.definitions_[key] = line },
+  setup: (gen, key, line) => { gen.setups_[key] = line },
+}
+onPartsRegistered((p) => {
+  for (const [type, fn] of Object.entries(p.blockly?.generators ?? {})) {
+    G[type] = (block, gen) => fn(block, gen, PART_GEN_HELPERS)
+  }
+})

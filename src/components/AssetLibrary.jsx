@@ -2,15 +2,26 @@ import Icon, { ICON_NAMES } from './ui/Icon.jsx'
 
 // Library card glyph per shape type (inline SVG from the shared icon set).
 const GLYPH = { box: 'cube' }
+import MechanicalLibrary from './MechanicalLibrary.jsx'
+import CodeLibrary from './CodeLibrary.jsx'
 import { useRef, useState } from 'react'
 import { v4 as uuidv4 } from 'uuid'
 import { useSceneStore } from '../stores/sceneStore.js'
+import { useUiStore } from '../stores/uiStore.js'
 import { useAssetStore } from '../stores/assetStore.js'
 import { useHistory } from '../hooks/useHistory.js'
-import { loadGLTFFromFile, loadSTLFromFile, cloneModel, flattenToGeometry, ensureModels, loadModel } from '../utils/modelLoader.js'
+import { freeSpot } from '../stores/sceneStore.js'
+import { BufferGeometryLoader, Vector3 } from 'three'
+import { importPose } from '../managers/importPose.js'
+import { requestFrame } from '../managers/viewFit.js'
+import { loadGLTFFromFile, loadSTLFromFile, flattenToGeometry } from '../utils/modelLoader.js'
 import { storeImportedGeometry } from '../managers/ObjectManager.js'
 import { svgTextToGeometry } from '../utils/svgImport.js'
 import { trackEvent } from '../utils/utmTracking.js'
+import ScribblePad from './ScribblePad.jsx'
+import { PRESETS, presetThumb, openPreset as loadPreset } from '../utils/presets.js'
+import { usePlacement, placeCardProps } from '../managers/placement.js'
+import { askConfirm } from './ui/dialog.jsx'
 
 const SHAPE_GROUPS = [
   {
@@ -21,7 +32,7 @@ const SHAPE_GROUPS = [
       { type: 'sphere',      label: 'Sphere',     icon: '●'  },
       { type: 'cylinder',    label: 'Cylinder',   icon: '⬤'  },
       { type: 'cone',        label: 'Cone',       icon: '▲'  },
-      { type: 'rectprism',   label: 'Rect Box',   icon: '▬'  },
+      { type: 'rectprism',   label: 'Long box',   icon: '▬'  },
       { type: 'plane',       label: 'Plane',      icon: '□'  },
       { type: 'torus',       label: 'Torus',      icon: '◯'  },
       { type: 'capsule',     label: 'Capsule',    icon: '💊' },
@@ -29,86 +40,63 @@ const SHAPE_GROUPS = [
     ],
   },
   {
-    label: 'Polyhedra',
+    label: 'More shapes',
     color: 'purple',
     items: [
       { type: 'tetrahedron',  label: 'Tetrahedron', icon: '△' },
       { type: 'octahedron',   label: 'Octahedron',  icon: '◈' },
-      { type: 'dodecahedron', label: 'Dodeca',       icon: '⬡' },
-      { type: 'prism',        label: 'Tri Prism',   icon: '▷' },
-      { type: 'hexagon',      label: 'Hex Prism',   icon: '⬡' },
-      { type: 'pyramid',      label: 'Sq Pyramid',  icon: '▲' },
-      { type: 'pentpyramid',  label: 'Pent Pyr',    icon: '⛛' },
+      { type: 'dodecahedron', label: 'Dodecahedron',       icon: '⬡' },
+      { type: 'prism',        label: 'Triangle prism',   icon: '▷' },
+      { type: 'hexagon',      label: 'Hexagon prism',   icon: '⬡' },
+      { type: 'pyramid',      label: 'Pyramid',  icon: '▲' },
+      { type: 'pentpyramid',  label: '5-sided pyramid',    icon: '⛛' },
+      { type: 'icosahedron',  label: 'Icosahedron', icon: '⬣' },
+    ],
+  },
+  {
+    // The rest of Tinkercad's Basic Shapes (utils/shapes3d.js).
+    label: 'Other shapes',
+    color: 'orange',
+    items: [
+      { type: 'half_sphere', label: 'Half sphere', icon: '◓' },
+      { type: 'round_roof',  label: 'Round roof',  icon: '⌓' },
+      { type: 'wedge',       label: 'Wedge',       icon: '◺' },
+      { type: 'tube',        label: 'Tube',        icon: '◎' },
+      { type: 'polygon',     label: 'Polygon',     icon: '⬠' },
+      { type: 'paraboloid',  label: 'Paraboloid',  icon: '⏶' },
+      { type: 'star_shape',  label: 'Star',        icon: '★' },
+      { type: 'heart',       label: 'Heart',       icon: '♥' },
+      { type: 'scribble',    label: 'Scribble',    icon: '✎', scribble: true },
     ],
   },
 ]
 
 // Electronics + Mechanical part creation moved to their own dedicated right-panel
 // sections (ElectronicsLibrary.jsx / MechanicalLibrary.jsx) so nothing is
-// duplicated. This Library section now covers shapes, built-in models, file
-// import (GLB/GLTF/STL/SVG) and saved assets.
-
-// Built-in GLB models (preloaded in modelLoader.js). Inserted as `model` objects
-// keyed by `modelKey` so they survive save/reload.
-const MODELS = [
-  { key: 'free_wheels', label: 'Wheels', icon: '🛞', color: '#cfd2d6' },
-]
-
-// Ready-made Constructa presets (full project files in public/presets/, fetched
-// on click). Opening one loads it as the current project via the same
-// `constructa:load-project` path as the debug mission.
-const PRESETS = [
-  { file: '2-wheel-chassis', label: '2-Wheel Chassis', icon: '🚙' },
-  { file: '4-wheel-chassis', label: '4-Wheel Chassis', icon: '🚗' },
-  { file: 'single-leg',      label: 'Single Leg',      icon: '🦿' },
-  { file: 'simple-claw',     label: 'Simple Claw',     icon: '🦾' },
-  { file: 'robotic-head',    label: 'Robotic Head',    icon: '🤖' },
-  { file: 'propeller',       label: 'Propeller',       icon: '🌀' },
-  { file: 'name-plate',      label: 'Name Plate',      icon: '🏷️' },
-]
-
-const LABEL_COLORS = {
-  gray:   'text-gray-500',
-  purple: 'text-purple-500',
-  orange: 'text-orange-500',
-}
+// duplicated. This Library section covers shapes, mechanical parts, starter
+// projects and My parts (file import GLB/GLTF/STL/SVG + saved parts, together).
 
 export default function AssetLibrary() {
   const addObject    = useSceneStore((s) => s.addObject)
   const insertObject = useSceneStore((s) => s.insertObject)
   const addCSGObject = useSceneStore((s) => s.addCSGObject)
   const { snapshot } = useHistory()
-  const { assets, deleteAsset } = useAssetStore()
+  const { assets: allAssets, deleteAsset, saveAsset } = useAssetStore()
+  // My parts lists only files the user imported.
+  const assets = allAssets.filter((a) => a._imported)
 
   const fileRef = useRef(null)
   const [importing, setImporting] = useState(false)
   const [dropOver, setDropOver]   = useState(false)
   const [importErr, setImportErr] = useState(null)
 
-  const addShape = (type) => { addObject(type); snapshot() }
+  const pendingKey = usePlacement((st) => st.pending?.key)
+  const [scribbling, setScribbling] = useState(false)
 
-  // Insert a built-in GLB model. Clones the preloaded model into the per-id
-  // registry so it renders immediately; `modelKey` lets it reload later.
-  const addModel = async (key, name, color) => {
-    await ensureModels([key])          // on-demand model load (deduplicated, cached)
-    const objId = uuidv4()
-    const model = cloneModel(key)
-    if (model) storeImportedGeometry(objId, model)
-    insertObject({
-      id:        objId,
-      name,
-      type:      'model',
-      modelKey:  key,
-      geometryJSON: null,
-      position:  { x: 0, y: 1, z: 0 },
-      rotation:  { x: 0, y: 0, z: 0 },
-      scale:     { x: 1, y: 1, z: 1 },
-      color:     color || '#cccccc',
-      material:  'standard',
-      visible:   true,
-      metadata:  { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-    })
-    snapshot()
+  // Every import is also kept in My parts, so it can be added again later.
+  const keepImport = (obj) => {
+    useUiStore.getState().resetTransformMode()
+    if (!saveAsset(obj, { _imported: true })) setImportErr(`${obj.name} was added, but it is too big to keep in My parts.`)
   }
 
   const importFiles = async (files) => {
@@ -130,8 +118,10 @@ export default function AssetLibrary() {
           const svg = await file.text()
           const geo = svgTextToGeometry(svg)
           if (!geo) { setImportErr('No filled shapes found in that SVG.'); continue }
-          addCSGObject(name, geo.toJSON(), '#22c55e', { x: 0, y: 1, z: 0 })
+          const svgObj = addCSGObject(name, geo.toJSON(), '#22c55e', importPose(geo))
+          requestFrame(svgObj.id)
           snapshot()
+          keepImport(svgObj)
           continue
         } else {
           setImportErr(`Unsupported format: .${ext}`)
@@ -150,20 +140,24 @@ export default function AssetLibrary() {
           const solid = geometry.isBufferGeometry ? geometry : flattenToGeometry(geometry)
           geometryJSON = solid ? solid.toJSON() : null
         } catch (e) { console.warn('[Import] could not serialize model geometry:', e) }
-        insertObject({
+        const imported = {
           id:          objId,
           name,
           type:        'model',
           geometryJSON,
-          position:    { x: 0, y: 1, z: 0 },
+          position:    importPose(geometry),
           rotation:    { x: 0, y: 0, z: 0 },
           scale:       { x: 1, y: 1, z: 1 },
           color:       '#a8c8e8',
           material:    'standard',
           visible:     true,
           metadata:    { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-        })
+        }
+        insertObject(imported)
         snapshot()
+        requestFrame(objId)
+        if (geometryJSON) keepImport(imported)
+        else setImportErr(`${file.name} was added, but it can't be kept in My parts.`)
       }
     } catch (err) {
       setImportErr(err.message)
@@ -187,17 +181,11 @@ export default function AssetLibrary() {
 
   const openPreset = async ({ file, label }) => {
     if (useSceneStore.getState().objects.length > 0 &&
-        !confirm(`Open the "${label}" preset? It replaces the current scene — unsaved changes will be lost.`)) return
+        !(await askConfirm({ title: `Open "${label}"?`, message: 'It replaces what is on screen now.', ok: 'Open' }))) return
     setPresetBusy(file)
     setImportErr(null)
     try {
-      const res = await fetch(`${import.meta.env.BASE_URL}presets/${file}.json`)
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = await res.json()
-      // Fresh id so saving never overwrites another copy of the same preset.
-      window.dispatchEvent(new CustomEvent('constructa:load-project', {
-        detail: { ...data, projectId: uuidv4(), name: label },
-      }))
+      await loadPreset({ file, label })
       trackEvent('preset_opened', { preset: file })
     } catch (e) {
       setImportErr(`Could not load preset "${label}": ${e.message}`)
@@ -206,40 +194,100 @@ export default function AssetLibrary() {
   }
 
   const handleAddSaved = (asset) => {
+    const id = uuidv4()
+    // A saved model sits wholly above the grid, like a fresh import.
+    let position = null
+    if (asset.type === 'model' && asset.geometryJSON) {
+      try {
+        const geo = new BufferGeometryLoader().parse(asset.geometryJSON)
+        const s = asset.scale ?? { x: 1, y: 1, z: 1 }
+        position = importPose(geo.scale(...new Vector3(s.x, s.y, s.z).toArray()))
+      } catch { /* unreadable geometry: place it like any other part */ }
+    }
     insertObject({
       ...JSON.parse(JSON.stringify(asset)),
-      id:       uuidv4(),
-      name:     asset.name + '_copy',
-      position: { x: 0, y: 1, z: 0 },
+      id,
+      name:     asset._imported ? asset.name : asset.name + '_copy',
+      position: position ?? freeSpot(useSceneStore.getState().objects, { x: 0, y: 1, z: 0 }),
       metadata: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
       _savedId: undefined,
+      _imported: undefined,
     })
     snapshot()
+    if (asset.type === 'model') requestFrame(id)
   }
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto">
-      {/* ── Import drop zone ─────────────────────────────────────────────── */}
-      <div className="px-3 pt-3">
+    <div className="flex flex-col h-full overflow-y-auto px-2 pb-4">
+      {/* ── Shapes ───────────────────────────────────────────────────────── */}
+      {SHAPE_GROUPS.map((group) => (
+        <section key={group.label}>
+          <div className="ui-lib-head">{group.label === 'Basic' ? 'Basic shapes' : group.label}</div>
+          <div className="grid grid-cols-3 gap-0.5">
+            {group.items.map(({ type, label, scribble }) => (
+              <button
+                key={type}
+                data-tour={`shape-${type}`}
+                {...(scribble
+                  ? { onClick: () => setScribbling(true) }   // draw it first, then it is added
+                  : placeCardProps({ key: `shape:${type}`, label: label.toLowerCase(), create: () => addObject(type) }, pendingKey))}
+                title={scribble ? `${label}: click to draw a shape` : `${label}: click, then click the grid to place it (or drag it onto the grid)`}
+                className="ui-lib-card"
+              >
+                <span className="ui-lib-glyph"><ShapeThumb type={type} /></span>
+                <span className="ui-lib-label">{label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+
+      {/* ── Mechanical parts (wheels, caster, gear, fasteners) ─────────────── */}
+      <MechanicalLibrary />
+
+      {/* ── Starter projects (ready-made projects) ───────────────────────── */}
+      <section>
+        <div className="ui-lib-head">Starter projects</div>
+        <div className="grid grid-cols-2 gap-2">
+          {PRESETS.map((p) => (
+            <button
+              key={p.file}
+              onClick={() => openPreset(p)}
+              disabled={presetBusy !== null}
+              title={`${p.blurb} Opens the ${p.label} project (replaces what is on screen).`}
+              className="starter-card"
+            >
+              <img src={presetThumb(p.file)} alt="" loading="lazy" decoding="async" draggable={false} />
+              <span className="starter-card-label">{presetBusy === p.file ? 'Opening…' : p.label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* ── My parts: import a file or save a part; both stay listed here ── */}
+      <section>
+        <div className="ui-lib-head">My parts</div>
         <div
-          className={`border-2 border-dashed rounded-lg p-3 text-center cursor-pointer transition-colors select-none ${
-            dropOver
-              ? 'border-indigo-400 bg-indigo-900/20 text-indigo-700'
-              : 'border-gray-600 hover:border-indigo-600/50 text-gray-400'
-          }`}
+          className="rounded-md px-3 py-3 text-center cursor-pointer select-none transition-colors"
+          role="button" tabIndex={0}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileRef.current?.click() } }}
+          style={{
+            border: `1px dashed ${dropOver ? 'rgb(var(--a-600))' : 'rgb(var(--g-600))'}`,
+            background: dropOver ? 'rgb(var(--a-600) / 0.06)' : 'transparent',
+            color: 'rgb(var(--g-400))',
+          }}
           onClick={() => fileRef.current?.click()}
           onDragOver={(e) => { e.preventDefault(); setDropOver(true) }}
           onDragLeave={() => setDropOver(false)}
           onDrop={handleDrop}
         >
-          <div className="text-2xl mb-1">{importing ? '⏳' : '📥'}</div>
-          <div className="text-[11px] font-medium">
-            {importing ? 'Importing…' : 'Drop file or click to import'}
+          <div className="text-[12px] font-medium" style={{ color: 'rgb(var(--g-200))' }}>
+            {importing ? 'Importing…' : 'Import a file: drop it here or click'}
           </div>
-          <div className="text-[9px] text-gray-600 mt-0.5">GLB · GLTF · STL · SVG</div>
+          <div className="text-[11px] mt-0.5">GLB, GLTF, STL or SVG</div>
         </div>
         {importErr && (
-          <div className="mt-1 text-[10px] text-red-700 px-1">{importErr}</div>
+          <div className="mt-1 text-[12px] px-1" style={{ color: '#dc2626' }}>{importErr}</div>
         )}
         <input
           ref={fileRef}
@@ -249,107 +297,52 @@ export default function AssetLibrary() {
           className="hidden"
           onChange={handleFilePick}
         />
-      </div>
-
-      {/* ── Shape groups ─────────────────────────────────────────────────── */}
-      {SHAPE_GROUPS.map((group) => (
-        <div key={group.label} className="px-2 pt-3">
-          <div className={`text-[9px] uppercase tracking-wider mb-1.5 font-semibold ${LABEL_COLORS[group.color]}`}>
-            {group.label}
-          </div>
-          <div className="grid grid-cols-3 gap-1.5">
-            {group.items.map(({ type, label, icon }) => (
-              <button
-                key={type}
-                data-tour={`shape-${type}`}
-                onClick={() => addShape(type)}
-                title={label}
-                className="ui-lib-card"
-              >
-                <span className="ui-lib-glyph">{ICON_NAMES.includes(GLYPH[type] ?? type) ? <Icon name={GLYPH[type] ?? type} size={22} /> : <span className="text-lg leading-none">{icon}</span>}</span>
-                <span className="ui-lib-label">{label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-
-      {/* ── Models (built-in GLB) ────────────────────────────────────────── */}
-      <div className="px-3 pt-3">
-        <div className="text-[9px] text-cyan-600 uppercase tracking-wider mb-1.5 font-semibold">Models</div>
-        <div className="grid grid-cols-3 gap-1.5">
-          {MODELS.map(({ key, label, icon, color }) => (
-            <button
-              key={key}
-              onClick={() => addModel(key, label, color)}
-              onPointerEnter={() => loadModel(key)}
-              title={label}
-              className="ui-lib-card"
-            >
-              <span className="ui-lib-glyph"><span className="text-lg leading-none">{icon}</span></span>
-              <span className="ui-lib-label">{label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* ── Presets (ready-made projects) ────────────────────────────────── */}
-      <div className="px-3 pt-3">
-        <div className="text-[9px] text-orange-500 uppercase tracking-wider mb-1.5 font-semibold">Presets</div>
-        <div className="grid grid-cols-3 gap-1.5">
-          {PRESETS.map((p) => (
-            <button
-              key={p.file}
-              onClick={() => openPreset(p)}
-              disabled={presetBusy !== null}
-              title={`Open the ${p.label} preset`}
-              className="ui-lib-card"
-            >
-              <span className="ui-lib-glyph"><span className="text-lg leading-none">{presetBusy === p.file ? '⏳' : p.icon}</span></span>
-              <span className="ui-lib-label">{p.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* ── My Assets ────────────────────────────────────────────────────── */}
-      <div className="px-3 pt-3 pb-4">
-        <div className="text-[9px] text-indigo-500 uppercase tracking-wider mb-1.5 font-semibold">My Assets</div>
         {assets.length === 0 ? (
-          <div className="text-[10px] text-gray-600 text-center py-4 leading-relaxed">
-            No saved assets.<br />
-            Select an object → Properties → Save as Asset
+          <div className="mt-2 px-1 text-[12px] leading-relaxed" style={{ color: 'rgb(var(--g-500))' }}>
+            Files you import stay here, so you can add them again later.
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-1">
+          <div className="mt-2 grid grid-cols-3 gap-0.5">
             {assets.map((asset) => (
               <div key={asset._savedId} className="relative group">
                 <button
                   onClick={() => handleAddSaved(asset)}
-                  title={`Add ${asset.name}`}
-                  className="w-full flex flex-col items-center gap-1 py-2 px-1 rounded transition-colors hover:bg-indigo-900/30"
-                  style={{ background: `${asset.color}18` }}
+                  title={`Add ${asset.name}${asset._imported ? ' (imported file)' : ''}`}
+                  className="ui-lib-card w-full"
                 >
-                  <div
-                    className="w-7 h-7 rounded"
-                    style={{ background: asset.color, opacity: 0.85 }}
-                  />
-                  <span className="text-[8px] text-gray-400 leading-none truncate w-full text-center">
-                    {asset.name}
+                  <span className="ui-lib-glyph">
+                    <span className="w-10 h-10 rounded-md flex items-center justify-center" style={{ background: asset.color, color: '#fff' }}>
+                      {asset._imported && <Icon name="package" size={16} />}
+                    </span>
                   </span>
+                  <span className="ui-lib-label truncate w-full">{asset.name}</span>
                 </button>
                 <button
                   onClick={() => deleteAsset(asset._savedId)}
-                  title="Remove saved asset"
-                  className="absolute top-0.5 right-0.5 opacity-0 group-hover:opacity-100 text-[9px] text-gray-500 hover:text-red-400 leading-none px-0.5 transition-all"
+                  title="Remove from My parts"
+                  aria-label={`Remove ${asset.name} from My parts`}
+                  className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 focus:opacity-100 w-5 h-5 flex items-center justify-center ui-icon-btn"
                 >
-                  ×
+                  <Icon name="close" size={11} />
                 </button>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
+
+      {scribbling && <ScribblePad onCancel={() => setScribbling(false)}
+        onDone={(pts) => { setScribbling(false); addObject('scribble', undefined, { scribblePoints: pts }); snapshot() }} />}
+      {/* ── Code files imported from the C++ editor ───────────────────────── */}
+      <CodeLibrary />
     </div>
   )
+}
+
+// A shape's picture (rendered by tools/thumbs in the shape's own colour); shapes
+// without one (Text) fall back to the line icon.
+function ShapeThumb({ type }) {
+  const [failed, setFailed] = useState(false)
+  if (failed || type === 'text') return <Icon name={ICON_NAMES.includes(GLYPH[type] ?? type) ? (GLYPH[type] ?? type) : 'cube'} size={34} />
+  return <img src={`${import.meta.env.BASE_URL}thumbs/shape_${type}.webp?v=trix2`} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />
 }
