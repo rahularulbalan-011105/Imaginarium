@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback, useState } from 'react'
-import { stickAfterDrop, stickSelection, useAttachToast, hideAttachToast, mountPair, mountSelection } from '../managers/attach.js'
+import { stickAfterDrop, useAttachToast, hideAttachToast } from '../managers/attach.js'
 import * as THREE from 'three'
 import { sceneManager } from '../managers/SceneManager.js'
 import { objectManager } from '../managers/ObjectManager.js'
@@ -23,20 +23,21 @@ import SlicePolylineOverlay from './SlicePolylineOverlay.jsx'
 import HolePanel from './HolePanel.jsx'
 import { holeClick } from '../managers/holeTool.js'
 import { pickHole, startHoleDrag, moveHoleDrag, endHoleDrag } from '../managers/holeDrag.js'
+import AttachAdjust from './AttachAdjust.jsx'
+import TopBar from './TopBar.jsx'
+import { outsideDesign } from './outsideDesign.js'
 import SurfaceAttachPrompt from './SurfaceAttachPrompt.jsx'
 import ExtrudePanel from './ExtrudePanel.jsx'
 import ViewGizmo from './ViewGizmo.jsx'
 import SelectionInspector from './SelectionInspector.jsx'
 import DragReadout from './DragReadout.jsx'
-import EditBar from './EditBar.jsx'
 import { handlesManager, useHandleDrag, noResize } from '../managers/HandlesManager.js'
 import * as edit from '../managers/editActions.js'
 import { applyMouseMapping, beginSlide, updateSlide, endSlide, isSliding, boxSelect, DRAG_THRESHOLD_PX } from '../managers/directManipulation.js'
 import { usePlacement, placeAt, groundPointFromEvent, showMarkerAt, hideMarker, cancelPlacement, viewCenterPoint } from '../managers/placement.js'
-import ViewportToolbox from './ViewportToolbox.jsx'
 import { importPose } from '../managers/importPose.js'
 import { frameRequests, requestFrame, fitIntoRect, screenRect, overlaps } from '../managers/viewFit.js'
-import { visibleBox } from '../managers/attach.js'
+import { visibleBox, pickShaftPoint } from '../managers/attach.js'
 import { WORKSPACE_PANELS } from './shell/nav.js'
 import DrivePanel from './DrivePanel.jsx'
 import { useHistory } from '../hooks/useHistory.js'
@@ -82,6 +83,9 @@ export default function Viewport() {
   const setSecondaryId = useSceneStore((s) => s.setSecondaryId)
   const clearSelection = useSceneStore((s) => s.clearSelection)
   const transformMode = useUiStore((s) => s.transformMode)
+  const shaftPicking = useUiStore((s) => !!s.shaftPick)
+  // Boards, motors and wheels are never resized: Size falls back to Move for them.
+  const selObjNoResize = () => { const s = useSceneStore.getState(); const o = s.objects.find((x) => x.id === s.selectedId); return !!o && noResize(o) }
 
   const attachments   = useElectronicsStore((s) => s.attachments)
   const detachFromMotor = useElectronicsStore((s) => s.detachFromMotor)
@@ -89,6 +93,8 @@ export default function Viewport() {
   const surfaceToolActive = useUiStore((s) => s.surfaceToolActive)
   const extrudeToolActive = useUiStore((s) => s.extrudeToolActive)
   const sliceToolActive   = useUiStore((s) => s.sliceToolActive)
+  // While another tool is working, Move / Turn / Size step out of its way.
+  const toolBusy = shaftPicking || surfaceToolActive || extrudeToolActive || sliceToolActive
   const holeToolActive    = useUiStore((s) => s.holeToolActive)
   const extrudeState      = useUiStore((s) => s.extrudeState)
   const simActive         = useUiStore((s) => s.simActive)
@@ -402,7 +408,7 @@ export default function Viewport() {
         const doomed = objectManager.getMesh(id)
         if (doomed && sceneManager.transformControls?.object === doomed) sceneManager.detachTransform()
         // When a motor is deleted, clean up all its rotor attachments in the store
-        if (['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo_cr', 'stepper'].includes(prevObj.type)) {
+        if (['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo', 'servo_cr', 'stepper'].includes(prevObj.type)) {
           const elStore = useElectronicsStore.getState()
           for (const [attachedId, motorId] of Object.entries(elStore.attachments)) {
             if (motorId === id) elStore.detachFromMotor(attachedId)
@@ -470,8 +476,16 @@ export default function Viewport() {
       if (cancelled || !initialized.current) return
       let pending = false
       for (const [objectId, motorId] of Object.entries(attachments)) {
-        if (objectManager.attachedObjects.has(objectId)) continue
         const def = objects.find(o => o.id === objectId)
+        if (objectManager.attachedObjects.has(objectId)) {
+          // Undo / redo of a slide, spin or flip: put the part back where it was stored.
+          const now = objectManager.getAttachedLocalTransform(objectId), was = def?.attach
+          const off = (a, b, keys) => keys.some((k) => Math.abs(a[k] - b[k]) > 1e-4)
+          if (was?.motorId === motorId && now && (off(now.position, was.position, ['x', 'y', 'z']) || off(now.quaternion, was.quaternion, ['x', 'y', 'z', 'w']))) {
+            objectManager.reattachLocal(objectId, motorId, { ...was, scale: undefined })
+          }
+          continue
+        }
         const ok = def?.attach
           ? objectManager.reattachLocal(objectId, motorId, def.attach)
           : objectManager.reattachAtWorld(objectId, motorId)
@@ -506,16 +520,17 @@ export default function Viewport() {
     // In the Hole tool a hole is moved by dragging it, so no move arrows on it.
     const draggedByHand = holeToolActive && transformMode === 'translate' &&
       useSceneStore.getState().objects.find((o) => o.id === selectedId)?.isHole
-    if (selectedId && !attachments[selectedId] && !primaryLocked && !secondaryId && transformMode !== 'handles' && !draggedByHand) {
+    if (selectedId && !attachments[selectedId] && !primaryLocked && !secondaryId && (transformMode !== 'handles' || (selObjNoResize())) && !draggedByHand && !toolBusy) {
       const mesh = objectManager.getMesh(selectedId)
       sceneManager.attachTransformTo(mesh || null)
     } else {
       sceneManager.detachTransform()
     }
     objectManager.setSelectionHighlights(selectedId, secondaryId, extras)
-    const showHandles = selectedId && !secondaryId && !attachments[selectedId] && !primaryLocked && transformMode === 'handles'
+    // A part on a shaft always shows its slide arrow and spin ring.
+    const showHandles = !toolBusy && selectedId && !secondaryId && !primaryLocked && (attachments[selectedId] || (transformMode === 'handles' && !selObjNoResize()))
     handlesManager.setTarget(showHandles ? selectedId : null)
-  }, [selectedId, secondaryId, extraIds, extraFor, attachments, simActive, transformMode, primaryLocked, holeToolActive])
+  }, [selectedId, secondaryId, extraIds, extraFor, attachments, simActive, transformMode, primaryLocked, holeToolActive, toolBusy])
 
   // Sync grid/axes visibility
   useEffect(() => {
@@ -531,7 +546,7 @@ export default function Viewport() {
     if (!initialized.current) return
     const selObj = objects.find(o => o.id === selectedId)
     // Same rule as the Tinkercad handles: boards, sensors and motors never resize.
-    const mode = (selObj && noResize(selObj) && transformMode === 'scale')
+    const mode = (selObj && noResize(selObj) && (transformMode === 'scale' || transformMode === 'handles'))
       ? 'translate'
       : transformMode
     if (mode !== 'handles') sceneManager.setTransformMode(mode)   // handles mode has no gizmo
@@ -544,6 +559,8 @@ export default function Viewport() {
   const handlesRef = useRef(null)       // (e, bounds) → true when a Tinkercad handle took the press
   const placing = usePlacement((s) => s.pending)
   const attachToast = useAttachToast((s) => s.toast)
+  const rulerArmed = useToolsStore((s) => s.pickMode === 'ruler')
+  const away = useUiStore(outsideDesign)
   const downAt = useRef(null)   // mouse-down position: a click that moved is an orbit, not a placement
 
   const handleMouseDown = useCallback((e) => {
@@ -587,7 +604,7 @@ export default function Viewport() {
     //    draws a selection box. Not in tool modes, not
     //    while simulating, and not when the press lands on the gizmo / a handle.
     const ui = useUiStore.getState()
-    if (e.button !== 0 || e.altKey || ui.simActive || extrudeToolRef.current || ui.sliceToolActive || jointPickRef.current || pickModeRef.current) return
+    if (e.button !== 0 || e.altKey || ui.simActive || ui.shaftPick || extrudeToolRef.current || ui.sliceToolActive || jointPickRef.current || pickModeRef.current) return
     if (sceneManager.transformControls?.axis) {               // pressing the move/rotate/scale gizmo
       suppressClick.current = true   // releasing it is not a click on whatever is under the cursor
       return
@@ -623,7 +640,7 @@ export default function Viewport() {
     if (g) {
       if (!g.active && Math.hypot(e.clientX - g.x, e.clientY - g.y) > DRAG_THRESHOLD_PX) {
         // A plain drag on empty space turned the view — the release must not deselect.
-        if (g.kind === 'empty' && !g.shift) { gesture.current = null; suppressClick.current = true; return }
+        if (g.kind === 'empty') { gesture.current = null; suppressClick.current = true; return }
         const from = { clientX: g.x, clientY: g.y }
         g.active = g.kind === 'part' ? beginSlide(from, bounds, g.id)
           : g.kind === 'hole' ? startHoleDrag(g.pick, from, bounds, sceneManager.camera)
@@ -921,6 +938,13 @@ export default function Viewport() {
         hideMarker()
         return
       }
+      // ── Picking the spot that goes on a servo shaft ───────────────────────
+      if (useUiStore.getState().shaftPick) {
+        const d = downAt.current
+        if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return   // that was an orbit drag
+        pickShaftPoint(sceneManager.pickSurface(e, bounds))
+        return
+      }
       // ── Design tools (Workplane / Ruler / Note) take the next click ───────
       const tools = useToolsStore.getState()
       if (tools.pickMode) {
@@ -1059,12 +1083,6 @@ export default function Viewport() {
 
       const hit = sceneManager.pickObject(e, bounds)
 
-      // Shift+click adds a part to the selection (or takes it out again).
-      if (e.shiftKey) {
-        if (hit) useSceneStore.getState().toggleSelect(hit.userData.id)
-        return
-      }
-
       if (hit) {
         selectObject(hit.userData.id)
       } else {
@@ -1078,8 +1096,7 @@ export default function Viewport() {
   // Both objects must be solid/electronics shapes for a Boolean — a wheel, sensor,
   // etc. can't be combined, so don't promise a panel that won't appear.
   // A board / sensor / motor with another part: offer Mount instead of Group.
-  const mountReady = hasBothSelected ? mountPair([objects.find((o) => o.id === selectedId), objects.find((o) => o.id === secondaryId)].filter(Boolean)) : null
-  const bothBooleanReady = !mountReady && !!(
+  const bothBooleanReady = !!(
     hasBothSelected &&
     isBooleanCandidate(objects.find((o) => o.id === selectedId)) &&
     isBooleanCandidate(objects.find((o) => o.id === secondaryId))
@@ -1143,6 +1160,8 @@ export default function Viewport() {
       )}
 
       <DragReadout />
+      {!simActive && !WORKSPACE_PANELS.has(activePanel) && <TopBar />}
+      {!simActive && !surfaceToolActive && !away && <AttachAdjust />}
 
       {/* Mode hints — one quiet toast at the bottom centre, so they never sit
           on top of the toolbar or the view cube. At most one shows at a time,
@@ -1155,27 +1174,22 @@ export default function Viewport() {
                           { label: 'Put in the middle', onClick: () => placeAt(viewCenterPoint()) },
                           { label: 'Cancel', onClick: cancelPlacement },
                         ] }
-          // What just happened (e.g. a part backed out) shows here too, keeping Done.
-          : surfaceToolActive ? { text: attachToast?.text ?? 'Attach: click a face or hole on the first part, then on the second. Drag a marker to move it.', action: 'Done', onAction: () => ui.setSurfaceTool(false) }
+          : rulerArmed        ? { text: 'Click where the ruler should start.' }
           : jointPick         ? { text: jointPick.picks.length === 0 ? 'Click a corner, edge or face on the first part.' : 'Now click a corner, edge or face on the second part.', action: 'Cancel', onAction: () => setJointPick(null) }
           : pickMode          ? { text: 'Click the exact spot where the motor shaft should connect.', action: 'Cancel', onAction: () => setPickMode(null) }
           : extrudeToolActive && !extrudeState ? { text: 'Extrude: click a face to pull it outward.', action: 'Done', onAction: () => ui.setExtrudeTool(false) }
           : wireDragging      ? { text: 'Drop on a pin to connect. Esc cancels.' }
-          : attachToast       ? { text: attachToast.text, actions: [...attachToast.actions.map((a) => ({ ...a, onClick: () => { hideAttachToast(); a.onClick() } })), { label: 'OK', onClick: hideAttachToast }] }
-          : mountReady ? { text: mountReady.shaft ? `Mount puts ${mountReady.mover.name} on ${mountReady.base.name}’s shaft.` : `Mount puts ${mountReady.mover.name} on ${mountReady.base.name} and sticks it there.`, actions: [{ label: 'Mount', onClick: () => mountSelection() }] }
-          : hasBothSelected && bothBooleanReady  ? { text: 'Group joins the selected shapes into one, or Stick keeps them separate but joined. Set a shape to Hole first to cut it out.', actions: [{ label: 'Group', onClick: () => edit.groupSelection() }, { label: 'Stick', onClick: () => stickSelection() }] }
+          : attachToast       ? { text: attachToast.text, actions: attachToast.actions.map((a) => ({ ...a, onClick: () => { hideAttachToast(); a.onClick() } })) }
           : null
         const bar = hint && !ui.holeToolActive && (   // the hole tool has its own bar
           <div className={`pointer-events-none select-none ${surfaceToolActive
             ? 'shrink-0 max-w-[min(360px,100%)]'
             : 'absolute bottom-10 left-1/2 -translate-x-1/2 z-20 max-w-[min(560px,90%)]'}`}>
-            <div className="flex items-center gap-3 pl-4 pr-1.5 py-1.5 rounded-lg text-[12px] text-white"
-              style={{ background: 'rgba(31,41,55,0.94)', boxShadow: '0 6px 20px rgba(0,0,0,0.18)', minHeight: 36 }}>
+            <div className="hud">
               <span className="leading-snug">{hint.text}</span>
               {(hint.actions ?? (hint.action ? [{ label: hint.action, onClick: hint.onAction }] : [])).map((a) => (
-                <button key={a.label} className="pointer-events-auto shrink-0 h-7 px-3 rounded-md text-[12px] font-semibold bg-white/10 hover:bg-white/20" onClick={a.onClick}>{a.label}</button>
+                <button key={a.label} className="hud-btn pointer-events-auto" onClick={a.onClick}>{a.label}</button>
               ))}
-              {!hint.actions && !hint.action && <span className="w-2" />}
             </div>
           </div>
         )
@@ -1185,7 +1199,7 @@ export default function Viewport() {
         // corner, away from the middle where the parts are, and clear of the
         // toolbar rows (top), view buttons (left) and controls line (bottom).
         return (
-          <div data-attach-dock className="absolute z-20 top-32 bottom-10 left-14 right-14 flex flex-col items-start justify-end gap-2 pointer-events-none">
+          <div data-attach-dock className="absolute z-20 top-32 bottom-10 left-[220px] right-14 flex flex-col items-start justify-end gap-2 pointer-events-none">
             <SurfaceAttachPrompt />
             {bar}
           </div>
@@ -1206,8 +1220,6 @@ export default function Viewport() {
       {/* Floating glass toolbox (top-left) — replaces the old docked left sidebar.
           Always mounted so the Simulate/Stop control (and its tutorial anchor)
           stays reachable during simulation. */}
-      <ViewportToolbox />
-      {!WORKSPACE_PANELS.has(activePanel) && <EditBar />}
 
       {/* Interactive view cube + quick-view switcher (top-right corner) */}
       {!simActive && !WORKSPACE_PANELS.has(activePanel) && <ViewGizmo />}
@@ -1215,8 +1227,8 @@ export default function Viewport() {
       {/* Selection inspector (Tinkercad-style shape card) under the view cube */}
       {!WORKSPACE_PANELS.has(activePanel) && <SelectionInspector />}
 
-      <DimensionOverlay />
-      <RulerPanel />
+      {!toolBusy && <DimensionOverlay />}
+      {!away && <RulerPanel />}
       <NotesOverlay />
       <ExtrudePanel />
 
@@ -1228,7 +1240,7 @@ export default function Viewport() {
           {/* Copy / duplicate / delete are keyboard-only, so say so while a part is selected. */}
           {selectedId
             ? <>Delete removes it · {MOD}+D duplicates · {MOD}+C / {MOD}+V copy · F frames it</>
-            : <>Drag a part to move it · Drag empty space to turn the view · Shift+drag to box-select · Middle-drag to pan · Scroll to zoom · F frames everything</>}
+            : <>Drag a part to move it · Drag empty space to turn the view · Middle-drag to pan · Scroll to zoom · F frames everything</>}
         </div>
       )}
     </div>

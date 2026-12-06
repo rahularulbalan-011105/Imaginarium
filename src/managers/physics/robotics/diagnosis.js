@@ -11,7 +11,7 @@
 
 import { isSupplyPinName, isGroundPinName, pinNameToNumber } from '../../../stores/electronicsStore.js'
 
-export const CATEGORY_LABEL = { cad: 'CAD', electronics: 'Electronics', code: 'Code' }
+export const CATEGORY_LABEL = { cad: 'Design', electronics: 'Electronics', code: 'Code' }
 
 export function makeIssue(category, id, title, detail, fix, severity = 'error') {
   return { id, category, severity, title, detail, fix }
@@ -104,7 +104,7 @@ export function looseIssue(names) {
   return makeIssue('cad', 'cad:loose',
     `${shown} ${names.length === 1 ? "isn't" : "aren't"} attached to the robot`,
     `${names.length === 1 ? 'This part is' : 'These parts are'} not bonded, not on a servo horn, and not touching any other part. On a real robot ${names.length === 1 ? 'it' : 'they'} would fall off — the simulator holds ${names.length === 1 ? 'it' : 'them'} to the body for now, so the weight is still counted.`,
-    'Bond each part to the robot (Surface → bond), attach it to a servo horn, or delete it.')
+    'Select the part, use Attach to join it to the robot (or put it on a servo), or delete it.')
 }
 
 export function graphWarningIssue(warnings) {
@@ -178,13 +178,13 @@ export function servoWiringIssues(servos, wiring) {
     issues.push(makeIssue('electronics', 'elec:servo-power',
       `${list(noPower)} ${noPower.length === 1 ? 'has' : 'have'} no power`,
       "A servo needs its VCC wired to a supply pin (5V) and its GND to a ground pin. Without power it can't hold or move — it goes limp.",
-      'Build → Wiring: connect each servo VCC → 5V and GND → GND.'))
+      'Electronics → Wiring: connect each servo VCC → 5V and GND → GND.'))
   }
   if (noSignal.length) {
     issues.push(makeIssue('electronics', 'elec:servo-signal',
       `${list(noSignal)} ${noSignal.length === 1 ? 'is' : 'are'} not connected to the board`,
       "Nothing is wired to the servo's SIGNAL pin, so the code can't reach it — it goes limp.",
-      'Build → Wiring: connect each servo SIGNAL to a board pin (and use that pin in Servo.attach()), or plug it into a PCA9685 channel.'))
+      'Electronics → Wiring: connect each servo SIGNAL to a board pin (and use that pin in Servo.attach()), or plug it into a PCA9685 channel.'))
   }
   return issues
 }
@@ -197,7 +197,7 @@ export function attachIssue(pin, servos, wiring) {
     return makeIssue('electronics', `elec:attach-${pin}`,
       `Servo.attach(${pin}): no servo is wired to pin ${pin}`,
       `${list(unwired)} ${unwired.length === 1 ? 'has' : 'have'} no signal wire, so nothing on pin ${pin} moves.`,
-      `Build → Wiring: connect a servo SIGNAL to pin ${pin}${used.length ? ` (servos are already on ${pinList(used)})` : ''}.`)
+      `Electronics → Wiring: connect a servo SIGNAL to pin ${pin}${used.length ? ` (servos are already on ${pinList(used)})` : ''}.`)
   }
   return makeIssue('code', `code:attach-${pin}`,
     `Servo.attach(${pin}): no servo is wired to pin ${pin}`,

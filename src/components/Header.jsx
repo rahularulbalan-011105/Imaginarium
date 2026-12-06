@@ -20,6 +20,8 @@ import { useOnboardingStore } from '../onboarding/onboardingStore.js'
 import { getTheme, toggleTheme } from '../theme/theme.js'
 import Icon from './ui/Icon.jsx'
 import TrixIcon from './ui/TrixIcon.jsx'
+import FieldMenu, { FIELD_NAMES } from './FieldMenu.jsx'
+import { useFieldStore, showField, senseFloorSensors } from '../managers/testField.js'
 import { useHistoryStore } from '../stores/historyStore.js'
 import { undo as historyUndo, redo as historyRedo } from '../managers/history/editorDispatch.js'
 
@@ -43,7 +45,6 @@ function HistoryButton({ kind }) {
 }
 import { useOverlay } from './ui/overlay.js'
 import { useSimToggle, stopSimulation } from '../managers/simControl.js'
-import { WORLDS, currentWorldId, setWorld } from './worlds.jsx'
 import { v4 as uuidv4 } from 'uuid'
 import { sceneManager } from '../managers/SceneManager.js'
 import { objectManager } from '../managers/ObjectManager.js'
@@ -287,7 +288,7 @@ export default function Header() {
       trackEvent('share_link_created', { parts: partCount() })
       history.replaceState(null, '', url)   // reflect the shareable URL in the address bar
       setShareMsg(url.length > 12000
-        ? `Link copied (~${Math.round(url.length / 1024)} KB). It's long — for big projects, Export JSON is more reliable.`
+        ? "Link copied. It's long — for big projects, Export JSON is more reliable."
         : 'Share link copied to clipboard!')
       setTimeout(() => setShareMsg(null), 4500)
     } catch (e) {
@@ -408,8 +409,8 @@ export default function Header() {
           {showMenu && (
             <>
               <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)} />
-              <div className="absolute right-0 top-full mt-1 w-52 rounded-lg z-20 py-1"
-                style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))', boxShadow: '0 8px 24px rgb(0 0 0 / 0.12)' }}>
+              <div className="menu absolute right-0 top-full mt-1.5 w-56 z-20"
+                >
                 <MenuItem onClick={handleNewProject}  label="New project" />
                 <MenuItem onClick={() => { setShowMenu(false); handleSave() }} label="Save" keys={isMac ? '⌘S' : 'Ctrl+S'} />
                 <MenuItem onClick={handleOpenDialog}  label="Open…" keys={isMac ? '⌘O' : 'Ctrl+O'} />
@@ -437,8 +438,7 @@ export default function Header() {
 
       {/* Share-link confirmation toast */}
       {shareMsg && (
-        <div className="fixed top-14 right-4 z-50 max-w-xs px-4 py-2.5 rounded-lg text-xs text-white"
-          style={{ background: '#1f2937', boxShadow: '0 8px 24px rgb(0 0 0 / 0.2)' }}>
+        <div className="hud fixed top-14 right-4 z-50 max-w-xs">
           {shareMsg}
         </div>
       )}
@@ -447,11 +447,11 @@ export default function Header() {
       {showOpenDlg && (
         <>
           <div
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm"
+            className="sheet-dim fixed inset-0 z-50"
             onClick={() => setShowOpenDlg(false)}
           />
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-            <div className="rounded-xl shadow-2xl w-full max-w-md pointer-events-auto"
+            <div className="sheet w-full max-w-md pointer-events-auto"
               style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))' }}>
 
               {/* Dialog header */}
@@ -523,52 +523,47 @@ function SimulateButton() {
   const tab = useUiStore((s) => s.simMenuTab)
   const setOpen = useUiStore((s) => s.setSimMenuOpen)
   const ref = useRef(null)
-  // Pressing Simulate first asks which world to run in; picking one starts it.
-  const [picking, setPicking] = useState(false)
-  useOverlay('sim-menu', open || picking)
+  // Simulate starts at once; pressing it again stops. The arrow picks the test field.
+  const field = useFieldStore((s) => s.kind)
   useEffect(() => {
-    if (!open && !picking) return
-    const close = () => { setOpen(false); setPicking(false) }
+    const wait = setInterval(() => { if (showField()) clearInterval(wait) }, 200)
+    const sense = setInterval(senseFloorSensors, 20)
+    return () => { clearInterval(wait); clearInterval(sense) }
+  }, [])
+  useEffect(() => { if (simActive && open) setOpen(false) }, [simActive, open, setOpen])
+  useOverlay('sim-menu', open)
+  useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false)
     const off = (e) => { if (!ref.current?.contains(e.target)) close() }
     const esc = (e) => { if (e.key === 'Escape') close() }
     document.addEventListener('mousedown', off); window.addEventListener('keydown', esc)
     return () => { document.removeEventListener('mousedown', off); window.removeEventListener('keydown', esc) }
-  }, [open, picking, setOpen])
-  const onMain = () => {
-    if (simActive || preparing) { toggle(); return }
-    setOpen(false); setPicking((p) => !p)
-  }
-  const startIn = (id) => { setWorld(id); setPicking(false); toggle() }
+  }, [open, setOpen])
+  const onMain = () => { setOpen(false); toggle() }
   const primary = !simActive
   return (
-    <div className="relative flex" ref={ref}>
+    <div className="relative flex items-center" ref={ref}>
+      {simActive && field && <span className="field-chip">{FIELD_NAMES[field]}</span>}
       <button
         data-tour="simulate-header"
         onClick={onMain}
-        aria-expanded={!simActive ? picking : undefined}
         disabled={preparing}
         title={simActive ? 'Stop the simulation and go back to editing' : 'Run your robot with real physics'}
-        className={primary ? 'ui-btn ui-btn-primary' : 'ui-btn'}
+        className={primary ? 'ui-btn ui-btn-primary sim-split' : 'ui-btn'}
         style={{ minWidth: 112, fontWeight: 700, ...(simActive ? { borderColor: 'var(--trix-ink)', borderWidth: 2 } : null) }}
       >
-        {/* Simulate is the primary action, so it alone keeps the accent colour. */}
-        <TrixIcon glyph={simActive ? 'stop' : 'play'} shape="circle" size={18} flat mono={simActive}
-          selected={!simActive} color={simActive ? undefined : 'rgb(var(--a-600))'} />
+        {/* White on the orange primary button; follows the text colour while running. */}
+        <TrixIcon glyph={simActive ? 'stop' : 'play'} size={18} mono style={simActive ? undefined : { color: '#fff' }} />
         {preparing ? 'Starting…' : simActive ? 'Stop' : 'Simulate'}
       </button>
-      {picking && (
-        <div className="sim-menu sim-worlds" role="dialog" aria-label="Choose a world">
-          <div className="sim-worlds-title">Choose a world</div>
-          <div className="grid grid-cols-3 gap-2">
-            {WORLDS.map((w) => (
-              <button key={w.id} className="world-card" aria-pressed={currentWorldId() === w.id} title={w.blurb} onClick={() => startIn(w.id)}>
-                <svg viewBox="0 0 64 40" aria-hidden="true">{w.art}</svg>
-                <span>{w.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+      {!simActive && (
+        <button className="ui-btn ui-btn-primary sim-more" onClick={() => setOpen(!open)} disabled={preparing}
+          title="Choose a test field" aria-label="Choose a test field" aria-expanded={open}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" /></svg>
+        </button>
       )}
+      {open && !simActive && <FieldMenu />}
     </div>
   )
 }

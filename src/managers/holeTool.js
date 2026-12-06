@@ -29,7 +29,7 @@ export function holeTargetProblem(o) {
   const solid = o.type !== 'plane' && (o.type in SHAPE_COLORS || ['model', 'csg', 'text', 'gear', 'bolt', 'screw'].includes(o.type))
   if (!solid) return `Holes can be cut into shapes and models, not into ${o.name}.`
   if (o.locked) return `${o.name} is locked. Unlock it to cut a hole.`
-  if (useElectronicsStore.getState().attachments[o.id]) return `${o.name} is on a shaft. Take it off first.`
+  if (useElectronicsStore.getState().attachments[o.id]) return `${o.name} is on a shaft. Detach it first.`
   return null
 }
 

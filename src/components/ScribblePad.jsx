@@ -38,8 +38,8 @@ export default function ScribblePad({ onDone, onCancel }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-label="Draw a scribble shape">
-      <div className="rounded-xl p-3 w-[min(92vw,420px)]" style={{ background: 'rgb(var(--g-900))', color: 'rgb(var(--g-200))' }}>
+    <div className="fixed inset-0 z-[130] flex items-center justify-center sheet-dim" role="dialog" aria-modal="true" aria-label="Draw a scribble shape">
+      <div className="sheet p-4 w-[min(92vw,420px)]" style={{ background: 'rgb(var(--g-900))', color: 'rgb(var(--g-200))' }}>
         <div className="text-[13px] font-semibold mb-1">Scribble</div>
         <div className="text-[11px] mb-2" style={{ color: 'rgb(var(--g-400))' }}>Draw one outline. It closes by itself and becomes a solid you can resize, group and use as a hole.</div>
         <canvas ref={canvas} width={400} height={300}

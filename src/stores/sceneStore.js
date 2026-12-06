@@ -278,13 +278,13 @@ export const useSceneStore = create((set, get) => ({
   //  • solid + hole       → solid minus the hole
   //  • two holes          → union, result stays a hole
   // The originals are stored on the result so Ungroup can restore them.
-  groupSelected: () => {
+  groupSelected: (forceOp) => {
     const { selectedId, secondaryId, objects } = get()
     const a = objects.find((o) => o.id === selectedId)
     const b = objects.find((o) => o.id === secondaryId)
     if (!a || !b || a.id === b.id) return null
     const aHole = !!a.isHole, bHole = !!b.isHole
-    const op = aHole === bHole ? 'union' : (!aHole && bHole ? 'subtract' : 'subtractB')
+    const op = forceOp ? forceOp : aHole === bHole ? 'union' : (!aHole && bHole ? 'subtract' : 'subtractB')
     // Capture flat union members (def + world geometry) BEFORE running the CSG,
     // while both operands are still live meshes — only for a true union.
     const unionMembers = op === 'union' ? buildUnionMembers(a, b) : null

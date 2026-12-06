@@ -10,11 +10,11 @@ import { driveManager } from '../managers/DriveManager.js'
 import { ENVIRONMENTS } from '../managers/physics/EnvironmentConfig.js'
 import SimIssues, { SimModeBadge } from './SimIssues.jsx'
 import { PartSimControls, hasSimControls } from './PartControls.jsx'
-import Icon from './ui/Icon.jsx'
+import Icon from './ui/IconClassic.jsx'
 
 const LEGGED_SPEED = 8     // scene units/s
 const LEGGED_TURN  = 1.8   // rad/s
-const TITLE_H = 36         // px, the title row: all that shows when minimised
+const TITLE_H = 44         // px, the title row: all that shows when minimised
 const MIN_BELOW = 72       // dragging the top edge lower than this minimises
 const VIEW_LEFT = 56       // px of the 3D view that always stays visible
 
@@ -245,9 +245,9 @@ export default function DrivePanel() {
       </div>
 
       {/* Title bar */}
-      <div className="shrink-0 flex items-center gap-3 px-4 h-9" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
+      <div className="shrink-0 flex items-center gap-3 px-4 h-11" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
         <span className="flex items-center gap-2 text-[13px] font-semibold" style={{ color: 'rgb(var(--g-50))' }}>
-          <span className="w-2 h-2 rounded-full bg-green-500" aria-hidden="true" />
+          <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse" aria-hidden="true" />
           {isLeggedRobot ? 'Simulating: walking robot' : 'Simulating'}
         </span>
         {running && !isLeggedRobot && (
@@ -267,8 +267,7 @@ export default function DrivePanel() {
         <button
           data-tour="sim-exit"
           onClick={handleExit}
-          className="ui-btn"
-          style={{ height: 26 }}
+          className="sim-stop"
         >
           Stop simulation
         </button>
@@ -278,13 +277,13 @@ export default function DrivePanel() {
       <div className="sim-pane-body flex-1 min-h-0 flex-col overflow-y-auto" style={{ display: pane.minimized ? 'none' : 'flex' }}>
 
       {/* Physics status bar */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1 text-[11px]" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2 text-[12px]" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
         <div className="flex items-center gap-1.5">
           <span className="text-gray-500">Environment</span>
           <select
             value={environment}
             onChange={e => { setEnvironment(e.target.value); recordSnapshot('Environment') }}
-            className="bg-gray-800 text-gray-200 border border-gray-700/60 rounded px-1.5 py-0.5 text-[10px] focus:outline-none cursor-pointer"
+            className="bg-gray-800 text-gray-200 border border-gray-700/60 rounded-lg px-2 py-1 text-[12px] focus:outline-none cursor-pointer"
           >
             {Object.entries(ENVIRONMENTS).map(([key, env]) => (
               <option key={key} value={key}>{env.label}</option>
@@ -292,17 +291,17 @@ export default function DrivePanel() {
           </select>
         </div>
         <div className="flex items-center gap-1">
-          <span className="text-gray-500">g =</span>
-          <span className="text-orange-400 font-mono">{Math.abs(gravity).toFixed(2)} m/s²</span>
+          <span className="text-gray-500">Gravity</span>
+          <span className="text-gray-200">{Math.abs(gravity).toFixed(2)} m/s²</span>
         </div>
         <div className="flex items-center gap-1">
-          <span className="text-gray-500">ρ =</span>
-          <span className="text-blue-400 font-mono">{airDensity.toFixed(3)} kg/m³</span>
+          <span className="text-gray-500">Air</span>
+          <span className="text-gray-200">{airDensity.toFixed(3)} kg/m³</span>
         </div>
         {robotMass !== null && (
           <div className="flex items-center gap-1">
-            <span className="text-gray-500">mass</span>
-            <span className="text-cyan-400 font-mono">{robotMass.toFixed(3)} kg</span>
+            <span className="text-gray-500">Mass</span>
+            <span className="text-gray-200">{robotMass.toFixed(3)} kg</span>
           </div>
         )}
         {wind.speed > 0 && (
@@ -322,7 +321,7 @@ export default function DrivePanel() {
               <button onClick={() => setAutoSense(a => !a)}
                 title="Auto = sensors detect shapes you bring near them in the scene. Manual = set values by hand."
                 className={`px-2 py-1 rounded text-[10px] font-semibold transition-colors ${autoSense ? 'bg-cyan-700 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>
-                {autoSense ? '🎯 Auto (scene)' : '✋ Manual'}
+                {autoSense ? 'Auto (scene)' : 'Manual'}
               </button>
             </div>
           )}
@@ -334,7 +333,7 @@ export default function DrivePanel() {
           {hasOled && <OledScreen text={oledText} />}
           {hasBuzzer && (
             <div className="flex flex-col">
-              <div className="text-[9px] text-gray-500 mb-0.5">🔔 Buzzer</div>
+              <div className="text-[9px] text-gray-500 mb-0.5">Buzzer</div>
               <div className={`px-2 py-1 rounded text-[10px] font-mono ${buzzFreq > 0 ? 'bg-amber-700 text-white animate-pulse' : 'bg-gray-800 text-gray-500'}`}>
                 {buzzFreq > 0 ? `♪ ${Math.round(buzzFreq)} Hz` : 'silent'}
               </div>
@@ -342,7 +341,7 @@ export default function DrivePanel() {
           )}
           {hasSubo && (
             <div className="flex flex-col">
-              <div className="text-[9px] text-gray-500 mb-0.5">🟣 SUBO buttons</div>
+              <div className="text-[9px] text-gray-500 mb-0.5">SUBO buttons</div>
               <div className="flex gap-1.5">
                 {[['SUBO_BTN_L', 'L (GPIO1)'], ['SUBO_BTN_R', 'R (GPIO47)']].map(([key, label]) => (
                   <button
@@ -376,27 +375,27 @@ export default function DrivePanel() {
             <button
               onMouseDown={() => btnDown('fwd')}  onMouseUp={() => btnUp('fwd')}
               onMouseLeave={() => btnUp('fwd')}   onTouchStart={() => btnDown('fwd')} onTouchEnd={() => btnUp('fwd')}
-              className="flex items-center justify-center bg-gray-700 hover:bg-green-700 active:bg-green-600 rounded text-gray-100 text-[14px] select-none cursor-pointer transition-colors"
+              className="flex items-center justify-center bg-gray-700 hover:bg-orange-500 hover:text-white active:bg-orange-600 rounded-lg text-gray-100 text-[14px] select-none cursor-pointer transition-colors"
             >▲</button>
             <div />
             <button
               onMouseDown={() => btnDown('left')} onMouseUp={() => btnUp('left')}
               onMouseLeave={() => btnUp('left')}  onTouchStart={() => btnDown('left')} onTouchEnd={() => btnUp('left')}
               disabled={!canTurn} title={canTurn ? undefined : leggedCaps.reason}
-              className="flex items-center justify-center bg-gray-700 hover:bg-green-700 active:bg-green-600 disabled:opacity-30 disabled:hover:bg-gray-700 disabled:cursor-not-allowed rounded text-gray-100 text-[14px] select-none cursor-pointer transition-colors"
+              className="flex items-center justify-center bg-gray-700 hover:bg-orange-500 hover:text-white active:bg-orange-600 disabled:opacity-30 disabled:hover:bg-gray-700 disabled:cursor-not-allowed rounded-lg text-gray-100 text-[14px] select-none cursor-pointer transition-colors"
             >◄</button>
             <div className="flex items-center justify-center bg-gray-800/60 rounded text-[9px] text-gray-600">●</div>
             <button
               onMouseDown={() => btnDown('right')} onMouseUp={() => btnUp('right')}
               onMouseLeave={() => btnUp('right')}  onTouchStart={() => btnDown('right')} onTouchEnd={() => btnUp('right')}
               disabled={!canTurn} title={canTurn ? undefined : leggedCaps.reason}
-              className="flex items-center justify-center bg-gray-700 hover:bg-green-700 active:bg-green-600 disabled:opacity-30 disabled:hover:bg-gray-700 disabled:cursor-not-allowed rounded text-gray-100 text-[14px] select-none cursor-pointer transition-colors"
+              className="flex items-center justify-center bg-gray-700 hover:bg-orange-500 hover:text-white active:bg-orange-600 disabled:opacity-30 disabled:hover:bg-gray-700 disabled:cursor-not-allowed rounded-lg text-gray-100 text-[14px] select-none cursor-pointer transition-colors"
             >►</button>
             <div />
             <button
               onMouseDown={() => btnDown('back')} onMouseUp={() => btnUp('back')}
               onMouseLeave={() => btnUp('back')}  onTouchStart={() => btnDown('back')} onTouchEnd={() => btnUp('back')}
-              className="flex items-center justify-center bg-gray-700 hover:bg-green-700 active:bg-green-600 rounded text-gray-100 text-[14px] select-none cursor-pointer transition-colors"
+              className="flex items-center justify-center bg-gray-700 hover:bg-orange-500 hover:text-white active:bg-orange-600 rounded-lg text-gray-100 text-[14px] select-none cursor-pointer transition-colors"
             >▼</button>
             <div />
           </div>
@@ -404,7 +403,7 @@ export default function DrivePanel() {
           {/* Info / hints */}
           <div className="flex-1 min-w-0 space-y-1.5">
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-semibold text-green-400">
+              <span className="text-[12px] font-semibold text-gray-100">
                 {legCount > 0 ? `${legCount}-legged robot` : 'Legged robot'}
               </span>
               {gaitLabel && (
@@ -462,9 +461,9 @@ export default function DrivePanel() {
                 )}
               </div>
             ) : (
-              <div className="text-[10px] text-gray-500 space-y-0.5">
-                {!hasMotors && <div className="text-yellow-500/80">⚠ No motors — add motor_bo or motor_dc</div>}
-                {hasMotors && !hasConnections && <div className="text-yellow-500/80">⚠ Motors not wired to Arduino</div>}
+              <div className="space-y-1">
+                {!hasMotors && <div className="sim-note">No motors yet. Add one from Electronics.</div>}
+                {hasMotors && !hasConnections && <div className="sim-note">Motors are not wired to the board yet.</div>}
               </div>
             )}
           </div>
@@ -509,7 +508,7 @@ function RealtimeBadge() {
     <span className="text-[10px] font-semibold px-2 py-0.5 rounded border"
       style={{ color: '#fbbf24', borderColor: 'rgba(251,191,36,0.4)', background: 'rgba(251,191,36,0.08)' }}
       title="This computer can't run the simulation at full speed, so it runs in slow motion (the physics stays correct, just slower). Lower Settings → Performance → Profile, or choose Preview physics.">
-      🐢 Slow motion · {Math.round(rt * 100)}% of real time
+      Slow motion · {Math.round(rt * 100)}% of real time
     </span>
   )
 }
@@ -519,11 +518,11 @@ const SCENE_DRIVEN = new Set(['pir_sensor', 'bmp280', 'accelerometer', 'gyroscop
 
 // A 0–100 % slider for the comparator modules (flame / soil / rain / sound),
 // with the module's real output shown underneath so the polarity is clear.
-function LevelSlider({ icon, obj, value, def, label, accent, onChange, outputs }) {
+function LevelSlider({ obj, value, def, label, accent, onChange, outputs }) {
   const v = value ?? def
   return (
     <div className="flex flex-col">
-      <div className="text-[9px] text-gray-500 mb-0.5">{icon} {obj.name} · <span className="font-mono text-gray-300">{label} {v}%</span></div>
+      <div className="text-[9px] text-gray-500 mb-0.5">{obj.name} · <span className="font-mono text-gray-300">{label} {v}%</span></div>
       <input type="range" min="0" max="100" value={v} onChange={e => onChange(+e.target.value)} className={`w-36 ${accent}`} />
       <div className="text-[9px] font-mono text-gray-600">{outputs(v)}</div>
     </div>
@@ -556,7 +555,7 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
     const on = !!value
     return (
       <div className="flex flex-col">
-        <div className="text-[9px] text-gray-500 mb-0.5">🚶 {obj.name} · <span className="font-mono">OUT {on ? 'HIGH' : 'LOW'}</span></div>
+        <div className="text-[9px] text-gray-500 mb-0.5">{obj.name} · <span className="font-mono">OUT {on ? 'HIGH' : 'LOW'}</span></div>
         <Toggle auto={auto} on={on} onLabel="Motion detected" offLabel={auto ? 'No motion' : 'No motion (click)'} onClick={() => onChange(on ? 0 : 1)} />
       </div>
     )
@@ -565,7 +564,7 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
     const on = !!value
     return (
       <div className="flex flex-col">
-        <div className="text-[9px] text-gray-500 mb-0.5">👆 {obj.name} · <span className="font-mono">OUT {on ? 'HIGH' : 'LOW'}</span></div>
+        <div className="text-[9px] text-gray-500 mb-0.5">{obj.name} · <span className="font-mono">OUT {on ? 'HIGH' : 'LOW'}</span></div>
         <button onPointerDown={() => onChange(1)} onPointerUp={() => onChange(0)} onPointerLeave={() => on && onChange(0)}
           className={`px-2 py-1 rounded text-[10px] font-semibold transition-colors select-none ${on ? 'bg-green-700 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>
           {on ? 'Touching' : 'Hold to touch'}
@@ -577,25 +576,25 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
     const on = !!value
     return (
       <div className="flex flex-col">
-        <div className="text-[9px] text-gray-500 mb-0.5">🧲 {obj.name} · <span className="font-mono">OUT {on ? 'LOW' : 'HIGH'}</span></div>
+        <div className="text-[9px] text-gray-500 mb-0.5">{obj.name} · <span className="font-mono">OUT {on ? 'LOW' : 'HIGH'}</span></div>
         <Toggle on={on} onLabel="Magnet near" offLabel="No magnet" onClick={() => onChange(on ? 0 : 1)} />
       </div>
     )
   }
   if (obj.type === 'flame_sensor') return (
-    <LevelSlider icon="🔥" obj={obj} value={value} def={0} label="flame" accent="accent-orange-500" onChange={onChange}
+    <LevelSlider obj={obj} value={value} def={0} label="flame" accent="accent-orange-500" onChange={onChange}
       outputs={v => `DO ${v >= 50 ? 'LOW (flame)' : 'HIGH'} · AO ≈${Math.round(1015 - v * 9.6)}`} />
   )
   if (obj.type === 'soil_moisture') return (
-    <LevelSlider icon="🌱" obj={obj} value={value} def={30} label="moisture" accent="accent-green-500" onChange={onChange}
+    <LevelSlider obj={obj} value={value} def={30} label="moisture" accent="accent-green-500" onChange={onChange}
       outputs={v => `DO ${v >= 40 ? 'LOW (wet)' : 'HIGH (dry)'} · AO ≈${Math.round(1015 - v * 7.65)}`} />
   )
   if (obj.type === 'rain_sensor') return (
-    <LevelSlider icon="🌧" obj={obj} value={value} def={0} label="wet" accent="accent-sky-500" onChange={onChange}
+    <LevelSlider obj={obj} value={value} def={0} label="wet" accent="accent-sky-500" onChange={onChange}
       outputs={v => `DO ${v >= 30 ? 'LOW (rain)' : 'HIGH (dry)'} · AO ≈${Math.round(1018 - v * 8.2)}`} />
   )
   if (obj.type === 'sound_sensor') return (
-    <LevelSlider icon="🎤" obj={obj} value={value} def={10} label="sound" accent="accent-pink-500" onChange={onChange}
+    <LevelSlider obj={obj} value={value} def={10} label="sound" accent="accent-pink-500" onChange={onChange}
       outputs={v => `DO ${v >= 50 ? 'HIGH (loud)' : 'LOW'} · AO 512±${Math.round(v * 5)}`} />
   )
   if (obj.type === 'bmp280') {
@@ -603,7 +602,7 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
     const alt  = values[`${obj.id}:alt`] ?? 0
     return (
       <div className="flex flex-col gap-1">
-        <div className="text-[9px] text-gray-500 mb-0.5">🎈 {obj.name} · <span className="font-mono text-gray-300">{(1013.25 * Math.pow(1 - alt / 44330, 5.255)).toFixed(1)} hPa</span></div>
+        <div className="text-[9px] text-gray-500 mb-0.5">{obj.name} · <span className="font-mono text-gray-300">{(1013.25 * Math.pow(1 - alt / 44330, 5.255)).toFixed(1)} hPa</span></div>
         <label className="text-[9px] text-gray-500 flex items-center gap-1.5">
           <span className="w-8">Temp</span>
           <input type="range" min="-20" max="60" value={temp} onChange={e => setValue(`${obj.id}:temp`, +e.target.value)} className="w-28 accent-red-500" />
@@ -620,10 +619,9 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
   }
   if (obj.type === 'accelerometer' || obj.type === 'gyroscope') {
     const acc = obj.type === 'accelerometer'
-    const icon = acc ? '📐' : '🌀'
     if (auto) return (
       <div className="flex flex-col">
-        <div className="text-[9px] text-gray-500 mb-0.5" title="Auto: reads the part’s real tilt and movement in the scene">{icon} {obj.name} · scene motion</div>
+        <div className="text-[9px] text-gray-500 mb-0.5" title="Auto: reads the part’s real tilt and movement in the scene">{obj.name} · scene motion</div>
         <I2cLive id={obj.id} fmt={r => acc
           ? `a ${r.ax.toFixed(2)} ${r.ay.toFixed(2)} ${r.az.toFixed(2)} g`
           : `ω ${r.gx.toFixed(0)} ${r.gy.toFixed(0)} ${r.gz.toFixed(0)} °/s`} />
@@ -633,7 +631,7 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
       : [['gx', 'X', -250, 250, '°/s'], ['gy', 'Y', -250, 250, '°/s'], ['gz', 'Z', -250, 250, '°/s']]
     return (
       <div className="flex flex-col gap-1">
-        <div className="text-[9px] text-gray-500 mb-0.5">{icon} {obj.name}</div>
+        <div className="text-[9px] text-gray-500 mb-0.5">{obj.name}</div>
         {axes.map(([k, label, min, max, unit]) => {
           const v = values[`${obj.id}:${k}`] ?? 0
           return (
@@ -651,7 +649,7 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
     const raw = value ?? 512
     return (
       <div className="flex flex-col">
-        <div className="text-[9px] text-gray-500 mb-0.5">🔆 {obj.name} · <span className="text-yellow-300 font-mono">{raw}</span> <span className="text-gray-600">(0–1023)</span></div>
+        <div className="text-[9px] text-gray-500 mb-0.5">{obj.name} · <span className="text-yellow-300 font-mono">{raw}</span> <span className="text-gray-600">(0–1023)</span></div>
         <input type="range" min="0" max="1023" value={raw} onChange={e => onChange(+e.target.value)} className="w-36 accent-yellow-500" />
       </div>
     )
@@ -661,7 +659,7 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
     const hum  = values[`${obj.id}:hum`] ?? 50
     return (
       <div className="flex flex-col gap-1">
-        <div className="text-[9px] text-gray-500 mb-0.5">🌡 {obj.name}</div>
+        <div className="text-[9px] text-gray-500 mb-0.5">{obj.name}</div>
         <label className="text-[9px] text-gray-500 flex items-center gap-1.5">
           <span className="w-8">Temp</span>
           <input type="range" min="0" max="50" value={temp} onChange={e => onChange(+e.target.value)} className="w-28 accent-red-500" />
@@ -683,7 +681,7 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
     ]
     return (
       <div className="flex flex-col">
-        <div className="text-[9px] text-gray-500 mb-0.5">🎨 {obj.name} · <span className="font-mono" style={{ color: `rgb(${rgb.r},${rgb.g},${rgb.b})` }}>■</span></div>
+        <div className="text-[9px] text-gray-500 mb-0.5">{obj.name} · <span className="font-mono" style={{ color: `rgb(${rgb.r},${rgb.g},${rgb.b})` }}>■</span></div>
         <div className="flex gap-1 flex-wrap">
           {swatches.map(([name, r, g, b]) => (
             <button key={name} title={name} onClick={() => setValue(`${obj.id}:rgb`, { r, g, b })}
@@ -697,7 +695,7 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
     const on = !!value
     return (
       <div className="flex flex-col">
-        <div className="text-[9px] text-gray-500 mb-0.5">👁 {obj.name}</div>
+        <div className="text-[9px] text-gray-500 mb-0.5">{obj.name}</div>
         {auto ? (
           <div className={`px-2 py-1 rounded text-[10px] font-semibold ${on ? 'bg-green-700 text-white' : 'bg-gray-800 text-gray-500'}`}>
             {on ? 'Object detected' : 'Clear'}
@@ -715,7 +713,7 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
     const cm = value ?? 100
     return (
       <div className="flex flex-col">
-        <div className="text-[9px] text-gray-500 mb-0.5">📡 {obj.name} · <span className="text-teal-300 font-mono">{cm} cm</span></div>
+        <div className="text-[9px] text-gray-500 mb-0.5">{obj.name} · <span className="text-teal-300 font-mono">{cm} cm</span></div>
         {auto ? (
           <div className="px-2 py-1 rounded text-[10px] font-mono bg-gray-800 text-teal-300 min-w-[80px]">{cm >= 400 ? 'no echo' : `${cm} cm`}</div>
         ) : (
@@ -728,7 +726,7 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
     const g = value ?? 100
     return (
       <div className="flex flex-col">
-        <div className="text-[9px] text-gray-500 mb-0.5">💨 {obj.name} · <span className="text-orange-300 font-mono">{g}</span></div>
+        <div className="text-[9px] text-gray-500 mb-0.5">{obj.name} · <span className="text-orange-300 font-mono">{g}</span></div>
         <input type="range" min="0" max="1023" value={g} onChange={e => onChange(+e.target.value)} className="w-36 accent-orange-500" />
       </div>
     )
@@ -740,7 +738,7 @@ function SensorControl({ obj, value, values = {}, onChange, setValue, auto }) {
 function OledScreen({ text }) {
   return (
     <div className="flex flex-col">
-      <div className="text-[9px] text-gray-500 mb-0.5">📺 OLED</div>
+      <div className="text-[9px] text-gray-500 mb-0.5">OLED</div>
       <pre className="bg-black text-cyan-300 font-mono text-[9px] leading-tight rounded px-2 py-1 border border-cyan-900/60 min-w-[150px] min-h-[46px] max-h-[60px] whitespace-pre-wrap overflow-hidden">{text || ''}</pre>
     </div>
   )

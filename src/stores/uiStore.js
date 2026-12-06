@@ -35,7 +35,7 @@ export const useUiStore = create((set, get) => ({
   activePanel: 'library',   // open on the shape picker (Tinkercad); selecting shows the inspector
   sidebarCollapsed: false,
   statusMessage: 'Ready',
-  transformMode: 'handles',   // Tinkercad handles; W/E/R switch to the move/rotate/scale gizmo
+  transformMode: 'translate',   // Move / Turn / Size ('handles') in the top bar
   showProjectDialog: false,
 
   // Snap-to-grid: 0 = free (off). Value is grid step in scene units; rotation in degrees.
@@ -91,12 +91,25 @@ export const useUiStore = create((set, get) => ({
     set({ activePanel: panel === 'wiring' ? 'workbench' : panel, panelOpen: true })
   },
   inspectorMore: false,
+  // The detailed settings card, opened with the top bar's ⋯ button.
+  cardOpen: false,
+  // Picking the spot that goes on a servo shaft: { motorId, partId, hit } or null.
+  shaftPick: null,
+  setShaftPick: (v) => set({ shaftPick: v }),
+  setCardOpen: (v) => set({ cardOpen: v }),
   simMenuOpen: false,
   simMenuTab: 'controls',
   setSimMenuOpen: (v, tab) => set({ simMenuOpen: v, ...(tab ? { simMenuTab: tab } : {}) }),
   inspectorJoints: false,
   setInspectorMore: (v) => set({ inspectorMore: v, ...(v ? {} : { inspectorJoints: false }) }),
   panelOpen: true,
+  // The right icon rail can be tucked away, leaving a small floating pill.
+  railHidden: false,
+  setRailHidden: (v) => set({ railHidden: v }),
+  // Tab: clear the right side completely, and bring it back as it was.
+  toggleClean: () => set((s) => (s.railHidden
+    ? { railHidden: false, panelOpen: s.panelBeforeClean ?? true }
+    : { railHidden: true, panelBeforeClean: s.panelOpen, panelOpen: false })),
   setPanelOpen: (v) => set({ panelOpen: v }),
 
   // Floating Quick Tools: position (px from the viewport's top-left) + minimized.
@@ -139,7 +152,7 @@ export const useUiStore = create((set, get) => ({
   setStatusMessage: (msg) => set({ statusMessage: msg }),
   setTransformMode: (mode) => set({ transformMode: mode }),
   // Adding a part leaves Move / Rotate / Scale and goes back to Select.
-  resetTransformMode: () => set({ transformMode: 'handles' }),
+  resetTransformMode: () => set({ transformMode: 'translate' }),
   setShowProjectDialog: (v) => set({ showProjectDialog: v }),
   setSurfaceTool: (v) => set({ surfaceToolActive: v, ...(v ? { holeToolActive: false } : {}) }),
   // One tool at a time: opening the hole tool closes the others, and vice versa.

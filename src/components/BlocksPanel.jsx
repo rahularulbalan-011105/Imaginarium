@@ -1,6 +1,6 @@
-import Icon from './ui/Icon.jsx'
+import Icon from './ui/IconClassic.jsx'
 import { getTrixTheme } from '../blockly/trixTheme.js'
-import TrixIcon from './ui/TrixIcon.jsx'
+import TrixIcon from './ui/TrixTile.jsx'
 import { useEffect, useRef, useState } from 'react'
 import * as Blockly from 'blockly'
 import { useElectronicsStore, isHandWrittenCode } from '../stores/electronicsStore.js'

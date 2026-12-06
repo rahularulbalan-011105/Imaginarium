@@ -1,6 +1,5 @@
 // Direct manipulation on the workplane (Tinkercad style):
-//   • left-drag a part  → slide it (and everything selected with it) on the grid
-//   • Shift+left-drag on empty space → rubber-band box; parts it touches get selected
+//   • left-drag a part  → slide it on the grid
 // Camera: left-drag on empty space (or right-drag anywhere) orbits, middle-drag
 // (or Shift+right-drag) pans, wheel zooms; Alt+left-drag orbits even over a part.
 import * as THREE from 'three'
@@ -12,7 +11,7 @@ import { sceneManager } from './SceneManager.js'
 import { objectManager } from './ObjectManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
 import { alignmentManager } from './AlignmentManager.js'
-import { restEnabled, carriedBy, otherBoxes, restOnSurface, stickAfterDrop } from './attach.js'
+import { restEnabled, carriedBy, otherBoxes, restOnSurface, stickAfterDrop, isElectronicPart, penetrates, visibleBox } from './attach.js'
 
 export const DRAG_THRESHOLD_PX = 4
 
@@ -21,7 +20,7 @@ export const DRAG_THRESHOLD_PX = 4
 export function applyMouseMapping(e, leftOrbits = false) {
   const oc = sceneManager.orbitControls
   if (!oc) return
-  oc.mouseButtons.LEFT = e.altKey || (leftOrbits && !e.shiftKey && !e.ctrlKey && !e.metaKey)
+  oc.mouseButtons.LEFT = e.altKey || (leftOrbits && !e.ctrlKey && !e.metaKey)
     ? THREE.MOUSE.ROTATE : -1                                     // -1 = OrbitControls ignores the button
   oc.mouseButtons.MIDDLE = THREE.MOUSE.PAN
   oc.mouseButtons.RIGHT = e.shiftKey ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE
@@ -116,7 +115,10 @@ export function beginSlide(e, bounds, hitId) {
   const carried = new Set(); for (const r of ids) for (const c of carriedBy(r)) carried.add(c)
   // Alignment guides follow one part: the one under the cursor (or its assembly).
   const lead = ids.includes(bondRoot(hitId)) ? bondRoot(hitId) : ids[0]
-  drag = { ids, lead, plane, from, starts: new Map(ids.map((id) => [id, { ...byId.get(id).position }])), others: otherBoxes(carried) }
+  // Electronics and wheels ride on top of things; plain shapes slide into each
+  // other, so they can be cut or merged.
+  const climbs = [...carried].some((c) => { const o = byId.get(c); return isElectronicPart(o) || o?.type === 'wheel' || o?.type === 'caster' })
+  drag = { ids, lead, climbs, plane, from, starts: new Map(ids.map((id) => [id, { ...byId.get(id).position }])), others: otherBoxes(carried) }
   const leadMesh = objectManager.getMesh(lead)
   if (leadMesh && useUiStore.getState().smartGuides) {
     const rest = s.objects.filter((o) => !carried.has(o.id) && o.type !== 'plane')
@@ -145,7 +147,7 @@ export function updateSlide(e, bounds) {
     propagateFrom(id)
   }
   // The part rides up onto (or down off) whatever is under it.
-  const rest = () => { if (restEnabled()) { restOnSurface(drag.ids, drag.others); for (const id of drag.ids) propagateFrom(id) } }
+  const rest = () => { if (drag.climbs && restEnabled()) { restOnSurface(drag.ids, drag.others); for (const id of drag.ids) propagateFrom(id) } }
   rest()
   if (alignToOthers(e)) rest()
   sceneManager.requestRender?.(200)
@@ -179,8 +181,12 @@ export function endSlide() {
     const a = drag.starts.get(id), b = useSceneStore.getState().objects.find((o) => o.id === id)?.position
     return b && (a.x !== b.x || a.y !== b.y || a.z !== b.z)
   })
-  const ids = drag.ids
+  const { ids, climbs, others } = drag
   drag = null
+  // A plain shape dropped clear of everything settles back down.
+  if (moved && !climbs && restEnabled() && ids.length === 1 && !penetrates(visibleBox(ids), others)) {
+    restOnSurface(ids, others); propagateFrom(ids[0])
+  }
   alignmentManager.endDrag()
   if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = true
   if (moved) {

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import * as THREE from 'three'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useHistory } from '../hooks/useHistory.js'
@@ -7,6 +8,24 @@ import { sliceByScreenPolyline } from '../utils/sliceTool.js'
 import { loadCSG } from '../utils/csgLib.js'
 import { showAttachToast } from '../managers/attach.js'
 import { bendHandle, bendTo, svgPath, samplePath } from '../utils/slicePath.js'
+
+// Ease the two pieces apart, square to the cut line, so the cut shows. Neither
+// piece is pushed down into the floor.
+const CUT_GAP = 0.3
+export function openGap(a, b, screenPts, camera) {
+  const first = screenPts[0], last = screenPts[screenPts.length - 1]
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0)
+  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1)
+  const view = camera.getWorldDirection(new THREE.Vector3())
+  const along = right.multiplyScalar(last.x - first.x).addScaledVector(up, first.y - last.y)   // screen y points down
+  const n = new THREE.Vector3().crossVectors(view, along).normalize()
+  if (n.lengthSq() < 0.5) return
+  if (n.dot(new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z)) < 0) n.negate()   // n points from A to B
+  const half = n.multiplyScalar(CUT_GAP / 2)
+  const lift = Math.abs(half.y)
+  a.x -= half.x; a.y += lift - half.y; a.z -= half.z
+  b.x += half.x; b.y += lift + half.y; b.z += half.z
+}
 
 // On-canvas editable cut line for the Slice tool.
 //  • click empty space → add a point (the line continues from the last point)
@@ -74,6 +93,7 @@ export default function SlicePolylineOverlay({ containerRef }) {
       const name = base?.name ?? 'Piece'
       // Pieces stay what the source was: a sliced hole is still two holes.
       const keep = { isHole: !!base?.isHole, material: base?.material ?? 'standard' }
+      openGap(res.pieceA.position, res.pieceB.position, screenPts, sceneManager.camera)
       for (const [suffix, piece] of [['A', res.pieceA], ['B', res.pieceB]]) {
         const made = addCSGObject(`${name}_${suffix}`, piece.geometryJSON, piece.color, piece.position)
         useSceneStore.getState().updateObject(made.id, keep)
@@ -100,7 +120,7 @@ export default function SlicePolylineOverlay({ containerRef }) {
         onPointerLeave={onUp}
       >
         {pts.length > 1 && (
-          <path d={path} fill="none" stroke="#ef4444" strokeWidth="2.5" strokeDasharray="7 4" />
+          <path d={path} fill="none" stroke="#f97316" strokeWidth="2.5" strokeDasharray="7 4" />
         )}
         {pts.slice(0, -1).map((p, i) => {
           const h = bendHandle(p, pts[i + 1])
@@ -108,7 +128,7 @@ export default function SlicePolylineOverlay({ containerRef }) {
             <rect
               key={`bend-${i}`}
               x={h.x - 5} y={h.y - 5} width="10" height="10" transform={`rotate(45 ${h.x} ${h.y})`}
-              fill={p.bend ? '#ef4444' : '#ffffff'} stroke="#ef4444" strokeWidth="2"
+              fill={p.bend ? '#f97316' : '#ffffff'} stroke="#f97316" strokeWidth="2"
               style={{ cursor: 'move' }}
               onPointerDown={startDrag(i, true)}
               onDoubleClick={onStraighten(i)}
@@ -121,7 +141,7 @@ export default function SlicePolylineOverlay({ containerRef }) {
           <circle
             key={i}
             cx={p.x} cy={p.y} r="7"
-            fill="#ffffff" stroke="#ef4444" strokeWidth="2.5"
+            fill="#ffffff" stroke="#f97316" strokeWidth="2.5"
             style={{ cursor: 'grab' }}
             onPointerDown={startDrag(i, false)}
             onDoubleClick={onPtDelete(i)}
@@ -130,17 +150,17 @@ export default function SlicePolylineOverlay({ containerRef }) {
       </svg>
 
       {/* Controls — same bottom-centre toast as the other tool modes */}
-      <div className="absolute bottom-10 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 pl-4 pr-1.5 py-1.5 rounded-lg text-[12px] text-white"
-        style={{ background: 'rgba(31,41,55,0.94)', boxShadow: '0 6px 20px rgba(0,0,0,0.18)' }}>
-        <span>Click to draw the cut line. Drag a diamond to curve it; drag a dot to move it, double-click to remove.</span>
-        <button onClick={apply}    className="h-7 px-3 rounded-md font-semibold bg-orange-500 hover:bg-orange-600 text-white">Slice</button>
-        <button onClick={clearAll} className="h-7 px-3 rounded-md font-semibold bg-white/10 hover:bg-white/20">Clear</button>
-        <button onClick={exit}     className="h-7 px-3 rounded-md font-semibold bg-white/10 hover:bg-white/20">Done</button>
+      <div className="hud absolute bottom-10 left-1/2 -translate-x-1/2 z-20 w-max max-w-[92%]"
+        >
+        <span>Click to draw the cut line, then press Slice.</span>
+        <button onClick={apply}    className="hud-btn hud-btn-primary">Slice</button>
+        <button onClick={clearAll} className="hud-btn">Clear</button>
+        <button onClick={exit}     className="hud-btn">Cancel</button>
       </div>
 
       {err && (
-        <div className="absolute bottom-[88px] left-1/2 -translate-x-1/2 z-20 px-3 py-1.5 rounded-lg text-[12px] text-white pointer-events-none"
-          style={{ background: '#b91c1c' }}>
+        <div className="hud hud-error absolute bottom-[96px] left-1/2 -translate-x-1/2 z-20 pointer-events-none w-max max-w-[92%]"
+          >
           {err}
         </div>
       )}

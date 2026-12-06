@@ -39,10 +39,10 @@ export default function WelcomeOverlay() {
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/40" onClick={close} />
+      <div className="sheet-dim absolute inset-0" onClick={close} />
 
       <div role="dialog" aria-modal="true" aria-label="Start a project"
-        className="relative w-full max-w-[920px] max-h-[90vh] flex flex-col rounded-xl overflow-hidden"
+        className="relative w-full max-w-[920px] max-h-[90vh] flex flex-col sheet overflow-hidden"
         style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))', boxShadow: '0 24px 60px rgb(0 0 0 / 0.25)' }}>
 
         <div className="flex items-center h-14 pl-6 pr-3 shrink-0" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
@@ -56,13 +56,13 @@ export default function WelcomeOverlay() {
           {/* Left: ways to start */}
           <div className="p-5 flex flex-col gap-3" style={{ borderRight: '1px solid rgb(var(--g-700))' }}>
             <button onClick={() => { close(); startCoach() }}
-              className="text-left rounded-lg p-4 transition-colors hover:brightness-105"
+              className="text-left rounded-2xl p-4 transition-colors hover:brightness-105"
               style={{ background: 'rgb(var(--a-600))', color: '#fff' }}>
               <div className="text-[14px] font-semibold">Build my first robot</div>
               <div className="text-[12px] mt-1 opacity-90 leading-snug">Step-by-step: make a robot car, wire it, code it and drive it.</div>
             </button>
             <button onClick={close}
-              className="text-left rounded-lg p-4 transition-colors"
+              className="text-left rounded-2xl p-4 transition-colors"
               style={{ border: '1px solid rgb(var(--g-600))' }}
               onMouseEnter={(e) => (e.currentTarget.style.background = 'rgb(var(--g-800))')}
               onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}>
@@ -83,7 +83,7 @@ export default function WelcomeOverlay() {
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
               {PRESETS.map((p) => (
                 <button key={p.file} onClick={() => pick(p)} disabled={busy !== null}
-                  className="group text-left rounded-lg overflow-hidden transition-colors disabled:opacity-60"
+                  className="group text-left rounded-2xl overflow-hidden transition-colors disabled:opacity-60"
                   style={{ border: '1px solid rgb(var(--g-700))' }}
                   onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'rgb(var(--a-600))')}
                   onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'rgb(var(--g-700))')}>

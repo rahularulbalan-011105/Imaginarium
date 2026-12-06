@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import Icon from './ui/Icon.jsx'
+import Icon from './ui/IconClassic.jsx'
 import { askConfirm } from './ui/dialog.jsx'
 import { useCodeLibraryStore } from '../stores/codeLibraryStore.js'
 import { openInEditor } from '../managers/codeLibraryActions.js'

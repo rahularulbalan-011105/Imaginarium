@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { useSimToggle } from '../managers/simControl.js'
 import { recordSnapshot } from '../managers/history/editorDispatch.js'
 import { usePhysicsStore } from '../stores/physicsStore.js'
-import Icon from './ui/Icon.jsx'
+import Icon from './ui/IconClassic.jsx'
 import { useSceneStore } from '../stores/sceneStore.js'
 // Lazy: the ESP32 section is only mounted when the scene actually has a board.
 const Esp32Panel = lazy(() => import('./Esp32Panel.jsx'))

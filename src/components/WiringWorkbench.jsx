@@ -4,8 +4,8 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 import ConnectionMenu from './ConnectionMenu.jsx'
-import Icon from './ui/Icon.jsx'
-import TrixIcon from './ui/TrixIcon.jsx'
+import Icon from './ui/IconClassic.jsx'
+import TrixIcon from './ui/TrixTile.jsx'
 import { objectManager } from '../managers/ObjectManager.js'
 import { ELEC_TYPES, PIN_DEFS, pinRole, wireStyle, isDuplicate, friendlyPin, ROLE_COLORS, ROLE_LABEL, SIGNAL_COLORS } from '../utils/wiring.js'
 import { ESP32_PINS } from '../utils/esp32Board.js'
@@ -22,7 +22,7 @@ import { pinsOf, PART_CATEGORIES } from '../parts/definePart.js'
 // bend handles drag. Bends live on the connection as `points` (world coords).
 // Reads/writes the single electronicsStore.connections list — the same wires as
 // Pick a Pin and the 3D view. Right-click a wire → Edit / Reconnect / Delete.
-// Lives in the main workspace (CenterWorkspace) when Build → Wiring → Workbench.
+// Lives in the main workspace (CenterWorkspace) when Electronics → Wiring → Workbench.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const ROLE_DOT = { power: ROLE_COLORS.power, gnd: ROLE_COLORS.gnd, signal: '#f97316' }
@@ -818,7 +818,7 @@ export default function WiringWorkbench({ onClose, embedded = false }) {
         {/* Empty state */}
         {comps.length === 0 && (
           <div className="absolute inset-0 flex items-center justify-center text-sm pointer-events-none" style={{ color: INK.hint }}>
-            Add electronics (Arduino, motors, sensors…) from Build → Electronics to wire them here.
+            Add electronics (Arduino, motors, sensors…) from Electronics to wire them here.
           </div>
         )}
 
