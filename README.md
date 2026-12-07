@@ -35,6 +35,14 @@ Other commands: `npm test` (tests), `npm run build` (production build into `dist
 - Wires are straight runs with rounded bends. Click empty space while drawing to add a bend.
 - Drag a wire to add a bend, drag a bend to move it, double-click it to remove it, or press **Straighten**.
 - Pins pull the wire end in when you get close.
+- Works like Tinkercad Circuits:
+  - pins stay hidden until you point at one, then show a red outline and the pin name;
+  - double-click a wire to add a bend;
+  - drag a selected wire's end onto another pin to move it;
+  - number keys 0–9 recolour the selected wire (resistor colour code);
+  - Delete removes the selected wire.
+- Wires show only in the Wiring view, never in the 3D workspace.
+- The Wiring view is a 3D bench: the real 3D parts (boards lie flat, motors and servos as they are) with 3D jumper wires. Right-drag turns it, scroll zooms, Fit shows everything.
 
 ### Simulation
 - **Simulate** starts at once. The three-world "Choose a world" pop-up is gone.
@@ -71,7 +79,3 @@ Other commands: `npm test` (tests), `npm run build` (production build into `dist
 | `src/utils/fields.js`, `src/utils/fieldMesh.js` | Field layouts and 3D meshes |
 
 Removed: `src/components/EditBar.jsx` and `src/components/ViewportToolbox.jsx`, replaced by the new tool grid.
-
-## Battle weapons
-
-The 15 weapon projects are under Design > Library > Battle weapons. See [docs/BATTLE-WEAPONS.md](docs/BATTLE-WEAPONS.md).

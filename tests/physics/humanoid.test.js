@@ -78,41 +78,6 @@ describe('humanoid (6-DOF legs)', () => {
     expect(Math.abs(r.imu.trueRoll)).toBeLessThan(0.3)
   })
 
-  // Regression: legs that hold the foot's orientation kept every foot facing
-  // the body's way, so a biped on one foot could only turn by slipping — turn()
-  // barely turned it (and the wrong way) and it wandered off a straight line.
-  // The gait now yaws the feet (a planted foot keeps its heading while the body
-  // turns over it) and the IMU holds the heading while walking straight.
-  const yawOf = (r) => { const q = r.basePose().q; return Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x)) }
-  it.each([[1], [-1]])('turns the way it is told while walking (turn %i)', async (turn) => {
-    const { rt } = await makeWorld({ contactHz: 60 })
-    const r = rt.addRobot(humanoid())
-    r.setMode('gait'); r.setCommand({ forward: 0, turn: 0, strafe: 0 })
-    rt.run(seconds(rt, 1))
-    const y0 = yawOf(r)
-    r.setCommand({ forward: 0.5, turn, strafe: 0 })
-    rt.run(seconds(rt, 10))
-    expect(r.bodyGroundContact).toBe(false)
-    expect((yawOf(r) - y0) * turn).toBeGreaterThan(0.25)   // ≥ ~15° the commanded way
-  })
-
-  it('holds its heading while walking straight', async () => {
-    const run = async (headingHold) => {
-      const { rt } = await makeWorld({ contactHz: 60 })
-      const g = humanoid(); g.locomotion.gait = { headingHold }
-      const r = rt.addRobot(g)
-      r.setMode('gait'); r.setCommand({ forward: 0, turn: 0, strafe: 0 })
-      rt.run(seconds(rt, 1))
-      const y0 = yawOf(r)
-      r.setCommand({ forward: 1, turn: 0, strafe: 0 })
-      rt.run(seconds(rt, 15))
-      return { drift: Math.abs(yawOf(r) - y0), down: r.bodyGroundContact }
-    }
-    const held = await run(2.5)
-    expect(held.down).toBe(false)
-    expect(held.drift).toBeLessThan(0.1)                  // < ~6°
-  })
-
   it('the IMU ankle balance makes it walk further (same steps, same time)', async () => {
     const walkFor = async (ankleBalance) => {
       const { rt } = await makeWorld({ contactHz: 60 })

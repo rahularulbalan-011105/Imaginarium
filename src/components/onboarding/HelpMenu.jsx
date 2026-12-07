@@ -16,7 +16,6 @@ export default function HelpMenu() {
   const startTour      = useOnboardingStore((s) => s.startTour)
   const openShortcuts  = useOnboardingStore((s) => s.openShortcuts)
   const startCoach     = useOnboardingStore((s) => s.startCoach)
-  const openGuide      = useOnboardingStore((s) => s.openGuide)
 
   useEffect(() => {
     if (!open) return
@@ -59,7 +58,6 @@ export default function HelpMenu() {
           <div className="learn-title">Learn</div>
           {/* Hands-on first: learning by doing in the real workspace beats a tour. */}
           <Item glyph="wheelAttach" label="Build your first robot" sub="A step-by-step lesson" onClick={startCoach} />
-          <Item glyph="layers" label="Beginner guide" sub="How it works, in plain words" onClick={openGuide} />
           <Item glyph="eye" label="Take the tour" sub="What each part of the screen does" dataTour="menu-tour" onClick={startTour} />
           <Item glyph="sliders" label="Shortcuts" sub="Keys and mouse" onClick={openShortcuts} />
           <button className="learn-discord" onClick={() => window.open('https://discord.gg/QzEJ4Vrgn', '_blank', 'noopener,noreferrer')}>

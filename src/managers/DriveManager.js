@@ -349,21 +349,6 @@ class DriveManager {
       const xSpread = Math.max(...xs) - Math.min(...xs)
       const zSpread = Math.max(...zs) - Math.min(...zs)
 
-      // Preferred: the same frame the physics engine uses — wheels roll at right
-      // angles to their motor shafts, the distance sensor marks the front, and
-      // left/right are the robot's own sides. (The wheelbase-shape rule below
-      // put "forward" along the axles of a robot wider than it is long: a
-      // mecanum rover crabbed sideways with its sensor looking at nothing.)
-      const frame = this._wheelFrame(motors, motorWorldPos)
-      if (frame) {
-        this._leftIds = frame.leftIds
-        this._rightIds = frame.rightIds
-        pivotX = frame.pivotX; pivotZ = frame.pivotZ
-        this.wheelbase = frame.wheelbase
-        this._yawOffset = Math.atan2(frame.f.x, frame.f.z)   // heading (sin, cos) = forward
-        this._drive.wheelbase = this.wheelbase
-      } else {
-
       // Split left/right along the SHORTER axis (a vehicle's track is narrower
       // than its wheelbase), so "forward" runs along the LONGER axis — the way
       // the chassis actually points. Splitting along the longer axis (the old
@@ -402,7 +387,6 @@ class DriveManager {
 
         // Tell the motor model the real axle width
         this._drive.wheelbase = this.wheelbase
-      }
       }
     } else {
       this.wheelbase  = 3.0
@@ -638,15 +622,11 @@ class DriveManager {
     // matrix and displace every mesh by (pivotX, 0, pivotZ).
     this.rootGroup.updateMatrixWorld(true)
 
-    // Every part's pose before the run: Stop puts the robot back where it was
-    // designed (like the articulated and free-fall paths), not where it drove to.
-    this._startPoses = new Map()
     for (const obj of topLevel) {
       const mesh = this.objectMgr.getMesh(obj.id)
       if (!mesh || mesh.parent !== this.scene) continue
       mesh.updateMatrixWorld(true)
       const wm = mesh.matrixWorld.clone()
-      this._startPoses.set(obj.id, wm.clone())
       mesh.removeFromParent()
       this.rootGroup.add(mesh)
       const localMat = new THREE.Matrix4()
@@ -927,55 +907,6 @@ class DriveManager {
     return toOffset(ax * sign, az * sign)
   }
 
-  /**
-   * The drive frame of a wheeled robot, chosen like the physics engine does
-   * (forwardAxis.js / ArticulatedRobot._motorForwardSigns): a wheel rolls at
-   * right angles to its motor shaft, so the shafts give the side axis; the
-   * distance sensor picks the front (else the author's Forward axis, else the
-   * camera). Left = the robot's own left (up × forward), so a faster right
-   * side turns it left, as on the real robot.
-   * @returns {{ f:{x,z}, leftIds, rightIds, pivotX, pivotZ, wheelbase } | null}
-   *          null when the shafts give no clue (then the wheelbase-shape rule).
-   */
-  _wheelFrame(motors, motorWorldPos) {
-    const q = new THREE.Quaternion(), axles = []
-    for (const o of motors) {
-      const m = this.objectMgr.getMesh(o.id)
-      if (!m) return null
-      m.updateMatrixWorld(true); m.getWorldQuaternion(q)
-      const n = m.userData?.rotorAxis ?? 'y'
-      const a = new THREE.Vector3(n === 'x' ? 1 : 0, n === 'y' ? 1 : 0, n === 'z' ? 1 : 0).applyQuaternion(q)
-      if (Math.hypot(a.x, a.z) < 0.7) return null           // a vertical shaft can't drive a wheel along the ground
-      axles.push({ type: 'revolute', axis: { x: a.x, y: a.y, z: a.z } })
-    }
-    const cx = motorWorldPos.reduce((s, m) => s + m.x, 0) / motorWorldPos.length
-    const cz = motorWorldPos.reduce((s, m) => s + m.z, 0) / motorWorldPos.length
-    let f = inferForward(axles, { x: cx, z: cz }, this._eyePositions(), this._viewDir())
-    if (!f) return null
-    // The author's Forward axis wins when the wheels can roll that way.
-    const cfgObj = useSceneStore.getState().objects.find(o => o.physics?.robot?.forward)
-    if (cfgObj) {
-      const v = resolveRobotConfig(cfgObj).forwardVector
-      const d = v.x * f.x + v.z * f.z
-      if (Math.abs(d) > 0.7) f = { x: f.x * Math.sign(d), y: 0, z: f.z * Math.sign(d) }
-    }
-    const lx = f.z, lz = -f.x                                 // up × forward = the robot's left
-    const side = (m) => (m.x - cx) * lx + (m.z - cz) * lz
-    const leftIds = motorWorldPos.filter(m => side(m) > 1e-3).map(m => m.id)
-    const rightIds = motorWorldPos.filter(m => side(m) < -1e-3).map(m => m.id)
-    if (!leftIds.length || !rightIds.length) return null
-    const cen = (ids) => {
-      const ps = motorWorldPos.filter(m => ids.includes(m.id))
-      return { x: ps.reduce((s, m) => s + m.x, 0) / ps.length, z: ps.reduce((s, m) => s + m.z, 0) / ps.length }
-    }
-    const L = cen(leftIds), R = cen(rightIds)
-    return {
-      f, leftIds, rightIds,
-      pivotX: (L.x + R.x) / 2, pivotZ: (L.z + R.z) / 2,
-      wheelbase: Math.max(0.5, Math.abs((L.x - R.x) * lx + (L.z - R.z) * lz)),
-    }
-  }
-
   /** World XZ positions of the robot's distance sensors ("eyes"). */
   _eyePositions() {
     const standalone = new Set(useSceneStore.getState().standaloneIds)
@@ -1112,8 +1043,7 @@ class DriveManager {
       const p = new THREE.Vector3()
       const q = new THREE.Quaternion()
       const s = new THREE.Vector3()
-      const start = id ? this._startPoses?.get(id) : null
-      ;(start ?? mesh.matrixWorld).decompose(p, q, s)
+      mesh.matrixWorld.decompose(p, q, s)
       this.rootGroup.remove(mesh)
       this.scene.add(mesh)
       mesh.position.copy(p); mesh.quaternion.copy(q); mesh.scale.copy(s)
@@ -1127,7 +1057,6 @@ class DriveManager {
     }
     this.scene.remove(this.rootGroup)
     this.rootGroup  = null
-    this._startPoses = null
     this._leftIds   = []
     this._rightIds  = []
     this._lastTime  = null
@@ -1676,12 +1605,7 @@ class DriveManager {
       const bb = g.boundingBox
       if (!bb || !isFinite(bb.min.y)) return
       let mnY = Infinity, mxY = -Infinity
-      // A part spinning on a motor shaft (a wheel): its box corners swing as it
-      // turns and poke ~40 % of the radius below the tyre at 45°, so the robot
-      // bounced up and down while driving. Use the spin-proof bound instead.
-      const sb = this._spinBound(o)
-      if (sb) { mnY = sb.min; mxY = sb.max }
-      else for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 8; i++) {
         v.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(o.matrixWorld)
         if (v.y < mnY) mnY = v.y
         if (v.y > mxY) mxY = v.y
@@ -1702,43 +1626,6 @@ class DriveManager {
       if (m.mnY < minY) minY = m.mnY
     }
     return isFinite(minY) ? minY : gMin   // all filtered → fall back to raw min
-  }
-
-  /**
-   * World-Y extent of a mesh that spins on a motor shaft, the same at every
-   * shaft angle: the shaft line ± the mesh's largest distance from it
-   * (measured once from its vertices, in the shaft's frame — which the spin
-   * doesn't change). Null when the mesh isn't on a spinning shaft.
-   */
-  _spinBound(o) {
-    let G = null
-    for (let n = o.parent; n && n !== this.rootGroup; n = n.parent) {
-      if (n.parent?.userData?.rotorGroup === n) { G = n; break }
-    }
-    if (!G) return null
-    const axisName = G.parent.userData.rotorAxis ?? 'y'
-    const k = new THREE.Vector3(axisName === 'x' ? 1 : 0, axisName === 'y' ? 1 : 0, axisName === 'z' ? 1 : 0)
-    let c = o.userData.__spinBound
-    if (!c || c.g !== G || c.geo !== o.geometry || c.m !== o.matrix.elements.join()) {
-      const pos = o.geometry.attributes?.position
-      if (!pos) return null
-      const M = new THREE.Matrix4().copy(G.matrixWorld).invert().multiply(o.matrixWorld)   // mesh → shaft frame
-      const p = new THREE.Vector3()
-      let tMin = Infinity, tMax = -Infinity, rMax = 0
-      for (let i = 0; i < pos.count; i++) {
-        p.fromBufferAttribute(pos, i).applyMatrix4(M)
-        const t = p.dot(k)
-        tMin = Math.min(tMin, t); tMax = Math.max(tMax, t)
-        rMax = Math.max(rMax, Math.sqrt(Math.max(0, p.lengthSq() - t * t)))
-      }
-      c = o.userData.__spinBound = { g: G, geo: o.geometry, m: o.matrix.elements.join(), tMin, tMax, rMax }
-    }
-    const a = G.localToWorld(k.clone().multiplyScalar(c.tMin))
-    const b = G.localToWorld(k.clone().multiplyScalar(c.tMax))
-    const ky = k.clone().transformDirection(G.matrixWorld).y      // shaft direction in the world (spin-invariant)
-    const s = G.getWorldScale(new THREE.Vector3()).x
-    const reach = c.rMax * s * Math.sqrt(Math.max(0, 1 - ky * ky))
-    return { min: Math.min(a.y, b.y) - reach, max: Math.max(a.y, b.y) + reach }
   }
 
   // DEBUG: dump every visible mesh in the drive group sorted by world lowest-Y,

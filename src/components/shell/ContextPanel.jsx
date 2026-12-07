@@ -31,7 +31,7 @@ function Body({ panel }) {
     case 'workbench':
       return (
         <Placeholder title="Wiring">
-          Your 3D parts are shown in the main area. Click a pin, click to turn corners, then click another pin to connect them (or drag pin to pin). Drag a part to move it here without changing your design. Drag a wire segment to reroute it.
+          Your parts stand on a 3D bench in the main area. Point at a pin to see its name, click it, click to add bends, then click another pin. Right-drag to turn the bench, scroll to zoom. Moving a part here doesn't change your design.
         </Placeholder>
       )
 

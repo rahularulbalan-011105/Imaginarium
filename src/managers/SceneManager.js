@@ -16,6 +16,7 @@ import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useJointStore } from '../stores/jointStore.js'
 import { useGearStore } from '../stores/gearStore.js'
 
+const GRID_SIZE = 60           // cm
 class SceneManager {
   constructor() {
     this.scene = null
@@ -49,7 +50,7 @@ class SceneManager {
   init(canvas, width, height) {
     this.scene = new THREE.Scene()
     this.scene.background = new THREE.Color(0xffffff)
-    this.scene.fog = new THREE.FogExp2(0xffffff, 0.008)
+    this.scene.fog = null   // no haze: parts stay crisp when zoomed out
 
     // Quality profile. Antialiasing is a context attribute, so it's decided before
     // the renderer exists from cheap signals (no probe context); everything else
@@ -136,12 +137,13 @@ class SceneManager {
     this.shadowCatcher = catcher
 
     // Grid
-    this.grid = new THREE.GridHelper(60, 60, 0x4cc96a, 0x95e3a6)
+    // A solid rectangle grid (no haze around it, no fading edge).
+    this.grid = new THREE.GridHelper(GRID_SIZE, GRID_SIZE, 0x4cc96a, 0x95e3a6)
     this.grid.position.y = 0
     // Light green work mat under the lines. A child of the grid, so the grid
     // switch hides both; never pickable, and drawn before the shadows on it.
     const mat = new THREE.Mesh(
-      new THREE.PlaneGeometry(60, 60),
+      new THREE.PlaneGeometry(GRID_SIZE, GRID_SIZE),
       new THREE.MeshBasicMaterial({ color: 0xe3fbe7, toneMapped: false, depthWrite: false }),
     )
     mat.rotation.x = -Math.PI / 2

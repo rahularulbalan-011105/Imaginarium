@@ -19,28 +19,7 @@ export const PRESETS = [
   { file: 'name-plate',      label: 'Name plate',        blurb: 'A 3D-printable sign with your name.' },
 ]
 
-// Battle weapons, listed in Design > Library only (not on the start screen).
-export const WEAPON_PRESETS = [
-  // Powered: motor or servo, Arduino and code.
-  { file: 'weapon-vertical-spinner', label: 'Vertical spinner (powered)', blurb: 'A toothed disc on a motor, with driver, Arduino and code.' },
-  { file: 'weapon-hammer', label: 'Hammer (powered)', blurb: 'A servo-swung hammer, with Arduino and code.' },
-  { file: 'weapon-hammer-saw', label: 'Hammer saw (powered)', blurb: 'A servo arm carrying a motor-driven saw, with driver, Arduino and code.' },
-  // Models only: no motor or code yet.
-  { file: 'model-vertical-spinner', label: 'Vertical spinner', blurb: 'Metal weapon model. No motor or code yet.' },
-  { file: 'model-horizontal-bar-spinner', label: 'Horizontal bar spinner', blurb: 'Metal weapon model. No motor or code yet.' },
-  { file: 'model-horizontal-disc-spinner', label: 'Horizontal disc spinner', blurb: 'Metal weapon model. No motor or code yet.' },
-  { file: 'model-drum-spinner', label: 'Drum spinner', blurb: 'Metal weapon model. No motor or code yet.' },
-  { file: 'model-eggbeater', label: 'Eggbeater', blurb: 'Metal weapon model. No motor or code yet.' },
-  { file: 'model-hammer', label: 'Hammer', blurb: 'Metal weapon model. No motor or code yet.' },
-  { file: 'model-pickaxe-sting', label: 'Pickaxe sting', blurb: 'Metal weapon model. No motor or code yet.' },
-  { file: 'model-hammer-saw', label: 'Hammer saw', blurb: 'Metal weapon model. No motor or code yet.' },
-  { file: 'model-flipper', label: 'Flipper', blurb: 'Metal weapon model. No motor or code yet.' },
-  { file: 'model-lifter-forks', label: 'Lifter forks', blurb: 'Metal weapon model. No motor or code yet.' },
-  { file: 'model-crusher-jaw', label: 'Crusher jaw', blurb: 'Metal weapon model. No motor or code yet.' },
-  { file: 'model-grabber-claws', label: 'Grabber claws', blurb: 'Metal weapon model. No motor or code yet.' },
-]
-
-export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_${file}.webp?v=9`
+export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_${file}.webp?v=7`
 
 /** Fetch a starter project and load it as the current project. */
 export async function openPreset({ file, label }) {

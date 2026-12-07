@@ -22,7 +22,6 @@ import { outsideDesign, inWorkspace } from './outsideDesign.js'
 import { locatePanel } from './shell/nav.js'
 import ToolPopover from './ui/ToolPopover.jsx'
 import CxIcon from './ui/CxIcon.jsx'
-import { askConfirm } from './ui/dialog.jsx'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TopBar — the one tool bar, a 3-column grid of named tiles in the top-left
@@ -201,25 +200,8 @@ function RulerButton() {
     active={!!ruler || pickMode === 'ruler'} onClick={toggle} />
 }
 
-/** Remove every part, after asking. Undo brings them back. */
-async function confirmClearAll() {
-  const count = useSceneStore.getState().objects.length
-  const sure = await askConfirm({
-    title: 'Clear everything?',
-    message: `This removes ${count === 1 ? 'the 1 part' : `all ${count} parts`} in the project, including hidden and locked ones, with their wiring. Your code stays. Undo brings it all back.`,
-    ok: 'Clear all', danger: true,
-  })
-  if (!sure) return
-  patchManager.clearExtrudeHover()
-  const tools = useToolsStore.getState()
-  tools.clearPickMode()
-  tools.setRuler(null)
-  edit.clearModel()
-}
-
 function TopBar() {
   const objs = useSceneStore(useShallow((s) => selectedIdsOf(s).map((id) => s.objects.find((o) => o.id === id)).filter(Boolean)))
-  const anyParts = useSceneStore((s) => s.objects.length > 0)
   const anyHidden = useSceneStore((s) => s.objects.some((o) => o.visible === false))
   const clip = edit.useClipboard((s) => s.count)
   const simActive = useUiStore((s) => s.simActive)
@@ -315,7 +297,7 @@ function TopBar() {
       stuck && <Btn key="unstick" glyph="unstick" label="Split" title="Let go of the other part" onClick={() => unstick([one.id])} />,
       <RulerButton key="ruler" />,
       <Btn key="dup" glyph="copy" label="Duplicate" onClick={edit.duplicateSelection} />,
-      <Btn key="settings" glyph="sliders" label="Settings" active={cardOpen} onClick={toggleCard} />,
+      <Btn key="settings" glyph="sliders" label="Advanced" title="Size, colour and more" active={cardOpen} onClick={toggleCard} />,
     ].filter(Boolean)
   } else if (n) {
     selection = [
@@ -350,9 +332,8 @@ function TopBar() {
       {!n && <SnapMenu />}
       {!n && <Btn glyph="gear" label="Settings" title="Theme, grid, performance" active={appSettings}
         onClick={() => { const ui = useUiStore.getState(); if (appSettings) ui.setPanelOpen(false); else ui.setActivePanel('settings') }} />}
-      {!n && anyParts && !surfaceOn && <Btn glyph="trash" label="Clear all" title="Remove every part from the project" onClick={confirmClearAll} />}
       {anyHidden && <Btn glyph="eye" label="Show all" onClick={edit.showAll} />}
-      {hasCard && !cutting && !compact && <Btn glyph="sliders" label="Settings" title="More settings" active={cardOpen} onClick={toggleCard} />}
+      {hasCard && !cutting && !compact && <Btn glyph="sliders" label="Advanced" title="Size, colour and more" active={cardOpen} onClick={toggleCard} />}
     </div>
     </div>
     </>

@@ -11,7 +11,6 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { simulationManager } from './SimulationManager.js'
 import { objectManager } from './ObjectManager.js'
 import { analyzeArduino } from '../utils/arduinoDiagnostics.js'
-import { enterSimForCode } from './simForCode.js'
 
 const SERIAL_CAP = 8000
 let serial = ''
@@ -46,10 +45,8 @@ export async function runSketch(code = useElectronicsStore.getState().code) {
   const report = analyzeArduino(code, { board: currentBoard() })
   if (!report.ok) return { ok: false, report }
 
-  // A robot only moves under the simulator — enter it first (no-op when it's
-  // already on, or when the scene has no servos/motors).
-  starting = true
-  try { await enterSimForCode() } finally { starting = false }
+  // Run only runs the code. Simulate is what puts the robot in the physics world
+  // (and Simulate runs the code by itself).
 
   const es = useElectronicsStore.getState()
   simulationManager.configure(

@@ -21,7 +21,7 @@ import { getTheme, toggleTheme } from '../theme/theme.js'
 import Icon from './ui/Icon.jsx'
 import TrixIcon from './ui/TrixIcon.jsx'
 import FieldMenu, { FIELD_NAMES } from './FieldMenu.jsx'
-import { useFieldStore, showField, senseFloorSensors } from '../managers/testField.js'
+import { useFieldStore, showField, senseFloorSensors, pickField } from '../managers/testField.js'
 import { useHistoryStore } from '../stores/historyStore.js'
 import { undo as historyUndo, redo as historyRedo } from '../managers/history/editorDispatch.js'
 
@@ -217,6 +217,7 @@ export default function Header() {
   }
   const handleNewProjectNow = () => {
     clearScene()
+    pickField(null)        // back to the plain green grid, not the last test track
     clearAttachments()
     // Everything else the old project owned, or it leaks into the new one
     // (dangling wires to deleted parts, the old sketch, bonds/joints/patches).
@@ -558,7 +559,7 @@ function SimulateButton() {
         {preparing ? 'Starting…' : simActive ? 'Stop' : 'Simulate'}
       </button>
       {!simActive && (
-        <button className="ui-btn ui-btn-primary sim-more" onClick={() => setOpen(!open)} disabled={preparing}
+        <button data-tour="field-menu" className="ui-btn ui-btn-primary sim-more" onClick={() => setOpen(!open)} disabled={preparing}
           title="Choose a test field" aria-label="Choose a test field" aria-expanded={open}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" /></svg>
         </button>

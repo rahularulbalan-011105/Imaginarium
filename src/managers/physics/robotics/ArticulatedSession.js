@@ -82,7 +82,11 @@ export class ArticulatedSession {
     // sideways against its own hinges until it fell.
     if (!allObjects.some(o => o.physics?.robot?.forward)) {
       const acts = new Set(graph.actuators.map(a => a.jointId))
-      const hinges = graph.joints.filter(j => acts.has(j.id) && j.type === 'revolute')
+      let hinges = graph.joints.filter(j => acts.has(j.id) && j.type === 'revolute')
+      // A wheeled robot has no servo hinges: its wheel axles run side to side the
+      // same way, so they give the axis, and the eyes pick the front. (Without
+      // this a car always drove toward world −Z, backwards when turned around.)
+      if (!hinges.length) hinges = graph.joints.filter(j => acts.has(j.id) && j.type === 'continuous')
       if (hinges.length) {
         const center = { x: 0, z: 0 }
         for (const j of hinges) { center.x += j.anchor.x / hinges.length; center.z += j.anchor.z / hinges.length }
