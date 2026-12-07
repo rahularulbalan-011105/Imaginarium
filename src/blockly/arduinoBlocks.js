@@ -1,7 +1,7 @@
 import * as Blockly from 'blockly'
 import { allParts } from '../parts/registry.js'
 import { PART_CATEGORIES } from '../parts/definePart.js'
-import { BLOCK_COLOURS, trixCategory } from './trixTheme.js'
+import { BLOCK_COLOURS, trixCategory, trixPartCategory } from './trixTheme.js'
 import { PART_BLOCKS, MOTOR_CATEGORY, SERVO_EXTRAS, SENSOR_EXTRAS, LIGHTS_CATEGORY, SCREEN_CATEGORY, ROBOT_CATEGORY, TIMING_EXTRAS, LOGIC_EXTRAS, LOOP_EXTRAS, MATH_EXTRAS } from './partBlocks.js'
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -449,7 +449,7 @@ export function toolboxWithParts() {
   }
   const at = toolbox.contents.findIndex(c => c.name === 'Sensors') + 1
   const cats = PART_CATEGORIES.filter(c => groups.has(c.key)).map(c => ({
-    kind: 'category', name: c.label, colour: c.color, contents: groups.get(c.key),
+    kind: 'category', name: c.label, colour: c.color, ...trixPartCategory(c.key), contents: groups.get(c.key),
   }))
   toolbox.contents.splice(at, 0, ...cats)
   return toolbox

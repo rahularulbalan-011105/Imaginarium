@@ -499,7 +499,28 @@ export class ArticulatedRobot {
     // Which feet are really on the ground (a biped only shifts its weight onto a
     // foot that has landed — see GaitController's biped sway).
     this.gait.footContact = this.legs.map(l => !!this.feet.get(l.footLinkId)?.contact)
-    return this.gait.step(h, this.command)
+    return this.gait.step(h, this.headingHold(this.command))
+  }
+
+  /**
+   * Walking straight: hold the heading the robot had when it was told to go
+   * straight, steering back with a small turn from the IMU's (gyro) yaw — what
+   * a real walking robot's firmware does. Without it every foot slip adds up
+   * and a biped wanders off its line. Any turn command (turn(), arrow keys)
+   * passes through unchanged and the held heading is taken again afterwards.
+   * Strength: robot.gait.headingHold (0 = off).
+   */
+  headingHold(cmd) {
+    const gain = this.gait?.params?.headingHold ?? 2.5
+    const straight = Math.abs(cmd.turn || 0) < 1e-3 && (Math.abs(cmd.forward || 0) > 1e-3 || Math.abs(cmd.strafe || 0) > 1e-3)
+    if (!gain || !this.imu || !straight) { this._heldYaw = null; return cmd }
+    const yaw = this.imu.yaw
+    if (this._heldYaw == null) this._heldYaw = yaw
+    let err = this._heldYaw - yaw
+    err = Math.atan2(Math.sin(err), Math.cos(err))
+    // Turn command is a fraction of the gait's max turn rate (rad/s).
+    const turn = Math.max(-0.5, Math.min(0.5, gain * err))
+    return { ...cmd, turn }
   }
 
   applyBalance(targets) {
@@ -546,6 +567,12 @@ export class ArticulatedRobot {
       })
       const opts = { tolerance: 0.02, maxIterations: leg.ikOpts.orientation ? 40 : 25, ...leg.ikOpts }
       if (level && opts.orientation) opts.orientation = level
+      // Turning: the gait's foot yaw (a planted foot holds its heading while the body turns).
+      const fy = this.mode === 'gait' ? this.gait?.footYaw?.[i] : 0
+      if (fy && opts.orientation) {
+        opts.orientation = new THREE.Quaternion().copy(opts.orientation)
+          .multiply(new THREE.Quaternion().setFromAxisAngle(this.axes.up, fy))
+      }
       const res = leg.chain.ik(targets[i], seed, opts)
       leg.lastIK = res
       leg.target = targets[i].clone()

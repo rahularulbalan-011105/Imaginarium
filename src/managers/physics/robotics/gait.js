@@ -220,12 +220,19 @@ export class GaitController {
       .addScaledVector(ax.forward, fwd * p.maxSpeed)
       .addScaledVector(ax.right, str * p.maxSpeed)
     const w = trn * p.maxTurnRate
+    // Foot yaw (rad, about body up) for legs that hold the foot's orientation
+    // (a humanoid's hip-yaw legs): a planted foot keeps its direction on the
+    // ground while the body turns over it, so in the body frame it turns from
+    // +a (touchdown) to −a (lift-off) and swings back. Without this, a biped
+    // on one foot can only turn by slipping — it can't steer or hold a line.
+    const yawA = Math.max(-0.35, Math.min(0.35, w * Tst / 2))
+    if (!this.footYaw) this.footYaw = this.neutrals.map(() => 0)
     const d = new THREE.Vector3(), lift = ax.up
     for (let i = 0; i < this.neutrals.length; i++) {
       const n = this.neutrals[i]
       // Feet move opposite to the desired body shift (body goes over the support).
       const tgt = this.targets[i].copy(n).addScaledVector(lift, p.standHeightOffset).sub(this.sway)
-      if (standing) { this.stance[i] = true; this.phases[i] = 0; continue }
+      if (standing) { this.stance[i] = true; this.phases[i] = 0; this.footYaw[i] = 0; continue }
       // Ground velocity of this foot's hip under the commanded twist (v + ω × n).
       d.copy(ax.up).cross(n).multiplyScalar(w).add(v)
       d.addScaledVector(ax.up, -d.dot(ax.up))            // horizontal only
@@ -240,12 +247,14 @@ export class GaitController {
         const s = ph / this.duty
         this.stance[i] = true
         tgt.addScaledVector(d, 1 - 2 * s)
+        this.footYaw[i] = yawA * (1 - 2 * s)
       } else {
         // Swing: lift, carry forward, lower, re-contact.
         const s = (ph - this.duty) / (1 - this.duty)
         const { u, z } = swingProfile(s, p.trajectory)
         this.stance[i] = false
         tgt.addScaledVector(d, -1 + 2 * u).addScaledVector(lift, z * p.stepHeight)
+        this.footYaw[i] = yawA * (-1 + 2 * u)
       }
     }
     return this.targets

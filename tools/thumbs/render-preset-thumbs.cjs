@@ -10,6 +10,7 @@ const { join } = require('node:path')
 
 const base = process.env.DEV_URL ?? 'http://localhost:5173/Imaginarium/'
 const files = readdirSync(join('public', 'presets')).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, ''))
+  .filter((f) => !process.argv[2] || f === process.argv[2])   // node render-preset-thumbs.cjs <preset> = just that one
 
 ;(async () => {
   let browser

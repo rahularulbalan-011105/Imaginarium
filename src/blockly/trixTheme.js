@@ -1,5 +1,6 @@
 import * as Blockly from 'blockly'
 import { TRIX_ICONS } from '../components/ui/trixIcons.js'
+import { PART_CATEGORIES } from '../parts/definePart.js'
 
 // ──────────────────────────────────────────────────────────────────────────
 // Trix look for the Blocks workspace (the AtumX house style):
@@ -72,7 +73,38 @@ const DRAWN = {
   bulb: tile(BLOCK_COLOURS.lights, BULB), bulbSel: tile(BLOCK_COLOURS.lights, BULB, true),
   textTile: tile(BLOCK_COLOURS.text, TXT), textTileSel: tile(BLOCK_COLOURS.text, TXT, true),
 }
-const iconDef = (key) => (key === 'clock' ? CLOCK : key === 'clockSel' ? CLOCK_SEL : DRAWN[key] ?? TRIX_ICONS[key])
+// Catalogue sections (parts/definePart.js PART_CATEGORIES) — one drawn glyph
+// each, tiled in the section's own colour. Keys are the PART_CATEGORIES keys.
+const sw = (c, w = 4.5) => `stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none"`
+const PART_GLYPHS = {
+  mcu: CHIP,
+  basic: (c) => `<path d="M8 32h9l3-8 5 16 5-16 5 16 5-16 5 16 3-8h8" ${sw(c)}/>`,
+  semis: (c) => `<path d="M10 32h14M42 32h12M42 19v26" ${sw(c)}/><path d="M24 19v26l18-13z" fill="${c}" ${sw(c, 3)}/>`,
+  input: (c) => `<rect x="11" y="21" width="42" height="22" rx="11" ${sw(c)}/><circle cx="42" cy="32" r="6.5" fill="${c}"/>`,
+  sensors: (c) => `<circle cx="32" cy="32" r="4.5" fill="${c}"/><path d="M24 24a11.5 11.5 0 0 0 0 16M40 24a11.5 11.5 0 0 1 0 16M17 17a21 21 0 0 0 0 30M47 17a21 21 0 0 1 0 30" ${sw(c)}/>`,
+  lights: BULB,
+  displays: (c) => `<rect x="11" y="15" width="42" height="27" rx="3.5" ${sw(c)}/><path d="M24 51h16M32 42v9" ${sw(c)}/>`,
+  actuators: (c) => `<circle cx="32" cy="32" r="13" ${sw(c)}/><circle cx="32" cy="32" r="4" fill="${c}"/><path d="M32 13v-4M32 55v-4M13 32H9M55 32h-4M18.6 18.6l-2.8-2.8M48.2 48.2l-2.8-2.8M18.6 45.4l-2.8 2.8M48.2 15.8l-2.8 2.8" ${sw(c)}/>`,
+  ics: (c) => `<rect x="21" y="13" width="22" height="38" rx="3" ${sw(c)}/><path d="M28 13a4 4 0 0 0 8 0" ${sw(c, 3)}/><path d="M21 21h-7M21 29h-7M21 37h-7M21 45h-7M43 21h7M43 29h7M43 37h7M43 45h7" ${sw(c, 4)}/>`,
+  drivers: (c) => `<circle cx="32" cy="32" r="6" fill="${c}"/><path d="M15 32a17 17 0 0 1 29-12M49 32a17 17 0 0 1-29 12" ${sw(c)}/><path d="M45 12v9h-9M19 52v-9h9" ${sw(c)}/>`,
+  power: (c) => `<rect x="10" y="21" width="38" height="22" rx="3.5" ${sw(c)}/><path d="M53 28v8" ${sw(c, 5)}/><path d="M31 25l-6 8h8l-6 8" ${sw(c, 4)}/>`,
+  breadboards: (c) => `<rect x="10" y="14" width="44" height="36" rx="3.5" ${sw(c)}/>` +
+    [21, 29, 37, 45].flatMap((x) => [24, 32, 40].map((y) => `<circle cx="${x - 1}" cy="${y}" r="2.4" fill="${c}"/>`)).join(''),
+  instruments: (c) => `<path d="M12 44a20 20 0 0 1 40 0" ${sw(c)}/><path d="M32 44l10-13" ${sw(c)}/><circle cx="32" cy="44" r="4" fill="${c}"/><path d="M12 51h40" ${sw(c)}/>`,
+  comms: (c) => `<path d="M32 31v22" ${sw(c)}/><circle cx="32" cy="27" r="4.5" fill="${c}"/><path d="M24 19a11 11 0 0 0 0 16M40 19a11 11 0 0 1 0 16M17 12a21 21 0 0 0 0 30M47 12a21 21 0 0 1 0 30" ${sw(c)}/>`,
+}
+for (const { key, color } of PART_CATEGORIES) {
+  const glyph = PART_GLYPHS[key] ?? CHIP
+  DRAWN[`part_${key}`] = tile(color, glyph)
+  DRAWN[`part_${key}Sel`] = tile(color, glyph, true)
+}
+
+/** Toolbox-category cssconfig for a catalogue section (parts/definePart.js). */
+export const trixPartCategory = (key) => ({
+  cssconfig: { icon: `blocklyTreeIcon trixCat trixCat-part_${key}` },
+})
+
+const iconDef = (key) =>(key === 'clock' ? CLOCK : key === 'clockSel' ? CLOCK_SEL : DRAWN[key] ?? TRIX_ICONS[key])
 const dataUri = (def) => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${def.viewBox}" fill="none">${def.body.replace(/var\(--trix-ink\)/g, '#000')}</svg>`
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
@@ -91,6 +123,9 @@ function injectCategoryCss() {
   let css = ''
   for (const [key, [icon, sel]] of Object.entries(CATEGORY_ICONS)) {
     css += `.trixCat-${key}{background-image:${dataUri(iconDef(icon))}}\n`
+  }
+  for (const { key } of PART_CATEGORIES) {
+    css += `.trixCat-part_${key}{background-image:${dataUri(iconDef(`part_${key}`))}}\n`
   }
   const el = document.createElement('style')
   el.dataset.trix = 'blockly-categories'

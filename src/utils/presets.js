@@ -40,7 +40,7 @@ export const WEAPON_PRESETS = [
   { file: 'model-grabber-claws', label: 'Grabber claws', blurb: 'Metal weapon model. No motor or code yet.' },
 ]
 
-export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_${file}.webp?v=7`
+export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_${file}.webp?v=9`
 
 /** Fetch a starter project and load it as the current project. */
 export async function openPreset({ file, label }) {
