@@ -1111,6 +1111,18 @@ class ObjectManager {
     return parentMesh.matrixWorld.clone().invert().multiply(childMat).toArray()
   }
 
+  // Bond matrix that keeps `childId` exactly where it is now, fixed to
+  // `parentId` (servo mounts). Uses the live meshes, so it is right even when
+  // the parent rides a servo horn. Returns a flat Matrix4 array or null.
+  computeMountMatrix(parentId, childId) {
+    const parentMesh = this.objects.get(parentId)
+    const childMesh  = this.objects.get(childId)
+    if (!parentMesh || !childMesh) return null
+    parentMesh.updateWorldMatrix(true, false)
+    childMesh.updateWorldMatrix(true, false)
+    return parentMesh.matrixWorld.clone().invert().multiply(childMesh.matrixWorld).toArray()
+  }
+
   // ── Motor animation ───────────────────────────────────────────────────────
 
   // Called every frame. speed is signed: −255…+255.

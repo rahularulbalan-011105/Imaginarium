@@ -267,6 +267,10 @@ export default function Viewport() {
       for (let i = 0; i < 32; i++) {
         const cb = allBonds.find(b => b.childId === curId && !seen.has(b.parentId))
         if (!cb) break
+        // A parent riding a servo horn is held by that horn (its position is
+        // rotor-local, not world): leave it, and the dragged part just slides
+        // on it — e.g. repositioning the next servo mounted on an arm link.
+        if (useElectronicsStore.getState().attachments[cb.parentId]) break
         const parentMesh = objectManager.getMesh(cb.parentId)
         if (!parentMesh) break
         const relInv = new THREE.Matrix4().fromArray(cb.relativeMatrix).invert()

@@ -32,6 +32,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { PartProperties } from './PartControls.jsx'
 import ShapeParams from './ShapeParams.jsx'
 import { mirrorPatch } from '../utils/mirror.js'
+import { canCarryMounts, mountCandidates, mountedOn, MOUNT_BLOCKER_TEXT } from '../utils/servoMount.js'
 
 function Vec3Input({ label, value, onChange, onBlurSnapshot, step = 0.1 }) {
   const handleChange = (axis) => (e) => {
@@ -568,6 +569,7 @@ export default function PropertiesPanel() {
 
   // Rigid bond state
   const bonds      = useRigidStore((s) => s.bonds)
+  const addBond    = useRigidStore((s) => s.addBond)
   const removeBond = useRigidStore((s) => s.removeBond)
   const updateBond = useRigidStore((s) => s.updateBond)
 
@@ -591,6 +593,15 @@ export default function PropertiesPanel() {
 
   const handleRigidAttach = () => {
     if (connectPatches(...selectedPatches)) snapshot()
+  }
+
+  // Fix a servo/motor onto the selected part where it currently stands.
+  const handleMountServo = (servoId) => {
+    if (!selectedId) return
+    const rel = objectManager.computeMountMatrix(selectedId, servoId)
+    if (!rel) return
+    addBond(selectedId, servoId, rel, undefined, undefined, { kind: 'mount' })
+    snapshot()
   }
 
   const obj = objects.find((o) => o.id === selectedId) ?? null
@@ -812,6 +823,41 @@ export default function PropertiesPanel() {
 
   return (
     <div className="flex flex-col">
+      {/* Servo mounts — fix any number of servos/motors onto this part */}
+      {!isPart && canCarryMounts(obj) && (() => {
+        const bondList   = Object.values(bonds)
+        const candidates = mountCandidates(obj, objects, bondList, attachments)
+        const mounted    = mountedOn(obj.id, objects, bondList)
+        return (
+          <div className="m-3 ui-card p-2.5" data-tour="servo-mounts">
+            <div className="text-[10px] text-orange-400 uppercase tracking-wider font-semibold mb-1">
+              ⚙ Mount servos here {mounted.length > 0 && <span className="text-gray-400 normal-case">· {mounted.length} mounted</span>}
+            </div>
+            <div className="text-[9px] text-gray-500 mb-1.5">
+              Place a servo where it should sit, then mount it: it stays fixed to {obj.name} and moves with it. A part can carry any number of servos.
+            </div>
+            {candidates.length === 0 ? (
+              <div className="text-[9px] text-gray-500">{mounted.length ? 'Every servo in the scene is placed.' : 'Add a servo from Electronics first.'}</div>
+            ) : (
+              <div className="flex flex-col gap-1 max-h-48 overflow-y-auto">
+                {candidates.map(({ servo, blocker }) => (
+                  <button
+                    key={servo.id}
+                    disabled={!!blocker}
+                    title={blocker ? `${servo.name}: ${MOUNT_BLOCKER_TEXT[blocker] ?? blocker}` : `Fix ${servo.name} to ${obj.name}`}
+                    onClick={() => handleMountServo(servo.id)}
+                    className="ui-btn w-full !justify-start text-left disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <span className="truncate">+ {servo.name}</span>
+                    {blocker && <span className="ml-auto pl-2 shrink-0 text-[9px] text-gray-500">{MOUNT_BLOCKER_TEXT[blocker] ?? ''}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })()}
+
       {/* ════════ EDIT ════════ */}
       <DesignSection title={isPart ? 'Part settings' : 'Shape'}>
       {/* Transform — hidden while attached (position is managed by Three.js parenting).

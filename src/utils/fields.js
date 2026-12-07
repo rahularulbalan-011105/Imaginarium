@@ -210,15 +210,15 @@ export const FIELDS = {
     hint: 'Right-hand rule: at each cell turn right if you can, else go straight, else turn left — until the floor is red.',
   },
   sumo: {
-    label: 'Sumo ring', group: 'Sumo', w: 100, d: 100, mat: 'dark',
+    label: 'Sumo ring', group: 'Sumo', w: 100, d: 100, mat: 'white',
     paints: [
-      { kind: 'disc', x: 0, z: 0, r: 38.5, ink: 'black' },             // 77 cm dohyo
-      { kind: 'ring', x: 0, z: 0, r0: 36, r1: 38.5, ink: 'white' },    // 2.5 cm white edge
-      { kind: 'rect', x: -5, z: 0, w: 1, d: 10, ink: 'brown' },        // start lines (shikiri)
-      { kind: 'rect', x: 5, z: 0, w: 1, d: 10, ink: 'brown' },
+      { kind: 'disc', x: 0, z: 0, r: 38.5, ink: 'floor' },             // 77 cm dohyo, light grey
+      { kind: 'ring', x: 0, z: 0, r0: 36, r1: 38.5, ink: 'black' },    // 2.5 cm black edge
+      { kind: 'rect', x: -5, z: 0, w: 1, d: 10, ink: 'grey' },         // start lines (shikiri): pale, never read as the edge
+      { kind: 'rect', x: 5, z: 0, w: 1, d: 10, ink: 'grey' },
     ],
     walls: [], start: { x: 0, z: -18 },
-    hint: 'Downward IR sensors see the white edge (LOW) — back off before you fall out.',
+    hint: 'Downward IR sensors see the black edge (HIGH) — back off before you fall out.',
   },
   'color-sort': {
     label: 'Colour patches', group: 'Colour & light', w: 90, d: 110, mat: 'white',
