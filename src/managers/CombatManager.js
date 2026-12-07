@@ -37,7 +37,10 @@ import { smoothDampScalar } from './arena/smoothing.js'
 
 const UP = new THREE.Vector3(0, 1, 0)
 
-// Tuning (scene units; 1 su = 5 cm). Tweak freely — all combat feel lives here.
+// Tuning (arena units; tuned when 1 unit = 5 cm). Tweak freely — all combat feel lives here.
+// The editor now draws 1 unit = 1 cm; the arena keeps the gravity it was tuned
+// for (ARENA_UNIT_M) so its speeds, jumps and knockback feel the same.
+const ARENA_UNIT_M = 0.05
 const MAX_SPEED  = 16      // su/s top speed
 const ACCEL_GAIN = 0.62    // fraction of velocity error corrected per frame (responsive, weighty)
 const TURN_RATE  = 5.0     // rad/s target yaw rate at full turn (fallback; per-robot stat overrides)
@@ -85,6 +88,7 @@ class CombatManager {
     useCombatStore.getState().sync({ arenaActive: true, status: 'loading', message: '', winnerTeam: null })
     physicsManager.init().then(() => {
       if (!useCombatStore.getState().arenaActive) return   // cancelled meanwhile
+      try { physicsManager.world.gravity = { x: 0, y: -9.80665 / ARENA_UNIT_M, z: 0 } } catch { /* read-only build */ }
       this._build(ids)
     })
   }
@@ -591,6 +595,7 @@ class CombatManager {
     projectileManager.clear()
     explosionSystem.clear()
     for (const r of this._robots) physicsManager.removeBody(r.bodyId)
+    physicsManager.setGravity(-9.80665)        // back to the editor's (cm) gravity
     this._clearArena()
     if (this._hidden) { this._hidden.forEach(m => { m.visible = true }); this._hidden = null }
     // Restore original transforms.
