@@ -3,6 +3,7 @@ import ConstructaLogo from './ConstructaLogo.jsx'
 import { getKnownEmail, onEmailChange, setGateEmail, isValidEmail, trackEvent } from '../utils/utmTracking.js'
 import { isCloudMode } from '../managers/CloudProjectManager.js'
 import { useOverlay } from './ui/overlay.js'
+import { loginUrlReturningHere } from '../utils/workshopLogin.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // EmailGate — nobody uses Constructa without an email.
@@ -14,7 +15,6 @@ import { useOverlay } from './ui/overlay.js'
 // analytics event (utmTracking). Skipped on localhost (dev / benchmarks).
 // ─────────────────────────────────────────────────────────────────────────────
 
-const LOGIN_URL = 'https://constructa-page.atumx.in/login'
 const CLOUD_GRACE_MS = 6000   // let a dashboard session hand its email over first
 const isLocal = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
 
@@ -71,7 +71,7 @@ export default function EmailGate() {
         {err && <div className="cx-pop-error">{err}</div>}
         <button type="submit" className="cx-pop-main">Start building</button>
         <button type="button" onClick={skip} className="cx-pop-link">Continue without email</button>
-        <div className="cx-pop-foot">Have an account? <a href={LOGIN_URL}>Log in</a> to open your saved robots.</div>
+        <div className="cx-pop-foot">Have an account? <a href={loginUrlReturningHere()}>Log in</a> to open your saved robots.</div>
       </form>
     </div>
   )

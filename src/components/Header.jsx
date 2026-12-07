@@ -175,6 +175,8 @@ export default function Header() {
           clearPresetParam()
           trackEvent('preset_opened', { preset: preset.file, from: 'link' })
           ui.setPresetBoot(null)
+          // Robot card from the landing page → hands-on tutorial on this robot.
+          useOnboardingStore.getState().startRobotTutorial(preset.label)
         } catch (e) {
           console.error('[preset] could not open', preset.file, e)
           ui.setPresetBoot({ label: preset.label, state: 'error', message: e?.message || String(e) })
