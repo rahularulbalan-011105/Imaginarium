@@ -21,6 +21,7 @@ const GLYPHS = {
   rotate: <>{L('M73 50a23 23 0 1 1-8-17.5')}{L('M70 20v15H55')}</>,
   scale: <>{R(23, 55, 22, 22)}{L('M50 50 L74 26 M57 24h19v19')}{L('M23 42V28q0-5 5-5h12M77 58v14q0 5-5 5H60')}</>,
   cutShapes: <>{R(23, 23, 38, 38, 8)}<rect x="41" y="41" width="36" height="36" rx="8" fill="#FFFBF6" strokeDasharray="9 8" strokeWidth="6" /></>,
+  hole: <>{R(22, 30, 56, 40, 8)}<circle cx="50" cy="50" r="11" fill="#FFFBF6" strokeWidth="4" /></>,
   slice: <>{F('M24 28 H46 L34 72 H24 Z')}{F('M66 28 H76 V72 H54 Z')}{L('M62 22 L38 78')}</>,
   attach: <>{R(22, 32, 24, 36, 7)}{R(54, 32, 24, 36, 7)}{L('M46 50h8')}</>,
   unstick: <>{R(20, 32, 20, 36, 7)}{R(60, 32, 20, 36, 7)}{L('M50 24v12M50 46v8M50 64v12')}</>,
