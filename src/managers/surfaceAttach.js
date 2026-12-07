@@ -59,7 +59,7 @@ export function connectPatches(first, second) {
   if (hangsUnder(pA.objectId, pB.objectId)) [pA, pB] = [pB, pA]
 
   if (useElectronicsStore.getState().attachments[pB.objectId]) {
-    showAttachToast(`${nameOf(pB.objectId)} is on a shaft. Take it off first.`)
+    showAttachToast(`${nameOf(pB.objectId)} is on a shaft. Detach it first.`)
     return false
   }
   const result = objectManager.attachBySurface(pA, pB)
@@ -96,8 +96,5 @@ export function connectPatches(first, second) {
   surface.clearPatchSelection()
   sceneManager.requestRender?.(400)
 
-  if (depth > 0.01) {
-    showAttachToast(`${nameOf(pB.objectId)} sits ${+depth.toFixed(2)} out from the spot, so it doesn’t overlap ${nameOf(pA.objectId)}.`)
-  }
   return true
 }

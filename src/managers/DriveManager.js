@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { simulationManager } from './SimulationManager.js'
 import { physicsManager } from './physics/PhysicsManager.js'
+import { fieldWallBoxes } from './testField.js'
 import { DifferentialDrive, DEFAULT_DRIVE_RADIUS } from './robot/DifferentialDrive.js'
 import { isMecanum, groundRollerAxis, slipFactor, solveTwist, layoutCheck } from '../utils/mecanum.js'
 import { sideDriveRadius, wheelWorldRadius, driveRadiusFor } from '../utils/wheels.js'
@@ -583,6 +584,7 @@ class DriveManager {
         )
         this._obstacleIds.push('obs_' + obj.id)
       }
+      this._addFieldWalls()
 
       this._useRapierFreefall = true
 
@@ -806,9 +808,18 @@ class DriveManager {
         )
         this._obstacleIds.push('obs_' + obj.id)
       }
+      this._addFieldWalls()
     })
 
     this._lastTime = null
+  }
+
+  /** The test field's walls stop the robot too. */
+  _addFieldWalls() {
+    for (const { id, center, half } of fieldWallBoxes()) {
+      physicsManager.createStaticObstacle(id, center, half)
+      this._obstacleIds.push(id)
+    }
   }
 
   /**

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { BufferGeometryLoader } from 'three'
 import { WHEEL_DEFAULTS, CASTER_DEFAULTS, WHEEL_TYRE_COLOR, CASTER_BALL_COLOR } from '../utils/wheels.js'
 import { SHAPE_TYPES, createGeometry, createMaterial, applyBendDeform, createSpurGearGeometry, createWheelParts, createMecanumParts, createCasterParts, createBoltGroup, createScrewGroup, createFilletedBoxGeometry, createPartialFilletedBoxGeometry, createTextGeometry } from '../utils/geometryFactory.js'
+import { fieldWalls } from './testField.js'
 import { createArduinoGroup, createSuboGroup, createEsp32Group, createMotorGroup, createMotorBOGroup, createMotorDCGroup, createLEDGroup, createServoGroup, createIRSensorGroup, createUltrasonicGroup, createBuzzerGroup, createGasSensorGroup, createOLEDGroup, createTft28Group, createColorSensorGroup, createLDRGroup, createDHT11Group, createL298NGroup, createStepperGroup, createUln2003Group, createContinuousServoGroup, createEncoderMotorGroup, createPca9685Group, createGripperGroup, createModuleSensorGroup, isModuleSensorType, createGearMotorGroup, isGearMotorModel } from '../utils/electronicsFactory.js'
 import { cloneModel, loadWeaponModel } from '../utils/modelLoader.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
@@ -938,6 +939,13 @@ class ObjectManager {
         dir.copy(box.clampPoint(origin, center)).sub(origin).normalize()
         if (dir.dot(fwd) < CONE_COS) continue
       }
+      best = d
+    }
+    for (const wall of fieldWalls()) {   // test-field walls stand up too
+      box.setFromObject(wall)
+      const d = box.distanceToPoint(origin)
+      if (d >= best) continue
+      if (d > 0.001 && dir.copy(box.clampPoint(origin, center)).sub(origin).normalize().dot(fwd) < CONE_COS) continue
       best = d
     }
     return (best === Infinity || best > maxUnits) ? null : best

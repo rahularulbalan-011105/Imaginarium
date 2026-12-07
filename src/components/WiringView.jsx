@@ -8,11 +8,10 @@ import { useHistory } from '../hooks/useHistory.js'
 import { objectManager } from '../managers/ObjectManager.js'
 import { onModelLoaded } from '../utils/modelLoader.js'
 import { ELEC_TYPES, pinRole, wireStyle, isDuplicate, friendlyPin, ROLE_COLORS, ROLE_LABEL } from '../utils/wiring.js'
-import { orthoPath, moveSegment } from '../utils/wireRoute.js'
 import { spreadParts } from '../utils/spreadParts.js'
 import { finishWiringPart } from '../utils/wiringFinish.js'
 import ConnectionMenu from './ConnectionMenu.jsx'
-import Icon from './ui/Icon.jsx'
+import Icon from './ui/IconClassic.jsx'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Wiring view — the CAD parts themselves, laid flat and seen straight from above.
@@ -20,8 +19,8 @@ import Icon from './ui/Icon.jsx'
 // same id and size); its pins are the mesh's own pin points. Models that stand
 // upright in CAD are laid on their back here; of the CAD rotation only the turn
 // about the vertical is kept. Nothing here moves the design: dragging a part saves
-// `obj.wiringOffset` (wiring view only), and wires save their 90° corners as
-// `connection.route`.
+// `obj.wiringOffset` (wiring view only), and a wire runs straight between the
+// points placed on it, saved as `connection.route`.
 // 2D coords here are the ground plane: x = scene X, y = scene Z.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -43,8 +42,6 @@ const SERVO_SIDE = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 1.1
 const ANGLED = { capacitor: TURN_3D, diode: TURN_3D, zener_diode: TURN_3D, resistor: TURN_3D, servo: SERVO_SIDE, servo_cr: SERVO_SIDE }
 
 const ZMIN = 4, ZMAX = 600          // px per scene unit (1 su = 1 cm)
-const SNAP = 0.127                  // half a 2.54 mm pin pitch
-const snap = (v) => Math.round(v / SNAP) * SNAP
 const clampZoom = (s) => Math.min(ZMAX, Math.max(ZMIN, s))
 const NO_OFFSET = { x: 0, z: 0 }
 const ROLE_DOT = { power: ROLE_COLORS.power, gnd: ROLE_COLORS.gnd, signal: '#f97316' }
@@ -53,7 +50,21 @@ const WIRE_COLORS = [
   ['#22c55e', 'Green'], ['#14b8a6', 'Turquoise'], ['#3b82f6', 'Blue'], ['#a855f7', 'Purple'],
   ['#ec4899', 'Pink'], ['#92400e', 'Brown'], ['#9ca3af', 'Grey'], ['#ffffff', 'White'],
 ]
-const polyPath = (pts) => pts.map((p, i) => `${i ? 'L' : 'M'} ${p.x} ${p.y}`).join(' ')
+const BEND = 14                     // px radius of a rounded bend
+const MAGNET = 16                   // px: this close to a pin counts as on it
+function polyPath(pts) {
+  let d = `M ${pts[0].x} ${pts[0].y}`
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i]
+    const toward = (q) => {
+      const len = Math.hypot(q.x - p.x, q.y - p.y) || 1, k = Math.min(BEND, len / 2) / len
+      return `${p.x + (q.x - p.x) * k} ${p.y + (q.y - p.y) * k}`
+    }
+    d += ` L ${toward(pts[i - 1])} Q ${p.x} ${p.y} ${toward(pts[i + 1])}`
+  }
+  const end = pts[pts.length - 1]
+  return `${d} L ${end.x} ${end.y}`
+}
 
 let savedView = null                // camera survives leaving and re-opening
 let savedIds = new Set()            // the parts it was looking at
@@ -159,7 +170,7 @@ export default function WiringView({ onClose }) {
   const { snapshot } = useHistory()
 
   const surfRef = useRef(null)
-  const drag    = useRef(null)      // { type:'part'|'wire'|'pan'|'segment', … }
+  const drag    = useRef(null)      // { type:'part'|'wire'|'pan'|'segment'|'point', … }
   const [parts, setParts]       = useState([])
   const [loadTick, setLoadTick] = useState(0)
   const [size, setSize]         = useState({ w: 0, h: 0 })
@@ -215,7 +226,7 @@ export default function WiringView({ onClose }) {
     camera.updateProjectionMatrix()
     renderer.setSize(size.w, size.h)
     renderer.render(scene, camera)
-  })
+  }, [parts, view, size, moving, objects, auto, loadTick])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // camera plane (x, y) → screen px
   const toScreen = (p) => ({ x: (p.x - view.cx) * view.s + size.w / 2, y: (p.y - view.cz) * view.s + size.h / 2 })
@@ -229,7 +240,7 @@ export default function WiringView({ onClose }) {
   }
   const pathOf = (c) => {
     const a = pinMap.get(c.fromPinId), b = pinMap.get(c.toPinId)
-    return a && b ? orthoPath({ x: a.x, y: a.y }, c.route, { x: b.x, y: b.y }) : null
+    return a && b ? [{ x: a.x, y: a.y }, ...(c.route ?? []), { x: b.x, y: b.y }] : null
   }
 
   const fit = () => {
@@ -293,6 +304,18 @@ export default function WiringView({ onClose }) {
     setSelWire(null)
   }
 
+  // The pin closest to the pointer, if one is within reach.
+  const pinAt = (e, skip) => {
+    const m = local(e)
+    let best = null, near = MAGNET
+    for (const [id, p] of pinMap) {
+      if (id === skip) continue
+      const q = toScreen(p), d = Math.hypot(q.x - m.x, q.y - m.y)
+      if (d < near) { near = d; best = id }
+    }
+    return best
+  }
+
   // Which CAD part is under the pointer?
   const pickPart = (e) => {
     const p = local(e)
@@ -312,9 +335,11 @@ export default function WiringView({ onClose }) {
   const onSurfaceDown = (e) => {
     surfRef.current.focus({ preventScroll: true })
     if (drag.current || e.button === 2) return
-    if (draft && e.button === 0) {                     // drawing: click = 90° corner
+    const near = e.button === 0 ? pinAt(e, draft?.fromPinId) : null
+    if (near) { pinDown(near)(e); return }
+    if (draft && e.button === 0) {                     // drawing: click = bend here
       const w = toWorld(e)
-      setDraft(d => ({ ...d, route: [...d.route, { x: snap(w.x), y: snap(w.y) }] }))
+      setDraft(d => ({ ...d, route: [...d.route, { x: w.x, y: w.y }] }))
       return
     }
     setSelWire(null)
@@ -333,22 +358,37 @@ export default function WiringView({ onClose }) {
       d.moved = true
       d.last = { x: d.o.x + w.x - d.from.x, z: d.o.z + w.y - d.from.y }
       setMoving({ id: d.id, ...d.last })
-    } else if (d?.type === 'segment') {
+    } else if (d?.type === 'segment' || d?.type === 'point') {
+      // Pulling a wire makes a new point there; pulling a point moves it.
+      if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return
+      const route = [...d.route]
+      route.splice(d.index, d.type === 'point' || d.moved ? 1 : 0, { x: w.x, y: w.y })
       d.moved = true
-      updateWire(d.connId, { route: moveSegment(d.path, d.index, snap(d.horizontal ? w.y : w.x)) })
+      d.route = route
+      updateWire(d.connId, { route })
     } else if (d?.type === 'wire' && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6) d.moved = true
-    if (draft) setDraft(dr => dr && { ...dr, cursor: { x: snap(w.x), y: snap(w.y) } })
+    const near = d?.type === 'segment' || d?.type === 'point' || d?.type === 'part' ? null : pinAt(e, draft?.fromPinId)
+    setHoverPin(near)
+    if (draft) {
+      const t = near ? pinMap.get(near) : w
+      setDraft(dr => dr && { ...dr, cursor: { x: t.x, y: t.y } })
+    }
   }
 
-  const onUp = () => {
+  const onUp = (e) => {
     const d = drag.current; drag.current = null
-    if (d?.type === 'wire' && d.moved) setDraft(null)   // let go on nothing
+    // Dragged from a pin: letting go near another pin connects them; letting go
+    // anywhere else keeps the wire in hand, to carry on by clicking.
+    if (d?.type === 'wire' && d.moved && e?.type === 'mouseup') {
+      const near = pinAt(e, d.from)
+      if (near) finish(near)
+    }
     if (d?.type === 'part' && d.moved) {
       useSceneStore.getState().updateObject(d.id, { wiringOffset: d.last })
       setMoving(null)
       snapshot('move part (wiring view)')
     }
-    if (d?.type === 'segment' && d.moved) snapshot('route wire')
+    if ((d?.type === 'segment' || d?.type === 'point') && d.moved) snapshot('route wire')
   }
 
   const pinDown = (pinId) => (e) => {
@@ -370,16 +410,23 @@ export default function WiringView({ onClose }) {
   const pinUp = (pinId) => (e) => {
     e.stopPropagation()
     const d = drag.current
-    if (d?.type !== 'wire') { onUp(); return }
+    if (d?.type !== 'wire') { onUp(e); return }
     drag.current = null
     if (pinId !== d.from) finish(pinId)                 // drag pin → pin
   }
 
-  const segmentDown = (connId, path, index) => (e) => {
+  // `index` = where in the route a point sits (or would be inserted).
+  const bendDown = (type, connId, index) => (e) => {
     if (draft || e.button !== 0) return
     e.stopPropagation(); surfRef.current.focus({ preventScroll: true })
     setSelWire(connId)
-    drag.current = { type: 'segment', connId, path, index, horizontal: Math.abs(path[index].y - path[index + 1].y) < 1e-4, moved: false }
+    drag.current = { type, connId, index, route: connections[connId].route ?? [], sx: e.clientX, sy: e.clientY, moved: false }
+  }
+  const removePoint = (connId, index) => (e) => {
+    e.stopPropagation()
+    const route = connections[connId].route.filter((_, i) => i !== index)
+    updateWire(connId, { route: route.length ? route : undefined })
+    snapshot('remove wire point')
   }
 
   const onKey = (e) => {
@@ -408,10 +455,9 @@ export default function WiringView({ onClose }) {
         </span>
         <span className="text-[11px] truncate min-w-0 flex-1" style={{ color: 'rgb(var(--g-400))' }}>
           {reconnect ? 'Click the new pin for this wire (Esc to cancel)'
-            : draft ? 'Click empty space to turn a corner · click a pin to finish · Backspace removes a corner · Esc cancels'
-            : 'Click a pin to start a wire · drag a part to move it · drag a wire segment to reroute · scroll to zoom'}
+            : draft ? 'Click to bend the wire · click a pin to finish · Backspace removes a point · Esc cancels'
+            : 'Click a pin to start a wire · drag a part to move it · drag a wire to bend it · scroll to zoom'}
         </span>
-        <span className="text-[11px] whitespace-nowrap shrink-0" style={{ color: 'rgb(var(--g-400))' }}>{parts.length} parts · {connList.length} wires</span>
         <button onClick={() => fit()} className="ui-btn" title="Zoom to fit (F)">Fit</button>
         <button onClick={onClose} className="ui-btn ui-btn-primary">Done</button>
       </div>
@@ -442,13 +488,13 @@ export default function WiringView({ onClose }) {
             const pts = path.map(toScreen), d = polyPath(pts), st = wireStyle(id, c)
             return (
               <g key={id}>
-                {id === selWire && <path d={d} fill="none" stroke="#22c55e" strokeOpacity="0.35" strokeWidth="11" strokeLinejoin="round" strokeLinecap="round" />}
+                {id === selWire && <path d={d} fill="none" stroke="#f97316" strokeOpacity="0.35" strokeWidth="11" data-wire-glow strokeLinejoin="round" strokeLinecap="round" />}
                 <path d={d} fill="none" stroke="#0f172a" strokeOpacity="0.25" strokeWidth="5.5" strokeLinejoin="round" strokeLinecap="round" />
                 <path d={d} fill="none" stroke={st.color} strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" />
                 {pts.slice(1).map((q, i) => (
-                  <line key={i} x1={pts[i].x} y1={pts[i].y} x2={q.x} y2={q.y} stroke="transparent" strokeWidth="12"
-                    style={{ pointerEvents: draft ? 'none' : 'stroke', cursor: Math.abs(q.y - pts[i].y) < 0.5 ? 'ns-resize' : 'ew-resize' }}
-                    onMouseDown={segmentDown(id, path, i)}
+                  <line key={i} x1={pts[i].x} y1={pts[i].y} x2={q.x} y2={q.y} stroke="transparent" strokeWidth="18"
+                    style={{ pointerEvents: draft ? 'none' : 'stroke', cursor: 'grab' }}
+                    onMouseDown={bendDown('segment', id, i)}
                     onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setSelWire(id); setMenu({ connId: id, x: e.clientX, y: e.clientY }) }} />
                 ))}
               </g>
@@ -456,9 +502,22 @@ export default function WiringView({ onClose }) {
           })}
           {draft && pinMap.has(draft.fromPinId) && (() => {
             const a = pinMap.get(draft.fromPinId)
-            const d = polyPath(orthoPath({ x: a.x, y: a.y }, draft.route, draft.cursor).map(toScreen))
-            return <path d={d} fill="none" stroke="#22c55e" strokeWidth="3" strokeDasharray="7 5" strokeLinejoin="round" />
+            const d = polyPath([{ x: a.x, y: a.y }, ...draft.route, draft.cursor].map(toScreen))
+            return (
+              <g>
+                <path d={d} fill="none" stroke="#f97316" strokeWidth="3" strokeDasharray="7 5" strokeLinejoin="round" />
+                {draft.route.map(toScreen).map((q, i) => <circle key={i} cx={q.x} cy={q.y} r="5" fill="#fff" stroke="#f97316" strokeWidth="2.5" />)}
+              </g>
+            )
           })()}
+          {/* The selected wire's bend points: drag to move, double-click to remove. */}
+          {!draft && selWire && connections[selWire] && pathOf(connections[selWire]) && (connections[selWire].route ?? []).map(toScreen).map((q, i) => (
+            <circle key={i} data-wire-point cx={q.x} cy={q.y} r="6" fill="#fff" stroke="#f97316" strokeWidth="2.5"
+              style={{ pointerEvents: 'all', cursor: 'move' }}
+              onMouseDown={bendDown('point', selWire, i)} onDoubleClick={removePoint(selWire, i)}>
+              <title>Drag to move. Double-click to remove.</title>
+            </circle>
+          ))}
         </svg>
 
         {[...pinMap].map(([pinId, p]) => {
@@ -466,7 +525,6 @@ export default function WiringView({ onClose }) {
           return (
             <button key={pinId}
               onMouseDown={pinDown(pinId)} onMouseUp={pinUp(pinId)}
-              onMouseEnter={() => setHoverPin(pinId)} onMouseLeave={() => setHoverPin(h => h === pinId ? null : h)}
               aria-label={`${p.part.name} pin ${p.pin.label}`}
               className="absolute rounded-[2px]"
               style={{
@@ -491,7 +549,7 @@ export default function WiringView({ onClose }) {
 
         {parts.length === 0 && (
           <div className="absolute inset-0 flex items-center justify-center text-sm pointer-events-none" style={{ color: '#64748b' }}>
-            Add electronics (Arduino, motors, sensors…) from Build → Electronics to wire them here.
+            Add electronics (Arduino, motors, sensors…) from Electronics to wire them here.
           </div>
         )}
 
@@ -512,7 +570,7 @@ export default function WiringView({ onClose }) {
             </div>
             <div className="flex gap-1.5">
               <button className="ui-btn flex-1 !px-1" disabled={!sel.route?.length}
-                onClick={() => { updateWire(selWire, { route: undefined }); snapshot('reset wire route') }}>Reset route</button>
+                onClick={() => { updateWire(selWire, { route: undefined }); snapshot('reset wire route') }}>Straighten</button>
               <button className="ui-btn flex-1 !px-1" style={{ color: '#dc2626' }} onClick={() => deleteWire(selWire)} title="Delete wire (Del)">Delete</button>
             </div>
           </div>

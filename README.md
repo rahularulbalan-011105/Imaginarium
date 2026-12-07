@@ -1,57 +1,77 @@
-# Constructa battle weapons
+# Constructa: UI redesign
 
-![All 12 weapons](all-12-weapons.png)
+This is the complete, updated Constructa project. It started from the `feature/ui-redesign` branch. The goal was a simpler, cleaner screen with fewer buttons, in Constructa orange.
 
-## Contents
-- `public/presets/` : 15 project files (3 powered weapons, 12 static models)
-- `public/thumbs/` : one picture per preset
-- `preset-entries.js` : lines to add to the preset list
-- `stl/` : the 12 weapons as STL, in millimetres, Y axis up (shape only)
-- `source/` : Python that generated the models (build123d) and the powered presets
+## Run it
 
-## Install
-1. Copy the two `public/` folders into the editor's `public/` folder.
-2. Add the lines in `preset-entries.js` to `PRESETS` in `src/utils/presets.js`.
-3. Run the editor: Design > Starter projects.
+You need [Node.js](https://nodejs.org) (current LTS version).
 
-## Powered presets
-| Preset | Parts | Pins |
-|---|---|---|
-| Vertical spinner | BO motor, L298N, Arduino Uno | D5 IN1, D6 IN2 |
-| Hammer | MG996R servo, Arduino Uno | D9 signal |
-| Hammer saw | MG996R servo, BO motor, L298N, Arduino Uno | D9 servo, D5 IN1, D6 IN2 |
+```bash
+npm install --legacy-peer-deps
+npm run dev
+```
 
-## Models
-| No. | Weapon | Preset | STL |
-|---|---|---|---|
-| 01 | Vertical spinner | `model-vertical-spinner.json` | `01-vertical-spinner.stl` |
-| 02 | Horizontal bar spinner | `model-horizontal-bar-spinner.json` | `02-horizontal-bar-spinner.stl` |
-| 03 | Horizontal disc spinner | `model-horizontal-disc-spinner.json` | `03-horizontal-disc-spinner.stl` |
-| 04 | Drum spinner | `model-drum-spinner.json` | `04-drum-spinner.stl` |
-| 05 | Eggbeater | `model-eggbeater.json` | `05-eggbeater.stl` |
-| 06 | Hammer | `model-hammer.json` | `06-hammer.stl` |
-| 07 | Pickaxe sting | `model-pickaxe-sting.json` | `07-pickaxe-sting.stl` |
-| 08 | Hammer saw | `model-hammer-saw.json` | `08-hammer-saw.stl` |
-| 09 | Flipper | `model-flipper.json` | `09-flipper.stl` |
-| 10 | Lifter forks | `model-lifter-forks.json` | `10-lifter-forks.stl` |
-| 11 | Crusher jaw | `model-crusher-jaw.json` | `11-crusher-jaw.stl` |
-| 12 | Grabber claws | `model-grabber-claws.json` | `12-grabber-claws.stl` |
+Then open http://localhost:5173/Imaginarium/ (the `/Imaginarium/` part matters).
 
-## Tested
-On a local copy of the editor's `feature-ui-redesign` branch:
-- The 3 powered presets opened from the Design tab, compiled, and moved in Simulate.
-- The 12 models loaded and passed the editor's print check (before being repackaged here).
-- The STL files in `stl/` and the 12 model presets as packaged here have not been opened or printed.
-- Not tested on the live site or any other branch.
+Other commands: `npm test` (tests), `npm run build` (production build into `dist/`).
 
-## Still to build
-1. **Add a weapon to an existing robot.** Opening a preset replaces the whole project. This needs a merge that
-   gives parts new ids, remaps wiring to free pins, bonds the mounting parts to the chassis and merges code.
-2. **Battle damage.** `src/combat/weaponRegistry.js` has ray, rocket and flame strategies. Contact weapons need a new one.
-3. **Motion for the other 9 weapons.** Moving pieces must be separated and mounted on motors or servos.
+## What changed
 
-## Known issues
-- Reopening a preset whose part ids are already on screen can keep stale attachments.
-- Servos are powered from the Arduino 5V pin, which is only acceptable in simulation.
-- The hammer rocks its mounting plate on impact. The saw motor sits slightly off its arm.
-- Weapon masses assume solid steel; battle balancing needs its own values.
+### Screen layout
+- Editing tools are a compact three-column grid at the top left. They change with what you select, and stay out of the way in Electronics and Code.
+- New orange icons for the Design, Electronics and Code rail and for the tool grid. "Build" is renamed **Electronics**.
+- The floor is a light green grid mat.
+- The right side can be hidden:
+  - click the section you are in to close its panel;
+  - use **›** to shrink the rail to a small floating bar;
+  - press **Tab** to hide or show the whole right side.
+
+### Editing tools
+- Reworked attach, slice, shaft and ruler tools. Slice has a **Cancel** button.
+- Clearer names: **Split** (let go of an attached part) and **Detach** (take a part off a shaft).
+- The Ungroup button is removed.
+
+### Wiring
+- Wires are straight runs with rounded bends. Click empty space while drawing to add a bend.
+- Drag a wire to add a bend, drag a bend to move it, double-click it to remove it, or press **Straighten**.
+- Pins pull the wire end in when you get close.
+
+### Simulation
+- **Simulate** starts at once. The three-world "Choose a world" pop-up is gone.
+- Cleaner simulation panel and problem messages.
+
+### Test fields (new here)
+- The **▾** beside Simulate picks the floor: Empty floor, Oval, Curves, Figure 8, Obstacles, Maze, Sumo ring, Colours, Light & dark.
+- **Robot to start** moves your robot to the field's start mark.
+- Field layouts come from the `feature/multi-purpose-environment` branch.
+- The chosen field is remembered on that computer. It is **not** saved inside the project file.
+- **Battle** is a placeholder button that says "coming soon".
+
+### Learn, pop-ups and wording
+- New style for the Learn menu, tour, beginner guide, shortcuts and first-robot lesson. Tour and guide text rewritten for the new screen.
+- Simpler email and "Project saved" pop-ups. Emojis removed from the simulation panel.
+
+## Known gaps
+
+- One test fails, and it also fails on the original branch: `stacking > turning a stuck part into a hole frees it` (`tests/cad/editing.test.js`). The other 1413 pass.
+- Test fields: the IR line reading and distance sensing of walls were checked in the browser. **A motor-driven robot has not been driven on them**, so stopping at walls, line following from code, and the colour and light sensors still need testing.
+- The example sketches from the field branch were not brought over.
+- The first-robot lesson was only checked on its opening screen.
+- The Physics and Robot settings panels have no button that opens them (this was already so in the original branch), so terrain cannot be chosen.
+- `claude.md` and `PROJECT_DOCUMENTATION.md` still describe parts of the old screen.
+
+## Main new files
+
+| File | What it does |
+|---|---|
+| `src/components/TopBar.jsx` | Top-left tool grid |
+| `src/components/ui/CxIcon.jsx` | Orange icon set |
+| `src/components/FieldMenu.jsx` | Test field picker |
+| `src/managers/testField.js` | Field floor, walls and floor sensing |
+| `src/utils/fields.js`, `src/utils/fieldMesh.js` | Field layouts and 3D meshes |
+
+Removed: `src/components/EditBar.jsx` and `src/components/ViewportToolbox.jsx`, replaced by the new tool grid.
+
+## Battle weapons
+
+The 15 weapon projects are under Design > Library > Battle weapons. See [docs/BATTLE-WEAPONS.md](docs/BATTLE-WEAPONS.md).

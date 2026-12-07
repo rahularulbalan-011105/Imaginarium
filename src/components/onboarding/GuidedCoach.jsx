@@ -752,26 +752,25 @@ function GuidedCoachActive() {
       {/* Coaching card — the only interactive part of the overlay */}
       <div
         ref={cardRef}
-        className="absolute rounded-xl shadow-2xl p-4 pointer-events-auto"
-        style={{ ...cardStyle, background: 'rgba(20,21,27,0.98)', color: '#e5e7eb', border: `1px solid ${success ? 'rgba(34,197,94,0.5)' : 'rgb(var(--a-500) / 0.4)'}` }}
+        className="absolute sheet p-4 pointer-events-auto"
+        style={{ ...cardStyle, background: 'rgb(var(--g-900))', color: 'rgb(var(--g-200))' }}
       >
         {/* Header doubles as the drag handle — move the card anywhere on screen */}
         <div onMouseDown={onDragStart} className="flex items-center justify-between mb-1.5 cursor-move select-none">
-          <span className="text-[10px] uppercase tracking-wider font-semibold flex items-center gap-1.5" style={{ color: 'rgb(var(--a-400))' }}>
-            <span className="opacity-50" title="Drag to move">⠿</span>
-            Tutorial · {stepIdx + 1}/{total}
+          <span className="text-[11px] font-semibold flex items-center gap-1.5" style={{ color: '#EA580C' }}>
+            Lesson · {stepIdx + 1} of {total}
             {chapterOf(step.id) && (
               <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold tracking-wide"
-                style={{ background: 'rgb(var(--a-500) / 0.18)', border: '1px solid rgb(var(--a-500) / 0.35)', color: 'rgb(var(--a-400))' }}>
+                style={{ background: 'rgb(var(--a-500) / 0.18)', border: '1px solid rgb(var(--a-500) / 0.35)', color: '#EA580C' }}>
                 {chapterOf(step.id)}
               </span>
             )}
           </span>
           <div className="flex items-center gap-2">
             {stepIdx > 0 && (
-              <button onClick={prevStep} className="text-white/60 hover:text-white text-xs leading-none" title="Go back a step">← Back</button>
+              <button onClick={prevStep} className="text-gray-500 hover:text-gray-100 text-xs leading-none" title="Go back a step">Back</button>
             )}
-            <button onClick={exitEarly} className="text-white/60 hover:text-white text-xs leading-none">✕ Exit</button>
+            <button onClick={exitEarly} className="text-gray-500 hover:text-gray-100 text-xs leading-none">Exit</button>
           </div>
         </div>
 
@@ -780,11 +779,11 @@ function GuidedCoachActive() {
           // ── Success state ──
           <div className="py-1">
             <div className="flex items-center gap-2 mb-1">
-              <span className="text-green-400 font-bold" aria-hidden="true">✓</span>
-              <h3 className="text-sm font-semibold text-green-400">{step.success}</h3>
+              <span className="text-green-600 font-bold" aria-hidden="true">✓</span>
+              <h3 className="text-sm font-semibold text-green-600">{step.success}</h3>
             </div>
             {/* No Continue button — steps auto-advance after the success flash. */}
-            <div className="mt-3 h-1 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.15)' }}>
+            <div className="mt-3 h-1 rounded-full overflow-hidden" style={{ background: 'rgb(var(--g-700))' }}>
               <div className="h-full bg-green-500 animate-pulse" style={{ width: '100%' }} />
             </div>
           </div>
@@ -792,7 +791,7 @@ function GuidedCoachActive() {
           // ── Teaching state ──
           <>
             <div className="flex items-center gap-2 mb-2">
-              <h3 className="text-sm font-bold text-white">{step.title}</h3>
+              <h3 className="text-sm font-semibold text-gray-50">{step.title}</h3>
             </div>
 
             {videoName ? (
@@ -804,9 +803,9 @@ function GuidedCoachActive() {
                   style={{ minHeight: 150, background: '#000', border: '1px dashed rgb(var(--a-500) / 0.45)' }}
                 >
                   
-                  <div className="text-[11px] text-white/90 font-semibold">Tutorial video</div>
-                  <div className="text-[10px] text-white/50 mt-0.5">
-                    plays here once <code className="text-white/60">{videoName}</code> is added
+                  <div className="text-[11px] text-gray-200 font-semibold">Tutorial video</div>
+                  <div className="text-[10px] text-gray-500 mt-0.5">
+                    plays here once <code className="text-gray-400">{videoName}</code> is added
                   </div>
                 </div>
               ) : (
@@ -822,9 +821,9 @@ function GuidedCoachActive() {
             ) : (
               <>
                 {/* why this step matters — one plain line */}
-                <p className="text-[12px] text-white/90 leading-snug mb-2">{step.why}</p>
-                <p className="text-[11px] text-white/80 leading-snug">
-                  <span className="text-indigo-400 font-semibold">Do this: </span>{step.how}
+                <p className="text-[12px] text-gray-200 leading-snug mb-2">{step.why}</p>
+                <p className="text-[11px] text-gray-300 leading-snug">
+                  <span className="text-orange-600 font-semibold">Do this: </span>{step.how}
                 </p>
                 <Demo kind={step.demo} />
               </>
@@ -833,15 +832,15 @@ function GuidedCoachActive() {
             {/* Small "what this tool does" note — shown even on video steps */}
             {step.toolTip && (
               <div className="mt-2 px-2.5 py-1.5 rounded-lg text-[10px] leading-snug"
-                style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', color: '#cbd5e1' }}>
-                <span className="font-semibold" style={{ color: 'rgb(var(--a-400))' }}>{step.toolTip.tool} tool: </span>{step.toolTip.text}
+                style={{ background: 'rgb(var(--g-800))', border: '1px solid rgb(var(--g-700))', color: 'rgb(var(--g-400))' }}>
+                <span className="font-semibold" style={{ color: '#EA580C' }}>{step.toolTip.tool} tool: </span>{step.toolTip.text}
               </div>
             )}
 
             {/* Scroll hint — the target is below the fold; we auto-scroll to it */}
             {needsScroll && (
               <div className="mt-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium flex items-center gap-1.5"
-                style={{ background: 'rgb(var(--a-500) / 0.14)', border: '1px solid rgb(var(--a-500) / 0.3)', color: '#fdba74' }}>
+                style={{ background: 'rgb(var(--a-500) / 0.14)', border: '1px solid rgb(var(--a-500) / 0.3)', color: '#C2410C' }}>
                 <span className="animate-bounce">↓</span>
                 <span>Scrolling the panel to it — watch for the arrow.</span>
               </div>
@@ -850,11 +849,11 @@ function GuidedCoachActive() {
             {/* CTA (hidden on the intro — there the single button below IS the CTA) */}
             {step.detect.type !== 'ack' && (
               <div className="mt-3 px-2.5 py-2 rounded-lg text-[11px] font-medium flex items-center gap-2"
-                style={{ background: 'rgb(var(--a-500) / 0.14)', border: '1px solid rgb(var(--a-500) / 0.3)', color: '#fdba74' }}>
+                style={{ background: 'rgb(var(--a-500) / 0.14)', border: '1px solid rgb(var(--a-500) / 0.3)', color: '#C2410C' }}>
                 <span className="flex-1">{step.cta}</span>
                 {prog && prog[1] > 1 && (
                   <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-bold"
-                    style={{ background: prog[0] > 0 ? 'rgba(34,197,94,0.22)' : 'rgba(255,255,255,0.12)', color: prog[0] > 0 ? '#4ade80' : '#fdba74' }}>
+                    style={{ background: prog[0] > 0 ? 'rgba(34,197,94,0.22)' : 'rgb(var(--g-700))', color: prog[0] > 0 ? '#15803D' : '#C2410C' }}>
                     {prog[0]}/{prog[1]} ✓
                   </span>
                 )}
@@ -864,7 +863,7 @@ function GuidedCoachActive() {
             {/* Wrong-wiring alert (Step 9) — the arrow points at the wire to cut */}
             {wireWrong && (
               <div className="mt-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium flex items-start gap-1.5"
-                style={{ background: 'rgba(239,68,68,0.16)', border: '1px solid rgba(239,68,68,0.45)', color: '#fca5a5' }}>
+                style={{ background: 'rgba(239,68,68,0.16)', border: '1px solid rgba(239,68,68,0.45)', color: '#B91C1C' }}>
                 <span>⚠</span>
                 <span>This wire goes to the wrong pin. Click the wire the arrow points at and press Delete, then wire TERM_A → D3 and TERM_B → GND.</span>
               </div>
@@ -875,7 +874,7 @@ function GuidedCoachActive() {
             {manualReady && (
               <>
                 {step.detect.type !== 'ack' && (
-                  <div className="mt-2 text-[10px] text-green-400">
+                  <div className="mt-2 text-[10px] text-green-600">
                     ✓ {step.detect.type === 'activate'
                       ? 'This tool is already active (it’s the default).'
                       : 'This panel is already open.'} Continue when ready.
@@ -884,15 +883,15 @@ function GuidedCoachActive() {
                 <button
                   onClick={finishStep}
                   className="mt-2 w-full py-2 rounded-lg text-xs font-semibold text-white hover:brightness-110 transition-all"
-                  style={{ background: 'linear-gradient(90deg,rgb(var(--a-500)),rgb(var(--a-600)))' }}
+                  style={{ background: '#F97316' }}
                 >
-                  {step.detect.type === 'ack' ? step.cta : 'Continue →'}
+                  {step.detect.type === 'ack' ? step.cta : 'Continue'}
                 </button>
               </>
             )}
 
             {/* Slim progress bar (no shape row) */}
-            <div className="mt-3 h-1 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.1)' }}>
+            <div className="mt-3 h-1 rounded-full overflow-hidden" style={{ background: 'rgb(var(--g-700))' }}>
               <div className="h-full rounded-full transition-all"
                 style={{ width: `${Math.round((stepIdx / Math.max(1, total - 1)) * 100)}%`, background: 'rgb(var(--a-500))' }} />
             </div>

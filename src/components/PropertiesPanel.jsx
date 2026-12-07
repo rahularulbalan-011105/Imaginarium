@@ -19,7 +19,7 @@ import ExtrudePanel from './ExtrudePanel.jsx'
 import FilletPanel from './FilletPanel.jsx'
 import { loadCSG } from '../utils/csgLib.js'
 import { useUiStore } from '../stores/uiStore.js'
-import Icon from './ui/Icon.jsx'
+import Icon from './ui/IconClassic.jsx'
 import Placeholder from './ui/Placeholder.jsx'
 import { WHEEL_DEFAULTS, CASTER_DEFAULTS, WHEEL_TYRE_COLOR, wheelWorldRadius, wheelSpeedFactor } from '../utils/wheels.js'
 import { STEPPER_WIRES, STEPPER_PLUG, MAX_RPM, buildStepperWiring } from '../utils/stepper.js'
@@ -550,7 +550,6 @@ export default function PropertiesPanel() {
   const markStandalone  = useSceneStore((s) => s.markStandalone)
   const toggleHole      = useSceneStore((s) => s.toggleHole)
   const groupSelected   = useSceneStore((s) => s.groupSelected)
-  const ungroupSelected = useSceneStore((s) => s.ungroupSelected)
   const deUnionMember   = useSceneStore((s) => s.deUnionMember)
   const deUnionAll      = useSceneStore((s) => s.deUnionAll)
   const [showDeunion, setShowDeunion] = useState(false)

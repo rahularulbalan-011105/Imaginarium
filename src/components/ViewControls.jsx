@@ -5,7 +5,7 @@ import { sceneManager } from '../managers/SceneManager.js'
 import { objectManager } from '../managers/ObjectManager.js'
 import TrixIcon, { TRIX } from './ui/TrixIcon.jsx'
 
-// Tinkercad's view buttons, stacked in the bottom-left corner of the 3D view:
+// Tinkercad's view buttons, stacked in the bottom-right corner of the 3D view:
 // Home · Fit · Zoom in · Zoom out · Perspective / Flat.
 function ViewControls() {
   const simActive = useUiStore((s) => s.simActive)
@@ -26,9 +26,8 @@ function ViewControls() {
   )
   return (
     <div role="toolbar" aria-label="View" aria-orientation="vertical"
-      // Bottom-left, like Tinkercad/Figma: keeps the top-left corner for the two
-      // toolbar rows only (it was one of three crowded clusters there).
-      className="absolute z-20 left-3 bottom-11 flex flex-col items-center gap-1.5 pointer-events-auto">
+      // Bottom-right: the left side belongs to the tool bar.
+      className="absolute z-20 right-3 bottom-11 flex flex-col items-center gap-1.5 pointer-events-auto">
       <B icon="home" title="Home view" onClick={() => sceneManager.resetCamera()} />
       <B icon="fit" title="Fit: show the selection, or everything (F)" onClick={fit} />
       <B trix="zoomIn" title="Zoom in (scroll)" onClick={() => sceneManager.zoomBy(0.8)} />

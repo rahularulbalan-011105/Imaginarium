@@ -40,11 +40,6 @@ export default function ObjectList() {
   // don't re-render just because the list did.
   const handleRowClick = useCallback((e, id) => {
     const { selectedId: sel } = useSceneStore.getState()
-    if (e.shiftKey && sel && id !== sel) {
-      // Shift+click → set as secondary for boolean ops
-      setSecondaryId(id)
-      return
-    }
     if (sel === id) clearSelection()
     else selectObject(id)
   }, [setSecondaryId, clearSelection, selectObject])
@@ -70,7 +65,7 @@ export default function ObjectList() {
     return (
       <div className="flex flex-col items-center justify-center h-full p-4 text-center">
         <div className="text-[13px] text-gray-400">Nothing here yet.</div>
-        <div className="text-[12px] text-gray-500 mt-1">Add shapes from Library, or parts from Build → Electronics.</div>
+        <div className="text-[12px] text-gray-500 mt-1">Add shapes from Library, or parts from Electronics.</div>
       </div>
     )
   }
@@ -79,9 +74,6 @@ export default function ObjectList() {
     <div className="flex flex-col overflow-y-auto">
       <div className="text-[10px] text-gray-500 uppercase tracking-wider px-3 py-2 border-b border-gray-700/50">
         Objects ({objects.length})
-        {selectedId && (
-          <span className="ml-1 text-gray-600">· Shift+click to select 2nd for Boolean</span>
-        )}
       </div>
       {[...objects].reverse().map((obj) => (
         <ObjectRow

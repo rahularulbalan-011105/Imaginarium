@@ -7,6 +7,7 @@
 //   frame: choose the controller (firmware Servo.write, walk()/arrow-key gait,
 //          or standing balance) → runtime.advance(dt) → sync render → debug.
 //   exit:  remove bodies, put every mesh back EXACTLY where it was authored.
+import { fieldWallBoxes } from '../../testField.js'
 import * as THREE from 'three'
 import { RoboticsRuntime } from './RoboticsRuntime.js'
 import { buildGraphFromScene } from './sceneGraph.js'
@@ -151,6 +152,8 @@ export class ArticulatedSession {
       const c = box.getCenter(new THREE.Vector3()), h = box.getSize(new THREE.Vector3()).multiplyScalar(0.5)
       this._obstacles.push(this.runtime.addStaticBox(c, h, o.physics?.material ?? 'wood'))
     }
+
+    for (const { center, half } of fieldWallBoxes()) this._obstacles.push(this.runtime.addStaticBox(center, half, 'wood'))
 
     // Render: one group per link, posed from its body; meshes keep their offset.
     for (const nodes of linkNodes.values()) for (const n of nodes) {

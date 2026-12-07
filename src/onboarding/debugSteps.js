@@ -84,8 +84,8 @@ export const DEBUG_STEPS = [
   {
     id: 'debug-open-wiring', selector: 'tab-wiring', icon: '🔌',
     title: 'Open my wiring',
-    why: "Let's look under my hood. Open Build → Wiring — the Workbench shows every connection.",
-    how: 'Open Build → Wiring.',
+    why: "Let's look under my hood. Open Electronics → Wiring — the Workbench shows every connection.",
+    how: 'Open Electronics → Wiring.',
     cta: 'Open the Wiring panel.',
     success: "There's my wiring. Spot the problem? 🔍",
     detect: { type: 'panel', value: 'workbench' },

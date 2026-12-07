@@ -12,7 +12,7 @@ export const NAV = [
     // they live in the selection card next to the part (SelectionInspector).
     { id: 'library',    label: 'Library',  panels: ['library', 'mechanical'] },
   ] },
-  { id: 'elec', label: 'Build', icon: 'cpu', trix: { glyph: 'cpu', color: 'cyan' }, tabs: [
+  { id: 'elec', label: 'Electronics', icon: 'cpu', trix: { glyph: 'cpu', color: 'cyan' }, tabs: [
     { id: 'electronics', label: 'Electronics', panels: ['electronics'] },
     { id: 'wiring',      label: 'Wiring', panels: ['workbench', 'wiring'] },
   ] },

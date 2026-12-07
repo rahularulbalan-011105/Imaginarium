@@ -2,7 +2,7 @@ import { arduinoGenerator } from './arduinoGenerator.js'
 import { BLOCK_COLOURS, trixCategory } from './trixTheme.js'
 
 // ──────────────────────────────────────────────────────────────────────────
-// Blocks for every part in the Build → Electronics library, plus the extra
+// Blocks for every part in the Electronics library, plus the extra
 // logic / condition / math / timing blocks a beginner needs.
 //
 // Each block = a JSON definition + a C++ generator that emits ONLY code the

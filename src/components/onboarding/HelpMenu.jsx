@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useOnboardingStore } from '../../onboarding/onboardingStore.js'
 import { useOverlay } from '../ui/overlay.js'
 import Icon from '../ui/Icon.jsx'
+import CxIcon from '../ui/CxIcon.jsx'
 
 // The "?" Help button + dropdown menu in the header.
 export default function HelpMenu() {
@@ -31,14 +32,13 @@ export default function HelpMenu() {
     return () => window.removeEventListener('constructa:open-learn', onOpen)
   }, [])
 
-  const Item = ({ label, sub, onClick, dataTour }) => (
-    <button
-      data-tour={dataTour}
-      onClick={() => { onClick(); setOpen(false) }}
-      className="w-full block px-3 py-2 text-left hover:bg-gray-800 transition-colors"
-    >
-      <span className="block text-[13px] text-gray-200">{label}</span>
-      {sub && <span className="block text-[11px] text-gray-500 leading-tight mt-0.5">{sub}</span>}
+  const Item = ({ glyph, label, sub, onClick, dataTour }) => (
+    <button data-tour={dataTour} onClick={() => { onClick(); setOpen(false) }} className="learn-item">
+      <CxIcon glyph={glyph} size={34} />
+      <span className="min-w-0">
+        <span className="learn-label">{label}</span>
+        <span className="learn-sub">{sub}</span>
+      </span>
     </button>
   )
 
@@ -55,18 +55,16 @@ export default function HelpMenu() {
       </button>
 
       {open && (
-        <div
-          className="absolute right-0 top-full mt-1 w-64 rounded-lg z-30 py-1 overflow-hidden"
-          style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))', boxShadow: '0 8px 24px rgb(0 0 0 / 0.12)' }}
-        >
+        <div className="learn-menu">
+          <div className="learn-title">Learn</div>
           {/* Hands-on first: learning by doing in the real workspace beats a tour. */}
-          <Item label="Build your first robot" sub="Step-by-step lesson: you do each step yourself" onClick={startCoach} />
-          <Item label="Beginner guide" sub="What everything is called, in plain words" onClick={openGuide} />
-          <div className="my-1" style={{ borderTop: '1px solid rgb(var(--g-700))' }} />
-          <Item label="Take the tour" sub="See what each part of the screen does" dataTour="menu-tour" onClick={startTour} />
-          <Item label="Keyboard shortcuts" sub="Every shortcut on one page" onClick={openShortcuts} />
-          <div className="my-1" style={{ borderTop: '1px solid rgb(var(--g-700))' }} />
-          <Item label="Join our Discord" sub="Ask makers and the team" onClick={() => window.open('https://discord.gg/QzEJ4Vrgn', '_blank', 'noopener,noreferrer')} />
+          <Item glyph="wheelAttach" label="Build your first robot" sub="A step-by-step lesson" onClick={startCoach} />
+          <Item glyph="layers" label="Beginner guide" sub="How it works, in plain words" onClick={openGuide} />
+          <Item glyph="eye" label="Take the tour" sub="What each part of the screen does" dataTour="menu-tour" onClick={startTour} />
+          <Item glyph="sliders" label="Shortcuts" sub="Keys and mouse" onClick={openShortcuts} />
+          <button className="learn-discord" onClick={() => window.open('https://discord.gg/QzEJ4Vrgn', '_blank', 'noopener,noreferrer')}>
+            Join our Discord
+          </button>
         </div>
       )}
     </div>

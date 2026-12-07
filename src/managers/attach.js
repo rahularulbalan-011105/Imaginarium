@@ -20,6 +20,8 @@ import { objectManager } from './ObjectManager.js'
 import { sceneManager } from './SceneManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
 import { PIN_DEFS } from '../utils/electronicsFactory.js'
+import { saveShaftPose } from './shaftAdjust.js'
+import { isShapeType } from '../components/selectionKinds.js'
 
 // ── feedback toast (rendered by Viewport in its bottom hint slot) ────────────
 export const useAttachToast = create(() => ({ toast: null }))
@@ -143,56 +145,108 @@ export function restOnSurface(rootIds, others) {
 }
 
 // ── wheel → motor shaft ──────────────────────────────────────────────────────
-const SHAFT_MOTORS = new Set(['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo_cr', 'stepper'])
-const AXLE = { wheel: 'x', cylinder: 'y' }   // the part's own axle in its local frame
-const REACH = { wheel: 3.0, cylinder: 1.4 }  // how close (scene units) to the shaft tip counts
+const SHAFT_MOTORS = new Set(['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo', 'servo_cr', 'stepper'])
+// Two kinds of shaft: a drive motor's takes a WHEEL; a servo horn or stepper
+// shaft takes a CAD part (an arm, a bracket, a gear) or a gripper.
+const HORNS = new Set(['servo', 'stepper'])
+export const isHorn = (m) => HORNS.has(m?.type)
+const hornPart = (o) => o.type === 'gripper' || isShapeType(o.type)
+const fits = (part, motor) => SHAFT_MOTORS.has(motor.type) && (HORNS.has(motor.type) ? hornPart(part) : part.type === 'wheel')
+const AXLE = { wheel: 'x' }   // the part's own axle in its local frame
+const REACH = { wheel: 3.0 }  // how close (scene units) to the shaft tip counts
+
+// How many things one motor can carry. A servo horn / stepper shaft takes as
+// many parts as you like; a BO motor has two shaft ends (one wheel on each);
+// every other motor has one shaft.
+const SLOTS = { servo: Infinity, stepper: Infinity, motor_bo: 2 }
+export const slotsOn = (motor) => (SHAFT_MOTORS.has(motor?.type) ? SLOTS[motor.type] ?? 1 : 0)
+/** Ids of everything on this motor's shaft(s). */
+export const idsOn = (motorId) => {
+  const att = useElectronicsStore.getState().attachments
+  return Object.keys(att).filter((k) => att[k] === motorId)
+}
+export const hasRoom = (motor) => idsOn(motor.id).length < slotsOn(motor)
+
+// Where the motor's own body starts and ends along its shaft, measured from the
+// rotor pivot. Parts already on the shaft are left out, or each new one would
+// land further and further away.
+function shaftEnds(motorId) {
+  const mm = objectManager.getMesh(motorId), rotor = mm?.userData.rotorGroup
+  if (!rotor) return null
+  mm.updateMatrixWorld(true)
+  const origin = rotor.getWorldPosition(new THREE.Vector3())
+  const dir = new THREE.Vector3(); dir[mm.userData.rotorAxis ?? 'y'] = 1
+  dir.applyQuaternion(rotor.getWorldQuaternion(new THREE.Quaternion())).normalize()
+  const guests = new Set(idsOn(motorId).map((id) => objectManager.getMesh(id)))
+  const box = new THREE.Box3()
+  const walk = (n) => {
+    if (guests.has(n) || n.visible === false) return
+    if (n.isMesh && n.geometry && n.userData?.pinId == null) {
+      n.geometry.boundingBox || n.geometry.computeBoundingBox()
+      box.union(n.geometry.boundingBox.clone().applyMatrix4(n.matrixWorld))
+    }
+    n.children.forEach(walk)
+  }
+  walk(mm)
+  if (box.isEmpty()) return null
+  let lo = Infinity, hi = -Infinity
+  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+    const d = _v.set(x, y, z).sub(origin).dot(dir)
+    lo = Math.min(lo, d); hi = Math.max(hi, d)
+  }
+  return { mm, rotor, origin, dir, lo, hi }
+}
 
 /** `onto` = a motor id: put the part on THAT motor's shaft wherever it is (Mount). */
 function tryShaft(o, onto = null) {
   const axle = AXLE[o.type]
-  if (!axle) return null
+  if (!axle && !onto) return null
   const mesh = objectManager.getMesh(o.id)
   if (!mesh) return null
-  const taken = new Set(Object.values(useElectronicsStore.getState().attachments))
   const center = visibleBox([o.id]).getCenter(new THREE.Vector3())
   let best = null
   for (const m of useSceneStore.getState().objects) {
-    if (!SHAFT_MOTORS.has(m.type) || taken.has(m.id) || (onto && m.id !== onto)) continue
-    const mm = objectManager.getMesh(m.id), rotor = mm?.userData.rotorGroup
-    if (!rotor) continue
-    mm.updateMatrixWorld(true)
-    const axis = new THREE.Vector3(); axis[mm.userData.rotorAxis ?? 'y'] = 1
-    // The rotor is a pivot at the shaft's base; the shaft itself is part of the
-    // motor body. Its end = the farthest point of the motor along the shaft.
-    const origin = rotor.getWorldPosition(new THREE.Vector3())
-    const rq = new THREE.Quaternion(); rotor.getWorldQuaternion(rq)
-    const dir = axis.clone().applyQuaternion(rq).normalize()
-    const mb = visibleBox([m.id]); if (mb.isEmpty()) continue
-    let reach = 0
-    for (const x of [mb.min.x, mb.max.x]) for (const y of [mb.min.y, mb.max.y]) for (const z of [mb.min.z, mb.max.z]) {
-      reach = Math.max(reach, _v.set(x, y, z).sub(origin).dot(dir))
+    if (!SHAFT_MOTORS.has(m.type) || !hasRoom(m) || (onto && m.id !== onto) || !fits(o, m)) continue
+    const e = shaftEnds(m.id)
+    if (!e) continue
+    // Which end(s) can still take it: the second end only exists on a two-shaft motor.
+    let sides = [1]
+    if (slotsOn(m) === 2) {
+      const middle = (e.lo + e.hi) / 2
+      const used = new Set(idsOn(m.id).map((id) => (visibleBox([id]).getCenter(new THREE.Vector3()).sub(e.origin).dot(e.dir) < middle ? -1 : 1)))
+      sides = [1, -1].filter((side) => !used.has(side))
     }
-    const tip = origin.clone().addScaledVector(dir, reach)
-    const d = tip.distanceTo(center)
-    if ((onto || d <= REACH[o.type]) && (!best || d < best.d)) best = { id: m.id, d, mm, rotor, axis, reach }
+    for (const side of sides) {
+      const reach = side > 0 ? e.hi : e.lo
+      const d = e.origin.clone().addScaledVector(e.dir, reach).distanceTo(center)
+      if ((onto || d <= REACH[o.type]) && (!best || d < best.d)) {
+        best = { id: m.id, d, mm: e.mm, rotor: e.rotor, axis: new THREE.Vector3().setComponent('xyz'.indexOf(e.mm.userData.rotorAxis ?? 'y'), 1), reach, side }
+      }
+    }
   }
   if (!best) return null
 
   // Line the part's axle up with the shaft (smallest turn), then attach at the tip.
   const rq = new THREE.Quaternion(); best.rotor.getWorldQuaternion(rq)
   const shaftDir = best.axis.clone().applyQuaternion(rq).normalize()
-  const a = new THREE.Vector3(); a[axle] = 1
-  const axleDir = a.applyQuaternion(mesh.quaternion).normalize()
-  const target = axleDir.dot(shaftDir) >= 0 ? shaftDir : shaftDir.clone().negate()
-  mesh.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(axleDir, target))
-  mesh.updateMatrixWorld(true)
+  // (An arm on a servo horn has no axle: it keeps its orientation.)
+  if (axle) {
+    const a = new THREE.Vector3(); a[axle] = 1
+    const axleDir = a.applyQuaternion(mesh.quaternion).normalize()
+    const target = axleDir.dot(shaftDir) >= 0 ? shaftDir : shaftDir.clone().negate()
+    mesh.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(axleDir, target))
+    mesh.updateMatrixWorld(true)
+  }
 
   // A part on a shaft spins with it — it can't also be welded somewhere else.
   const rig = useRigidStore.getState()
   for (const b of rig.getBonds()) if (b.childId === o.id) rig.removeBond(b.id)
   // Sit the part on the outer end of the shaft (rotor-local units along the axis).
   const ws = new THREE.Vector3(); best.rotor.getWorldScale(ws)
-  const snapAt = Math.max(0, best.reach - 0.35) / (ws[best.mm.userData.rotorAxis ?? 'y'] || 1)
+  const size = visibleBox([o.id]).getSize(new THREE.Vector3())
+  const half = (Math.abs(shaftDir.x) * size.x + Math.abs(shaftDir.y) * size.y + Math.abs(shaftDir.z) * size.z) / 2
+  const along = axle ? best.reach - best.side * 0.35 : best.reach + half - 0.1
+  const snapAt = (best.side > 0 ? Math.max(0, along) : along) / (ws[best.mm.userData.rotorAxis ?? 'y'] || 1)
   if (!objectManager.attachMeshToRotor(o.id, best.id, snapAt, 'center')) return null
   useElectronicsStore.getState().attachToMotor(o.id, best.id)
   useSceneStore.getState().unmarkStandalone?.(o.id)   // it may drive again (it was taken off before)
@@ -212,7 +266,7 @@ function tryShaft(o, onto = null) {
 export function stickAfterDrop(id, { quiet = false } = {}) {
   if (!attachEnabled()) return null
   const s = useSceneStore.getState()
-  const o = s.objects.find((x) => x.id === id)
+  let o = s.objects.find((x) => x.id === id)
   if (!o || o.locked || o.isHole || useElectronicsStore.getState().attachments[id]) return null
   // Electronics never sit INSIDE a shape: push the part out to the nearest face first.
   if (!altHeld && isElectronicPart(o) && separateFromShapes(id)) {
@@ -222,7 +276,6 @@ export function stickAfterDrop(id, { quiet = false } = {}) {
 
   const motor = tryShaft(o)
   if (motor) {
-    if (!quiet) showAttachToast(`${o.name} is on ${nameOf(motor)}’s shaft.`, [{ label: 'Take off', onClick: () => unstick([id]) }])
     return 'shaft'
   }
 
@@ -253,15 +306,17 @@ export function stickAfterDrop(id, { quiet = false } = {}) {
   }
   if (parentBond) rig.removeBond(parentBond.id)
   if (!parent) {
-    if (parentBond && !quiet) showAttachToast(`${o.name} is no longer stuck to ${nameOf(parentBond.parentId)}.`)
     return parentBond ? 'unstuck' : null
   }
   const rel = objectManager.computeChildRelativeMatrix(parent, o.position, o.rotation)
   if (!rel) return null
   rig.addBond(parent, id, rel)
-  if (!quiet) showAttachToast(`${o.name} is stuck to ${nameOf(parent)}.`, [{ label: 'Unstick', onClick: () => unstick([id]) }])
   return 'stuck'
 }
+
+/** Does `box` reach into any of the others (not merely touch it)? */
+export const penetrates = (box, others) => others.some(({ box: b }) =>
+  ['x', 'y', 'z'].every((k) => Math.min(box.max[k], b.max[k]) - Math.max(box.min[k], b.min[k]) > 0.05))
 
 /** A moved part that is already stuck stays stuck, at its new place on the parent. */
 function keepBond(o) {
@@ -291,7 +346,7 @@ export function unstick(ids = selectedIdsOf(useSceneStore.getState())) {
     const list = own.length ? own : rig.getBonds().filter((b) => b.parentId === id)
     for (const b of list) { rig.removeBond(b.id); n++ }
   }
-  if (n) { sceneManager.requestRender?.(400); recordSnapshot('Unstick'); showAttachToast(ids.length === 1 ? `${nameOf(ids[0])} is free.` : 'Parts are free.') }
+  if (n) { sceneManager.requestRender?.(400); recordSnapshot('Detach') }
   return n
 }
 
@@ -386,8 +441,8 @@ export function mountSelection() {
     return false
   }
   if (pair.shaft) return mountOnShaft(mover, base)
-  if (el.attachments[mover.id]) { showAttachToast(`${mover.name} is on a shaft. Take it off first.`); return false }
-  if (carriedBy(mover.id).has(base.id)) { showAttachToast(`${base.name} is stuck to ${mover.name}. Unstick it first.`); return false }
+  if (el.attachments[mover.id]) { showAttachToast(`${mover.name} is on a shaft. Detach it first.`); return false }
+  if (carriedBy(mover.id).has(base.id)) { showAttachToast(`${base.name} is stuck to ${mover.name}. Press Split on it first.`); return false }
 
   const surf = visibleBox([base.id])
   if (surf.isEmpty()) return false
@@ -437,12 +492,66 @@ export function mountSelection() {
   return true
 }
 
+/** Free motors / servos this part could go on, or null if it never goes on a shaft. */
+export function shaftTargetsFor(part) {
+  const wheel = part?.type === 'wheel'
+  if (!part || part.isHole || !(wheel || hornPart(part))) return null
+  const objects = useSceneStore.getState().objects
+  const taken = new Set(Object.values(useElectronicsStore.getState().attachments))
+  const targets = objects.filter((m) => m.id !== part.id && !taken.has(m.id) && fits(part, m))
+  // A wheel always offers it (to say what is missing); a shape only when a servo is free.
+  return wheel || targets.length ? targets : null
+}
+
+// ── from the motor's side ───────────────────────────────────────────────────
+export const isShaftMotor = (o) => !!o && SHAFT_MOTORS.has(o.type)
+export const partsOn = (motorId) => {
+  const att = useElectronicsStore.getState().attachments
+  return useSceneStore.getState().objects.filter((o) => att[o.id] === motorId)
+}
+export const partOn = (motorId) => partsOn(motorId)[0] ?? null
+/** Loose parts that could go on this motor / servo. */
+export const partsFor = (motor) => useSceneStore.getState().objects.filter((o) =>
+  o.id !== motor.id && !o.isHole && !o.locked && !useElectronicsStore.getState().attachments[o.id]
+  && fits(o, motor))
+
+/** Make a new wheel (motor) or arm (servo) and put it straight on. */
+export function addPartToShaft(motor) {
+  const s = useSceneStore.getState()
+  const before = new Set(s.objects.map((o) => o.id))
+  s.addObject(isHorn(motor) ? 'box' : 'wheel')
+  const part = useSceneStore.getState().objects.find((o) => !before.has(o.id))
+  if (!part) return
+  if (isHorn(motor)) useSceneStore.getState().updateObject(part.id, { name: 'Arm', scale: { x: 1.5, y: 0.2, z: 0.4 } })
+  let tries = 0
+  const put = () => {   // the new part's mesh appears on a later render
+    if (objectManager.getMesh(part.id) && tries > 4) putOnShaft(part.id, motor.id)
+    else if (++tries < 120) requestAnimationFrame(put)
+  }
+  requestAnimationFrame(put)
+}
+
+/** Put a part on a motor shaft / servo horn. */
+export function putOnShaft(partId, motorId) {
+  const objects = useSceneStore.getState().objects
+  const part = objects.find((o) => o.id === partId), motor = objects.find((o) => o.id === motorId)
+  if (!part || !motor) return false
+  if (part.locked) { showAttachToast(`${part.name} is locked. Unlock it first.`); return false }
+  if (!mountOnShaft(part, motor)) return false
+  saveShaftPose(partId)   // keep the exact pose, so slide / spin can be undone
+  useSceneStore.getState().selectObject(partId)
+  return true
+}
+
 /** Mount a wheel on a motor's shaft: lined up with the axle, at the shaft tip. */
 function mountOnShaft(wheel, motor) {
   const el = useElectronicsStore.getState()
   if (el.attachments[wheel.id] === motor.id) { showAttachToast(`${wheel.name} is already on ${motor.name}’s shaft.`); return false }
-  const holder = Object.keys(el.attachments).find((k) => el.attachments[k] === motor.id)
-  if (holder) { showAttachToast(`${motor.name}’s shaft already has ${nameOf(holder)} on it. Take that off first.`); return false }
+  if (!hasRoom(motor)) {
+    const on = idsOn(motor.id).map(nameOf)
+    showAttachToast(on.length > 1 ? `Both of ${motor.name}’s shafts are used (${on.join(', ')}). Detach one first.` : `${motor.name}’s shaft already has ${on[0]} on it. Detach that first.`)
+    return false
+  }
   if (el.attachments[wheel.id]) unstick([wheel.id])      // move it from another motor
   if (!tryShaft(wheel, motor.id)) { showAttachToast(`Couldn’t put ${wheel.name} on ${motor.name}.`); return false }
   // Keep the stored position where the wheel now is (on the shaft), not where it was.
@@ -452,7 +561,6 @@ function mountOnShaft(wheel, motor) {
     useSceneStore.getState().updateObject(wheel.id, { position: { x: p.x, y: p.y, z: p.z } })
   }
   recordSnapshot('Mount')
-  showAttachToast(`${wheel.name} is on ${motor.name}’s shaft.`, [{ label: 'Take off', onClick: () => unstick([wheel.id]) }])
   return true
 }
 
@@ -492,4 +600,133 @@ export function separateFromShapes(id) {
   }
   if (moved) sceneManager.requestRender?.(400)
   return moved
+}
+
+// ── attach by a picked point (servo horn / stepper shaft) ───────────────────
+// 1. startShaftPick  2. click the spot on the part  3. confirmShaftPick: that
+// spot lands on the end of the shaft, its face flat against it. No resizing.
+let marker = null
+function setMarker(point) {
+  if (marker) { marker.removeFromParent(); marker.geometry.dispose(); marker.material.dispose(); marker = null }
+  if (point) {
+    marker = new THREE.Mesh(new THREE.SphereGeometry(0.14, 20, 14), new THREE.MeshBasicMaterial({ color: 0xf97316, depthTest: false }))
+    marker.renderOrder = 1001
+    marker.position.copy(point)
+    sceneManager.scene.add(marker)
+  }
+  sceneManager.requestRender?.(300)
+}
+
+// While picking, make it obvious: every part that can go on glows, the mouse
+// becomes a crosshair and a dot follows it over those parts.
+let guide = null
+function showGuide(ids) {
+  hideGuide()
+  const boxes = ids.map((id) => {
+    const helper = new THREE.Box3Helper(visibleBox([id]).expandByScalar(0.08), 0xf97316)
+    helper.material.transparent = true
+    helper.material.depthTest = false
+    sceneManager.scene.add(helper)
+    return helper
+  })
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.55, depthTest: false }))
+  dot.renderOrder = 1000
+  dot.visible = false
+  sceneManager.scene.add(dot)
+  const canvas = sceneManager.renderer.domElement
+  const move = (e) => {
+    if (e.target !== canvas) { dot.visible = false; return }
+    const hit = sceneManager.pickSurface(e, canvas.getBoundingClientRect())
+    const on = !!hit?.objectId && ids.includes(hit.objectId)
+    dot.visible = on
+    if (on) dot.position.copy(hit.point)
+    canvas.style.cursor = on ? 'pointer' : 'crosshair'
+  }
+  window.addEventListener('pointermove', move, true)
+  canvas.style.cursor = 'crosshair'
+  let raf = 0
+  const pulse = (t) => {
+    for (const b of boxes) b.material.opacity = 0.35 + 0.65 * Math.abs(Math.sin(t / 350))
+    sceneManager.requestRender?.(100, true)
+    raf = requestAnimationFrame(pulse)
+  }
+  raf = requestAnimationFrame(pulse)
+  guide = () => {
+    cancelAnimationFrame(raf)
+    window.removeEventListener('pointermove', move, true)
+    canvas.style.cursor = ''
+    for (const o of [...boxes, dot]) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose() }
+    sceneManager.requestRender?.(300)
+  }
+}
+function hideGuide() { guide?.(); guide = null }
+
+/** `partId` set = only that part can be picked. */
+export function startShaftPick(motorId, partId = null) {
+  const motor = useSceneStore.getState().objects.find((o) => o.id === motorId)
+  if (!motor) return
+  if (!partId && !partsFor(motor).length) { showAttachToast('Add a shape first (Design), then attach it.'); return }
+  setMarker(null)
+  hideAttachToast()
+  const ui = useUiStore.getState()
+  ui.setSurfaceTool(false); ui.setSliceTool(false); ui.setInspectorMore(false); ui.setCardOpen(false)
+  ui.setShaftPick({ motorId, partId, hit: null })
+  showGuide(partId ? [partId] : partsFor(motor).map((p) => p.id))
+}
+
+export function cancelShaftPick() {
+  hideGuide()
+  setMarker(null)
+  useUiStore.getState().setShaftPick(null)
+}
+
+/** A click in the 3D view while picking; `hit` = sceneManager.pickSurface(). */
+export function pickShaftPoint(hit) {
+  const pick = useUiStore.getState().shaftPick
+  if (!pick || !hit?.objectId) return
+  const objects = useSceneStore.getState().objects
+  const part = objects.find((o) => o.id === hit.objectId), motor = objects.find((o) => o.id === pick.motorId)
+  if (!part || !motor || part.id === motor.id) return
+  if (pick.partId && part.id !== pick.partId) return
+  if (!partsFor(motor).some((p) => p.id === part.id)) { showAttachToast(`${part.name} can’t go on ${motor.name}.`); return }
+  setMarker(hit.point)
+  useUiStore.getState().setShaftPick({ ...pick, hit: { partId: part.id, point: hit.point.toArray(), normal: hit.normal.toArray() } })
+}
+
+export function confirmShaftPick() {
+  const pick = useUiStore.getState().shaftPick
+  if (!pick?.hit) return false
+  const { motorId, hit } = pick
+  cancelShaftPick()
+  const objects = useSceneStore.getState().objects
+  const part = objects.find((o) => o.id === hit.partId), motor = objects.find((o) => o.id === motorId)
+  const mesh = objectManager.getMesh(hit.partId), mm = objectManager.getMesh(motorId), rotor = mm?.userData.rotorGroup
+  if (!part || !motor || !mesh || !rotor) return false
+
+  const ends = shaftEnds(motorId)
+  if (!ends) return false
+  const { dir } = ends
+  const tip = ends.origin.clone().addScaledVector(dir, Math.max(0, ends.hi))
+
+  // Turn the part so the picked face meets the shaft, with the picked spot on its end.
+  const point = new THREE.Vector3().fromArray(hit.point)
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3().fromArray(hit.normal).normalize(), dir.clone().negate())
+  mesh.position.sub(point).applyQuaternion(q).add(tip)
+  mesh.quaternion.premultiply(q)
+  mesh.updateMatrixWorld(true)
+
+  const rig = useRigidStore.getState()
+  for (const b of rig.getBonds()) if (b.childId === part.id) rig.removeBond(b.id)
+  if (!objectManager.reattachAtWorld(part.id, motorId)) return false
+  useElectronicsStore.getState().attachToMotor(part.id, motorId)
+  useSceneStore.getState().unmarkStandalone?.(part.id)
+  saveShaftPose(part.id)
+  useSceneStore.getState().selectObject(part.id)
+  sceneManager.requestRender?.(400)
+  recordSnapshot('Attach to shaft')
+  return true
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && useUiStore.getState().shaftPick) cancelShaftPick() })
 }

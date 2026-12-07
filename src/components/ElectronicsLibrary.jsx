@@ -5,7 +5,7 @@ import { usePlacement, placeCardProps } from '../managers/placement.js'
 import { variantOverrides } from '../utils/componentVariants.js'
 import { allParts, loadParts, partsLoaded } from '../parts/registry.js'
 import { PART_CATEGORIES } from '../parts/definePart.js'
-import Icon from './ui/Icon.jsx'
+import Icon from './ui/IconClassic.jsx'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ElectronicsLibrary — the dedicated "Electronics" section of the right

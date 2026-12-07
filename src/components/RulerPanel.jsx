@@ -12,7 +12,7 @@ import { recordSnapshot } from '../managers/history/editorDispatch.js'
 // value moves (offset) or resizes (size) the object, keeping the corner nearest
 // the ruler fixed. Measures along the world axes.
 // ─────────────────────────────────────────────────────────────────────────────
-const MM_PER_UNIT = 50            // 1 scene unit = 5 cm (EnvironmentConfig / printExport)
+const MM_PER_UNIT = 10            // 1 scene unit = 1 cm, as on the size labels
 const FIELDS = [['x', 'X'], ['y', 'Y'], ['z', 'Z'], ['w', 'W'], ['h', 'H'], ['d', 'D']]
 
 export default function RulerPanel() {
@@ -50,8 +50,7 @@ export default function RulerPanel() {
     if (patch) { updateObject(obj.id, patch); recordSnapshot?.('ruler') }
   }
   return (
-    <div className="absolute left-1/2 -translate-x-1/2 bottom-3 z-[25] rounded-xl px-3 py-2 shadow-lg" data-tour="ruler-panel"
-      style={{ background: 'rgb(var(--g-900) / 0.92)', color: 'rgb(var(--g-200))', border: '1px solid rgb(var(--a-600) / 0.5)' }}>
+    <div className="hud-card absolute left-1/2 -translate-x-1/2 bottom-10 z-[25] !py-2.5" data-tour="ruler-panel">
       <div className="flex items-center gap-2 text-[11px] font-semibold mb-1">
         <span style={{ color: 'rgb(var(--a-500))' }}>Ruler</span>
         <span style={{ color: 'rgb(var(--g-400))' }}>{r ? obj.name : 'Select an object to measure it'}</span>
@@ -61,11 +60,11 @@ export default function RulerPanel() {
         <div className="grid grid-cols-6 gap-1.5">
           {FIELDS.map(([k, label]) => (
             <label key={`${obj.id}-${k}`} className="flex flex-col items-center text-[10px]">
-              <span style={{ color: k === 'x' || k === 'w' ? '#ef4444' : k === 'y' || k === 'h' ? '#22c55e' : '#3b82f6' }}>{label}</span>
+              <span style={{ color: 'rgb(var(--g-400))' }}>{label}</span>
               <input defaultValue={r[k]} key={r[k]} type="number" step="0.1"
                 onBlur={(e) => commit(k, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
                 aria-label={`Ruler ${label}`}
-                className="w-16 text-[11px] text-right bg-gray-800 border border-gray-700 rounded px-1 py-0.5" />
+                className="shape-input !w-16 !h-7 !px-2 !text-[11.5px] text-right" />
               <span style={{ color: 'rgb(var(--g-500))' }}>{Math.round(r[k] * MM_PER_UNIT)} mm</span>
             </label>
           ))}

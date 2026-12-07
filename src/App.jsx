@@ -1,3 +1,4 @@
+import { useToolsStore } from './stores/toolsStore.js'
 import { useEffect, useRef, useState, useCallback } from 'react'
 
 import Header from './components/Header.jsx'
@@ -343,13 +344,13 @@ function AppEditor() {
       if (!ownUndo && (e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); return }
       if (!ownUndo && (e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); redo(); return }
 
-      // Copy / paste / group / ungroup — the same actions as the edit toolbar
+      // Copy / paste / group — the same actions as the edit toolbar
       // (managers/editActions.js), so a button and its shortcut never differ.
       if (!isTyping && (e.ctrlKey || e.metaKey) && e.key === 'c') { edit.copySelection(); return }
       if (!isTyping && (e.ctrlKey || e.metaKey) && e.key === 'v') { edit.paste(); return }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'g' || e.key === 'G')) {
         e.preventDefault()
-        if (e.shiftKey) edit.ungroupSelection(); else edit.groupSelection()
+        if (!e.shiftKey) edit.groupSelection()
         return
       }
       if (!isTyping && (e.ctrlKey || e.metaKey) && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); edit.toggleLockSelection(); return }
@@ -403,7 +404,12 @@ function AppEditor() {
           if (selectedId) sceneManager.fitToView(selectedId); else sceneManager.fitAll(); break
         case 'Escape':
           if (wireManager.isDragging) { wireManager.onKeyDown(e) }
-          else useSceneStore.getState().clearSelection()
+          else {
+            useToolsStore.getState().clearPickMode()
+            const ui = useUiStore.getState()
+            if (ui.surfaceToolActive || ui.sliceToolActive) { ui.setSurfaceTool(false); ui.setSliceTool(false) }
+            else useSceneStore.getState().clearSelection()
+          }
           break
         case 's': case 'S':
           if (e.shiftKey && selectedId) {
@@ -417,13 +423,13 @@ function AppEditor() {
             }
           }
           break
-        case 'q': case 'Q': setTransformMode('handles'); break
+        case 'q': case 'Q': setTransformMode('translate'); break
         case 'w': case 'W': setTransformMode('translate'); break
         case 'e': case 'E': setTransformMode('rotate'); break
         case 'r': case 'R': {
           // Block scale mode for electronics
           const selObj = useSceneStore.getState().objects.find(o => o.id === selectedId)
-          if (!selObj || !ELEC_TYPES.includes(selObj.type)) setTransformMode('scale')
+          if (!selObj || !ELEC_TYPES.includes(selObj.type)) setTransformMode('handles')
           break
         }
       }

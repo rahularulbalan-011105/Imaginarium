@@ -136,8 +136,19 @@ class SceneManager {
     this.shadowCatcher = catcher
 
     // Grid
-    this.grid = new THREE.GridHelper(60, 60, 0x7aa0d4, 0xc9d7ea)
+    this.grid = new THREE.GridHelper(60, 60, 0x4cc96a, 0x95e3a6)
     this.grid.position.y = 0
+    // Light green work mat under the lines. A child of the grid, so the grid
+    // switch hides both; never pickable, and drawn before the shadows on it.
+    const mat = new THREE.Mesh(
+      new THREE.PlaneGeometry(60, 60),
+      new THREE.MeshBasicMaterial({ color: 0xe3fbe7, toneMapped: false, depthWrite: false }),
+    )
+    mat.rotation.x = -Math.PI / 2
+    mat.position.y = -0.004
+    mat.renderOrder = -2
+    mat.raycast = () => {}
+    this.grid.add(mat)
     this.scene.add(this.grid)
 
     // Axes
@@ -160,7 +171,7 @@ class SceneManager {
 
     // TransformControls — smaller, elegant gizmo
     this.transformControls = new TransformControls(this.camera, this.renderer.domElement)
-    this.transformControls.size = 0.25
+    this.transformControls.size = 0.6
     this.transformControls.addEventListener('dragging-changed', (e) => {
       this.orbitControls.enabled = !e.value
       this.requestRender()
@@ -282,7 +293,7 @@ class SceneManager {
     const dist = this.camera.position.distanceTo(tc.object.position)
     // ~14% of the distance gives a compact, professional-looking gizmo.
     // Clamp so it never becomes invisible or overwhelmingly large.
-    tc.size = Math.max(0.15, Math.min(0.6, dist * 0.07))
+    tc.size = Math.max(0.55, Math.min(1.3, dist * 0.15))
   }
 
   stopLoop() {
