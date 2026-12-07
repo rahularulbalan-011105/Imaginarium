@@ -5,6 +5,7 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useElectronicsStore, DEFAULT_CODE } from '../stores/electronicsStore.js'
 import { buildShareUrl, readShareFromHash, clearShareHash } from '../utils/share.js'
+import { presetFromUrl, fetchPresetData, clearPresetParam } from '../utils/presets.js'
 import { trackEvent } from '../utils/utmTracking.js'
 import { exportSTL, analyzePrintability } from '../utils/printExport.js'
 import { useSurfaceStore } from '../stores/surfaceStore.js'
@@ -153,12 +154,33 @@ export default function Header() {
   // ── on mount: open a #share=… link, else reopen the last autosaved project ──
   useEffect(() => {
     readShareFromHash().then(async (data) => {
-      if (data) { applyProjectData(data); clearShareHash(); return }
+      // A share link or a cloud project wins over ?preset= (never hold the boot
+      // overlay for a preset that is not going to load).
+      if (data) { useUiStore.getState().setPresetBoot(null); applyProjectData(data); clearShareHash(); return }
       // Cloud links (?project= / ?share=) are loaded by CloudProjectManager.
       const q = new URLSearchParams(window.location.search)
-      if (q.has('project') || q.has('share')) return
+      if (q.has('project') || q.has('share')) { useUiStore.getState().setPresetBoot(null); return }
       if (restoreStarted) return          // StrictMode runs mount effects twice in dev
       restoreStarted = true
+      // A robot card on the landing page links here with ?preset=<file>: open that
+      // starter robot (models, wiring, code, joints, physics) instead of the last
+      // project. The boot overlay stays up until it is in the scene (presetBoot).
+      const preset = presetFromUrl()
+      if (preset) {
+        const ui = useUiStore.getState()
+        try {
+          const data = await fetchPresetData(preset)
+          await applyProjectData(data)
+          window.dispatchEvent(new CustomEvent('constructa:project-applied'))
+          clearPresetParam()
+          trackEvent('preset_opened', { preset: preset.file, from: 'link' })
+          ui.setPresetBoot(null)
+        } catch (e) {
+          console.error('[preset] could not open', preset.file, e)
+          ui.setPresetBoot({ label: preset.label, state: 'error', message: e?.message || String(e) })
+        }
+        return
+      }
       const last = await storageManager.loadLastProject().catch(() => null)
       // Don't clobber anything the user (or the MCP bridge) built meanwhile.
       if (last && useSceneStore.getState().objects.length === 0) await applyProjectData(last)

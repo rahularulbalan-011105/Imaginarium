@@ -43,6 +43,7 @@ import { wireManager } from './managers/WireManager.js'
 import { buildProjectSnapshot, snapRotationToAxes } from './utils/helpers.js'
 import { prefetchModels } from './utils/modelLoader.js'
 import { bootProgress } from './utils/bootProgress.js'
+import { clearPresetParam } from './utils/presets.js'
 import PerfOverlay from './components/PerfOverlay.jsx'
 import { trackEvent } from './utils/utmTracking.js'
 import { loadCSG } from './utils/csgLib.js'
@@ -56,30 +57,51 @@ const ELEC_TYPES = ['arduino', 'subo', 'motor', 'motor_bo', 'motor_dc', 'led', '
 // Startup overlay. It does NOT gate the editor: the editor mounts underneath at
 // once and this fades out as soon as the viewport has drawn its first frame.
 // Models, physics, Blockly etc. load later, on demand.
+// Exception: a ?preset=<file> link (a robot card on the landing page). Then the
+// overlay also waits for that robot to be in the scene, so the editor never
+// shows an empty "Untitled Project" first.
 function BootOverlay({ onDone }) {
   const [st, setSt] = useState(() => bootProgress.get())
   const [leaving, setLeaving] = useState(false)
+  const preset = useUiStore((s) => s.presetBoot)
+  const models = useUiStore((s) => s.projectLoading)
   useEffect(() => bootProgress.subscribe(setSt), [])
   useEffect(() => {
-    if (!st.workspace) return
+    if (!st.workspace || preset) return
     setLeaving(true)
     const t = setTimeout(onDone, 260)
     return () => clearTimeout(t)
-  }, [st.workspace, onDone])
+  }, [st.workspace, preset, onDone])
   const row = (done, label) => (
     <div className="flex items-center gap-2" style={{ color: done ? '#fdba74' : 'rgba(229,231,235,0.55)', fontSize: 13 }}>
       <span style={{ width: 14, display: 'inline-block', textAlign: 'center' }}>{done ? '✓' : '•'}</span>{label}
     </div>
   )
+  const failed = preset?.state === 'error'
+  const btn = { padding: '7px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' }
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: '#0b0d12', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 22, opacity: leaving ? 0 : 1, transition: 'opacity 240ms ease', pointerEvents: leaving ? 'none' : 'auto' }}>
       <ConstructaLogo width={360} style={{ maxWidth: '72vw' }} />
-      <div style={{ display: 'grid', gap: 6, minWidth: 200 }}>
+      <div style={{ display: 'grid', gap: 6, minWidth: 200 }} data-testid="boot-overlay">
         <div style={{ color: '#e5e7eb', fontSize: 13, marginBottom: 2 }}>Loading Constructa</div>
         {row(st.core, 'Core')}
         {row(st.renderer, 'Renderer')}
         {row(st.workspace, 'Workspace')}
+        {preset && !failed && row(false, models ? `${preset.label}: parts ${models.done}/${models.total}` : preset.label)}
       </div>
+      {failed && (
+        <div role="alert" style={{ display: 'grid', gap: 12, justifyItems: 'center', maxWidth: 360, textAlign: 'center' }}>
+          <div style={{ color: '#fca5a5', fontSize: 13 }}>
+            Couldn’t open “{preset.label}”. Check your connection and try again.
+            {preset.message ? <div style={{ color: 'rgba(229,231,235,0.45)', fontSize: 11, marginTop: 4 }}>{preset.message}</div> : null}
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button style={{ ...btn, background: '#f97316', color: '#fff', border: 'none' }} onClick={() => window.location.reload()}>Try again</button>
+            <button style={{ ...btn, background: 'transparent', color: '#e5e7eb', border: '1px solid rgba(229,231,235,0.3)' }}
+              onClick={() => { clearPresetParam(); useUiStore.getState().setPresetBoot(null) }}>Open the editor</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

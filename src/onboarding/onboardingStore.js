@@ -18,11 +18,12 @@ const safeGet = (k) => { try { return localStorage.getItem(k) } catch { return n
 const safeSet = (k, v) => { try { localStorage.setItem(k, v) } catch { /* ignore */ } }
 
 // The start screen opens by itself once, on a first visit to the plain editor —
-// never over a shared/cloud project link or the Claude (MCP) bridge.
+// never over a shared/cloud project link, a starter-robot link (?preset=) or the
+// Claude (MCP) bridge.
 const firstVisit = () => {
   if (typeof window === 'undefined' || safeGet(LS.welcome)) return false
   const q = window.location.search + window.location.hash
-  return !/[?&#](project|share|mcp)\b/.test(q)
+  return !/[?&#](project|share|mcp|preset)\b/.test(q)
 }
 
 const loadHints = () => {

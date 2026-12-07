@@ -42,13 +42,48 @@ export const WEAPON_PRESETS = [
 
 export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_${file}.webp?v=9`
 
-/** Fetch a starter project and load it as the current project. */
-export async function openPreset({ file, label }) {
+/** Look a preset up by its file slug. Only listed presets can be opened. */
+export function findPreset(file) {
+  if (!file) return null
+  return PRESETS.find((p) => p.file === file) || WEAPON_PRESETS.find((p) => p.file === file) || null
+}
+
+/**
+ * Fetch a starter project's data, ready to apply as the current project:
+ * a fresh id (so saving never overwrites another copy of the same preset)
+ * and the preset's name instead of "Untitled Project".
+ */
+export async function fetchPresetData({ file, label }) {
   const res = await fetch(`${import.meta.env.BASE_URL}presets/${file}.json`)
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const data = await res.json()
-  // Fresh id so saving never overwrites another copy of the same preset.
-  window.dispatchEvent(new CustomEvent('constructa:load-project', {
-    detail: { ...data, projectId: uuidv4(), name: label },
-  }))
+  if (!data || !Array.isArray(data.objects)) throw new Error('not a Constructa project file')
+  return { ...data, projectId: uuidv4(), name: label }
+}
+
+/** Fetch a starter project and load it as the current project. */
+export async function openPreset(preset) {
+  const detail = await fetchPresetData(preset)
+  window.dispatchEvent(new CustomEvent('constructa:load-project', { detail }))
+}
+
+// ── ?preset=<file> deep link (robot cards on the landing page) ───────────────
+
+/** The preset named in the URL (?preset=<file>), or null if absent/unknown. */
+export function presetFromUrl() {
+  if (typeof window === 'undefined') return null
+  return findPreset(new URLSearchParams(window.location.search).get('preset'))
+}
+
+/**
+ * Drop ?preset= from the address bar once the robot is open, so a reload
+ * reopens the user's autosaved copy (with their edits), not a fresh preset.
+ */
+export function clearPresetParam() {
+  try {
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has('preset')) return
+    url.searchParams.delete('preset')
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+  } catch { /* ignore */ }
 }
