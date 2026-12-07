@@ -71,3 +71,7 @@ Other commands: `npm test` (tests), `npm run build` (production build into `dist
 | `src/utils/fields.js`, `src/utils/fieldMesh.js` | Field layouts and 3D meshes |
 
 Removed: `src/components/EditBar.jsx` and `src/components/ViewportToolbox.jsx`, replaced by the new tool grid.
+
+## Battle weapons
+
+The 15 weapon projects are under Design > Library > Battle weapons. See [docs/BATTLE-WEAPONS.md](docs/BATTLE-WEAPONS.md).

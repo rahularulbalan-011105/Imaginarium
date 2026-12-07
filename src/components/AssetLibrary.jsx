@@ -19,7 +19,7 @@ import { storeImportedGeometry } from '../managers/ObjectManager.js'
 import { svgTextToGeometry } from '../utils/svgImport.js'
 import { trackEvent } from '../utils/utmTracking.js'
 import ScribblePad from './ScribblePad.jsx'
-import { PRESETS, presetThumb, openPreset as loadPreset } from '../utils/presets.js'
+import { PRESETS, WEAPON_PRESETS, presetThumb, openPreset as loadPreset } from '../utils/presets.js'
 import { usePlacement, placeCardProps } from '../managers/placement.js'
 import { askConfirm } from './ui/dialog.jsx'
 
@@ -250,6 +250,25 @@ export default function AssetLibrary() {
         <div className="ui-lib-head">Starter projects</div>
         <div className="grid grid-cols-2 gap-2">
           {PRESETS.map((p) => (
+            <button
+              key={p.file}
+              onClick={() => openPreset(p)}
+              disabled={presetBusy !== null}
+              title={`${p.blurb} Opens the ${p.label} project (replaces what is on screen).`}
+              className="starter-card"
+            >
+              <img src={presetThumb(p.file)} alt="" loading="lazy" decoding="async" draggable={false} />
+              <span className="starter-card-label">{presetBusy === p.file ? 'Opening…' : p.label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* ── Battle weapons (ready-made projects) ───────────────────────── */}
+      <section>
+        <div className="ui-lib-head">Battle weapons</div>
+        <div className="grid grid-cols-2 gap-2">
+          {WEAPON_PRESETS.map((p) => (
             <button
               key={p.file}
               onClick={() => openPreset(p)}
