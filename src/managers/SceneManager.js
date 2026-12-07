@@ -16,6 +16,20 @@ import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useJointStore } from '../stores/jointStore.js'
 import { useGearStore } from '../stores/gearStore.js'
 
+// Workspace colours per theme (theme/theme.js sets <html data-theme>).
+// light = the original white studio with the green work mat — unchanged.
+// dark  = the SAME green work mat, grid, shadows, axes and lighting; only the
+//         empty space around it (background + distance fog) is charcoal.
+const LIGHT_WORKSPACE = {
+  background: 0xffffff, mat: 0xe3fbe7, centerLine: 0x4cc96a, line: 0x95e3a6,
+  hemiGround: 0xd9dde6, shadow: 0x1b2a4a, shadowOpacity: 0.34,
+  axes: [0xff0000, 0x00ff00, 0x0000ff],   // THREE.AxesHelper's own colours
+}
+const WORKSPACE_THEMES = {
+  light: LIGHT_WORKSPACE,
+  dark: { ...LIGHT_WORKSPACE, background: 0x1e1e1e },
+}
+
 class SceneManager {
   constructor() {
     this.scene = null
@@ -91,6 +105,7 @@ class SceneManager {
     // (the environment above does most of the fill).
     const hemi = new THREE.HemisphereLight(0xffffff, 0xd9dde6, 0.75)
     this.scene.add(hemi)
+    this.hemi = hemi
 
     const sun = new THREE.DirectionalLight(0xfff6ea, 1.9)
     sun.position.set(14, 26, -10)   // high, back-right: shadows fall toward the viewer (visible), like a product shot
@@ -149,11 +164,18 @@ class SceneManager {
     mat.renderOrder = -2
     mat.raycast = () => {}
     this.grid.add(mat)
+    this.gridMat = mat
     this.scene.add(this.grid)
 
     // Axes
     this.axes = new THREE.AxesHelper(6)
     this.scene.add(this.axes)
+
+    // Follow the light / dark theme: colour now, and again whenever the theme
+    // toggle changes <html data-theme>.
+    this.applyWorkspaceTheme(document.documentElement.dataset.theme)
+    this._themeObserver = new MutationObserver(() => this.applyWorkspaceTheme(document.documentElement.dataset.theme))
+    this._themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
 
     // OrbitControls
     this.orbitControls = new OrbitControls(this.camera, this.renderer.domElement)
@@ -197,6 +219,35 @@ class SceneManager {
     wireManager.init(this.scene, this.camera)
     this._startLoop()
     return this
+  }
+
+  /**
+   * Colour the workspace for the light or dark theme: background, fog, work mat,
+   * grid lines, floor shadows and axes. Only colours change — nothing is added,
+   * removed or moved — so objects, picking, snapping, the camera and simulation
+   * are untouched.
+   */
+  applyWorkspaceTheme(theme) {
+    const t = WORKSPACE_THEMES[theme] ?? WORKSPACE_THEMES.light
+    if (!this.scene || this._workspaceTheme === t) return
+    this._workspaceTheme = t
+    this.scene.background = new THREE.Color(t.background)
+    this.scene.fog?.color.set(t.background)   // far grid fades into the background
+    this.hemi?.groundColor.set(t.hemiGround)
+    if (this.shadowCatcher) {
+      this.shadowCatcher.material.color.set(t.shadow)
+      this.shadowCatcher.material.opacity = t.shadowOpacity
+    }
+    this.gridMat?.material.color.set(t.mat)
+    if (this.grid) {
+      // GridHelper bakes its two line colours into the geometry: swap in fresh lines.
+      const fresh = new THREE.GridHelper(60, 60, t.centerLine, t.line)
+      this.grid.geometry.dispose()
+      this.grid.geometry = fresh.geometry
+      fresh.material.dispose()
+    }
+    this.axes?.setColors(...t.axes.map((c) => new THREE.Color(c)))
+    this.requestRender()
   }
 
   // Injected by App so the loop can drive motor animation without a circular import
@@ -730,6 +781,7 @@ class SceneManager {
 
   dispose() {
     this._unsubPerf?.(); this._unsubPerf = null
+    this._themeObserver?.disconnect(); this._themeObserver = null; this._workspaceTheme = null
     this.stopLoop()
     this.orbitControls?.dispose()
     this.transformControls?.dispose()

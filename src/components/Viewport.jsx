@@ -1240,7 +1240,7 @@ export default function Viewport() {
           {/* Copy / duplicate / delete are keyboard-only, so say so while a part is selected. */}
           {selectedId
             ? <>Delete removes it · {MOD}+D duplicates · {MOD}+C / {MOD}+V copy · F frames it</>
-            : <>Drag a part to move it · Drag empty space to turn the view · Middle-drag to pan · Scroll to zoom · F frames everything</>}
+            : <>Drag a part to move it · Drag empty space to turn the view · Right-drag to pan · Scroll to zoom · F frames everything</>}
         </div>
       )}
     </div>

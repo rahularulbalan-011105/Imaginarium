@@ -519,7 +519,7 @@ A Rapier-based, modular combat engine (distinct from the arcade Sumo). Launched 
 | **Battle** | P1 WASD / P2 arrows (editor shortcuts blocked while active) |
 | **Arena** | **WASD** move · **LMB** primary · **RMB** secondary · **F1–F4** camera views |
 | `Space`/`Enter` | (legacy Arena fire keys) |
-| Mouse (Tinkercad) | Left-drag a part = slide it on the grid (all selected parts move) · **left-drag empty space = orbit** · Shift+left-drag empty space = box-select · Shift+click = add/remove · right-drag = orbit · middle-drag / Shift+right-drag = pan · wheel = zoom · Alt+left-drag = orbit (trackpads). `managers/directManipulation.js` |
+| Mouse (Tinkercad) | Left-drag a part = slide it on the grid (all selected parts move) · **left-drag empty space = orbit** · Shift+left-drag empty space = box-select · Shift+click = add/remove · right-drag / middle-drag = pan · Shift+right-drag = orbit · wheel = zoom · Alt+left-drag = orbit (trackpads). `managers/directManipulation.js` |
 
 ---
 
