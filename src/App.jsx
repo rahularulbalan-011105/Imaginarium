@@ -13,6 +13,7 @@ import EmailCapture from './components/EmailCapture.jsx'
 import EmailGate from './components/EmailGate.jsx'
 import ProductTour from './components/onboarding/ProductTour.jsx'
 import GuidedCoach from './components/onboarding/GuidedCoach.jsx'
+import RobotTutorial from './components/onboarding/RobotTutorial.jsx'
 import CloudSaveBar from './components/CloudSaveBar.jsx'
 import { initCloudSync } from './managers/CloudProjectManager.js'
 import { readMcpSetting } from './mcp/mcpFlag.js'
@@ -497,6 +498,7 @@ function AppEditor() {
       <WelcomeOverlay />
       <ProductTour />
       <GuidedCoach />
+      <RobotTutorial />
       <KeyboardShortcutsModal />
       <BeginnerGuideModal />
     </div>

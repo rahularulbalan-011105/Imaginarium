@@ -49,6 +49,12 @@ export const useOnboardingStore = create((set) => ({
   coachSuccess: false,  // current step's action has been detected
   coachMission: 'build', // which mission's steps run: 'build' | 'debug'
 
+  // Robot tutorial (RobotTutorial): opened by a landing-page robot card
+  // (?preset=), and from Learn → Replay. Steps: src/onboarding/robotTutorialSteps.js.
+  robotTutorialActive: false,
+  robotTutorialStep: 0,
+  robotTutorialRobot: '',   // name of the robot on screen, for the step text
+
   // Reference modals
   shortcutsOpen: false,
   guideOpen: false,
@@ -61,8 +67,8 @@ export const useOnboardingStore = create((set) => ({
   closeWelcome: () => { safeSet(LS.welcome, '1'); set({ welcomeOpen: false }) },
 
   // ── Guided interactive coach ─────────────────────────────────────────────
-  startCoach:       () => set({ coachActive: true, coachMission: 'build', coachStep: 0, coachSuccess: false, welcomeOpen: false, tourActive: false, missionsActive: false }),
-  restartCoach:     () => set({ coachActive: true, coachMission: 'build', coachStep: 0, coachSuccess: false, welcomeOpen: false, tourActive: false, missionsActive: false }),
+  startCoach:       () => set({ coachActive: true, coachMission: 'build', coachStep: 0, coachSuccess: false, welcomeOpen: false, tourActive: false, missionsActive: false, robotTutorialActive: false }),
+  restartCoach:     () => set({ coachActive: true, coachMission: 'build', coachStep: 0, coachSuccess: false, welcomeOpen: false, tourActive: false, missionsActive: false, robotTutorialActive: false }),
   // Debug mission: load the buggy PUPPY ROBOT, then run the debug walkthrough.
   startDebugMission: async () => {
     try {
@@ -70,7 +76,7 @@ export const useOnboardingStore = create((set) => ({
       const data = await res.json()
       window.dispatchEvent(new CustomEvent('constructa:load-project', { detail: data }))
     } catch (e) { console.error('[debug mission] could not load PUPPY ROBOT:', e) }
-    set({ coachActive: true, coachMission: 'debug', coachStep: 0, coachSuccess: false, welcomeOpen: false, tourActive: false, missionsActive: false })
+    set({ coachActive: true, coachMission: 'debug', coachStep: 0, coachSuccess: false, welcomeOpen: false, tourActive: false, missionsActive: false, robotTutorialActive: false })
   },
   markCoachSuccess: () => set({ coachSuccess: true }),
   nextCoachStep:    () => set((s) => ({ coachStep: s.coachStep + 1, coachSuccess: false })),
@@ -78,8 +84,17 @@ export const useOnboardingStore = create((set) => ({
   goCoachStep:      (i) => set({ coachStep: Math.max(0, i), coachSuccess: false }),
   endCoach:         () => set({ coachActive: false, coachSuccess: false }),
 
+  // ── Robot tutorial ─────────────────────────────────────────────────────────
+  startRobotTutorial: (robot) => set((s) => ({
+    robotTutorialActive: true, robotTutorialStep: 0, robotTutorialRobot: robot ?? s.robotTutorialRobot,
+    welcomeOpen: false, tourActive: false, coachActive: false, missionsActive: false,
+  })),
+  goRobotTutorialStep: (i) => set({ robotTutorialStep: Math.max(0, i) }),
+  setRobotTutorialRobot: (robot) => set({ robotTutorialRobot: robot }),
+  endRobotTutorial: () => set({ robotTutorialActive: false }),
+
   // ── Product tour ─────────────────────────────────────────────────────────
-  startTour:     () => set({ tourActive: true, tourStep: 0, welcomeOpen: false, missionsActive: false, coachActive: false }),
+  startTour:     () => set({ tourActive: true, tourStep: 0, welcomeOpen: false, missionsActive: false, coachActive: false, robotTutorialActive: false }),
   nextTourStep:  () => set((s) => ({ tourStep: s.tourStep + 1 })),
   prevTourStep:  () => set((s) => ({ tourStep: Math.max(0, s.tourStep - 1) })),
   goToTourStep:  (i) => set({ tourStep: i }),

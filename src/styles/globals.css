@@ -762,6 +762,23 @@ body:has(.rail-pill) .sim-pane { right: 78px; border-right: 1px solid rgb(var(--
 .cx-card-main:hover { background: #EA580C; }
 .cx-card-quiet { color: rgb(var(--g-200)); background: rgb(var(--g-800)); }
 .cx-card-quiet:disabled { opacity: 0.35; }
+
+/* Robot tutorial (onboarding/RobotTutorial.jsx): spotlight ring, step dots, hints */
+/* Tutorial pointer: an orange arrow bouncing toward the target. */
+.rt-ptr { pointer-events: none; filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.3)); }
+.rt-ptr-svg { display: block; }
+.rt-ptr-svg-down { transform: rotate(180deg); }
+.rt-ptr-svg-left { transform: rotate(-90deg); }
+.rt-ptr-svg-right { transform: rotate(90deg); }
+.rt-ptr-up { animation: rt-ptr-up 0.9s ease-in-out infinite; }
+.rt-ptr-down { animation: rt-ptr-down 0.9s ease-in-out infinite; }
+.rt-ptr-left { animation: rt-ptr-left 0.9s ease-in-out infinite; }
+.rt-ptr-right { animation: rt-ptr-right 0.9s ease-in-out infinite; }
+@keyframes rt-ptr-up { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes rt-ptr-down { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(8px); } }
+@keyframes rt-ptr-left { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-8px); } }
+@keyframes rt-ptr-right { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(8px); } }
+@media (prefers-reduced-motion: reduce) { .rt-ptr { animation: none; } }
 .cx-sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 10px; flex-shrink: 0; }
 .cx-sheet-close { width: 30px; height: 30px; border-radius: 999px; font-size: 20px; line-height: 1; color: rgb(var(--g-500)); }
 .cx-sheet-close:hover { background: rgb(var(--g-800)); }

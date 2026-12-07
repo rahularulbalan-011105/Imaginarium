@@ -179,16 +179,29 @@ export default function AssetLibrary() {
 
   const [presetBusy, setPresetBusy] = useState(null)
 
+  // `constructa:starter-pick` reports each step of opening a starter project
+  // (start → cancel | done | error) for listeners such as the robot tutorial.
+  // `done` means the project was handed to the loader; `constructa:project-applied`
+  // follows once it is in the scene.
+  const pickEvent = (phase, file, label) =>
+    window.dispatchEvent(new CustomEvent('constructa:starter-pick', { detail: { phase, file, label } }))
+
   const openPreset = async ({ file, label }) => {
+    pickEvent('start', file, label)
     if (useSceneStore.getState().objects.length > 0 &&
-        !(await askConfirm({ title: `Open "${label}"?`, message: 'It replaces what is on screen now.', ok: 'Open' }))) return
+        !(await askConfirm({ title: `Open "${label}"?`, message: 'It replaces what is on screen now.', ok: 'Open' }))) {
+      pickEvent('cancel', file, label)
+      return
+    }
     setPresetBusy(file)
     setImportErr(null)
     try {
       await loadPreset({ file, label })
       trackEvent('preset_opened', { preset: file })
+      pickEvent('done', file, label)
     } catch (e) {
       setImportErr(`Could not load preset "${label}": ${e.message}`)
+      pickEvent('error', file, label)
     }
     setPresetBusy(null)
   }
@@ -246,7 +259,7 @@ export default function AssetLibrary() {
       <MechanicalLibrary />
 
       {/* ── Starter projects (ready-made projects) ───────────────────────── */}
-      <section>
+      <section data-tour="starter-projects">
         <div className="ui-lib-head">Starter projects</div>
         <div className="grid grid-cols-2 gap-2">
           {PRESETS.map((p) => (
