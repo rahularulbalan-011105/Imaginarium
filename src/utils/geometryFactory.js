@@ -5,6 +5,7 @@ import { TextGeometry } from 'three/addons/geometries/TextGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import helvetiker from 'three/examples/fonts/helvetiker_regular.typeface.json'
 import { rollerAxisLocal } from './mecanum.js'
+import { createShape3d, NEW_SHAPE_TYPES } from './shapes3d.js'
 
 // Lazily parse the bundled font once — TextGeometry needs a parsed Font instance.
 let _font = null
@@ -110,7 +111,13 @@ export function createPartialFilletedBoxGeometry(type, radius, segments, axis, c
   return geo
 }
 
-export function createGeometry(type) {
+// Every primitive createGeometry() knows (used to tell shapes from catalogue parts).
+export const SHAPE_TYPES = new Set(['cylinder', 'cone', 'box', 'sphere', 'tetrahedron', 'pyramid', 'pentpyramid', 'octahedron', 'dodecahedron', 'rectprism', 'torus', 'plane', 'capsule', 'prism', 'diamond', 'hexagon', 'star', 'gear', 'wheel', 'caster', ...NEW_SHAPE_TYPES])
+
+export function createGeometry(type, obj) {
+  // Tinkercad shapes added later (utils/shapes3d.js) — parametric from `obj`.
+  const extra = createShape3d(type, obj)
+  if (extra) return extra
   switch (type) {
     // ── current shape set ──────────────────────────────────────────────────
     case 'cylinder':     return new THREE.CylinderGeometry(1, 1, 2, 32)
@@ -592,17 +599,19 @@ export function createScrewGroup(color = '#aaaaaa') {
 }
 
 export function createMaterial(color = '#3b82f6', materialType = 'standard') {
+  // Lit by the scene's studio environment (SceneManager): solid matte plastic
+  // by default, true metals that reflect.
   switch (materialType) {
     case 'metallic':
-      return new THREE.MeshStandardMaterial({ color, metalness: 0.8, roughness: 0.2 })
+      return new THREE.MeshStandardMaterial({ color, metalness: 0.9, roughness: 0.28 })
     case 'transparent':
-      return new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.45, roughness: 0.3 })
-    // Polished steel for small parts (caster ball). Deliberately NOT fully
-    // metallic: the scene has no environment map, and a metalness≈1 surface
-    // with nothing to reflect renders almost black.
+      return new THREE.MeshPhysicalMaterial({ color, transparent: true, opacity: 0.5, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.1 })
+    // Polished steel for small parts (caster ball).
     case 'steel':
-      return new THREE.MeshStandardMaterial({ color, metalness: 0.45, roughness: 0.18 })
+      return new THREE.MeshStandardMaterial({ color, metalness: 0.95, roughness: 0.16 })
     default:
-      return new THREE.MeshStandardMaterial({ color, metalness: 0.05, roughness: 0.65 })
+      // Solid matte plastic: the part's own flat colour, no gloss or shine —
+      // only gentle shading so its shape still reads in 3D.
+      return new THREE.MeshStandardMaterial({ color, metalness: 0, roughness: 0.92, envMapIntensity: 0.35 })
   }
 }

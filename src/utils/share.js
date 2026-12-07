@@ -69,9 +69,7 @@ export async function decodeProject(payload) {
 export async function buildShareUrl(snapshot) {
   const payload = await encodeProject(snapshot)
   const base = window.location.origin + window.location.pathname
-  // ?app=1: without it the live site's landing gate (index.html) sends the
-  // visitor to the landing page and the shared robot never opens.
-  return { url: `${base}?app=1#share=${payload}`, payload }
+  return { url: `${base}#share=${payload}`, payload }
 }
 
 // If the page was opened with a #share=… payload, decode and return the project.
@@ -90,6 +88,6 @@ export async function readShareFromHash() {
 // Remove the share payload from the address bar after loading it.
 export function clearShareHash() {
   if (/[#&]share=/.test(window.location.hash)) {
-    history.replaceState(null, '', window.location.origin + window.location.pathname + window.location.search)   // keep ?app=1, or a refresh hits the landing gate
+    history.replaceState(null, '', window.location.origin + window.location.pathname)
   }
 }

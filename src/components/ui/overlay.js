@@ -39,6 +39,11 @@ export function useOverlay(id, active) {
   }, [id, active, setOverlay])
 }
 
+// True while any of the named overlays is open (e.g. a tutorial waiting for a
+// blocking popup to close before it shows itself).
+export const useOverlayOpen = (ids) =>
+  useOverlayStore((s) => ids.some((id) => s.overlays[id]))
+
 // True whenever ANY overlay is currently registered as open.
 export const useAnyOverlay = () =>
   useOverlayStore((s) => Object.keys(s.overlays).length > 0)

@@ -33,26 +33,15 @@ RGB ColorSensor::readRGB() {
   return c;
 }
 
-// Classify the RGB reading by its HUE, so a patch keeps its name whether it's
-// lit more or less brightly. (The simulator's classifyColor() mirrors this.)
+// Classify the RGB reading into the nearest named colour.
 String ColorSensor::readColor() {
   RGB c = readRGB();
-  float mx = max(c.r, max(c.g, c.b));
-  float mn = min(c.r, min(c.g, c.b));
-  if (mx < 80) return "Black";                 // too little light back
-  if (mx - mn < mx * 0.25) return "White";     // no strong tint (white / grey)
-  float h;                                     // hue, 0..360 degrees
-  if (mx == c.r)      h = 60.0 * (c.g - c.b) / (mx - mn);
-  else if (mx == c.g) h = 120.0 + 60.0 * (c.b - c.r) / (mx - mn);
-  else                h = 240.0 + 60.0 * (c.r - c.g) / (mx - mn);
-  if (h < 0) h += 360.0;
-  if (h < 15 || h >= 330) return "Red";
-  if (h < 40)  return "Orange";
-  if (h < 70)  return "Yellow";
-  if (h < 165) return "Green";
-  if (h < 195) return "Cyan";
-  if (h < 260) return "Blue";
-  return "Magenta";
+  int mx = max(c.r, max(c.g, c.b));
+  int mn = min(c.r, min(c.g, c.b));
+  if (mx - mn < 30) return (mx > 128) ? "White" : "Black";
+  if (c.r >= c.g && c.r >= c.b) return "Red";
+  if (c.g >= c.r && c.g >= c.b) return "Green";
+  return "Blue";
 }
 
 int ColorSensor::readRed() {
