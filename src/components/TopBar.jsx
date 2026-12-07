@@ -16,6 +16,7 @@ import {
 } from '../managers/attach.js'
 import { flipOnShaft } from '../managers/shaftAdjust.js'
 import { startCut, cutNow, cancelCut } from '../managers/cutMerge.js'
+import { toggleHoleTool, holeTargetProblem } from '../managers/holeTool.js'
 import { isShapeType, COLOURED_PARTS, PART_SETTINGS } from './selectionKinds.js'
 import { noResize } from '../managers/HandlesManager.js'
 import { outsideDesign, inWorkspace } from './outsideDesign.js'
@@ -226,6 +227,7 @@ function TopBar() {
   const shaftPick = useUiStore((s) => s.shaftPick)
   const surfaceOn = useUiStore((s) => s.surfaceToolActive)
   const sliceOn = useUiStore((s) => s.sliceToolActive)
+  const holeOn = useUiStore((s) => s.holeToolActive)
   const cardOpen = useUiStore((s) => s.cardOpen || s.inspectorMore)
   const away = useUiStore(outsideDesign)
   const fullScreen = useUiStore(inWorkspace)
@@ -244,7 +246,7 @@ function TopBar() {
     lastSection.current = section
     if (!changed || (section !== 'elec' && section !== 'code')) return
     const ui = useUiStore.getState()
-    ui.setSurfaceTool(false); ui.setSliceTool(false)
+    ui.setSurfaceTool(false); ui.setSliceTool(false); ui.setHoleTool(false)
     useToolsStore.getState().clearPickMode()
     useSceneStore.getState().clearSelection()
   }, [section])
@@ -269,7 +271,10 @@ function TopBar() {
   const one = n === 1 ? objs[0] : null
   const onShaft = one && attachmentOf(one.id)?.kind === 'shaft'
   const stuck = one && attachmentOf(one.id)?.kind === 'bond'
-  const cutting = !!one?.isHole
+  // Inside the Hole tool a selected hole is placed, moved and resized there,
+  // not by the Cut shapes flow.
+  const cutting = !!one?.isHole && !holeOn
+  const holeable = !!one && !holeTargetProblem(one)
   const paintable = objs.filter((o) => (isShapeType(o.type) && !o.isHole) || COLOURED_PARTS.has(o.type))
   const hasCard = n > 1 ? paintable.length > 0 : one && (isShapeType(one.type) || COLOURED_PARTS.has(one.type) || PART_SETTINGS.has(one.type))
   // Only what makes sense for the thing that is selected.
@@ -296,11 +301,20 @@ function TopBar() {
     ui.setCardOpen(!cardOpen)
   }
 
+  // Hole tool: pick a model, click on it to place holes, then Apply Hole (HolePanel).
+  const holeBtn = (
+    <Btn key="hole" glyph="hole" label="Hole" dataTour="tool-hole" active={holeOn}
+      title={holeOn ? 'Close the hole tool' : 'Click on the model to place holes, then Apply Hole to cut them'}
+      onClick={() => { patchManager.clearExtrudeHover(); toggleHoleTool() }} />
+  )
+
   // A CAD shape: its tools sit straight on the bar, settings open in the card.
-  const compact = isShape && !onShaft && !cutting
+  const compact = isShape && !onShaft && !cutting && !holeOn
 
   let selection = null
-  if (cutting) {
+  if (holeOn) {
+    selection = [holeBtn]
+  } else if (cutting) {
     selection = [
       <Btn key="cutnow" glyph="scissors" label="Cut now" title="Cut this shape out of the one it overlaps" primary onClick={() => cutNow(one.id)} />,
       <Btn key="cancel" label="Cancel" title="Turn it back into a solid shape" onClick={() => cancelCut(one.id)} />,
@@ -309,6 +323,7 @@ function TopBar() {
     selection = [
       paintable.length > 0 && <ColourMenu key="colour" parts={paintable} />,
       <Btn key="cut" glyph="cutShapes" label="Cut shapes" dataTour="tool-cut" title="Use this shape to cut a hole in another shape" onClick={() => startCut(one.id)} />,
+      holeable && holeBtn,
       <Btn key="slice" glyph="slice" label="Slice" title="Draw a line across the shape to cut it in two" active={sliceOn} onClick={toggleSlice} />,
       <Btn key="attach" glyph="attach" label="Attach" dataTour="tool-surface" title="Click a face on each part to stick them together"
         active={surfaceOn} badge={patchCount > 0 ? patchCount : null} onClick={toggleAttach} />,
@@ -321,6 +336,7 @@ function TopBar() {
     selection = [
       paintable.length > 0 && <ColourMenu key="colour" parts={paintable} />,
       !onShaft && <Btn key="copy" glyph="copy" label="Duplicate" onClick={edit.duplicateSelection} />,
+      holeable && holeBtn,
       one && isShaftMotor(one) && <MotorButton key="motor" motor={one} />,
       onShaft && <Btn key="flip" glyph="flip" label="Flip" title="Face it the other way on the shaft" onClick={() => flipOnShaft(one.id)} />,
       onShaft && <Btn key="off" glyph="takeoff" label="Detach" title="Take it off the shaft" onClick={() => unstick([one.id])} />,
@@ -330,19 +346,19 @@ function TopBar() {
 
   return (
     <>
-    {!n && !surfaceOn && <div className="toolhint">Click an object to see its tools</div>}
+    {!n && !surfaceOn && !holeOn && <div className="toolhint">Click an object to see its tools</div>}
     <div className="toolrail">
     <div data-tour="toolbar" role="toolbar" aria-label="Edit tools" aria-orientation="vertical" className="topbar">
       {one && !onShaft && !one.locked && !cutting && <><ModeSwitch part={one} /><Sep /></>}
       {selection && <>{selection}{!compact && <Sep />}</>}
       {clip > 0 && !n && <Btn glyph="paste" label="Paste" onClick={edit.paste} />}
-      {!cutting && !onShaft && !compact && (sliceOn || isShape) && (
+      {!cutting && !onShaft && !compact && !holeOn && (sliceOn || isShape) && (
         <>
           <Btn glyph="cutShapes" label="Cut shapes" dataTour="tool-cut" title="Use a shape to cut a hole in another shape" onClick={() => startCut(one?.id)} />
           <Btn glyph="slice" label="Slice" title="Draw a line across a shape to cut it in two" active={sliceOn} onClick={toggleSlice} />
         </>
       )}
-      {!cutting && !onShaft && !compact && (surfaceOn || isShape || fixable) && (
+      {!cutting && !onShaft && !compact && !holeOn && (surfaceOn || isShape || fixable) && (
         <Btn glyph="attach" label="Attach" dataTour="tool-surface" title="Click a face on each part to stick them together"
           active={surfaceOn} badge={patchCount > 0 ? patchCount : null} onClick={toggleAttach} />
       )}
@@ -352,7 +368,7 @@ function TopBar() {
         onClick={() => { const ui = useUiStore.getState(); if (appSettings) ui.setPanelOpen(false); else ui.setActivePanel('settings') }} />}
       {!n && anyParts && !surfaceOn && <Btn glyph="trash" label="Clear all" title="Remove every part from the project" onClick={confirmClearAll} />}
       {anyHidden && <Btn glyph="eye" label="Show all" onClick={edit.showAll} />}
-      {hasCard && !cutting && !compact && <Btn glyph="sliders" label="Settings" title="More settings" active={cardOpen} onClick={toggleCard} />}
+      {hasCard && !cutting && !compact && !holeOn && <Btn glyph="sliders" label="Settings" title="More settings" active={cardOpen} onClick={toggleCard} />}
     </div>
     </div>
     </>
