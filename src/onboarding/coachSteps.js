@@ -1,5 +1,5 @@
-// Guided-coach script — narrated by the robot being built.
-//   why  → the robot talking (short, human, rendered as a 🤖 speech bubble)
+// Guided-coach script — plain instructions to the user (no robot voice, no emoji).
+//   why  → one line on why this step matters
 //   how  → the concise instruction
 //   cta  → the one-line goal
 //   selector → PRIMARY anchor (card placement + main arrow), a data-tour id
@@ -14,7 +14,7 @@
 // Videos (public/tutorial/): filmed steps play a clip in the card; others show text.
 
 // Correct wiring plan for Step 9 and its wrong-connection detector.
-//   Motor 1: TERM_A → D5, TERM_B → GND      Motor 2: TERM_A → D6, TERM_B → GND
+//   Both motors: TERM_A → D3, TERM_B → GND (matches the “Motor ramp” template)
 // Returns { ready, wrong: [connId…], missing: [reqWire…], allDone, arduino }.
 // A connection is WRONG if it isn't one of the four planned wires.
 export function wiringReport(scene, elec) {
@@ -51,122 +51,79 @@ export function wiringReport(scene, elec) {
 export const COACH_STEPS = [
   {
     id: 'mission-start', selector: 'viewport', icon: '🤖',
-    title: 'Meet your robot',
-    why: "Hi! I'm your robot — well, I will be, once you build me. Ready?",
-    how: "We'll build my body, add motors and wheels, give me a brain, wire me up, and drive me.",
-    cta: "Yes, let's do this! 🚀",
-    success: "Let's go! 🚀",
+    title: "Build a robot car",
+    why: "You'll build a two-wheel robot, wire it, program it and drive it in the simulator.",
+    how: "Body, motors, wheels, Arduino, wiring, code, then Simulate. Each step moves on by itself once it is done.",
+    cta: "Start",
+    success: "Started",
     detect: { type: 'ack' },
   },
   {
     id: 'add-chassis', selector: 'shape-box', fallback: 'tab-library', icon: '⬛',
-    title: 'Step 1 — Give me a body',
-    why: "First things first: I need a BODY. Something solid to bolt all my parts onto. Any body. Even a cube. I'm not picky.",
-    how: 'Open the Library and click Cube.',
-    cta: 'Add a Cube.',
-    success: "A body! Sure, it's a cube — but it's MY cube. Now let's shape it. ⬛",
+    title: "Step 1 — Add a body",
+    why: "Every other part gets fixed to one solid base.",
+    how: "In Design, click Cube, then click the grid where it should go.",
+    cta: "Add a cube.",
+    success: "Body added.",
     detect: { type: 'objectType', any: ['box'] },
   },
   {
     id: 'flatten-chassis', selector: 'mode-scale', icon: '⤢', demo: 'scale',
-    title: 'Step 2 — Flatten me out',
-    why: "A bit boxy, aren't I? Squash me into a wide, thin chassis so my parts have room.",
-    how: 'Use the Scale tool — make length & width above 4, thickness about 0.5. (Or CAD → Design → Edit → Dimensions.)',
+    title: "Step 2 — Make it a flat chassis",
+    why: "A wide, thin base leaves room for the motors and the board.",
+    how: "Press R (Scale) and drag the handles: length and width over 4 cm, height about 0.5 cm. You can also type the sizes in the part card under More settings.",
     toolTip: { tool: 'Scale', text: 'Resizes the selected object — drag the handles to stretch or shrink it.' },
-    cta: 'Wide & flat: L/W > 4, thickness ~0.5.',
-    success: "Now THAT'S a chassis. ⤢",
+    cta: "Length and width over 4, height about 0.5.",
+    success: "Chassis ready.",
     detect: { type: 'flatChassis' },
   },
   {
     // Point at the BO Motor button; until the Elec panel is open, fall back to
     // the ELEC rail button so the arrow first leads the user THERE, then to the motor.
     id: 'add-motors', selector: 'elec-motor_bo', fallback: 'tab-electronics', icon: '⚙',
-    title: 'Step 3 — Give me muscles',
-    why: 'I need TWO motors — one per side — so I can drive AND steer. One alone just spins me in circles.',
-    how: 'Open the Elec section, then click BO Motor twice. Drop one on each side of me.',
-    cta: 'Add TWO motors, one per side.',
-    success: 'Twin engines! I can feel the power. ⚙⚙',
+    title: "Step 3 — Add two motors",
+    why: "One motor per side lets the robot drive and steer. With only one it turns in circles.",
+    how: "Open Build → Electronics, click Wheel motor, then click the grid next to the chassis. Do it twice, one on each side.",
+    cta: "Add two motors, one per side.",
+    success: "Two motors added.",
     detect: { type: 'objectType', any: ['motor', 'motor_bo', 'motor_dc'], count: 2 },
   },
   {
-    // Arrow → the "Connect Surfaces" bond button once 2 surfaces are picked;
-    // otherwise → the Surface tool.
-    id: 'bond-motor', selector: 'surface-bond', fallback: 'tool-surface', icon: '🧲',
-    title: 'Step 4 — Bolt my motors on',
-    why: "My motors are just resting there — one bump and they're gone! Bond them to my body.",
-    how: 'Turn on the Surface tool, then: 1) click a face on the CHASSIS, 2) click the touching face on the MOTOR, 3) hit ⊕ Connect Surfaces. Do this for BOTH motors.',
-    toolTip: { tool: 'Surface', text: 'Bonds parts together — pick a face on each part, then Connect Surfaces.' },
-    cta: 'Chassis face → motor face → Connect Surfaces. Both motors.',
-    success: "Locked on. We're one robot now. 🧲",
+    // Parts attach only on request (managers/attach.js): Stick on the selection.
+    id: 'bond-motor', selector: 'mode-handles', fallback: 'viewport', icon: '🧲',
+    title: "Step 4 — Fix the motors on",
+    why: "Loose parts fall off as soon as the robot moves.",
+    how: "Drag each motor onto the chassis. Then Shift+click to select a motor and the chassis, and press Stick.",
+    cta: "Stick both motors to the chassis.",
+    success: "Motors fixed on.",
     detect: { type: 'bond', count: 2 },
   },
   {
-    // Arrow points at the Cylinder button until 2 cylinders exist, then at the
-    // Scale tool (this step's real goal is scaling them into wheels).
     id: 'add-wheels', icon: '⭕', exitTools: true,
-    // Three-phase arrow:
-    //   < 2 cylinders            → Cylinder button (fallback: Library tab)
-    //   2 cylinders ON chassis   → Move tool (drag them clear first)
-    //   2 cylinders OFF chassis  → Scale tool (resize into wheels)
-    selector: (s) => {
-      const cyls = s.objects.filter((o) => o.type === 'cylinder')
-      if (cyls.length < 2) return 'shape-cylinder'
-      const box = s.objects.find((o) => o.type === 'box')
-      if (!box) return 'mode-scale'
-      // AABB overlap in XZ: box base half-extent = scale (BoxGeometry half = 1);
-      // cylinder radius = max(scale.x, scale.z) (CylinderGeometry radius = 1).
-      const clear = (c) => {
-        const bhx = Math.abs(box.scale.x), bhz = Math.abs(box.scale.z)
-        const cr  = Math.max(Math.abs(c.scale.x), Math.abs(c.scale.z))
-        const overX = Math.abs(c.position.x - box.position.x) < bhx + cr
-        const overZ = Math.abs(c.position.z - box.position.z) < bhz + cr
-        return !(overX && overZ)   // clear = not overlapping the chassis footprint
-      }
-      return cyls.every(clear) ? 'mode-scale' : 'mode-translate'
-    },
-    fallback: 'tab-library',
-    title: 'Step 5 — I need wheels',
-    why: 'Motors with nothing to spin?! Give me two chunky wheels — cylinders, scaled up nice and big.',
-    how: 'Click Cylinder twice. Drag each one AWAY from the chassis first (they spawn on top of it), then Scale each up to ~1.5–2× and park one by each motor.',
-    cta: 'Move both cylinders off the chassis, then scale them into wheels.',
+    selector: 'lib-mechanical', fallback: 'tab-library',
+    title: "Step 5 — Add two wheels",
+    why: "Each motor needs a wheel on its shaft.",
+    how: "In Design, scroll to Mechanical parts, click Robot Wheel, then click the grid next to a motor. Do it twice.",
+    cta: "Add two Robot Wheels.",
     detect: { type: 'bigWheels', count: 2, min: 2.6 },
-    success: 'Look at those wheels. 😍⭕⭕',
+    success: "Two wheels added.",
   },
   {
-    id: 'attach-both', selector: 'pick-attach', fallback: 'tab-properties', icon: '◎',
-    title: 'Step 6 — Mark where my wheels go',
-    why: 'Each wheel needs to know exactly where it meets my motor shaft. Open CAD → Design and mark the spot.',
-    how: 'Select a wheel, open CAD → Design (Attach), click ◎ Pick Attachment Point, then click the exact spot on the wheel. Do both.',
-    cta: 'Select the circle, then pick a point — on both wheels.',
-    success: 'X marks the spot — twice! ◎◎',
-    detect: { type: 'attachPointPicked', count: 2 },
-  },
-  {
-    id: 'attach-wheels', selector: 'attach-motor', fallback: 'tab-properties', icon: '🔩',
-    title: 'Step 7 — Pop my wheels on',
-    why: "Now snap those wheels onto my shafts — this is when I finally look like a real robot!",
-    how: 'With a wheel selected, click “Attach to Motor…” (or the ✓ Attach prompt). Do both wheels.',
-    cta: 'Attach both wheels to their motors.',
-    success: 'Wheels on! I can taste the open road. 🔩🚗',
+    id: 'attach-wheels', selector: 'mode-handles', fallback: 'viewport', icon: '🔩',
+    title: "Step 6 — Put the wheels on the shafts",
+    why: "A wheel on the shaft turns when its motor turns.",
+    how: "Shift+click to select a wheel and its motor, then press Mount: the wheel goes onto the shaft, lined up. Do it for both wheels.",
+    cta: "Mount both wheels.",
+    success: "Wheels mounted.",
     detect: { type: 'attached', count: 2 },
   },
   {
-    // Corrective aside (un-numbered, ack) — fix a wheel that mounted inside the body.
-    id: 'fix-wheel-y', selector: 'shaft-pos-y', fallback: 'tab-properties', icon: '🩹',
-    title: 'Wheel stuck inside me?',
-    why: "If a wheel ended up sunk into my body, no worries — just nudge it out along the Y axis.",
-    how: 'Click the sunken wheel, then in CAD → Design → Fine position, lower its Y until the wheel sits clear of the chassis. (Skip if both wheels already look right.)',
-    cta: 'Fixed it (or all good)? — Continue →',
-    success: 'Wheels sitting pretty. 🩹',
-    detect: { type: 'ack' },
-  },
-  {
     id: 'add-brain', selector: 'elec-arduino', fallback: 'tab-electronics', icon: '🧠',
-    title: 'Step 8 — Give me a brain',
-    why: "I've got no thoughts in my head — mostly because I have no head. Drop an Arduino on me!",
-    how: 'In the Elec section, click Arduino and place it on my chassis.',
-    cta: 'Add an Arduino.',
-    success: 'Now I can think! 🧠',
+    title: "Step 7 — Add an Arduino",
+    why: "The Arduino runs your program and switches the motors on and off.",
+    how: "In Build → Electronics, click Arduino, then click on the chassis to place it.",
+    cta: "Add an Arduino.",
+    success: "Arduino added.",
     detect: { type: 'objectType', any: ['arduino', 'subo'] },
   },
   {
@@ -188,47 +145,47 @@ export const COACH_STEPS = [
       if (draft.mode === 'source')  return `pin-${rep.arduino.id}:${next.arduPin}` // motor picked → Arduino pin
       return `pin-${next.motor}`                                          // start → the correct motor terminal
     },
-    title: 'Step 9 — Wire me up',
-    why: "My brain can't reach my motors yet — connect us! Each motor needs a signal pin AND a ground.",
-    how: 'Follow the arrow: click a motor TERM, then the Arduino pin, then ⚡ Connect. BOTH motors: TERM_A → D3, TERM_B → GND. Wire it wrong and I’ll flag it — the arrow will point at the wire — click it, then Delete.',
-    cta: 'TERM A → pin → Connect, then TERM B → GND → Connect — both motors.',
-    success: 'I can feel my motors! 🔌⚡',
+    title: "Step 8 — Wire the motors",
+    why: "Each motor needs two wires: one to a signal pin, one to ground (GND). The simulator lets a pin drive a motor directly; a real robot puts a motor driver such as the L298N in between.",
+    how: "Open Build → Wiring and follow the arrow: click a motor’s TERM_A pin, then D3 on the Arduino. Then TERM_B to a GND pin. Do both motors. A wrong wire gets the arrow: click it, then press Delete.",
+    cta: "Both motors: TERM_A → D3, TERM_B → GND.",
+    success: "Motors wired.",
     detect: { type: 'wiredCorrectly' },
   },
   {
     id: 'open-code', selector: 'tab-code', icon: '{ }',
-    title: 'Step 10 — Teach me',
-    why: "I'm built and wired… and standing perfectly still, because nobody told me what to DO!",
-    how: 'Open CODE → C++ Coding. (Prefer no typing? Block Coding works too.)',
-    cta: 'Open CODE → C++ Coding.',
-    success: 'Ready for orders. { }',
+    title: "Step 9 — Open the code",
+    why: "The robot is built and wired, but it has no program yet.",
+    how: "Click Code on the right, then the C++ tab. Blocks work too if you prefer not to type.",
+    cta: "Open Code → C++.",
+    success: "Code open.",
     detect: { type: 'panel', value: 'code' },
   },
   {
     id: 'run-code', selector: 'code-run', icon: '▶',
-    title: 'Step 11 — Upload my orders',
-    why: 'Give me a program telling my D3 motors how fast to spin — then hit Run!',
-    how: 'Load the "Motor ramp" Template (it uses pin 3) — or write analogWrite(3, 200); — then click ▶ Run.',
-    cta: 'Load the motor template and click ▶ Run.',
-    success: 'Orders received! ▶',
+    title: "Step 10 — Run a program",
+    why: "A program sets how fast the motors on pin 3 turn.",
+    how: "Load the “Motor ramp” template, or type analogWrite(3, 200); inside loop(), then click Run.",
+    cta: "Load the motor template and click Run.",
+    success: "Program running.",
     detect: { type: 'codeRunning' },
   },
   {
-    id: 'drive-it', selector: 'simulate', fallback: 'tab-sim', icon: '🚗',
-    title: 'Step 12 — Bring me to life',
-    why: "This is the moment! Start the simulation, grab the controls, and let's GO!",
-    how: 'Open the Sim section, click ▶ Start Simulation, and steer me with the arrow keys!',
-    cta: 'Start Simulation and drive me!',
-    success: "I'M ALIVE!! Look at me GO! 🚗💨",
+    id: 'drive-it', selector: 'simulate-header', fallback: 'simulate', icon: '🚗',
+    title: "Step 11 — Simulate",
+    why: "Simulate puts the robot in a world with real physics.",
+    how: "Click Simulate in the top bar, then steer with the arrow keys.",
+    cta: "Click Simulate and drive.",
+    success: "Driving.",
     detect: { type: 'simActive' },
   },
   {
-    id: 'mission-done', selector: 'simulate', icon: '🏆',
-    title: 'You built me! 🏆',
-    why: 'From a lonely cube to a driving, thinking robot — YOU did that. Thank you!',
-    how: 'Stop Simulation to keep editing. Next: add sensors so I can SEE, try Blocks, or enter me in a Battle. 👀',
-    cta: 'Click ⏹ Stop Simulation to finish.',
-    success: 'Tutorial complete — now go build my siblings! 🎉',
+    id: 'mission-done', selector: 'simulate-header', icon: '🏆',
+    title: "Done",
+    why: "You built, wired and programmed a robot that drives.",
+    how: "Click Stop to go back to editing. Next: add a Distance sensor so it can stop before walls, or open one of the starter projects.",
+    cta: "Click Stop to finish.",
+    success: "Tutorial complete.",
     detect: { type: 'simStopped' },
   },
 ]

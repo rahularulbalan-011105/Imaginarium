@@ -14,7 +14,7 @@ describe('component variants', () => {
     const o = variantOverrides('sg90')
     expect(resolveServoSpec(o.physics.servo).maxTorque).toBe(SERVO_PRESETS.sg90.maxTorque)
     expect(o.physics.mass).toBe(0.009)
-    expect(o.scale).toEqual({ x: 0.6, y: 0.6, z: 0.6 })
+    expect(o.scale).toEqual({ x: 1, y: 1, z: 1 })
   })
 
   it('MG996R and DS3218 get their own torque and mass, strongest last', () => {
@@ -23,7 +23,7 @@ describe('component variants', () => {
     expect(resolveServoSpec(ds.physics.servo).maxTorque).toBe(SERVO_PRESETS.ds3218.maxTorque)
     expect([mg.physics.mass, ds.physics.mass]).toEqual([0.055, 0.060])
     expect(mg.name).toBe('MG996R_1')
-    const torque = ['sg90', 'mg996r', 'ds3218'].map((k) => resolveServoSpec(variantOverrides(k).physics.servo).maxTorque)
+    const torque = ['sg90', 'mg996r', 'ds3218', 'ds3235'].map((k) => resolveServoSpec(variantOverrides(k).physics.servo).maxTorque)
     expect([...torque].sort((a, b) => a - b)).toEqual(torque)
   })
 

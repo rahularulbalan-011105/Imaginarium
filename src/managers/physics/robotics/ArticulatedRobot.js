@@ -15,17 +15,31 @@ import { ServoActuator, servoDegToRad } from './ServoActuator.js'
 import { BatteryModel } from './BatteryModel.js'
 import { IMUSensor, EncoderSensor } from './sensors.js'
 import { KinematicChain } from './kinematics.js'
-import { GaitController } from './gait.js'
+import { GaitController, legScale } from './gait.js'
 import { BalanceController } from './balance.js'
 import { centerOfMass, analyzeSupport } from './stability.js'
 import { applyMaterialToDesc, getMaterial, pairFriction, DEFAULT_FOOT_MATERIAL } from './materials.js'
 import { validateGraph, topology, jointPathTo, linkLowestPoint } from './PhysicsGraph.js'
 import { L, torqueToSU, forceToN, inertiaToSI } from './units.js'
 import { ModuleHost } from '../../../robot/ModuleHost.js'
+import { gearSpecs, hasGearbox, ratioOf } from '../../../utils/gearMotor.js'
 
 const SLIP_SPEED_SU = 0.2      // 1 cm/s — stick/slip threshold for foot friction
 const MOTOR_OFF_DAMPING = 1e-9 // effectively zero force (see _applyServo)
 const FOOT_HEIGHT_FRACTION = 0.3
+const IDENTITY_Q = { x: 0, y: 0, z: 0, w: 1 }   // a foot's authored orientation (chain zero pose)
+
+/** DC motor output-shaft model: no-load speed ω₀ (rad/s) and stall torque (N·m). */
+function dcMotorModel(spec = {}) {
+  const t = spec.motorType
+  let m
+  if (t === 'servo_cr') m = { omega0: (110 * 2 * Math.PI) / 60, stallNm: 0.15 }            // FS90R-class 360° servo
+  else {
+    const g = gearSpecs(hasGearbox({ type: t }) ? ratioOf({ gearRatio: spec.gearRatio }) : undefined)
+    m = { omega0: (g.rpm * 2 * Math.PI) / 60, stallNm: g.stallNm }
+  }
+  return m
+}
 
 function twistAngle(qRel, axis) {
   const d = qRel.x * axis.x + qRel.y * axis.y + qRel.z * axis.z
@@ -142,8 +156,16 @@ export class ArticulatedRobot {
 
     for (const js of graph.joints ?? []) this._createJoint(js)
 
+    this.motors = new Map()            // componentId → DC motor driving a continuous joint
+    this.motorCmd = new Map()          // componentId → signed PWM −255…255 (from the sketch)
     for (const as of graph.actuators ?? []) {
       const j = this.joints.get(as.jointId)
+      if (as.kind === 'motor') {
+        if (!j) continue
+        j.motorId = as.componentId
+        this.motors.set(as.componentId, { spec: as, joint: j, model: dcMotorModel(as.spec) })
+        continue
+      }
       // The servo's electrical travel (spec.minAngle/maxAngle, default ±90°) is
       // independent of the mechanism's hard stops (joint.limits): commanded past a
       // stop, a servo pushes into it and stalls — exactly as a real one does.
@@ -265,7 +287,9 @@ export class ArticulatedRobot {
     for (const leaf of leaves) {
       const path = jointPathTo(g, leaf.id, topo)
       if (!path || path.length === 0) continue
-      const movable = path.filter(j => j.type === 'revolute' || j.type === 'continuous' || j.type === 'prismatic')
+      // A wheel on a motor (continuous joint) rolls; it is never a leg.
+      if (path.some(j => j.type === 'continuous')) continue
+      const movable = path.filter(j => j.type === 'revolute' || j.type === 'prismatic')
       if (movable.length === 0) continue
       const foot = leaf.footPoint ?? linkLowestPoint(leaf)
       const isFoot = leaf.isFoot ?? (foot.y - minY <= footBand)
@@ -279,10 +303,18 @@ export class ArticulatedRobot {
       })), { x: foot.x - bo.x, y: foot.y - bo.y, z: foot.z - bo.z })
       const actuatorIds = movable.map(j => this.joints.get(j.id)?.actuatorId ?? null)
       const footLocal = { x: foot.x - leaf.origin.x, y: foot.y - leaf.origin.y, z: foot.z - leaf.origin.z }
+      // A leg with 5+ joints (a humanoid's hip yaw/roll/pitch, knee, ankle
+      // pitch/roll) has more freedom than the foot's position needs: solving
+      // position alone lets it spin the hip yaw and tip the foot. Such legs also
+      // hold the foot's AUTHORED orientation (flat, facing forward, relative to
+      // the body): the chain's zero pose, i.e. the identity quaternion.
+      const reach = Math.hypot(foot.x - movable[0].anchor.x, foot.y - movable[0].anchor.y, foot.z - movable[0].anchor.z)
+      const ikOpts = movable.length >= 5 ? { orientation: IDENTITY_Q, orientationWeight: Math.max(0.5, reach * 0.5) } : {}
       this.legs.push({
-        id: leaf.id, footLinkId: leaf.id, jointIds: movable.map(j => j.id), actuatorIds, chain,
+        id: leaf.id, footLinkId: leaf.id, jointIds: movable.map(j => j.id), actuatorIds, chain, ikOpts,
         neutral: new THREE.Vector3(foot.x - bo.x, foot.y - bo.y, foot.z - bo.z),
         footLocal, lastIK: null, target: null,
+        height: Math.max(0.05, movable[0].anchor.y - foot.y),
       })
       const L_ = this.links.get(leaf.id)
       if (L_) L_.isFoot = true
@@ -297,8 +329,12 @@ export class ArticulatedRobot {
       }
     }
     if (this.legs.length) {
-      this.gait = new GaitController(this.legs.map(l => l.neutral), this.axes, g.locomotion?.gait ?? {})
-      this.balance = new BalanceController(g.locomotion?.balance ?? {})
+      // Hip-to-foot height: gait, balance and stability sizes scale with it.
+      const legLength = this.legs.reduce((s, l) => s + l.height, 0) / this.legs.length
+      this.legLength = legLength
+      if (g.stabilityMargin == null) this.stabilityMargin = 0.3 * legScale(legLength)
+      this.gait = new GaitController(this.legs.map(l => l.neutral), this.axes, { legLength, ...(g.locomotion?.gait ?? {}) })
+      this.balance = new BalanceController({ legLength, ...(g.locomotion?.balance ?? {}) })
     }
   }
 
@@ -312,11 +348,11 @@ export class ArticulatedRobot {
    */
   walkability() {
     if (!this.legs.length) return { ok: false, reason: 'no feet found', legs: 0, stuckLegs: [] }
-    const lift = 0.5 * (this.gait?.params?.stepHeight ?? 0.8)
+    const lift = 0.5 * (this.gait?.params?.stepHeight ?? 0.8 * legScale(this.legLength))
     const stuck = []
     for (const leg of this.legs) {
       const tgt = leg.neutral.clone().addScaledVector(this.axes.up, lift)
-      const res = leg.chain.ik(tgt, leg.jointIds.map(() => 0), { tolerance: 0.01, maxIterations: 60 })
+      const res = leg.chain.ik(tgt, leg.jointIds.map(() => 0), { tolerance: 0.01, maxIterations: 60, ...leg.ikOpts })
       if (!(res.error <= lift * 0.25)) stuck.push(leg.id)
     }
     if (stuck.length) {
@@ -330,7 +366,7 @@ export class ArticulatedRobot {
       const shift = 0.5
       for (const leg of this.legs) {
         const tgt = leg.neutral.clone().addScaledVector(this.axes.right, shift)
-        const res = leg.chain.ik(tgt, leg.jointIds.map(() => 0), { tolerance: 0.01, maxIterations: 60 })
+        const res = leg.chain.ik(tgt, leg.jointIds.map(() => 0), { tolerance: 0.01, maxIterations: 60, ...leg.ikOpts })
         if (!(res.error <= shift * 0.25)) stuck.push(leg.id)
       }
       if (stuck.length) {
@@ -406,12 +442,63 @@ export class ArticulatedRobot {
 
   control(h) {
     this.host.step(h, { robot: this })
+    if (this.motors.size) this.driveMotors(h)
+  }
+
+  /** Firmware path: the sketch's signed motor speed (−255…255) for motor `componentId`. */
+  setMotorCommand(componentId, pwm) {
+    if (this.motors.has(componentId)) this.motorCmd.set(componentId, Math.max(-255, Math.min(255, Number(pwm) || 0)))
+  }
+
+  /**
+   * DC motors: torque = stall·(u − ω/ω₀) — the motor's straight torque–speed
+   * line — handed to the joint solver as a velocity motor (target u·ω₀, damping
+   * stall/ω₀), which is exactly that line, solved implicitly (stable even on a
+   * light wheel). The wheel's grip on the ground is what moves the robot.
+   */
+  driveMotors() {
+    if (!this._fwdSigns) this._fwdSigns = this._motorForwardSigns()
+    const supply = this.battery?.brownout ? 0 : (this.battery?.supplyScale ?? 1)
+    for (const [cid, M] of this.motors) {
+      const J = M.joint
+      const u = ((this.motorCmd.get(cid) ?? 0) / 255) * supply
+      const sign = this._fwdSigns.get(cid) ?? 1
+      const c = torqueToSU(M.model.stallNm / M.model.omega0)
+      // Driven: follow the line. Released (speed 0): coast with a little back-EMF drag.
+      J.joint.configureMotor(0, sign * u * M.model.omega0, 0, u === 0 ? c * 0.15 : c)
+    }
+  }
+
+  /**
+   * Which way each motor must turn so a positive speed drives the robot
+   * FORWARD (like a real car whose left and right motors are mounted mirrored
+   * and wired so "both forward" goes straight). A wheel turning +axis rolls
+   * along axis × up.
+   */
+  _motorForwardSigns() {
+    const up = new THREE.Vector3(0, 1, 0)
+    const fwdCfg = new THREE.Vector3(this.graph.forward?.x ?? 0, 0, this.graph.forward?.z ?? -1)
+    const roll = []
+    for (const [cid, M] of this.motors) {
+      const a = new THREE.Vector3(M.joint.spec.axis.x, M.joint.spec.axis.y, M.joint.spec.axis.z)
+      roll.push([cid, a.cross(up)])
+    }
+    // Forward = the configured forward if the wheels can roll that way, else the first wheel's roll direction.
+    let fwd = fwdCfg.lengthSq() > 0 ? fwdCfg.normalize() : null
+    if (!fwd || roll.every(([, r]) => Math.abs(r.dot(fwd)) < 0.3 * Math.max(r.length(), 1e-6))) {
+      const first = roll.find(([, r]) => r.lengthSq() > 1e-6)
+      fwd = first ? first[1].clone().normalize() : new THREE.Vector3(0, 0, -1)
+    }
+    return new Map(roll.map(([cid, r]) => [cid, r.dot(fwd) >= 0 ? 1 : -1]))
   }
 
   // Stage helpers the ModuleHost modules call (kept here so they're testable and
   // shared by every module implementation).
   computeFootTargets(h) {
     if (!this.gait || this.mode !== 'gait') return null
+    // Which feet are really on the ground (a biped only shifts its weight onto a
+    // foot that has landed — see GaitController's biped sway).
+    this.gait.footContact = this.legs.map(l => !!this.feet.get(l.footLinkId)?.contact)
     return this.gait.step(h, this.command)
   }
 
@@ -432,6 +519,24 @@ export class ArticulatedRobot {
 
   solveIK(targets) {
     if (!targets) return
+    // IMU ankle balance (legs that hold the foot's orientation: 5+ joints).
+    // When the IMU says the body leans, the feet are aimed a little FURTHER the
+    // other way than "level with the body", so the ankles push the body back
+    // upright (the human ankle strategy). 0.3 of the tilt: measured on an
+    // 18-servo humanoid, it walks ~50 % further in 30 s and rides out a
+    // shove; 0.6 over-corrects, and keeping the feet level with the GROUND (−1)
+    // makes the ankles go limp and it falls at once. IMU estimate only.
+    let level = null
+    const gain = this.graph.locomotion?.balance?.ankleBalance ?? 0.3
+    if (this.imu && gain && this.legs.some(l => l.ikOpts.orientation)) {
+      const im = this.imu
+      if (Math.abs(im.roll) < 0.6 && Math.abs(im.pitch) < 0.6) {
+        // Body tilt as a rotation (roll about forward, pitch nose-up about right);
+        // the foot target is turned by that tilt × gain.
+        level = new THREE.Quaternion().setFromAxisAngle(this.axes.forward, im.roll * gain)
+          .multiply(new THREE.Quaternion().setFromAxisAngle(this.axes.right, -im.pitch * gain))
+      }
+    }
     for (let i = 0; i < this.legs.length; i++) {
       const leg = this.legs[i]
       // Seed from ENCODERS (what a real controller can read), not internal state.
@@ -439,7 +544,9 @@ export class ArticulatedRobot {
         const A = aid && this.actuators.get(aid)
         return A?.encoder ? A.encoder.angle : (this.joints.get(leg.jointIds[k])?.angle ?? 0)
       })
-      const res = leg.chain.ik(targets[i], seed, { tolerance: 0.02, maxIterations: 25 })
+      const opts = { tolerance: 0.02, maxIterations: leg.ikOpts.orientation ? 40 : 25, ...leg.ikOpts }
+      if (level && opts.orientation) opts.orientation = level
+      const res = leg.chain.ik(targets[i], seed, opts)
       leg.lastIK = res
       leg.target = targets[i].clone()
       res.theta.forEach((th, k) => { const aid = leg.actuatorIds[k]; if (aid) this.jointTargets.set(aid, th) })
@@ -473,7 +580,7 @@ export class ArticulatedRobot {
   /** Passive (un-actuated) joints: viscous damping + Coulomb friction. */
   passiveJoints(h) {
     for (const J of this.joints.values()) {
-      if (J.actuatorId || J.spec.type === 'fixed' || J.spec.type === 'ball') continue
+      if (J.actuatorId || J.motorId || J.spec.type === 'fixed' || J.spec.type === 'ball') continue
       const c = J.spec.damping ?? 0, f = J.spec.friction ?? 0
       if (c === 0 && f === 0) continue
       this.measureJoint(J)

@@ -3,6 +3,7 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { getTheme, toggleTheme } from '../theme/theme.js'
 import Icon from './ui/Icon.jsx'
+import TrixIcon from './ui/TrixIcon.jsx'
 import { sceneManager } from '../managers/SceneManager.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -25,23 +26,26 @@ function SectionTitle({ children }) {
   )
 }
 
-// A labeled row with a right-aligned toggle/cycle button.
+// A labeled row with a right-aligned toggle/cycle value — in the editor's
+// black-and-white Trix style: a black tile when on, grey when off, and the
+// hint shown as visible text (a hover-only title was never seen by most users).
 function Row({ icon, label, hint, active, valueLabel, onClick }) {
   return (
     <button
       onClick={onClick}
-      title={hint}
-      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg transition-colors"
-      style={{ background: 'rgb(var(--g-800) / 0.5)', color: 'rgb(var(--g-200))' }}
-      onMouseEnter={(e) => (e.currentTarget.style.background = 'rgb(var(--a-600) / 0.12)')}
-      onMouseLeave={(e) => (e.currentTarget.style.background = 'rgb(var(--g-800) / 0.5)')}
+      aria-pressed={!!active}
+      className="settings-row w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors"
+      style={{ color: 'rgb(var(--g-200))' }}
     >
-      <Icon name={icon} size={16} style={{ color: active ? 'rgb(var(--a-500))' : 'rgb(var(--g-400))' }} />
-      <span className="text-xs font-medium flex-1 text-left">{label}</span>
-      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+      <TrixIcon glyph={icon} size={26} mono muted={!active} flat />
+      <span className="flex-1 min-w-0">
+        <span className="block text-[12.5px] font-semibold leading-tight">{label}</span>
+        {hint && <span className="block text-[11px] leading-snug mt-0.5" style={{ color: 'rgb(var(--g-400))' }}>{hint}</span>}
+      </span>
+      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0"
         style={active
-          ? { background: 'rgb(var(--a-600) / 0.2)', color: 'rgb(var(--a-400))' }
-          : { background: 'rgb(var(--g-700) / 0.6)', color: 'rgb(var(--g-400))' }}>
+          ? { background: 'var(--trix-ink)', color: '#fff' }
+          : { background: 'transparent', color: 'rgb(var(--g-400))', boxShadow: 'inset 0 0 0 1.5px rgb(var(--g-600))' }}>
         {valueLabel}
       </span>
     </button>
@@ -63,6 +67,12 @@ export default function SettingsPanel() {
   const printBedSizeMm    = useUiStore((s) => s.printBedSizeMm)
   const setPrintBedSizeMm = useUiStore((s) => s.setPrintBedSizeMm)
   const smartGuides       = useUiStore((s) => s.smartGuides)
+  const toolLabels        = useUiStore((s) => s.toolLabels)
+  const centerLines       = useUiStore((s) => s.centerLines)
+  const setCenterLines    = useUiStore((s) => s.setCenterLines)
+  const autoStick         = useUiStore((s) => s.autoStick)
+  const setAutoStick      = useUiStore((s) => s.setAutoStick)
+  const setToolLabels     = useUiStore((s) => s.setToolLabels)
   const setSmartGuides    = useUiStore((s) => s.setSmartGuides)
   const snapObject        = useUiStore((s) => s.snapObject)
   const setSnapObject     = useUiStore((s) => s.setSnapObject)
@@ -103,11 +113,27 @@ export default function SettingsPanel() {
           valueLabel={snapRotateDeg > 0 ? `${snapRotateDeg}°` : 'Off'} onClick={() => setSnapRotateDeg(cycle(ROTATE_STEPS, snapRotateDeg))} />
       </div>
 
+      {/* ── Building ────────────────────────────────────────────────────────── */}
+      <div className="flex flex-col gap-1.5">
+        <SectionTitle>Building</SectionTitle>
+        <Row icon="link" label="Stick parts when dropped" hint="Parts stick to what you drop them on and wheels snap onto motor shafts. When off, use Stick or Mount."
+          active={autoStick} valueLabel={autoStick ? 'On' : 'Off'} onClick={() => setAutoStick(!autoStick)} />
+      </div>
+
+      {/* ── Toolbar ─────────────────────────────────────────────────────────── */}
+      <div className="flex flex-col gap-1.5">
+        <SectionTitle>Toolbar</SectionTitle>
+        <Row icon="text" label="Show tool names" hint="Small names under the toolbar buttons (turn off for a compact toolbar)"
+          active={toolLabels} valueLabel={toolLabels ? 'On' : 'Off'} onClick={() => setToolLabels(!toolLabels)} />
+      </div>
+
       {/* ── Smart Alignment (guides + magnetic object/surface snapping) ─────── */}
       <div className="flex flex-col gap-1.5">
         <SectionTitle>Smart Alignment</SectionTitle>
         <Row icon="guides" label="Smart guides" hint="Show alignment guide lines + magnetic snapping while dragging"
           active={smartGuides} valueLabel={smartGuides ? 'On' : 'Off'} onClick={() => setSmartGuides(!smartGuides)} />
+        <Row icon="axes" label="Center lines" hint="Show the center axes of the selected part (solid) and of the parts you line it up with (dashed)"
+          active={centerLines} valueLabel={centerLines ? 'On' : 'Off'} onClick={() => setCenterLines(!centerLines)} />
         <Row icon="layers" label="Object snap" hint="Snap to other objects' centers and edges"
           active={snapObject} valueLabel={snapObject ? 'On' : 'Off'} onClick={() => setSnapObject(!snapObject)} />
         <Row icon="surface" label="Surface snap" hint="Snap one object's face onto another (stacking)"

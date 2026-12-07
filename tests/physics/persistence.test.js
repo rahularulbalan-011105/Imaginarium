@@ -35,7 +35,7 @@ describe('save / load', () => {
     const rc = resolveRobotConfig(back.objects[1])
     expect(rc.forwardVector).toEqual({ x: 0, y: 0, z: 1 })
     expect(rc.gait.type).toBe('crawl')
-    expect(rc.gait.stepHeight).toBeGreaterThan(0)
+    expect(rc.gait.stepHeight).toBeNull()        // auto: sized from the robot's leg length
   })
 
   it('24b. migration sanitises bad values and sparse() stores only overrides', () => {
