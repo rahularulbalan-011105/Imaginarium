@@ -6,7 +6,7 @@ export const TOUR_STEPS = [
   { selector: 'header', title: 'Top bar',
     text: 'Name your project, undo and redo, open the File menu to save or open work, and find Learn here.' },
   { selector: 'viewport', panel: 'library', title: 'Your workspace',
-    text: 'Click a part to select it and drag it to move it. Drag empty space to turn the view, Shift + right-drag to slide it, and scroll to zoom.' },
+    text: 'Click a part to select it and drag it to move it. Drag empty space to turn the view, right-drag to slide it, and scroll to zoom.' },
   { selector: 'toolbar', panel: 'library', title: 'Tools',
     text: 'The tools at the top left change with what you click: color, cut shapes, slice, attach, snap and more.' },
   { selector: 'panel', panel: 'library', title: 'Design',

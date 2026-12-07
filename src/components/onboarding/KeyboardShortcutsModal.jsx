@@ -40,8 +40,8 @@ const GROUPS = [
   {
     title: 'Camera (mouse)',
     rows: [
-      ['Drag a part', 'Move it on the grid'], ['Drag empty space / right-drag', 'Orbit'],
-      ['Middle-drag / Shift + right-drag', 'Pan'], ['Scroll', 'Zoom'], ['Alt + drag', 'Orbit (trackpad)'],
+      ['Drag a part', 'Move it on the grid'], ['Drag empty space / Shift + right-drag', 'Orbit'],
+      ['Right-drag / middle-drag', 'Pan'], ['Scroll', 'Zoom'], ['Alt + drag', 'Orbit (trackpad)'],
     ],
   },
 ]

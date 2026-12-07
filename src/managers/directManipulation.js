@@ -1,7 +1,7 @@
 // Direct manipulation on the workplane (Tinkercad style):
 //   • left-drag a part  → slide it on the grid
-// Camera: left-drag on empty space (or right-drag anywhere) orbits, middle-drag
-// (or Shift+right-drag) pans, wheel zooms; Alt+left-drag orbits even over a part.
+// Camera: left-drag on empty space (or Shift+right-drag) orbits, right-drag or
+// middle-drag pans, wheel zooms; Alt+left-drag orbits even over a part.
 import * as THREE from 'three'
 import { useSceneStore, selectedIdsOf } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
@@ -23,7 +23,9 @@ export function applyMouseMapping(e, leftOrbits = false) {
   oc.mouseButtons.LEFT = e.altKey || (leftOrbits && !e.ctrlKey && !e.metaKey)
     ? THREE.MOUSE.ROTATE : -1                                     // -1 = OrbitControls ignores the button
   oc.mouseButtons.MIDDLE = THREE.MOUSE.PAN
-  oc.mouseButtons.RIGHT = e.shiftKey ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE
+  // Right-drag moves the view. OrbitControls itself swaps PAN for ROTATE while
+  // Shift (or Ctrl / Cmd) is held, so Shift+right-drag orbits.
+  oc.mouseButtons.RIGHT = THREE.MOUSE.PAN
 }
 
 const ray = new THREE.Raycaster()
