@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { presetFromUrl } from '../utils/presets.js'
 
 // Performance preferences (small, per-device) — localStorage, never the project.
 const PERF_KEY = 'constructa.performance.v1'
@@ -167,6 +168,12 @@ export const useUiStore = create((set, get) => ({
   // project's models are being fetched before its objects are created.
   projectLoading: null,
   setProjectLoading: (v) => set({ projectLoading: v }),
+
+  // Starter robot opened by a ?preset=<file> deep link (landing-page robot cards).
+  // Set from the URL at startup so the boot overlay stays up until the robot is
+  // in the scene: { label, state: 'loading' | 'error', message? } | null.
+  presetBoot: (() => { const p = presetFromUrl(); return p ? { label: p.label, state: 'loading' } : null })(),
+  setPresetBoot: (v) => set({ presetBoot: v }),
   setExtrudeTool: (v) => set({ extrudeToolActive: v, ...(v ? { holeToolActive: false } : { extrudeState: null }) }),
   setSliceTool: (v) => set({ sliceToolActive: v, ...(v ? { holeToolActive: false } : {}) }),
   setExtrudeState: (s) => set({ extrudeState: s }),
