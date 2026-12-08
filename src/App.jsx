@@ -35,6 +35,7 @@ import { useGameStore } from './stores/gameStore.js'
 import { useCombatStore } from './stores/combatStore.js'
 import { sceneManager } from './managers/SceneManager.js'
 import { objectManager } from './managers/ObjectManager.js'
+import { keepAboveFloor } from './managers/floor.js'
 import { storageManager } from './managers/StorageManager.js'
 import { simulationManager } from './managers/SimulationManager.js'
 import { driveManager } from './managers/DriveManager.js'
@@ -417,6 +418,7 @@ function AppEditor() {
           st.updateObject(selectedId, { position: p })
           const mesh = objectManager.getMesh(selectedId)
           if (mesh) mesh.position.set(p.x, p.y, p.z)
+          keepAboveFloor(selectedId)   // Shift+Down stops at the grid
           snapshot()
           break
         }

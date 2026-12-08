@@ -119,6 +119,8 @@ export const useSceneStore = create((set, get) => ({
       // Primitives: step each new same-type shape along X so two of a kind (e.g.
       // the tutorial's two wheels) don't spawn stacked on the exact same spot
       // (which buried them inside the chassis at the origin).
+      // Text "Text" at size 1 is ~1.04 tall and centred on its origin: rest it on the grid.
+      : type === 'text'                   ? freeSpot(get().objects, { x: count * 2.5, y: 0.52, z: 0 })
       : freeSpot(get().objects, { x: count * 2.5, y: 1, z: 0 })
     // An explicit position wins; otherwise the default spot is laid onto the
     // active workplane (Tinkercad: new shapes land on the face you picked).

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import * as THREE from 'three'
 import { sceneManager } from '../managers/SceneManager.js'
 import { objectManager } from '../managers/ObjectManager.js'
+import { keepAboveFloor } from '../managers/floor.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useGameStore } from '../stores/gameStore.js'
@@ -221,6 +222,7 @@ export default function DimensionOverlay() {
     }
 
     updateObject(obj.id, { scale: newScale })
+    keepAboveFloor(obj.id)
     const mesh = objectManager.getMesh(obj.id)
     if (mesh) mesh.scale.set(newScale.x, newScale.y, newScale.z)
     snapshot()

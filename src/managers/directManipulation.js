@@ -11,6 +11,7 @@ import { sceneManager } from './SceneManager.js'
 import { objectManager } from './ObjectManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
 import { alignmentManager } from './AlignmentManager.js'
+import { keepAboveFloor } from './floor.js'
 import { restEnabled, carriedBy, otherBoxes, restOnSurface, stickAfterDrop, isElectronicPart, penetrates, visibleBox } from './attach.js'
 
 export const DRAG_THRESHOLD_PX = 4
@@ -152,6 +153,8 @@ export function updateSlide(e, bounds) {
   const rest = () => { if (drag.climbs && restEnabled()) { restOnSurface(drag.ids, drag.others); for (const id of drag.ids) propagateFrom(id) } }
   rest()
   if (alignToOthers(e)) rest()
+  // Never below the grid (a part turned or imported partly under it comes up).
+  for (const id of drag.ids) if (keepAboveFloor(id)) propagateFrom(id)
   sceneManager.requestRender?.(200)
 }
 
@@ -189,6 +192,7 @@ export function endSlide() {
   if (moved && !climbs && restEnabled() && ids.length === 1 && !penetrates(visibleBox(ids), others)) {
     restOnSurface(ids, others); propagateFrom(ids[0])
   }
+  if (moved) for (const id of ids) if (keepAboveFloor(id)) propagateFrom(id)
   alignmentManager.endDrag()
   if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = true
   if (moved) {

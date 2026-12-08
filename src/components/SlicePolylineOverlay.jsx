@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { sliceTargetProblem } from '../managers/sliceTarget.js'
 import * as THREE from 'three'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
@@ -40,6 +41,9 @@ export default function SlicePolylineOverlay({ containerRef }) {
   const removeObject = useSceneStore(s => s.removeObject)
   const setSliceTool = useUiStore(s => s.setSliceTool)
   const { snapshot }  = useHistory()
+  // The model the tool was opened on. The cut always goes to it, never to
+  // whatever happens to be selected later.
+  const [targetId] = useState(() => useSceneStore.getState().selectedId)
 
   const [pts, setPts] = useState([])
   const [err, setErr] = useState(null)
@@ -72,24 +76,34 @@ export default function SlicePolylineOverlay({ containerRef }) {
   const clearAll = () => { setPts([]); setErr(null) }
   const exit = () => { clearAll(); setSliceTool(false) }
 
-  // The shape can be deselected or deleted while the tool is open: close it.
+  // Opened on something that can't be sliced, or the selection moved to
+  // another part (or to none, or the model was deleted): close the tool.
+  const objects = useSceneStore(s => s.objects)
   useEffect(() => {
-    if (selectedId) return
-    setSliceTool(false)
-    showAttachToast('Select the object to slice first.')
-  }, [selectedId, setSliceTool])
+    const target = objects.find(o => o.id === targetId)
+    const problem = sliceTargetProblem(target)
+    if (!problem && selectedId === targetId) return
+    clearAll(); setSliceTool(false)
+    if (!selectedId || selectedId === targetId) { showAttachToast(problem); return }
+    const now = objects.find(o => o.id === selectedId)
+    showAttachToast(sliceTargetProblem(now)
+      ? `Slice closed. ${sliceTargetProblem(now)}`
+      : 'Slice closed: it works on the model you opened it on. Press Slice again to slice this one.')
+  }, [selectedId, targetId, objects, setSliceTool])
 
   const apply = async () => {
     setErr(null)
     if (pts.length < 2) { setErr('Draw a line across the shape (add at least 2 points).'); return }
+    const problem = sliceTargetProblem(useSceneStore.getState().objects.find(o => o.id === targetId))
+    if (problem || useSceneStore.getState().selectedId !== targetId) { setErr(problem ?? 'Select the model to slice.'); return }
     const r = containerRef.current.getBoundingClientRect()
     const screenPts = samplePath(pts).map(p => ({ x: p.x + r.left, y: p.y + r.top }))
     await loadCSG()   // CSG engine loads on demand
     try {
-      const res = sliceByScreenPolyline(selectedId, screenPts, sceneManager.camera, r)
+      const res = sliceByScreenPolyline(targetId, screenPts, sceneManager.camera, r)
       if (res?.error === 'crosses') { setErr('The line crosses itself (or its ends would) — make the curve gentler or move a point.'); return }
       if (!res) { setErr('Cut failed — make sure the line crosses right through the shape.'); return }
-      const base = useSceneStore.getState().objects.find(o => o.id === selectedId)
+      const base = useSceneStore.getState().objects.find(o => o.id === targetId)
       const name = base?.name ?? 'Piece'
       // Pieces stay what the source was: a sliced hole is still two holes.
       const keep = { isHole: !!base?.isHole, material: base?.material ?? 'standard' }

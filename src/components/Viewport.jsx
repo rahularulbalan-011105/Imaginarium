@@ -1,5 +1,7 @@
 import { useEffect, useRef, useCallback, useState } from 'react'
-import { stickAfterDrop, useAttachToast, hideAttachToast } from '../managers/attach.js'
+import { stickAfterDrop, useAttachToast, hideAttachToast, carriedBy } from '../managers/attach.js'
+import { keepAboveFloor, bondGroup } from '../managers/floor.js'
+import { closestEuler } from '../managers/rotateRing.js'
 import * as THREE from 'three'
 import { sceneManager } from '../managers/SceneManager.js'
 import { objectManager } from '../managers/ObjectManager.js'
@@ -48,7 +50,6 @@ import { readDragPayload, screenToPlane } from '../utils/dropPlacement.js'
 import { initPlugging } from '../parts/plugManager.js'
 import { useToolsStore } from '../stores/toolsStore.js'
 import { workplaneFromHit, workplanePlane, workplaneQuaternion } from '../utils/workplane.js'
-import RulerPanel from './RulerPanel.jsx'
 import NotesOverlay from './NotesOverlay.jsx'
 import { ensureModels, hasModel, modelKeyOf } from '../utils/modelLoader.js'
 import { variantOverrides } from '../utils/componentVariants.js'
@@ -64,6 +65,7 @@ export default function Viewport() {
   const containerRef = useRef(null)
   const initialized = useRef(false)
   const dragging = useRef(false)
+  const gizmoStartY = useRef(null)   // height of the part when a gizmo drag began
   const prevObjects = useRef([])
   const prevSelected = useRef(null)
   const pendingMeshes = useRef(new Set())   // object ids waiting for their GLB
@@ -198,7 +200,11 @@ export default function Viewport() {
     }
     patchManager.init(sceneManager.scene, sceneManager.camera, objectManager)
     initPlugging()   // breadboards: legs dropped on holes plug in (src/parts/plugManager.js)
-    // Design tools: the grid follows the workplane; the ruler marker follows the ruler.
+    // Design tools: the grid follows the workplane. (The Ruler was taken out of
+    // the toolbar — distance reference lines show while moving/placing instead —
+    // so clear any ruler left over in this session.)
+    if (useToolsStore.getState().ruler) useToolsStore.getState().setRuler(null)
+    if (useToolsStore.getState().pickMode === 'ruler') useToolsStore.getState().clearPickMode()
     const syncTools = (st) => {
       sceneManager.setWorkplane(st.workplane)
       sceneManager.setRulerMarker(st.ruler?.origin ?? null, st.workplane ? workplaneQuaternion(st.workplane) : null)
@@ -224,6 +230,9 @@ export default function Viewport() {
       // value — exactly how the built-in grid snap already works. Rotate & scale
       // are untouched (guarded by transformMode).
       const ui = useUiStore.getState()
+      // Turning and resizing leave the position alone, so a lift off the floor
+      // (below) would pile up: start every step from the height the drag began at.
+      if (gizmoStartY.current != null && ui.transformMode !== 'translate') mesh.position.y = gizmoStartY.current
       if (ui.transformMode === 'translate' && ui.smartGuides && !ui.simActive) {
         alignmentManager.update(mesh, { object: ui.snapObject, surface: ui.snapSurface, axis: tc?.axis })
       }
@@ -233,12 +242,19 @@ export default function Viewport() {
         const p = mesh.getWorldPosition(new THREE.Vector3()).project(sceneManager.camera)
         const { width, height } = container.getBoundingClientRect()
         useHandleDrag.setState({
-          label: `${Math.round(THREE.MathUtils.radToDeg(tc.rotationAngle))}°`,
+          // One turn reads 0…360 again (−90 stays −90: the way it was turned).
+          label: `${(() => { const d = Math.round(THREE.MathUtils.radToDeg(tc.rotationAngle)) % 360; return Object.is(d, -0) ? 0 : d })()}°`,
           x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height,
         })
       }
 
       const id = mesh.userData.id
+      // Keep the angle spelling continuous (past 90° about Y three flips to 180/80/180).
+      if (ui.transformMode === 'rotate') {
+        const prevRot = useSceneStore.getState().objects.find((o) => o.id === mesh.userData.id)?.rotation
+        const r = closestEuler(prevRot, mesh.rotation)
+        mesh.rotation.set(r.x, r.y, r.z)
+      }
       updateObject(id, {
         position: vec3FromObject(mesh.position),
         rotation: { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z },
@@ -291,6 +307,10 @@ export default function Viewport() {
         curId = cb.parentId
         curWorld = parentWorld
       }
+
+      // The grid is the floor: whatever the gizmo did, no part of the assembly
+      // may end up below it.
+      if (!ui.simActive) keepAboveFloor(id)
     }
 
     sceneManager.onDraggingChanged = (isDragging) => {
@@ -299,13 +319,23 @@ export default function Viewport() {
         // ── Smart-guide drag start: cache other objects' AABBs for alignment ──
         const ui = useUiStore.getState()
         const startMesh = sceneManager.transformControls?.object
+        gizmoStartY.current = startMesh ? startMesh.position.y : null
         if (startMesh && ui.transformMode === 'translate' && ui.smartGuides && !ui.simActive) {
-          const others = objectManager.getAllMeshes().filter(m =>
-            m !== startMesh && !m.userData.isWire && m.userData.type !== 'plane')
+          // Everything that moves WITH the dragged part (its welded assembly and
+          // the parts on its shafts) is not something to line up with: it would
+          // leave guides pointing at where those parts were when the drag began.
+          const id = objectManager.resolveId(startMesh)
+          const moving = new Set()
+          for (const m of bondGroup(id)) for (const c of carriedBy(m)) moving.add(c)
+          const others = useSceneStore.getState().objects
+            .filter(o => !moving.has(o.id) && o.type !== 'plane' && o.visible !== false)
+            .map(o => objectManager.getMesh(o.id))
+            .filter(m => m && m !== startMesh && !m.userData.isWire)
           alignmentManager.beginDrag(startMesh, others)
         }
         return    // drag just started — preview only, no history yet
       }
+      gizmoStartY.current = null
 
       // Drag released — fade the guides out and hide the angle.
       alignmentManager.endDrag()
@@ -370,6 +400,20 @@ export default function Viewport() {
     }
     const mapButtons = (e) => applyMouseMapping(e, leftTurnsView(e))
     canvas.addEventListener('pointerdown', mapButtons, { capture: true })
+    // Shift + press on the selected part = even resize (see handleMouseMove), so
+    // the move/rotate gizmo drawn over the part must not take that press. It is
+    // switched off until the button comes up (capture: runs before the gizmo).
+    const shiftPassGizmo = (e) => {
+      const tc = sceneManager.transformControls
+      if (!tc || e.button !== 0 || !e.shiftKey || !initialized.current || useUiStore.getState().simActive) return
+      const hit = sceneManager.pickObject(e, canvas.getBoundingClientRect())
+      if (!hit || hit.userData.id !== useSceneStore.getState().selectedId) return
+      tc.enabled = false
+      tc.axis = null
+      const back = () => { tc.enabled = true; window.removeEventListener('pointerup', back, true) }
+      window.addEventListener('pointerup', back, true)
+    }
+    canvas.addEventListener('pointerdown', shiftPassGizmo, { capture: true })
     const captureDown = (e) => {
       if (!initialized.current) return
       const bounds = canvas.getBoundingClientRect()
@@ -389,6 +433,7 @@ export default function Viewport() {
     return () => {
       ro.disconnect()
       canvas.removeEventListener('pointerdown', mapButtons, { capture: true })
+      canvas.removeEventListener('pointerdown', shiftPassGizmo, { capture: true })
       canvas.removeEventListener('mousedown', captureDown, { capture: true })
       canvas.removeEventListener('mousemove', captureMove, { capture: true })
       alignmentManager.dispose()
@@ -646,6 +691,14 @@ export default function Viewport() {
         // A plain drag on empty space turned the view — the release must not deselect.
         if (g.kind === 'empty') { gesture.current = null; suppressClick.current = true; return }
         const from = { clientX: g.x, clientY: g.y }
+        // Shift + drag on the selected part resizes it evenly (keeps its shape).
+        const st = useSceneStore.getState()
+        if (g.kind === 'part' && g.shift && g.id === st.selectedId && !st.secondaryId && !useUiStore.getState().holeToolActive &&
+            handlesManager.beginEqualDrag(from, bounds, g.id)) {
+          gesture.current = null
+          handlesManager.pointerMove(e, bounds)
+          return
+        }
         g.active = g.kind === 'part' ? beginSlide(from, bounds, g.id)
           : g.kind === 'hole' ? startHoleDrag(g.pick, from, bounds, sceneManager.camera)
           : true
@@ -1232,7 +1285,6 @@ export default function Viewport() {
       {!WORKSPACE_PANELS.has(activePanel) && <SelectionInspector />}
 
       {!toolBusy && <DimensionOverlay />}
-      {!away && <RulerPanel />}
       <NotesOverlay />
       <ExtrudePanel />
 

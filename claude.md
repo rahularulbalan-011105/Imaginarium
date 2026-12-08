@@ -445,7 +445,7 @@ A Rapier-based, modular combat engine (distinct from the arcade Sumo). Launched 
 `onboarding/` store + `components/onboarding/`: WelcomeOverlay, GuidedCoach (27 state-detected steps), ProductTour (10), HelpMenu, KeyboardShortcutsModal, BeginnerGuideModal, PanelHint. Steps complete on **actual app state**, never DOM clicks. `data-tour` anchors drive spotlights — don't rename without updating `coachSteps.js`/`tourSteps.js`.
 
 ### Alignment guides
-`AlignmentManager` — while Move-dragging, magnetically snaps to nearby centers/edges/faces and draws fading guide lines. Placement-only (like grid snap); never mutates other objects. A line-up of two **centers** is drawn orange and labelled “Center”. `managers/CenterLines.js` draws **center axes** (red X · green Y · blue Z + a dot): solid for the primary selected part, dashed for further selected parts and, during a drag, for the 6 nearest other parts; toggle: Snap menu / Settings → Center lines (`uiStore.centerLines`).
+`AlignmentManager` — while Move-dragging, magnetically snaps to nearby centers/edges/faces and draws fading guide lines. Placement-only (like grid snap); never mutates other objects. A line-up of two **centers** is drawn orange and labelled “Center”. **Reference lines** (red, with the gap in cm) run from the moving part to its nearest neighbour while dragging and while placing a library part (`_references` / `placementPreview`). The Ruler tool is no longer in the toolbar (`RulerPanel`/`toolsStore.ruler` code kept, unmounted). `managers/CenterLines.js` draws **center axes** (red X · green Y · blue Z + a dot): solid for the primary selected part, dashed for further selected parts and, during a drag, for the 6 nearest other parts; toggle: Snap menu / Settings → Center lines (`uiStore.centerLines`).
 
 ### Performance & loading
 - **Progressive boot:** only `main` (~424 KB gz) loads before the workspace; `bootProgress` stages core → renderer → workspace drive `BootOverlay`. Lazy chunks: BlocksPanel/Blockly (click-to-load), PhysicsPanel, Rapier + ArticulatedSession (`preparePhysics()`, idle-prefetched), three-bvh-csg (`loadCSG()`, idle), Supabase (`getSupabase()`).
@@ -506,7 +506,7 @@ A Rapier-based, modular combat engine (distinct from the arcade Sumo). Launched 
 
 | Shortcut | Action |
 |---|---|
-| `Q` | **Tinkercad handles** (default): white squares resize (Shift = proportional), black cone lifts, curved arrows turn (22.5° snap, Shift = free) — `managers/HandlesManager.js` |
+| `Q` | **Tinkercad handles** (default): corner squares resize width/depth, smaller mid-edge squares stretch one length (width or depth), the orange top square sets the height, the **blue diamond** off the top corner resizes evenly (Shift = proportional on any handle; **Shift + drag on the selected part itself** = even resize in any mode, away from its middle = bigger — `handlesManager.beginEqualDrag`), black cone lifts, curved arrows turn (22.5° snap, Shift = free) — `managers/HandlesManager.js` |
 | `W`/`E`/`R` | Gizmo Translate / Rotate / Scale (scale blocked for electronics) |
 | `Ctrl+Z`/`Ctrl+Y` | Undo / Redo |
 | `Ctrl+C`/`V` · `Ctrl+D` | Copy/Paste · Duplicate (smart repeat) |

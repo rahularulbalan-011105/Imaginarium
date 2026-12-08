@@ -32,6 +32,9 @@ const MM_PER_UNIT     = 10       // 1 scene unit = 1 cm, as the size labels show
 
 const GUIDE_COLOR = 0x2563eb     // the 3D canvas is white in both themes
 const CENTER_COLOR = 0xf97316    // center-to-center line-ups stand out
+const REF_COLOR = 0xdc2626       // reference (distance) lines to the nearest part
+const REF_RADIUS = 15            // reference lines only to a part this close (scene units)
+const REF_MIN_GAP = 0.05         // closer than this they touch: nothing to measure
 
 /** World box of what you can SEE of a part (hidden pins and labels don't count). */
 export function visibleMeshBox(root) {
@@ -85,6 +88,7 @@ class AlignmentManager {
   // wires / helpers / the ground plane).
   beginDrag(draggedMesh, otherMeshes) {
     if (!this.scene || !draggedMesh) return
+    this._placing = false
     this._others = []
     for (const m of otherMeshes) {
       if (!m) continue
@@ -170,7 +174,7 @@ class AlignmentManager {
       if (best[a]) { draggedMesh.position[a] += best[a].delta; snapped = true }
     }
 
-    if (!snapped) { this._deactivateAll(); return }
+    if (!snapped) { this._deactivateAll(); this._references(box); return }
 
     // Recompute the dragged box AFTER snapping so guides sit on the final edges.
     box = visibleMeshBox(draggedMesh)
@@ -217,6 +221,83 @@ class AlignmentManager {
 
     // Fade out any guide that's no longer active.
     for (const [key, g] of this._lines) if (!activeKeys.has(key)) g.target = 0
+    this._references(box)
+  }
+
+  // ── Reference lines: how far the moving part is from its nearest neighbour ──
+  // Red measuring lines from the moving part's sides to the nearest part's
+  // facing sides (left/right, front/back, and above/below when stacked), each
+  // with its distance in cm. A short leader runs along the neighbour's face when
+  // the two are offset, so it's clear which side is measured. They follow the
+  // part every frame and fade out when the drag (or placement) ends.
+  _references(box) {
+    const keys = ['ref:x', 'ref:y', 'ref:z', 'ref:x:lead', 'ref:y:lead', 'ref:z:lead']
+    const hide = () => { for (const k of keys) { const g = this._lines.get(k); if (g) g.target = 0 } }
+    if (!box || box.isEmpty()) return hide()
+    const dmin = box.min, dmax = box.max
+    const dc = box.getCenter(new THREE.Vector3())
+    const gapOn = (a, o) => dmax[a] < o.min[a] ? o.min[a] - dmax[a] : dmin[a] > o.max[a] ? dmin[a] - o.max[a] : 0
+    // The nearest part, by the empty space between the two boxes.
+    let near = null, nearD = Infinity
+    for (const o of this._others) {
+      const d = Math.hypot(gapOn('x', o), gapOn('y', o), gapOn('z', o))
+      if (d < REF_MIN_GAP || d > REF_RADIUS || d >= nearD) continue
+      near = o; nearD = d
+    }
+    if (!near) return hide()
+    const o = near
+    const overlaps = (a) => dmax[a] >= o.min[a] && dmin[a] <= o.max[a]
+    const shown = new Set()
+    for (const a of AXES) {
+      const gap = gapOn(a, o)
+      if (gap < REF_MIN_GAP) continue
+      // Up/down only when one is right above the other.
+      if (a === 'y' && !(overlaps('x') && overlaps('z'))) continue
+      const from = dmax[a] < o.min[a] ? dmax[a] : dmin[a]
+      const to = dmax[a] < o.min[a] ? o.min[a] : o.max[a]
+      const p1 = dc.clone(), p2 = dc.clone()
+      // Side-by-side lines run just above the lower of the two bottoms (on the grid for parts standing on it).
+      if (a !== 'y') { p1.y = p2.y = Math.max(dmin.y, o.min.y) + 0.02 }
+      p1[a] = from; p2[a] = to
+      this._upsertGuide(`ref:${a}`, p1, p2, `${(gap * MM_PER_UNIT / 10).toFixed(2)} cm`,
+        p1.clone().add(p2).multiplyScalar(0.5), REF_COLOR)
+      shown.add(`ref:${a}`)
+      // Leader along the neighbour's face, from the line's end to the face itself.
+      const end = p2.clone()
+      for (const c of AXES) if (c !== a) end[c] = THREE.MathUtils.clamp(end[c], o.min[c], o.max[c])
+      if (end.distanceTo(p2) > REF_MIN_GAP) {
+        this._upsertGuide(`ref:${a}:lead`, p2, end, null, null, REF_COLOR)
+        shown.add(`ref:${a}:lead`)
+      }
+    }
+    for (const k of keys) if (!shown.has(k)) { const g = this._lines.get(k); if (g) g.target = 0 }
+  }
+
+  /**
+   * Reference lines while a part from the library is being placed (no mesh yet):
+   * the placement marker stands in for it — `pt` {x, z}, about 2 units across.
+   * `meshes` = the parts in the scene. Call with pt = null to fade them out.
+   */
+  placementPreview(pt, meshes = []) {
+    if (!this.scene) return
+    if (!pt) { this._placing = false; if (!this._active) { this._others = []; this._deactivateAll() } return }
+    if (this._active) return                     // a drag owns the guides
+    // (Re)read the scene when placing starts, or after Shift-placing added a part.
+    if (!this._placing || this._placingCount !== meshes.length) {
+      this._placing = true
+      this._placingCount = meshes.length
+      this._others = []
+      for (const m of meshes) {
+        if (!m) continue
+        const b = visibleMeshBox(m)
+        if (b.isEmpty()) continue
+        const size = b.getSize(new THREE.Vector3())
+        this._others.push({ id: m.uuid, min: b.min.clone(), max: b.max.clone(), center: b.getCenter(new THREE.Vector3()), half: { x: size.x / 2, y: size.y / 2, z: size.z / 2 } })
+      }
+    }
+    const R = 1.1   // the marker ring's radius
+    this._references(new THREE.Box3(new THREE.Vector3(pt.x - R, 0, pt.z - R), new THREE.Vector3(pt.x + R, 2, pt.z + R)))
+    this._startLoop()
   }
 
   // ── Guide line pool ─────────────────────────────────────────────────────────

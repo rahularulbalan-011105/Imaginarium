@@ -85,7 +85,7 @@ beforeEach(() => {
 })
 
 describe('dragging a hole', () => {
-  it('moves only the hole, then cuts where it is let go', async () => {
+  it('moves only the hole, and cuts it only when Apply is pressed', async () => {
     plate()
     place(-1.5, 2, 0)
     const model = JSON.stringify(solid().position)
@@ -97,7 +97,13 @@ describe('dragging a hole', () => {
     expect(holes()[0].position.z).toBeCloseTo(1, 1)
     expect(volume()).toBeCloseTo(8, 3)             // the plain box mesh, scaled up
     expect(JSON.stringify(solid().position)).toBe(model)
-    expect(await endHoleDrag()).toBe(true)
+    // let go: still not cut, the hole stays where it was dropped
+    expect(await endHoleDrag()).toBe(false)
+    expect(holes()).toHaveLength(1)
+    expect(holes()[0].position.x).toBeCloseTo(1.5, 1)
+    expect(volume()).toBeCloseTo(8, 3)
+    // Apply Hole cuts it there
+    expect((await applyHoles()).ok).toBe(true)
     expect(holes()).toHaveLength(0)
     expect(volume()).toBeCloseTo(70, 2)
     expect(surfaces(1.513, 1.021)).toBe(0)

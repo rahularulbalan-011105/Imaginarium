@@ -16,6 +16,7 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { sceneManager } from './SceneManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
+import { alignmentManager } from './AlignmentManager.js'
 
 export const usePlacement = create(() => ({ pending: null }))   // { key, label, create }
 
@@ -143,10 +144,18 @@ export function showMarkerAt(pt) {
   if (!pt) { hideMarker(); return }
   m.position.x = pt.x; m.position.z = pt.z
   m.visible = true
+  // Reference lines to the nearest part while choosing the spot.
+  if (useUiStore.getState().smartGuides) {
+    const meshes = useSceneStore.getState().objects
+      .filter((o) => o.type !== 'plane' && o.visible !== false)
+      .map((o) => objectManager.getMesh(o.id))
+    alignmentManager.placementPreview(pt, meshes)
+  }
   sceneManager.requestRender?.(200)
 }
 
 export function hideMarker() {
+  alignmentManager.placementPreview(null)
   if (marker?.visible) { marker.visible = false; sceneManager.requestRender?.(200) }
 }
 

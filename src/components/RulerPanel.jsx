@@ -4,6 +4,7 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { objectManager } from '../managers/ObjectManager.js'
 import { rulerReadings, applyRulerEdit } from '../utils/workplane.js'
 import { recordSnapshot } from '../managers/history/editorDispatch.js'
+import { keepAboveFloor } from '../managers/floor.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Ruler (Tinkercad 3D Design tool). With a ruler placed and an object selected:
@@ -47,7 +48,7 @@ export default function RulerPanel() {
     const v = Number(text)
     if (!r || !Number.isFinite(v)) return
     const patch = applyRulerEdit(field, v, obj, box, ruler.origin)
-    if (patch) { updateObject(obj.id, patch); recordSnapshot?.('ruler') }
+    if (patch) { updateObject(obj.id, patch); keepAboveFloor(obj.id); recordSnapshot?.('ruler') }
   }
   return (
     <div className="hud-card absolute left-1/2 -translate-x-1/2 bottom-10 z-[25] !py-2.5" data-tour="ruler-panel">

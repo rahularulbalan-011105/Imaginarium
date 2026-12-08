@@ -1,8 +1,13 @@
 // Tinkercad-style handles on the selected part (transformMode === 'handles'):
 //
 //   white squares  — 4 bottom corners resize width + depth (Shift = keep
-//                    proportions); the orange one on top resizes the whole
-//                    part evenly. The base stays put.
+//                    proportions); the 4 smaller ones half-way along the bottom
+//                    edges stretch the length one way only (width or depth);
+//                    the orange one on top sets the height (Shift = evenly).
+//   blue diamond   — off the top corner: resizes the whole part EVENLY (keeps
+//                    its shape). The base stays put for all of them.
+//   Shift + drag   — on the selected part itself (any mode): the same even
+//                    resize; away from the part's middle = bigger (beginEqualDrag).
 //   black cone     — lift the part up / down.
 //   one flat ring  — turn it; the small dot beside it adds the two tilt rings
 //   on a shaft     — only slide (arrow) and spin (ring), see shaftAdjust.js
@@ -24,13 +29,14 @@ import { sceneManager } from './SceneManager.js'
 import { objectManager } from './ObjectManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
 import { isNonPhysical } from './physics/robotics/sceneGraph.js'
+import { keepAboveFloor } from './floor.js'
 import { PIN_DEFS } from '../utils/electronicsFactory.js'
 
 /** Live read-out while a part is resized / lifted / turned: text + position in the
  *  3D view (px), drawn next to the pointer by DragReadout. */
 export const useHandleDrag = create(() => ({ label: null, x: 0, y: 0 }))
 
-const WHITE = 0xffffff, ORANGE = 0xf97316, INK = 0x1f2937
+const WHITE = 0xffffff, ORANGE = 0xf97316, INK = 0x1f2937, BLUE = 0x2563eb
 const AXIS_COLOR = { x: 0xef4444, y: 0x22c55e, z: 0x3b82f6 }
 export const noResize = (o) => !!PIN_DEFS[o.type] || ['subo', 'esp32', 'wheel', 'caster'].includes(o.type) || o.type.startsWith('weapon_')
 
@@ -111,6 +117,14 @@ class HandlesManager {
         const h = add(square(), WHITE, { kind: 'corner', sx, sz })
         h.add(new THREE.LineSegments(new THREE.EdgesGeometry(h.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
       }
+      // Length: one side moves, the opposite side stays (sx or sz is 0).
+      for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const h = add(square(), WHITE, { kind: 'corner', sx, sz, side: true })
+        h.add(new THREE.LineSegments(new THREE.EdgesGeometry(h.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
+      }
+      // Equal: the whole part grows or shrinks evenly.
+      const eq = add(new THREE.OctahedronGeometry(0.75), BLUE, { kind: 'equal' })
+      eq.add(new THREE.LineSegments(new THREE.EdgesGeometry(eq.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
       if (!dragged) {
         const top = add(square(), ORANGE, { kind: 'top' })
         top.add(new THREE.LineSegments(new THREE.EdgesGeometry(top.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
@@ -166,8 +180,33 @@ class HandlesManager {
         h.position.copy(c).addScaledVector(right, -(Math.hypot(size.x, size.z) / 2 + px(c) * 3.4))
         h.scale.setScalar(px(c) * 1.1)
       } else if (k.kind === 'corner') {
-        const p = W(k.sx > 0 ? hi.x : lo.x, lo.y, k.sz > 0 ? hi.z : lo.z)
-        h.position.copy(p); h.quaternion.copy(f.quat); h.scale.setScalar(px(p))
+        const at = (s, ax) => (s > 0 ? hi[ax] : s < 0 ? lo[ax] : mid[ax])
+        const p = W(at(k.sx, 'x'), lo.y, at(k.sz, 'z'))
+        h.position.copy(p); h.quaternion.copy(f.quat); h.scale.setScalar(px(p) * (k.side ? 0.8 : 1))
+        // A side square only where its edge is long enough on screen to keep it
+        // clear of the two corners (else the corners do the job).
+        if (k.side) {
+          const ax = k.sx ? 'z' : 'x'
+          const a = W(k.sx ? at(k.sx, 'x') : lo.x, lo.y, k.sz ? at(k.sz, 'z') : lo.z)
+          const b = a.clone().add(new THREE.Vector3(ax === 'x' ? size.x : 0, 0, ax === 'z' ? size.z : 0).applyQuaternion(f.quat))
+          h.visible = a.distanceTo(b) > px(p) * 3.5
+        }
+      } else if (k.kind === 'equal') {
+        // Just outside the top corner that is furthest right on screen (on the
+        // outline, clear of the top square), out along the diagonal so it is
+        // also clear of the bottom corner below it in a top view.
+        let c = null, best = -Infinity, cx = 0, cz = 0
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          const q = W(sx > 0 ? hi.x : lo.x, hi.y, sz > 0 ? hi.z : lo.z)
+          const sxp = q.clone().project(cam).x
+          if (sxp > best + 1e-6) { best = sxp; c = q; cx = sx > 0 ? hi.x : lo.x; cz = sz > 0 ? hi.z : lo.z }
+        }
+        const s = px(c)
+        const out = W(cx, hi.y, cz).sub(W(mid.x, hi.y, mid.z))
+        if (out.lengthSq() > 1e-9) out.normalize()
+        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(f.quat)
+        h.position.copy(c).addScaledVector(out, s * 2.2).addScaledVector(up, s * 2.2)
+        h.quaternion.copy(f.quat); h.scale.setScalar(s * 1.3)
       } else if (k.kind === 'top') {
         const p = W(mid.x, hi.y, mid.z)
         h.position.copy(p); h.quaternion.copy(f.quat); h.scale.setScalar(px(p) * 1.25)
@@ -235,7 +274,7 @@ class HandlesManager {
     if (!this.group?.visible) return null
     const ndc = new THREE.Vector2(((e.clientX - bounds.left) / bounds.width) * 2 - 1, -((e.clientY - bounds.top) / bounds.height) * 2 + 1)
     this._ray.setFromCamera(ndc, sceneManager.camera)
-    const hits = this._ray.intersectObjects(this.handles, false)
+    const hits = this._ray.intersectObjects(this.handles.filter((h) => h.visible), false)
     // Resize squares and the lift cone win over a ring passing in front of them.
     const hit = hits.find((h) => h.object.userData.handle.kind !== 'rotate') ?? hits[0]
     return hit ? hit.object : null
@@ -287,6 +326,50 @@ class HandlesManager {
       return true
     }
     const yAxis = new THREE.Vector3(0, 1, 0).applyQuaternion(f.quat)
+    if (k.kind === 'equal') {
+      // Pulled along the line from the middle of the base out through the handle.
+      const baseMid = f.box.getCenter(new THREE.Vector3()).setY(f.box.min.y).applyMatrix4(f.R)
+      const diag = h.position.clone().sub(baseMid).normalize()
+      this.drag = {
+        k, f, yAxis, screen: this._screenAxis(e, bounds, h.position, diag),
+        reach: h.position.distanceTo(baseMid),
+        obj: JSON.parse(JSON.stringify({ position: obj.position, rotation: obj.rotation, scale: obj.scale })),
+        shift: e.shiftKey,
+      }
+      if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = false
+      this._setHover(h)
+      return true
+    }
+    if (k.kind === 'top') {
+      // Measured on screen, not on a 3D plane: the plane through the part's up
+      // axis is seen edge-on from above (Top view), where it made the handle
+      // dead or wildly over-sensitive.
+      this.drag = {
+        k, f, yAxis, screen: this._screenAxis(e, bounds, h.position, yAxis),
+        obj: JSON.parse(JSON.stringify({ position: obj.position, rotation: obj.rotation, scale: obj.scale })),
+        shift: e.shiftKey,
+      }
+      if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = false
+      this._setHover(h)
+      return true
+    }
+    // Corner squares move on the part's base plane. Seen (nearly) edge-on — the
+    // Front / Side views — that plane can't be hit reliably, so the pull is
+    // measured on screen along the part's own width and depth instead (a side
+    // pointing at the camera isn't changed).
+    const camDir = sceneManager.camera.getWorldDirection(new THREE.Vector3())
+    if (k.kind === 'corner' && Math.abs(yAxis.dot(camDir)) < 0.35) {
+      const xAxis = new THREE.Vector3(1, 0, 0).applyQuaternion(f.quat), zAxis = new THREE.Vector3(0, 0, 1).applyQuaternion(f.quat)
+      this.drag = {
+        k, f, yAxis, cornerScreen: { x: this._screenAxis(e, bounds, h.position, xAxis), z: this._screenAxis(e, bounds, h.position, zAxis) },
+        screen: true,
+        obj: JSON.parse(JSON.stringify({ position: obj.position, rotation: obj.rotation, scale: obj.scale })),
+        shift: e.shiftKey,
+      }
+      if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = false
+      this._setHover(h)
+      return true
+    }
     let plane
     if (k.kind === 'corner') {
       plane = new THREE.Plane().setFromNormalAndCoplanarPoint(yAxis, h.position)
@@ -317,8 +400,8 @@ class HandlesManager {
     if (!this.drag) { this._setHover(this._pick(e, bounds)); return !!this.hover }
     const d = this.drag
     if (d.tap) return true
-    const p = this._hit(e, bounds, d.plane)
-    if (!p) return true
+    const p = d.screen ? null : this._hit(e, bounds, d.plane)
+    if (!p && !d.screen) return true
     if (d.k.kind === 'slide' || d.k.kind === 'spin') {
       const { s, from } = d
       if (d.k.kind === 'slide') {
@@ -349,10 +432,18 @@ class HandlesManager {
     const q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(d.obj.rotation.x, d.obj.rotation.y, d.obj.rotation.z))
     let next = null
 
-    if (k.kind === 'corner' || k.kind === 'top') {
+    if (k.kind === 'corner' || k.kind === 'top' || k.kind === 'equal') {
+      const equal = e.shiftKey   // keep proportions
       // Work in the part's rotated frame, coordinates relative to its origin.
-      const local = p.clone().applyMatrix4(f.Rinv)
       const lo = f.box.min, hi = f.box.max
+      let local = p ? p.clone().applyMatrix4(f.Rinv) : null
+      if (d.cornerScreen) {
+        // The corner's own spot, moved by the on-screen pull along each side.
+        const pull = (ax) => (d.cornerScreen[ax].short ? 0 : this._pulled(e, d.cornerScreen[ax]))
+        local = new THREE.Vector3(
+          (k.sx > 0 ? hi.x : lo.x) + pull('x'), lo.y,
+          (k.sz > 0 ? hi.z : lo.z) + pull('z'))
+      }
       const fac = { x: 1, y: 1, z: 1 }, anchor = { x: 0, y: lo.y, z: 0 }
       const axisFac = (ax, sign) => {
         const fixed = sign > 0 ? lo[ax] : hi[ax]
@@ -361,21 +452,28 @@ class HandlesManager {
         anchor[ax] = fixed
         return old > 1e-6 ? now / old : 1
       }
-      if (k.kind === 'top') {
-        // Pulling the top handle up or down scales all three sides together,
-        // about the middle of the base. Flat parts use their width as the
-        // yardstick, or a tiny drag would blow them up.
+      if (k.kind === 'equal') {
+        // Every side by the same factor, about the middle of the base: the
+        // handle follows the mouse out (bigger) or in (smaller).
         const big = Math.max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, 1e-6)
-        const ref = Math.max(hi.y - lo.y, big / 2)
-        const pulled = local.y - d.start.clone().applyMatrix4(f.Rinv).y
-        const u = snapLen(Math.max(big * (1 + pulled / ref), 0)) / big
+        const u0 = Math.max((d.reach + this._pulled(e, d.screen)) / d.reach, 0)
+        const u = snapLen(big * u0) / big
         fac.x = fac.y = fac.z = u
-        anchor.x = (lo.x + hi.x) / 2
-        anchor.z = (lo.z + hi.z) / 2
+        anchor.x = (lo.x + hi.x) / 2; anchor.z = (lo.z + hi.z) / 2
+      } else if (k.kind === 'top') {
+        // Pulling the top handle up or down sets the height: the top follows
+        // the mouse, the base stays where it is. With Shift the whole part
+        // grows evenly about the middle of its base.
+        const pulled = this._pulled(e, d.screen)
+        const h0 = hi.y - lo.y
+        const h = snapLen(Math.max(h0 + pulled, 0))
+        const u = h0 > 1e-6 ? h / h0 : 1
+        if (equal) { fac.x = fac.y = fac.z = u; anchor.x = (lo.x + hi.x) / 2; anchor.z = (lo.z + hi.z) / 2 }
+        else fac.y = u
       } else {
         if (k.sx) fac.x = axisFac('x', k.sx)
         if (k.sz) fac.z = axisFac('z', k.sz)
-        if (e.shiftKey && k.kind === 'corner') { const u = Math.max(fac.x, fac.z); fac.x = fac.y = fac.z = u; anchor.y = lo.y }
+        if (equal && k.kind === 'corner') { const u = Math.max(fac.x, fac.z); fac.x = fac.y = fac.z = u; anchor.y = lo.y }
       }
       // Scaling about the origin moves the anchor; shift the part to pin it.
       const dLocal = new THREE.Vector3(anchor.x * (1 - fac.x), anchor.y * (1 - fac.y), anchor.z * (1 - fac.z))
@@ -411,15 +509,58 @@ class HandlesManager {
         if (next.scale) mesh.scale.set(next.scale.x, next.scale.y, next.scale.z)
         mesh.updateMatrixWorld(true)
       }
+      // A turned part grows about its own base, which can reach under the grid.
+      keepAboveFloor(this.targetId)
       this._layout()
     }
     return true
   }
 
+  /**
+   * Shift + drag on the selected part: resize it evenly, like the blue diamond.
+   * `from` = the press ({ clientX, clientY }). Works in any mode (the part need
+   * not show handles). Returns false when the part can't be resized.
+   */
+  beginEqualDrag(from, bounds, id) {
+    if (this.drag) return false
+    if (!this.group) this.init()
+    const obj = useSceneStore.getState().objects.find((o) => o.id === id)
+    if (!obj || noResize(obj) || obj.locked || obj.type === 'plane' || useElectronicsStore.getState().attachments[id]) return false
+    const prev = this.targetId
+    this.targetId = id
+    const f = this._frame()
+    if (!f) { this.targetId = prev; return false }
+    const cam = sceneManager.camera
+    const center = f.box.getCenter(new THREE.Vector3()).applyMatrix4(f.R)
+    const baseMid = f.box.getCenter(new THREE.Vector3()).setY(f.box.min.y).applyMatrix4(f.R)
+    // How far the part reaches from the middle of its base (its far top corner).
+    const lo = f.box.min, hi = f.box.max
+    let reach = 0
+    for (const x of [lo.x, hi.x]) for (const z of [lo.z, hi.z]) reach = Math.max(reach, new THREE.Vector3(x, hi.y, z).applyMatrix4(f.R).distanceTo(baseMid))
+    // Away from the part's middle on screen = bigger (straight up-right if the press was at the middle).
+    const n = center.clone().project(cam)
+    const cx = bounds.left + (n.x + 1) / 2 * bounds.width, cy = bounds.top + (1 - n.y) / 2 * bounds.height
+    const vx = from.clientX - cx, vy = from.clientY - cy, len = Math.hypot(vx, vy)
+    const dir = len > 15 ? { x: vx / len, y: vy / len } : { x: Math.SQRT1_2, y: -Math.SQRT1_2 }
+    const depth = Math.max(1e-3, center.clone().sub(cam.position).dot(cam.getWorldDirection(new THREE.Vector3())))
+    const worldPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth) / (cam.zoom || 1) / bounds.height
+    this.drag = {
+      k: { kind: 'equal' }, f, yAxis: new THREE.Vector3(0, 1, 0).applyQuaternion(f.quat),
+      screen: { x0: from.clientX, y0: from.clientY, dir, worldPerPx, ratio: 1, short: true },
+      reach: Math.max(reach, 1e-3),
+      obj: JSON.parse(JSON.stringify({ position: obj.position, rotation: obj.rotation, scale: obj.scale })),
+      borrowed: prev !== id ? { prev } : null,
+    }
+    if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = false
+    return true
+  }
+
   pointerUp() {
     if (!this.drag) return false
-    const { tap, k } = this.drag
+    const { tap, k, borrowed } = this.drag
     this.drag = null
+    // A Shift-drag resize on a part that wasn't showing handles: give the handles back.
+    if (borrowed) queueMicrotask(() => { if (!this.drag) { this.targetId = borrowed.prev; this._layout() } })
     if (tap) return true
     useHandleDrag.setState({ label: null })
     if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = true
@@ -441,6 +582,36 @@ class HandlesManager {
     recordSnapshot('Resize / move / turn')
     this._layout()
     return true
+  }
+
+  /**
+   * How mouse travel maps to travel along `axisW` at `at`: the axis's direction
+   * on screen (unit, client px; mouse moving that way = +axis) and the world
+   * length of one pixel at that depth. Seen end-on (looking straight down the
+   * axis) the screen direction is meaningless, so dragging up the screen is +axis.
+   */
+  _screenAxis(e, bounds, at, axisW) {
+    const cam = sceneManager.camera
+    cam.updateMatrixWorld(true)
+    const toPx = (v) => {
+      const n = v.clone().project(cam)
+      return { x: (n.x + 1) / 2 * bounds.width, y: (1 - n.y) / 2 * bounds.height }
+    }
+    const depth = Math.max(1e-3, at.clone().sub(cam.position).dot(cam.getWorldDirection(new THREE.Vector3())))
+    const worldPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth) / (cam.zoom || 1) / bounds.height
+    const a = toPx(at), b = toPx(at.clone().addScaledVector(axisW, worldPerPx * 40))
+    const len = Math.hypot(b.x - a.x, b.y - a.y)
+    // Under ~25% of its full on-screen length: the axis points (almost) at the camera.
+    const short = len <= 10
+    const dir = !short ? { x: (b.x - a.x) / len, y: (b.y - a.y) / len } : { x: 0, y: -1 }
+    // ratio: on-screen length of the axis vs. its full length (1 = square to the view).
+    return { x0: e.clientX, y0: e.clientY, dir, worldPerPx, ratio: len / 40, short }
+  }
+
+  /** World distance the mouse has pulled along a _screenAxis() axis (foreshortening undone). */
+  _pulled(e, ax) {
+    const px = (e.clientX - ax.x0) * ax.dir.x + (e.clientY - ax.y0) * ax.dir.y
+    return px * ax.worldPerPx / (ax.short ? 1 : Math.max(ax.ratio, 0.25))
   }
 
   _hit(e, bounds, plane) {

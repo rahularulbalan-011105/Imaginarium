@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import * as THREE from 'three'
 import { objectManager } from '../managers/ObjectManager.js'
+import { keepAboveFloor } from '../managers/floor.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 
@@ -81,6 +82,7 @@ export default function DimensionEditorPanel({ obj }) {
     }
 
     updateObject(obj.id, { scale: newScale, position: newPosition })
+    keepAboveFloor(obj.id)
     const mesh = objectManager.getMesh(obj.id)
     if (mesh) {
       mesh.scale.set(newScale.x, newScale.y, newScale.z)

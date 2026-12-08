@@ -3,6 +3,7 @@ import { bootProgress } from '../utils/bootProgress.js'
 import { readCapabilities, classify, resolveQuality, AdaptiveResolution, setCurrentQuality } from '../utils/devicePerformance.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
+import { followRotateRing } from './rotateRing.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { objectManager } from './ObjectManager.js'
 import { wireManager } from './WireManager.js'
@@ -194,6 +195,7 @@ class SceneManager {
     // TransformControls — smaller, elegant gizmo
     this.transformControls = new TransformControls(this.camera, this.renderer.domElement)
     this.transformControls.size = 0.6
+    followRotateRing(this.transformControls)
     this.transformControls.addEventListener('dragging-changed', (e) => {
       this.orbitControls.enabled = !e.value
       this.requestRender()

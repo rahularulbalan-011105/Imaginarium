@@ -17,6 +17,7 @@ import {
 import { flipOnShaft } from '../managers/shaftAdjust.js'
 import { startCut, cutNow, cancelCut } from '../managers/cutMerge.js'
 import { toggleHoleTool, holeTargetProblem } from '../managers/holeTool.js'
+import { sliceTargetProblem } from '../managers/sliceTarget.js'
 import { isShapeType, COLOURED_PARTS, PART_SETTINGS } from './selectionKinds.js'
 import { noResize } from '../managers/HandlesManager.js'
 import { outsideDesign, inWorkspace } from './outsideDesign.js'
@@ -35,11 +36,12 @@ import { askConfirm } from './ui/dialog.jsx'
 const SWATCHES = ['#8726F6', '#FF2191', '#FF2C11', '#FF7104', '#FFC21A', '#1ECE21', '#0E9AAA', '#19BCCF', '#2FADE7', '#2926DC', '#f4f4f5', '#27272a']
 const TRANSLATE_STEPS = [0, 0.5, 1, 2]
 const ROTATE_STEPS = [0, 15, 45, 90]
-function Btn({ glyph, swatch, label, title, onClick, active, primary, badge, dataTour }) {
+function Btn({ glyph, swatch, label, title, onClick, active, primary, badge, dataTour, disabled }) {
   return (
     <button onClick={onClick} data-tour={dataTour} aria-label={label} title={title && title !== label ? `${label}: ${title}` : label}
       data-words={!glyph && swatch === undefined ? '' : undefined} data-swatch={swatch !== undefined ? '' : undefined}
-      aria-pressed={active ? true : undefined} className="topbar-btn" data-primary={primary ? '' : undefined}>
+      aria-pressed={active ? true : undefined} className="topbar-btn" data-primary={primary ? '' : undefined}
+      disabled={disabled || undefined} aria-disabled={disabled ? true : undefined} style={disabled ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}>
       {glyph && <CxIcon glyph={glyph} size={28} />}
       {swatch !== undefined && <span className="topbar-swatch" style={{ background: swatch }} />}
       {swatch === undefined && <span className="topbar-label">{label}</span>}
@@ -187,21 +189,6 @@ function SnapMenu() {
   )
 }
 
-// Place the ruler (one click in the 3D view), or take it away again.
-function RulerButton() {
-  const { ruler, pickMode } = useToolsStore(useShallow((s) => ({ ruler: s.ruler, pickMode: s.pickMode })))
-  const toggle = () => {
-    const t = useToolsStore.getState()
-    if (pickMode === 'ruler') return t.clearPickMode()
-    if (ruler) return t.setRuler(null)
-    const ui = useUiStore.getState()
-    ui.setSurfaceTool(false); ui.setSliceTool(false)
-    t.setPickMode('ruler')
-  }
-  return <Btn glyph="ruler" label="Ruler" title={ruler ? 'Remove the ruler' : 'Measure and type exact positions and sizes'}
-    active={!!ruler || pickMode === 'ruler'} onClick={toggle} />
-}
-
 /** Remove every part, after asking. Undo brings them back. */
 async function confirmClearAll() {
   const count = useSceneStore.getState().objects.length
@@ -279,13 +266,17 @@ function TopBar() {
   const hasCard = n > 1 ? paintable.length > 0 : one && (isShapeType(one.type) || COLOURED_PARTS.has(one.type) || PART_SETTINGS.has(one.type))
   // Only what makes sense for the thing that is selected.
   const isShape = !!one && isShapeType(one.type)
+  // Slice works on the one selected model only; off (greyed) otherwise, unless it is open (to close it).
+  const sliceable = !sliceTargetProblem(one)
   const fixable = !!one && !isShape && one.type !== 'wheel' && !isShaftMotor(one)   // boards, sensors, casters
 
   const toggleSlice = () => {
     const ui = useUiStore.getState()
     if (!sliceOn) {
       ui.setSurfaceTool(false); ui.setExtrudeTool(false); patchManager.clearExtrudeHover()
-      if (!one) { showAttachToast('Click the object to slice first.'); return }
+      // Only one selected, editable model can be sliced.
+      const problem = sliceTargetProblem(one)
+      if (problem) { showAttachToast(problem); return }
       hideAttachToast()
     }
     ui.setSliceTool(!sliceOn)
@@ -324,11 +315,10 @@ function TopBar() {
       paintable.length > 0 && <ColourMenu key="colour" parts={paintable} />,
       <Btn key="cut" glyph="cutShapes" label="Cut shapes" dataTour="tool-cut" title="Use this shape to cut a hole in another shape" onClick={() => startCut(one.id)} />,
       holeable && holeBtn,
-      <Btn key="slice" glyph="slice" label="Slice" title="Draw a line across the shape to cut it in two" active={sliceOn} onClick={toggleSlice} />,
+      <Btn key="slice" glyph="slice" label="Slice" title={sliceable || sliceOn ? 'Draw a line across the shape to cut it in two' : sliceTargetProblem(one)} active={sliceOn} disabled={!sliceable && !sliceOn} onClick={toggleSlice} />,
       <Btn key="attach" glyph="attach" label="Attach" dataTour="tool-surface" title="Click a face on each part to stick them together"
         active={surfaceOn} badge={patchCount > 0 ? patchCount : null} onClick={toggleAttach} />,
       stuck && <Btn key="unstick" glyph="unstick" label="Split" title="Let go of the other part" onClick={() => unstick([one.id])} />,
-      <RulerButton key="ruler" />,
       <Btn key="dup" glyph="copy" label="Duplicate" onClick={edit.duplicateSelection} />,
       <Btn key="settings" glyph="sliders" label="Advanced" title="Size, colour and more" active={cardOpen} onClick={toggleCard} />,
     ].filter(Boolean)
@@ -355,7 +345,7 @@ function TopBar() {
       {!cutting && !onShaft && !compact && !holeOn && (sliceOn || isShape) && (
         <>
           <Btn glyph="cutShapes" label="Cut shapes" dataTour="tool-cut" title="Use a shape to cut a hole in another shape" onClick={() => startCut(one?.id)} />
-          <Btn glyph="slice" label="Slice" title="Draw a line across a shape to cut it in two" active={sliceOn} onClick={toggleSlice} />
+          <Btn glyph="slice" label="Slice" title={sliceable || sliceOn ? 'Draw a line across a shape to cut it in two' : sliceTargetProblem(one)} active={sliceOn} disabled={!sliceable && !sliceOn} onClick={toggleSlice} />
         </>
       )}
       {!cutting && !onShaft && !compact && !holeOn && (surfaceOn || isShape || fixable) && (

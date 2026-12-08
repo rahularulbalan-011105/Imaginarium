@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import * as THREE from 'three'
+import { keepAboveFloor, reshapeKeepingBase } from '../managers/floor.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { effectiveMass } from '../managers/physics/MassCalculator.js'
 import { usePhysicsStore } from '../stores/physicsStore.js'
@@ -737,6 +738,11 @@ export default function PropertiesPanel() {
   const update = useCallback(
     (updates) => {
       if (!selectedId) return
+      // Text words / size / thickness: the letters keep standing where they were.
+      if ('textContent' in updates || 'textSize' in updates || 'textHeight' in updates) {
+        reshapeKeepingBase(selectedId, updates)
+        return
+      }
       updateObject(selectedId, updates)
       // Keep bond relativeMatrix in sync when the bonded child is repositioned
       if (updates.position || updates.rotation) {
@@ -751,6 +757,8 @@ export default function PropertiesPanel() {
           }
         }
       }
+      // Typed position / turn / size can't put the part under the grid.
+      if (updates.position || updates.rotation || updates.scale) keepAboveFloor(selectedId)
     },
     [selectedId, updateObject, bonds, objects, updateBond]
   )

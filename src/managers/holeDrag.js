@@ -228,6 +228,12 @@ export async function endHoleDrag() {
     if (cutId) putBack()
     return false
   }
+  // A hole that hasn't been cut yet only moves: it is cut when Apply Hole is
+  // pressed, never on its own because it was dragged.
+  if (!cutId) {
+    recordSnapshot('Move hole')
+    return false
+  }
   busy = true
   try {
     const result = await applyHoles(targetId, { only: ids, label: 'Move hole' })

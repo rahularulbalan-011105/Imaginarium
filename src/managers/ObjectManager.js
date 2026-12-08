@@ -559,6 +559,9 @@ class ObjectManager {
         if (ud._txt !== str || ud._tsz !== sz || ud._th !== th) {
           o.geometry.dispose()
           o.geometry = createTextGeometry(str, sz, th)
+          // The bend above ran on the old letters: bend the new ones too.
+          if (obj.deform?.bend) applyBendDeform(o.geometry, obj.deform.bend, obj.deform.bendAxis ?? 'y')
+          o.userData.shapeVersion = (o.userData.shapeVersion ?? 0) + 1   // DimensionOverlay watches this
         }
       }
     }

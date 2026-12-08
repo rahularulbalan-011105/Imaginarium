@@ -11,6 +11,7 @@ import { useRigidStore } from '../stores/rigidStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { applyFillet } from '../managers/FilletTool.js'
 import { attachmentOf, unstick } from '../managers/attach.js'
+import { keepAboveFloor, reshapeKeepingBase } from '../managers/floor.js'
 import { SHAPE_PARAMS } from '../utils/shapes3d.js'
 import { radToDeg, degToRad, snapRotationToAxes } from '../utils/helpers.js'
 
@@ -184,8 +185,11 @@ export default function ShapeCard({ obj }) {
   const turn = (rotation) => {
     updateObject(obj.id, { rotation })
     objectManager.getMesh(obj.id)?.rotation.set(rotation.x, rotation.y, rotation.z)
+    keepAboveFloor(obj.id)   // a turned part may swing a corner under the grid
   }
   const set = (patch) => updateObject(obj.id, patch)
+  // Shape parameters keep the part standing where it was (shapes grow about their centre).
+  const reshape = (patch) => reshapeKeepingBase(obj.id, patch)
   const pick = (patch, label) => { set(patch); recordSnapshot(label) }
 
   const boxy = obj.type === 'box' || obj.type === 'rectprism'
@@ -220,10 +224,10 @@ export default function ShapeCard({ obj }) {
         <div className="flex flex-col gap-1.5">
           <Title>Words</Title>
           <input type="text" className="shape-input" aria-label="Words" value={obj.textContent ?? ''} placeholder="Type here…"
-            onChange={(e) => set({ textContent: e.target.value })} onBlur={() => recordSnapshot('Text')} onKeyDown={(e) => e.stopPropagation()} />
+            onChange={(e) => reshape({ textContent: e.target.value })} onBlur={() => recordSnapshot('Text')} onKeyDown={(e) => e.stopPropagation()} />
           <div className="grid grid-cols-2 gap-1.5">
-            <Num label="Size" value={obj.textSize ?? 1} step={0.1} min={0.1} onChange={(v) => set({ textSize: v })} />
-            <Num label="Thick" value={obj.textHeight ?? 0.4} step={0.1} min={0.05} onChange={(v) => set({ textHeight: v })} />
+            <Num label="Size" value={obj.textSize ?? 1} step={0.1} min={0.1} onChange={(v) => reshape({ textSize: v })} />
+            <Num label="Thick" value={obj.textHeight ?? 0.4} step={0.1} min={0.05} onChange={(v) => reshape({ textHeight: v })} />
           </div>
         </div>
       )}
@@ -233,7 +237,7 @@ export default function ShapeCard({ obj }) {
           <Title>Shape</Title>
           {params.map(([key, p]) => (
             <Row key={key} name={p.label} value={obj[key] ?? p.default} min={p.min} max={p.max} step={p.step}
-              show={obj[key] ?? p.default} onChange={(v) => set({ [key]: v })} />
+              show={obj[key] ?? p.default} onChange={(v) => reshape({ [key]: v })} />
           ))}
         </div>
       )}
