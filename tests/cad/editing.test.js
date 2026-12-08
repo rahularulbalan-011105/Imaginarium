@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { loadCSG } from '../../src/utils/csgLib.js'
 import { useSceneStore } from '../../src/stores/sceneStore.js'
 import { useRigidStore } from '../../src/stores/rigidStore.js'
+import { useUiStore } from '../../src/stores/uiStore.js'
 import { objectManager, storeImportedGeometry } from '../../src/managers/ObjectManager.js'
 import { sceneManager } from '../../src/managers/SceneManager.js'
 import { groupSelection, ungroupSelection } from '../../src/managers/editActions.js'
@@ -197,7 +198,9 @@ describe('stacking', () => {
 
   it('turning a stuck part into a hole frees it', () => {
     const bottom = cube(), top = add('box', { x: 0, y: 3, z: 0 })
+    useUiStore.setState({ autoStick: true })   // off by default
     stickAfterDrop(top, { quiet: true })
+    useUiStore.setState({ autoStick: false })
     expect(useRigidStore.getState().getBonds()).toHaveLength(1)
     S().toggleHole(top)
     expect(useRigidStore.getState().getBonds()).toHaveLength(0)

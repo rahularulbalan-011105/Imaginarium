@@ -5,6 +5,8 @@ import * as THREE from 'three'
 import { objectManager } from '../../src/managers/ObjectManager.js'
 import { patchManager } from '../../src/managers/PatchManager.js'
 import { connectPatches } from '../../src/managers/surfaceAttach.js'
+import { beginBondResize, refitBondResize, followGizmo } from '../../src/managers/bondCarry.js'
+import { keepAboveFloor } from '../../src/managers/floor.js'
 import { useSceneStore } from '../../src/stores/sceneStore.js'
 import { useSurfaceStore } from '../../src/stores/surfaceStore.js'
 import { useRigidStore } from '../../src/stores/rigidStore.js'
@@ -155,15 +157,62 @@ describe('connecting', () => {
     expectAt(part.position, [3, 1.5, -2])
   })
 
-  it('re-attaching replaces the old bond', () => {
-    add('a', new THREE.BoxGeometry(2, 2, 2))
-    add('b', new THREE.BoxGeometry(2, 2, 2), [10, 0, 0])
-    add('part', new THREE.BoxGeometry(1, 1, 1), [20, 0, 0])
-    connectPatches(spot('a', [0, 1, 0], [0, 1, 0]), spot('part', [0, -0.5, 0], [0, -1, 0]))
-    connectPatches(spot('b', [0, 1, 0], [0, 1, 0]), spot('part', [0, -0.5, 0], [0, -1, 0]))
-    const bonds = useRigidStore.getState().getBonds()
-    expect(bonds).toHaveLength(1)
-    expect(bonds[0].parentId).toBe('b')
+  it('attaching an attached part to another one lets go of nothing', () => {
+    for (const [id, x] of [['a', 0], ['b', 10], ['c', 20]]) add(id, new THREE.BoxGeometry(2, 2, 2), [x, 0, 0])
+    const top = (id) => spot(id, [0, 1, 0], [0, 1, 0]), bottom = (id) => spot(id, [0, -1, 0], [0, -1, 0])
+    connectPatches(top('a'), bottom('b'))
+    connectPatches(bottom('c'), top('b'))          // the new part picked first
+    expect(useRigidStore.getState().getBonds()).toHaveLength(2)
+    expectAt(objectManager.getMesh('a').position, [0, 0, 0])
+    expectAt(objectManager.getMesh('b').position, [0, 2, 0])
+    expectAt(objectManager.getMesh('c').position, [0, 4, 0])
+  })
+
+  it('two stacks join as whole stacks', () => {
+    for (const [id, x] of [['a', 0], ['b', 10], ['c', 20], ['d', 30]]) add(id, new THREE.BoxGeometry(2, 2, 2), [x, 0, 0])
+    const top = (id) => spot(id, [0, 1, 0], [0, 1, 0]), bottom = (id) => spot(id, [0, -1, 0], [0, -1, 0])
+    connectPatches(top('a'), bottom('b'))
+    connectPatches(top('c'), bottom('d'))          // d hangs on c …
+    connectPatches(top('b'), top('d'))             // … and d's top goes on b: c comes along
+    expect(useRigidStore.getState().getBonds()).toHaveLength(3)
+    const gap = ['a', 'b', 'c', 'd'].map((id) => objectManager.getMesh(id).position)
+    expect(gap[0].distanceTo(gap[1])).toBeCloseTo(2, 3)
+    expect(gap[1].distanceTo(gap[3])).toBeCloseTo(2, 3)
+    expect(gap[3].distanceTo(gap[2])).toBeCloseTo(2, 3)
+  })
+
+  it('dragging a resized part on a stack never pulls the stack apart', () => {
+    for (const [id, y] of [['a', 1], ['b', 3], ['c', 5]]) add(id, new THREE.BoxGeometry(2, 2, 2), [0, y, 0])
+    const top = (id) => spot(id, [0, 1, 0], [0, 1, 0]), bottom = (id) => spot(id, [0, -1, 0], [0, -1, 0])
+    connectPatches(top('a'), bottom('b'))
+    connectPatches(top('b'), bottom('c'))
+    const c = objectManager.getMesh('c')
+    const snap = beginBondResize('c')
+    c.scale.set(2, 2, 2)
+    refitBondResize(snap)
+    for (let i = 1; i <= 3; i++) {
+      c.position.x += 2
+      c.updateMatrixWorld(true)
+      followGizmo('c')
+      expectAt(objectManager.getMesh('a').position, [2 * i, 1, 0])
+      expectAt(objectManager.getMesh('b').position, [2 * i, 3, 0])
+      expectAt(c.position, [2 * i, 6, 0])
+    }
+  })
+
+  it('growing a part under the grid lifts its neighbour once, not on every step', () => {
+    add('a', new THREE.BoxGeometry(2, 2, 2), [0, 1, 0])
+    add('b', new THREE.BoxGeometry(2, 2, 2), [10, 1, 0])
+    connectPatches(spot('a', [1, 0, 0], [1, 0, 0]), spot('b', [-1, 0, 0], [-1, 0, 0]))
+    const b = objectManager.getMesh('b'), snap = beginBondResize('b')
+    for (let i = 0; i < 4; i++) {
+      b.scale.set(1, 2, 1); b.position.set(2, 0, 0); b.updateMatrixWorld(true)
+      useSceneStore.getState().updateObject('b', { scale: { x: 1, y: 2, z: 1 }, position: { x: 2, y: 0, z: 0 } })
+      refitBondResize(snap)
+      keepAboveFloor('b')
+      expectAt(objectManager.getMesh('a').position, [0, 3, 0])
+      expectAt(b.position, [2, 2, 0])
+    }
   })
 
   it('never makes a bond loop', () => {

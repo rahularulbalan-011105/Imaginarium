@@ -11,6 +11,7 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { objectManager } from './ObjectManager.js'
+import { bondGroup } from './floor.js'
 import { isNonPhysical } from './physics/robotics/sceneGraph.js'
 
 /** The bottom of `id`'s bond chain: moving that one moves the whole welded assembly. */
@@ -108,7 +109,17 @@ export function beginBondResize(id) {
       items.push({ bond: b, kid: false, Pp, qp, face })
     }
   }
-  return items.length ? { id, P0, q0, box0, items } : null
+  if (!items.length) return null
+  // What this part hangs on (and its siblings) doesn't move in a resize, except
+  // when the floor lifts the assembly: each step starts again from here, or the
+  // lifts would pile up and send those parts climbing.
+  const kids = new Set([id])
+  for (const k of kids) for (const b of useRigidStore.getState().getBonds()) if (b.parentId === k) kids.add(b.childId)
+  const objects = useSceneStore.getState().objects
+  const onShaft = useElectronicsStore.getState().attachments
+  const base = bondGroup(id).filter((m) => !kids.has(m) && !onShaft[m])
+    .map((m) => ({ id: m, position: objects.find((o) => o.id === m)?.position })).filter((m) => m.position)
+  return { id, P0, q0, box0, items, base }
 }
 
 /**
@@ -120,6 +131,14 @@ export function refitBondResize(snap) {
   const mesh = objectManager.getMesh(snap.id)
   if (!mesh) return
   const { updateBond } = useRigidStore.getState()
+  for (const { id, position: p } of snap.base) {
+    const m = objectManager.getMesh(id)
+    const now = useSceneStore.getState().objects.find((o) => o.id === id)?.position
+    if (!m || !now || (now.x === p.x && now.y === p.y && now.z === p.z)) continue
+    useSceneStore.getState().updateObject(id, { position: { ...p } })
+    m.position.set(p.x, p.y, p.z)
+    m.updateMatrixWorld(true)
+  }
   // Its own parent first: that may shift it, and the parts on it follow the shift.
   const order = [...snap.items.filter((it) => !it.kid), ...snap.items.filter((it) => it.kid)]
   let lo, hi, nLo, nHi
@@ -193,6 +212,65 @@ export function moveAssemblyTo(id, pos, quat) {
   s.updateObject(root, { position: { x: p.x, y: p.y, z: p.z }, rotation: { x: rm.rotation.x, y: rm.rotation.y, z: rm.rotation.z } })
   carryBonded(root)
   return true
+}
+
+/**
+ * The gizmo has just moved or turned `id`'s mesh: bring its whole assembly along.
+ * Rigid on purpose (no scale in the maths): some bonds were recorded with the
+ * child's scale in them and some without, so going back from child to parent
+ * through the bond matrix threw resized parts away from each other.
+ */
+export function followGizmo(id) {
+  const bond = useRigidStore.getState().getBonds().find((b) => b.childId === id)
+  const mesh = objectManager.getMesh(id)
+  const root = bondRoot(id)
+  // Held by a servo horn / motor shaft: the part slides on it (repositioning the
+  // next servo on an arm link).
+  if (!bond || !mesh || useElectronicsStore.getState().attachments[root]) { carryBonded(id); return }
+  const pos = mesh.position.clone(), quat = mesh.quaternion.clone()
+  // Back to where the bond holds it, then move everything from there.
+  const held = objectManager.propagateBond(bond.parentId, bond.relativeMatrix, true, id)
+  if (held && !moveAssemblyTo(id, pos, quat)) {   // a locked base: nothing moves
+    useSceneStore.getState().updateObject(id, held)
+    carryBonded(id)
+  }
+}
+
+/** Can't be moved to meet another part: its assembly rests on a shaft or a locked base. */
+export function isPinned(id) {
+  const root = bondRoot(id)
+  if (useElectronicsStore.getState().attachments[root]) return true
+  return root !== id && !!useSceneStore.getState().objects.find((o) => o.id === root)?.locked
+}
+
+/**
+ * Make `id` the base of its assembly by turning round the bonds between it and
+ * the current base. Nothing moves and nothing comes apart, and `id` can then be
+ * attached to something else without letting go of what it already holds.
+ */
+export function rerootAssembly(id) {
+  const rig = useRigidStore.getState()
+  const path = []
+  for (let cur = id, i = 0; i < 32; i++) {
+    const b = rig.getBonds().find((x) => x.childId === cur)
+    if (!b) break
+    path.push(b)
+    cur = b.parentId
+  }
+  for (const b of path) {
+    const oldParent = objectManager.getMesh(b.parentId), oldChild = objectManager.getMesh(b.childId)
+    if (!oldParent || !oldChild) continue
+    oldParent.updateMatrixWorld(true); oldChild.updateMatrixWorld(true)
+    const next = { parentId: b.childId, childId: b.parentId, relativeMatrix: objectManager.computeChildRelativeMatrix(b.childId, oldParent.position, oldParent.rotation) }
+    if (b.contactLocalCenter && b.contactLocalNormal) {
+      const c = oldChild.worldToLocal(new THREE.Vector3().copy(b.contactLocalCenter).applyMatrix4(oldParent.matrixWorld))
+      const n = new THREE.Vector3().copy(b.contactLocalNormal).applyQuaternion(oldParent.quaternion).negate()
+        .applyQuaternion(oldChild.quaternion.clone().invert())
+      next.contactLocalCenter = { x: c.x, y: c.y, z: c.z }
+      next.contactLocalNormal = { x: n.x, y: n.y, z: n.z }
+    }
+    rig.updateBond(b.id, next)
+  }
 }
 
 /** Does `id` hang on another part (is it a bond child)? */

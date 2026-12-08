@@ -9,6 +9,8 @@ import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { objectManager } from './ObjectManager.js'
 import { sceneManager } from './SceneManager.js'
 import { carriedBy, showAttachToast } from './attach.js'
+import { bondGroup } from './floor.js'
+import { isPinned, rerootAssembly } from './bondCarry.js'
 import { worldTriangles, overlapDepth } from '../utils/attachGeometry.js'
 
 const nameOf = (id) => useSceneStore.getState().objects.find((o) => o.id === id)?.name ?? 'part'
@@ -55,6 +57,12 @@ export function connectPatches(first, second) {
   const isParent = (id) => bonds.some((b) => b.parentId === id)
   // The part that already hosts others stays put; the new piece moves.
   if (isParent(pB.objectId) && !isParent(pA.objectId)) [pA, pB] = [pB, pA]
+  const joined = bondGroup(pA.objectId).includes(pB.objectId)
+  if (!joined) {
+    // Two separate assemblies: the smaller one comes to the bigger one.
+    if (bondGroup(pB.objectId).length > bondGroup(pA.objectId).length) [pA, pB] = [pB, pA]
+    if (isPinned(pB.objectId) && !isPinned(pA.objectId)) [pA, pB] = [pB, pA]
+  }
   // Never move a part the other one hangs from (it would drag its target along).
   if (hangsUnder(pA.objectId, pB.objectId)) [pA, pB] = [pB, pA]
 
@@ -62,11 +70,19 @@ export function connectPatches(first, second) {
     showAttachToast(`${nameOf(pB.objectId)} is on a shaft. Detach it first.`)
     return false
   }
+  if (!joined) {
+    if (isPinned(pB.objectId)) {
+      showAttachToast(`${nameOf(pB.objectId)} is held in place by another part. Press Split on it first.`)
+      return false
+    }
+    // Everything already attached to the moving part comes along with it.
+    rerootAssembly(pB.objectId)
+  }
   const result = objectManager.attachBySurface(pA, pB)
   if (!result) return false
 
   // A part holds on to ONE parent: two bonds would pull it between two places.
-  for (const b of bonds) if (b.childId === pB.objectId) useRigidStore.getState().removeBond(b.id)
+  for (const b of useRigidStore.getState().getBonds()) if (b.childId === pB.objectId) useRigidStore.getState().removeBond(b.id)
 
   const scene = useSceneStore.getState
   scene().updateObject(pB.objectId, { position: result.position, rotation: result.rotation })

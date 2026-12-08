@@ -66,7 +66,7 @@ export default function HelpMenu() {
           )}
           <Item glyph="eye" label="Take the tour" sub="What each part of the screen does" dataTour="menu-tour" onClick={startTour} />
           <Item glyph="sliders" label="Shortcuts" sub="Keys and mouse" onClick={openShortcuts} />
-          <button className="learn-discord" onClick={() => window.open('https://discord.gg/QzEJ4Vrgn', '_blank', 'noopener,noreferrer')}>
+          <button className="learn-discord" onClick={() => window.open('https://discord.gg/DN3TVdf3V', '_blank', 'noopener,noreferrer')}>
             Join our Discord
           </button>
         </div>

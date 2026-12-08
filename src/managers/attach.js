@@ -21,6 +21,8 @@ import { sceneManager } from './SceneManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
 import { PIN_DEFS } from '../utils/electronicsFactory.js'
 import { saveShaftPose } from './shaftAdjust.js'
+import { bondGroup } from './floor.js'
+import { carryBonded, isPinned, rerootAssembly } from './bondCarry.js'
 import { isShapeType } from '../components/selectionKinds.js'
 
 // ── feedback toast (rendered by Viewport in its bottom hint slot) ────────────
@@ -361,16 +363,18 @@ export function stickSelection() {
   if (ids.length < 2) return 0
   const base = ids.reduce((a, b) => (volume(visibleBox([b])) > volume(visibleBox([a])) ? b : a))
   const rig = useRigidStore.getState()
-  // Never weld a part to something it carries (that would be a loop).
-  const baseCarriers = new Set(); let cur = base
-  for (let i = 0; i < 32; i++) { const b = rig.getBonds().find((x) => x.childId === cur); if (!b) break; baseCarriers.add(b.parentId); cur = b.parentId }
   let n = 0
   for (const id of ids) {
-    if (id === base || baseCarriers.has(id)) continue
+    if (id === base) continue
     const o = s.objects.find((x) => x.id === id); if (!o) continue
-    for (const b of rig.getBonds()) if (b.childId === id) rig.removeBond(b.id)
-    const rel = objectManager.computeChildRelativeMatrix(base, o.position, o.rotation)
-    if (rel) { rig.addBond(base, id, rel); n++ }
+    if (bondGroup(base).includes(id)) continue   // already move as one
+    // Hang one under the other without letting go of what either already holds.
+    const baseObj = s.objects.find((x) => x.id === base)
+    const [parent, kid] = !isPinned(id) ? [base, o] : !isPinned(base) ? [id, baseObj] : []
+    if (!kid) continue
+    rerootAssembly(kid.id)
+    const rel = objectManager.computeChildRelativeMatrix(parent, kid.position, kid.rotation)
+    if (rel) { rig.addBond(parent, kid.id, rel); n++ }
   }
   if (n) {
     recordSnapshot('Stick together')
@@ -489,6 +493,7 @@ export function mountSelection() {
   for (const b of rig.getBonds()) if (b.childId === mover.id) rig.removeBond(b.id)
   const relM = objectManager.computeChildRelativeMatrix(base.id, pos, rot)
   if (relM) rig.addBond(base.id, mover.id, relM)
+  carryBonded(mover.id)   // what is stuck to it comes along (stored too)
   sceneManager.requestRender?.(400)
   recordSnapshot('Mount')
   const where = axis === 'y' ? 'on top of' : 'on the side of'
@@ -602,7 +607,7 @@ export function separateFromShapes(id) {
     if (m) { m.position.set(pos.x, pos.y, pos.z); m.updateMatrixWorld(true) }
     moved += Math.abs(best.d)
   }
-  if (moved) sceneManager.requestRender?.(400)
+  if (moved) { carryBonded(id); sceneManager.requestRender?.(400) }
   return moved
 }
 

@@ -1272,9 +1272,9 @@ class ObjectManager {
     // Sort only when the bond list changes (bonds whose parent is itself a
     // bond-child must be processed after their parent bond).
     if (bonds !== this._bondsRef) {
-      const childSet = new Set(bonds.map(b => b.childId))
-      this._bondsSorted = [...bonds].sort((a, b) =>
-        (childSet.has(a.parentId) ? 1 : 0) - (childSet.has(b.parentId) ? 1 : 0))
+      const parentOf = new Map(bonds.map(b => [b.childId, b.parentId]))
+      const depth = (id) => { let n = 0; while (parentOf.has(id) && n < 32) { id = parentOf.get(id); n++ } return n }
+      this._bondsSorted = [...bonds].sort((a, b) => depth(a.parentId) - depth(b.parentId))
       this._bondsRef = bonds
     }
     const T = this._bondTmp ??= { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), scl: new THREE.Vector3(), rel: new THREE.Matrix4(), inv: new THREE.Matrix4(), world: new THREE.Matrix4() }

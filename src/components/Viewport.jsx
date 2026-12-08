@@ -1,7 +1,7 @@
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { stickAfterDrop, useAttachToast, hideAttachToast, carriedBy } from '../managers/attach.js'
 import { keepAboveFloor, bondGroup } from '../managers/floor.js'
-import { carryBonded, beginBondResize, refitBondResize } from '../managers/bondCarry.js'
+import { followGizmo, beginBondResize, refitBondResize } from '../managers/bondCarry.js'
 import { closestEuler } from '../managers/rotateRing.js'
 import * as THREE from 'three'
 import { sceneManager } from '../managers/SceneManager.js'
@@ -263,12 +263,7 @@ export default function Viewport() {
         scale: vec3FromObject(mesh.scale),
       })
 
-      // Propagate rigid bonds — when moving the parent, drag the child with it.
-      // Do NOT reverse-propagate when a bond-child is dragged directly; its
-      // relativeMatrix is updated in onDraggingChanged after the drag ends.
-      // Rigid bonds move as ONE welded unit — grabbing either part moves both.
-      const allBonds = useRigidStore.getState().getBonds()
-
+      // Rigid bonds move as ONE welded unit — grabbing any part moves them all.
       // Forward: dragging a parent drags its children AND their children, all
       // the way down (store included — only one level used to be stored, so a
       // part on top of a stack jumped back to where it was on the next undo /
@@ -281,34 +276,7 @@ export default function Viewport() {
         if (!ui.simActive) keepAboveFloor(id)
         return
       }
-      const seen = carryBonded(id)
-
-      // Reverse: dragging a child drags its parent up the chain, so the whole
-      // bonded group follows. parentWorld = childWorld · relativeMatrix⁻¹.
-      let curId = id
-      let curWorld = mesh.matrixWorld.clone()
-      for (let i = 0; i < 32; i++) {
-        const cb = allBonds.find(b => b.childId === curId && !seen.has(b.parentId))
-        if (!cb) break
-        // A parent riding a servo horn is held by that horn (its position is
-        // rotor-local, not world): leave it, and the dragged part just slides
-        // on it — e.g. repositioning the next servo mounted on an arm link.
-        if (useElectronicsStore.getState().attachments[cb.parentId]) break
-        const parentMesh = objectManager.getMesh(cb.parentId)
-        if (!parentMesh) break
-        const relInv = new THREE.Matrix4().fromArray(cb.relativeMatrix).invert()
-        const parentWorld = curWorld.clone().multiply(relInv)
-        const pPos = new THREE.Vector3(), pQuat = new THREE.Quaternion(), pScl = new THREE.Vector3()
-        parentWorld.decompose(pPos, pQuat, pScl)
-        const pe = new THREE.Euler().setFromQuaternion(pQuat)
-        updateObject(cb.parentId, { position: { x: pPos.x, y: pPos.y, z: pPos.z }, rotation: { x: pe.x, y: pe.y, z: pe.z } })
-        parentMesh.position.copy(pPos); parentMesh.quaternion.copy(pQuat); parentMesh.updateMatrixWorld(true)
-        // Forward-propagate from this parent to ITS other children (the dragged
-        // child's siblings) and everything on them, this same frame.
-        carryBonded(cb.parentId, seen)
-        curId = cb.parentId
-        curWorld = parentWorld
-      }
+      followGizmo(id)
 
       // The grid is the floor: whatever the gizmo did, no part of the assembly
       // may end up below it.
