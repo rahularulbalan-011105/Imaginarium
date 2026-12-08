@@ -3,7 +3,6 @@ import { bootProgress } from '../utils/bootProgress.js'
 import { readCapabilities, classify, resolveQuality, AdaptiveResolution, setCurrentQuality } from '../utils/devicePerformance.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { objectManager } from './ObjectManager.js'
 import { wireManager } from './WireManager.js'
 import { setOutlineResolution } from '../utils/selectionOutline.js'
@@ -15,20 +14,6 @@ import { useRigidStore } from '../stores/rigidStore.js'
 import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useJointStore } from '../stores/jointStore.js'
 import { useGearStore } from '../stores/gearStore.js'
-
-// Workspace colours per theme (theme/theme.js sets <html data-theme>).
-// light = the original white studio with the green work mat — unchanged.
-// dark  = the SAME green work mat, grid, shadows, axes and lighting; only the
-//         empty space around it (background) is charcoal.
-const LIGHT_WORKSPACE = {
-  background: 0xffffff, mat: 0xe3fbe7, centerLine: 0x4cc96a, line: 0x95e3a6,
-  hemiGround: 0xd9dde6, shadow: 0x1b2a4a, shadowOpacity: 0.34,
-  axes: [0xff0000, 0x00ff00, 0x0000ff],   // THREE.AxesHelper's own colours
-}
-const WORKSPACE_THEMES = {
-  light: LIGHT_WORKSPACE,
-  dark: { ...LIGHT_WORKSPACE, background: 0x1e1e1e },
-}
 
 class SceneManager {
   constructor() {
@@ -63,7 +48,7 @@ class SceneManager {
   init(canvas, width, height) {
     this.scene = new THREE.Scene()
     this.scene.background = new THREE.Color(0xffffff)
-    // No fog: parts keep their colour however far you zoom out.
+    this.scene.fog = new THREE.FogExp2(0xffffff, 0.008)
 
     // Quality profile. Antialiasing is a context attribute, so it's decided before
     // the renderer exists from cheap signals (no probe context); everything else
@@ -85,34 +70,20 @@ class SceneManager {
     this.renderer.shadowMap.autoUpdate = false
     this._shadowsDirty = true
     bootProgress.mark('renderer')
-    // Studio look: Neutral tone mapping keeps bright plastic colours saturated
-    // (ACES washed purples/oranges out to grey), and a soft studio environment
-    // (procedural RoomEnvironment, prefiltered once — no network, ~1 ms) gives
-    // every part the gentle gradients + highlights of a product render.
-    this.renderer.toneMapping = THREE.NeutralToneMapping
-    this.renderer.toneMappingExposure = 1.0
-    const pmrem = new THREE.PMREMGenerator(this.renderer)
-    this._envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    pmrem.dispose()
-    this.scene.environment = this._envMap
-    this.scene.environmentIntensity = 0.55
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 1.2
 
     this.camera = new THREE.PerspectiveCamera(60, width / height, 0.01, 10000)
     this.camera.position.set(12, 10, 12)
     this.camera.lookAt(0, 0, 0)
 
-    // Lights — sky/ground bounce + a warm key light with soft shadows
-    // (the environment above does most of the fill).
-    const hemi = new THREE.HemisphereLight(0xffffff, 0xd9dde6, 0.75)
-    this.scene.add(hemi)
-    this.hemi = hemi
+    // Lights
+    const ambient = new THREE.AmbientLight(0xffffff, 0.5)
+    this.scene.add(ambient)
 
-    const sun = new THREE.DirectionalLight(0xfff6ea, 1.9)
-    sun.position.set(14, 26, -10)   // high, back-right: shadows fall toward the viewer (visible), like a product shot
+    const sun = new THREE.DirectionalLight(0xfff4e0, 1.0)
+    sun.position.set(15, 25, 15)
     sun.castShadow = true
-    sun.shadow.bias = -0.0004
-    sun.shadow.normalBias = 0.02
-    sun.shadow.radius = 3
     // 1024² shadow map — half the memory/fill of 2048² and visually near-identical
     // at this scene scale; a meaningful per-frame saving on integrated GPUs.
     sun.shadow.mapSize.set(1024, 1024)
@@ -130,52 +101,18 @@ class SceneManager {
     this.applyQuality()
     this._unsubPerf = useUiStore.subscribe((st, prev) => { if (st.perf !== prev.perf) this.applyQuality() })
 
-    const fill = new THREE.DirectionalLight(0xdfe8ff, 0.35)
+    const fill = new THREE.DirectionalLight(0x8090cc, 0.4)
     fill.position.set(-10, 5, -15)
     this.scene.add(fill)
 
-    // Shadow catcher: an invisible floor that shows only the soft shadows parts
-    // cast on the workplane, so they sit ON the ground instead of floating.
-    // Not pickable (raycast is a no-op) and not part of the scene store/physics.
-    const catcher = new THREE.Mesh(
-      new THREE.PlaneGeometry(200, 200),
-      new THREE.ShadowMaterial({ color: 0x1b2a4a, opacity: 0.34, depthWrite: false }),
-    )
-    catcher.rotation.x = -Math.PI / 2
-    catcher.position.y = -0.002
-    catcher.receiveShadow = true
-    catcher.raycast = () => {}
-    catcher.userData.isShadowCatcher = true
-    catcher.renderOrder = -1
-    this.scene.add(catcher)
-    this.shadowCatcher = catcher
-
     // Grid
-    this.grid = new THREE.GridHelper(60, 60, 0x4cc96a, 0x95e3a6)
+    this.grid = new THREE.GridHelper(60, 60, 0x4caf50, 0xa5d6a7)
     this.grid.position.y = 0
-    // Light green work mat under the lines. A child of the grid, so the grid
-    // switch hides both; never pickable, and drawn before the shadows on it.
-    const mat = new THREE.Mesh(
-      new THREE.PlaneGeometry(60, 60),
-      new THREE.MeshBasicMaterial({ color: 0xe3fbe7, toneMapped: false, depthWrite: false }),
-    )
-    mat.rotation.x = -Math.PI / 2
-    mat.position.y = -0.004
-    mat.renderOrder = -2
-    mat.raycast = () => {}
-    this.grid.add(mat)
-    this.gridMat = mat
     this.scene.add(this.grid)
 
     // Axes
     this.axes = new THREE.AxesHelper(6)
     this.scene.add(this.axes)
-
-    // Follow the light / dark theme: colour now, and again whenever the theme
-    // toggle changes <html data-theme>.
-    this.applyWorkspaceTheme(document.documentElement.dataset.theme)
-    this._themeObserver = new MutationObserver(() => this.applyWorkspaceTheme(document.documentElement.dataset.theme))
-    this._themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
 
     // OrbitControls
     this.orbitControls = new OrbitControls(this.camera, this.renderer.domElement)
@@ -193,7 +130,7 @@ class SceneManager {
 
     // TransformControls — smaller, elegant gizmo
     this.transformControls = new TransformControls(this.camera, this.renderer.domElement)
-    this.transformControls.size = 0.6
+    this.transformControls.size = 0.25
     this.transformControls.addEventListener('dragging-changed', (e) => {
       this.orbitControls.enabled = !e.value
       this.requestRender()
@@ -219,34 +156,6 @@ class SceneManager {
     wireManager.init(this.scene, this.camera)
     this._startLoop()
     return this
-  }
-
-  /**
-   * Colour the workspace for the light or dark theme: background, work mat,
-   * grid lines, floor shadows and axes. Only colours change — nothing is added,
-   * removed or moved — so objects, picking, snapping, the camera and simulation
-   * are untouched.
-   */
-  applyWorkspaceTheme(theme) {
-    const t = WORKSPACE_THEMES[theme] ?? WORKSPACE_THEMES.light
-    if (!this.scene || this._workspaceTheme === t) return
-    this._workspaceTheme = t
-    this.scene.background = new THREE.Color(t.background)
-    this.hemi?.groundColor.set(t.hemiGround)
-    if (this.shadowCatcher) {
-      this.shadowCatcher.material.color.set(t.shadow)
-      this.shadowCatcher.material.opacity = t.shadowOpacity
-    }
-    this.gridMat?.material.color.set(t.mat)
-    if (this.grid) {
-      // GridHelper bakes its two line colours into the geometry: swap in fresh lines.
-      const fresh = new THREE.GridHelper(60, 60, t.centerLine, t.line)
-      this.grid.geometry.dispose()
-      this.grid.geometry = fresh.geometry
-      fresh.material.dispose()
-    }
-    this.axes?.setColors(...t.axes.map((c) => new THREE.Color(c)))
-    this.requestRender()
   }
 
   // Injected by App so the loop can drive motor animation without a circular import
@@ -343,7 +252,7 @@ class SceneManager {
     const dist = this.camera.position.distanceTo(tc.object.position)
     // ~14% of the distance gives a compact, professional-looking gizmo.
     // Clamp so it never becomes invisible or overwhelmingly large.
-    tc.size = Math.max(0.55, Math.min(1.3, dist * 0.15))
+    tc.size = Math.max(0.15, Math.min(0.6, dist * 0.07))
   }
 
   stopLoop() {
@@ -418,84 +327,10 @@ class SceneManager {
     this.scene.add(group)
   }
 
-  /** Zoom toward / away from the orbit target. factor < 1 = closer. */
-  zoomBy(factor) {
-    if (!this.camera || !this.orbitControls) return
-    const t = this.orbitControls.target
-    const off = this.camera.position.clone().sub(t)
-    const d = THREE.MathUtils.clamp(off.length() * factor, this.orbitControls.minDistance, this.orbitControls.maxDistance)
-    this.camera.position.copy(t).add(off.setLength(d))
-    this.orbitControls.update()
-    this.requestRender(400, true)
-  }
-
-  /** Frame every visible part (or the given meshes), keeping the viewing direction. */
-  fitAll(meshes = null) {
-    if (!this.camera || !this.orbitControls) return
-    const list = meshes ?? objectManager.getAllMeshes().filter((m) => m.visible && !m.userData.isWire)
-    const box = new THREE.Box3()
-    for (const m of list) box.expandByObject(m)
-    if (box.isEmpty()) { this.resetCamera(); return }
-    const center = box.getCenter(new THREE.Vector3())
-    const r = Math.max(box.getBoundingSphere(new THREE.Sphere()).radius, 1)
-    const dir = this.camera.position.clone().sub(this.orbitControls.target).normalize()
-    // Fit the tighter of the two directions: a narrow (portrait) view is limited
-    // by its width, not by the vertical field of view.
-    const vHalf = THREE.MathUtils.degToRad(this.camera.fov / 2)
-    const hHalf = Math.atan(Math.tan(vHalf) * (this.camera.aspect || 1))
-    const dist = r / Math.sin(Math.min(vHalf, hHalf)) * 1.1
-    this.orbitControls.target.copy(center)
-    this.camera.position.copy(center).addScaledVector(dir, dist)
-    this.orbitControls.update()
-    this.requestRender(400, true)
-  }
-
-  /**
-   * Flat ("orthographic-style") view. Instead of swapping in a second camera
-   * (several managers hold a reference to this one), the same camera narrows
-   * its field of view and steps back by the same ratio: what is framed stays
-   * framed, and perspective all but disappears — distances read true.
-   */
-  setFlatView(flat) {
-    if (!this.camera || !this.orbitControls || !!this._flat === !!flat) return
-    const t = this.orbitControls.target
-    const fromFov = this.camera.fov, toFov = flat ? 4 : 60
-    const ratio = Math.tan(THREE.MathUtils.degToRad(fromFov / 2)) / Math.tan(THREE.MathUtils.degToRad(toFov / 2))
-    const off = this.camera.position.clone().sub(t).multiplyScalar(ratio)
-    this.orbitControls.maxDistance = flat ? 8000 : 500
-    this.orbitControls.minDistance = flat ? 5 : 0.5
-    this.camera.fov = toFov
-    this.camera.far = flat ? 100000 : 10000
-    this.camera.position.copy(t).add(off)
-    this.camera.updateProjectionMatrix()
-    this.orbitControls.update()
-    this._flat = !!flat
-    this.requestRender(400, true)
-  }
-  get isFlatView() { return !!this._flat }
-
   resetCamera() {
-    const d = this._flat ? Math.tan(THREE.MathUtils.degToRad(30)) / Math.tan(THREE.MathUtils.degToRad(2)) : 1
-    this.camera.position.set(12 * d, 10 * d, 12 * d)
+    this.camera.position.set(12, 10, 12)
     this.orbitControls.target.set(0, 0, 0)
     this.orbitControls.update()
-  }
-
-  /**
-   * Turn the view around the orbit target by angles in radians (View Cube drag).
-   * Sideways turns without limit; up/down stops looking straight down or up.
-   */
-  orbitBy(dTheta, dPhi) {
-    if (!this.camera || !this.orbitControls?.enabled) return
-    const t = this.orbitControls.target
-    const s = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(t))
-    s.theta += dTheta
-    s.phi = THREE.MathUtils.clamp(s.phi + dPhi, 1e-4, Math.PI - 1e-4)
-    this.camera.up.set(0, 1, 0)   // the Top / Bottom views change it
-    this.camera.position.setFromSpherical(s).add(t)
-    this.camera.lookAt(t)
-    this.orbitControls.update()
-    this.requestRender(400, true)
   }
 
   // Snap the camera to a standard orthographic-style view, preserving the
@@ -561,65 +396,6 @@ class SceneManager {
     this.orbitControls.update()
   }
 
-  /**
-   * Surface under the cursor for the 3D Design tools (Workplane / Ruler / Notes):
-   * { point, normal (world, unit), objectId } on the nearest object face, or the
-   * floor (y = 0) when the cursor is over empty space, or null (sky).
-   */
-  pickSurface(event, canvasBounds) {
-    const raycaster = new THREE.Raycaster()
-    const mouse = new THREE.Vector2(
-      ((event.clientX - canvasBounds.left) / canvasBounds.width) * 2 - 1,
-      -((event.clientY - canvasBounds.top) / canvasBounds.height) * 2 + 1
-    )
-    raycaster.setFromCamera(mouse, this.camera)
-    const meshes = objectManager.getAllMeshes().filter(o => !o.userData.isWire && !o.userData.isJointHelper)
-    const hit = raycaster.intersectObjects(meshes, true).find(h => h.face && !h.object.userData.isPatchMesh && !h.object.userData.isPinSphere && !h.object.userData.isPinLabel)
-    if (hit) {
-      const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize()
-      return { point: hit.point.clone(), normal, objectId: objectManager.resolveId(hit.object) }
-    }
-    const p = new THREE.Vector3()
-    if (raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return { point: p, normal: new THREE.Vector3(0, 1, 0), objectId: null }
-    return null
-  }
-
-  /** Put the grid on a workplane ({origin, normal}) — or back on the floor (null). */
-  setWorkplane(wp) {
-    if (!this.grid) return
-    if (!wp) { this.grid.position.set(0, 0, 0); this.grid.quaternion.identity() }
-    else {
-      this.grid.position.set(wp.origin.x, wp.origin.y, wp.origin.z)
-      this.grid.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(wp.normal.x, wp.normal.y, wp.normal.z).normalize())
-    }
-    this.requestRender()
-  }
-
-  /** The Ruler's 3D marker: an L of two 10-unit arms with 1-unit ticks (null hides it). */
-  setRulerMarker(origin, quaternion = null) {
-    if (this._ruler) { this.scene.remove(this._ruler); this._ruler.traverse(c => { c.geometry?.dispose?.(); c.material?.dispose?.() }); this._ruler = null }
-    if (origin) {
-      const g = new THREE.Group()
-      const mat = new THREE.LineBasicMaterial({ color: 0xf97316, depthTest: false, transparent: true })
-      const pts = [new THREE.Vector3(10, 0, 0), new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 10)]
-      for (let i = 1; i <= 10; i++) {
-        const t = i % 5 === 0 ? 0.35 : 0.18
-        pts.push(new THREE.Vector3(i, 0, 0), new THREE.Vector3(i, 0, -t), new THREE.Vector3(i, 0, 0))
-      }
-      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat))
-      const zTicks = []
-      for (let i = 1; i <= 10; i++) { const t = i % 5 === 0 ? 0.35 : 0.18; zTicks.push(new THREE.Vector3(0, 0, i), new THREE.Vector3(-t, 0, i)) }
-      g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(zTicks), mat))
-      g.position.set(origin.x, origin.y + 0.01, origin.z)
-      if (quaternion) g.quaternion.copy(quaternion)
-      g.renderOrder = 999
-      g.userData.isRuler = true
-      this.scene.add(g)
-      this._ruler = g
-    }
-    this.requestRender()
-  }
-
   pickObject(event, canvasBounds) {
     const raycaster = new THREE.Raycaster()
     const mouse = new THREE.Vector2(
@@ -628,8 +404,7 @@ class SceneManager {
     )
     raycaster.setFromCamera(mouse, this.camera)
     // recursive=true so Group children are tested; skip wire lines and patch meshes
-    // A hidden part must not catch clicks meant for the one you can see.
-    const allObjects = objectManager.getAllMeshes().filter(o => !o.userData.isWire && o.visible)
+    const allObjects = objectManager.getAllMeshes().filter(o => !o.userData.isWire)
     const hits = raycaster.intersectObjects(allObjects, true)
       .filter(h => !h.object.userData.isPatchMesh)
     if (hits.length === 0) return null
@@ -780,7 +555,6 @@ class SceneManager {
 
   dispose() {
     this._unsubPerf?.(); this._unsubPerf = null
-    this._themeObserver?.disconnect(); this._themeObserver = null; this._workspaceTheme = null
     this.stopLoop()
     this.orbitControls?.dispose()
     this.transformControls?.dispose()

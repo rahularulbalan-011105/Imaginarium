@@ -58,8 +58,6 @@ export function buildProjectSnapshot(sceneState, electronicsState) {
       connections: electronicsState.connections,
       code: electronicsState.code,
       attachments: electronicsState.attachments,
-      blocksJson: electronicsState.blocksJson ?? null,
-      blocksCode: electronicsState.blocksCode ?? null,
     } : undefined,
     surface: { patches: surfaceState.patches },
     rigid:   { bonds:   rigidState.bonds   },

@@ -43,22 +43,45 @@ export default function EmailCapture() {
 
   return (
     <div style={{ position: 'fixed', bottom: 18, right: 18, zIndex: 70, width: 300 }}>
-      <div className="cx-pop" style={{ padding: 18 }}>
+      <div style={{
+        borderRadius: 14, overflow: 'hidden',
+        background: 'rgb(var(--g-900) / 0.98)', border: '1px solid rgb(var(--a-500))',
+        boxShadow: '0 10px 30px rgba(0,0,0,0.4)',
+      }}>
         {thanks ? (
-          <h2 className="cx-pop-title">You're on the list!</h2>
+          <div style={{ padding: 18, textAlign: 'center' }}>
+            <div style={{ fontSize: 22 }}>🎉</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'rgb(var(--g-100))', marginTop: 4 }}>You're on the list!</div>
+          </div>
         ) : (
-          <>
-            <h2 className="cx-pop-title">Project saved</h2>
-            <p className="cx-pop-text">Get build tips + new features (weapons, arenas, more). Optional — no spam.</p>
+          <div style={{ padding: '14px 15px' }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: 'rgb(var(--g-100))' }}>💾 Project saved!</div>
+            <p style={{ margin: '6px 0 10px', fontSize: 11, lineHeight: 1.45, color: 'rgb(var(--g-400))' }}>
+              Get build tips + new features (weapons, arenas, more). Optional — no spam.
+            </p>
             <input
               type="email" value={email} placeholder="you@email.com"
               onChange={(e) => { setEmail(e.target.value); setErr(false) }}
               onKeyDown={(e) => { if (e.key === 'Enter') subscribe() }}
-              className="cx-pop-field" aria-invalid={!!err}
+              style={{
+                width: '100%', padding: '8px 10px', borderRadius: 8, fontSize: 12,
+                background: 'rgb(var(--g-800))', color: 'rgb(var(--g-100))',
+                border: `1px solid ${err ? '#ef4444' : 'rgb(var(--g-600))'}`, outline: 'none',
+              }}
             />
-            <button onClick={subscribe} className="cx-pop-main">Get updates</button>
-            <button onClick={skip} className="cx-pop-link">No thanks</button>
-          </>
+            <button
+              onClick={subscribe}
+              style={{ width: '100%', marginTop: 9, padding: '8px 12px', borderRadius: 8, fontSize: 12, fontWeight: 800, color: '#fff', background: 'rgb(var(--a-500))', border: 'none', cursor: 'pointer' }}
+            >
+              Get updates
+            </button>
+            <button
+              onClick={skip}
+              style={{ display: 'block', width: '100%', marginTop: 7, fontSize: 11, color: 'rgb(var(--g-500))', background: 'none', border: 'none', cursor: 'pointer' }}
+            >
+              No thanks
+            </button>
+          </div>
         )}
       </div>
     </div>

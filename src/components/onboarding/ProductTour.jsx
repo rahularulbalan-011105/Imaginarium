@@ -105,17 +105,48 @@ export default function ProductTour() {
       )}
 
       {/* Explanation card */}
-      <div className="absolute sheet cx-card" style={cardStyle}>
-        <div className="cx-card-head">
-          <span>{step + 1} of {total}</span>
-          <button onClick={end} className="cx-card-text-btn">Skip</button>
+      <div
+        className="absolute rounded-xl shadow-2xl p-4"
+        style={{ ...cardStyle, background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--a-500) / 0.3)' }}
+      >
+        <div className="flex items-center justify-between mb-1.5">
+          <span className="text-[10px] uppercase tracking-wider text-indigo-500/80 font-semibold">
+            Product Tour · {step + 1}/{total}
+          </span>
+          <button onClick={end} className="text-gray-500 hover:text-slate-900 text-xs leading-none">✕ Skip</button>
         </div>
-        <h3 className="cx-pop-title">{current.title}</h3>
-        <p className="cx-card-body">{current.text}</p>
-        <div className="cx-card-bar"><div style={{ width: `${((step + 1) / total) * 100}%` }} /></div>
-        <div className="flex items-center justify-between gap-2">
-          <button onClick={prev} disabled={step === 0} className="cx-card-quiet">Back</button>
-          <button onClick={() => (isLast ? end() : next())} className="cx-card-main">{isLast ? 'Finish' : 'Next'}</button>
+
+        <h3 className="text-sm font-bold text-slate-900 mb-2">{current.title}</h3>
+
+        <div className="space-y-1.5 text-[11px] leading-snug">
+          <p className="text-gray-300"><span className="text-indigo-400 font-semibold">What it is: </span>{current.what}</p>
+          <p className="text-gray-300"><span className="text-indigo-400 font-semibold">What it does: </span>{current.does}</p>
+          <p className="text-gray-300"><span className="text-indigo-400 font-semibold">When to use it: </span>{current.when}</p>
+        </div>
+
+        {/* Progress dots */}
+        <div className="flex gap-1 mt-3 mb-3 flex-wrap">
+          {TOUR_STEPS.map((_, i) => (
+            <span key={i} className={`h-1.5 rounded-full transition-all ${i === step ? 'w-5 bg-indigo-500' : 'w-1.5 bg-gray-600'}`} />
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={prev}
+            disabled={step === 0}
+            className="px-3 py-1.5 rounded text-xs text-gray-300 bg-gray-700/60 hover:bg-gray-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          >
+            ← Back
+          </button>
+          <div className="flex-1" />
+          <button
+            onClick={() => (isLast ? end() : next())}
+            className="px-4 py-1.5 rounded text-xs font-semibold text-white transition-all hover:brightness-110"
+            style={{ background: 'linear-gradient(90deg,rgb(var(--a-500)),rgb(var(--a-600)))' }}
+          >
+            {isLast ? 'Finish ✓' : 'Next →'}
+          </button>
         </div>
       </div>
     </div>

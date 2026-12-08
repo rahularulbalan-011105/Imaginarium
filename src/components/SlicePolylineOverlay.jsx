@@ -1,38 +1,15 @@
-import { useState, useRef, useEffect } from 'react'
-import * as THREE from 'three'
+import { useState, useRef } from 'react'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 import { sceneManager } from '../managers/SceneManager.js'
 import { sliceByScreenPolyline } from '../utils/sliceTool.js'
 import { loadCSG } from '../utils/csgLib.js'
-import { showAttachToast } from '../managers/attach.js'
-import { bendHandle, bendTo, svgPath, samplePath } from '../utils/slicePath.js'
 
-// Ease the two pieces apart, square to the cut line, so the cut shows. Neither
-// piece is pushed down into the floor.
-const CUT_GAP = 0.3
-export function openGap(a, b, screenPts, camera) {
-  const first = screenPts[0], last = screenPts[screenPts.length - 1]
-  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0)
-  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1)
-  const view = camera.getWorldDirection(new THREE.Vector3())
-  const along = right.multiplyScalar(last.x - first.x).addScaledVector(up, first.y - last.y)   // screen y points down
-  const n = new THREE.Vector3().crossVectors(view, along).normalize()
-  if (n.lengthSq() < 0.5) return
-  if (n.dot(new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z)) < 0) n.negate()   // n points from A to B
-  const half = n.multiplyScalar(CUT_GAP / 2)
-  const lift = Math.abs(half.y)
-  a.x -= half.x; a.y += lift - half.y; a.z -= half.z
-  b.x += half.x; b.y += lift + half.y; b.z += half.z
-}
-
-// On-canvas editable cut line for the Slice tool.
+// On-canvas editable polyline for the Slice tool.
 //  • click empty space → add a point (the line continues from the last point)
-//  • drag any point → move it
+//  • drag any point → bend the line there
 //  • double-click a point → delete it
-//  • drag the small handle in the middle of a segment → curve that segment
-//  • double-click that handle → make it straight again
 //  • Slice → cut the selected shape into two along the line
 export default function SlicePolylineOverlay({ containerRef }) {
   const selectedId   = useSceneStore(s => s.selectedId)
@@ -43,7 +20,7 @@ export default function SlicePolylineOverlay({ containerRef }) {
 
   const [pts, setPts] = useState([])
   const [err, setErr] = useState(null)
-  const drag = useRef(null)   // { i, bend } — a point, or segment i's curve handle
+  const dragIdx = useRef(null)
 
   const rel = (e) => {
     const r = containerRef.current.getBoundingClientRect()
@@ -51,53 +28,28 @@ export default function SlicePolylineOverlay({ containerRef }) {
   }
 
   const onBgDown   = (e) => { setErr(null); setPts(p => [...p, rel(e)]) }
-  const startDrag  = (i, bend) => (e) => { e.stopPropagation(); setErr(null); drag.current = { i, bend } }
-  const onMove     = (e) => {
-    const d = drag.current
-    if (!d) return
-    const p = rel(e)
-    setPts(a => a.map((q, i) => {
-      if (i !== d.i) return q
-      return d.bend ? { ...q, bend: bendTo(q, a[i + 1], p) } : { ...q, ...p }
-    }))
-  }
-  const onUp       = () => { drag.current = null }
-  // Removing a point joins its two neighbours with a straight segment.
-  const onPtDelete = (i) => (e) => {
-    e.stopPropagation()
-    setPts(a => a.map((q, j) => j === i - 1 ? { ...q, bend: undefined } : q).filter((_, j) => j !== i))
-  }
-  const onStraighten = (i) => (e) => { e.stopPropagation(); setPts(a => a.map((q, j) => j === i ? { ...q, bend: undefined } : q)) }
+  const onPtDown   = (i) => (e) => { e.stopPropagation(); dragIdx.current = i }
+  const onMove     = (e) => { if (dragIdx.current != null) { const p = rel(e); setPts(a => a.map((q, i) => i === dragIdx.current ? p : q)) } }
+  const onUp       = () => { dragIdx.current = null }
+  const onPtDelete = (i) => (e) => { e.stopPropagation(); setPts(a => a.filter((_, j) => j !== i)) }
 
   const clearAll = () => { setPts([]); setErr(null) }
   const exit = () => { clearAll(); setSliceTool(false) }
 
-  // The shape can be deselected or deleted while the tool is open: close it.
-  useEffect(() => {
-    if (selectedId) return
-    setSliceTool(false)
-    showAttachToast('Select the object to slice first.')
-  }, [selectedId, setSliceTool])
-
   const apply = async () => {
     setErr(null)
+    if (!selectedId) { setErr('Select the shape you want to slice first.'); return }
     if (pts.length < 2) { setErr('Draw a line across the shape (add at least 2 points).'); return }
     const r = containerRef.current.getBoundingClientRect()
-    const screenPts = samplePath(pts).map(p => ({ x: p.x + r.left, y: p.y + r.top }))
+    const screenPts = pts.map(p => ({ x: p.x + r.left, y: p.y + r.top }))
     await loadCSG()   // CSG engine loads on demand
     try {
       const res = sliceByScreenPolyline(selectedId, screenPts, sceneManager.camera, r)
-      if (res?.error === 'crosses') { setErr('The line crosses itself (or its ends would) — make the curve gentler or move a point.'); return }
       if (!res) { setErr('Cut failed — make sure the line crosses right through the shape.'); return }
       const base = useSceneStore.getState().objects.find(o => o.id === selectedId)
       const name = base?.name ?? 'Piece'
-      // Pieces stay what the source was: a sliced hole is still two holes.
-      const keep = { isHole: !!base?.isHole, material: base?.material ?? 'standard' }
-      openGap(res.pieceA.position, res.pieceB.position, screenPts, sceneManager.camera)
-      for (const [suffix, piece] of [['A', res.pieceA], ['B', res.pieceB]]) {
-        const made = addCSGObject(`${name}_${suffix}`, piece.geometryJSON, piece.color, piece.position)
-        useSceneStore.getState().updateObject(made.id, keep)
-      }
+      addCSGObject(`${name}_A`, res.pieceA.geometryJSON, res.pieceA.color, res.pieceA.position)
+      addCSGObject(`${name}_B`, res.pieceB.geometryJSON, res.pieceB.color, res.pieceB.position)
       removeObject(base.id)
       snapshot()
       exit()
@@ -107,7 +59,7 @@ export default function SlicePolylineOverlay({ containerRef }) {
     }
   }
 
-  const path = svgPath(pts)
+  const path = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
 
   return (
     <div className="absolute inset-0 z-40">
@@ -120,47 +72,31 @@ export default function SlicePolylineOverlay({ containerRef }) {
         onPointerLeave={onUp}
       >
         {pts.length > 1 && (
-          <path d={path} fill="none" stroke="#f97316" strokeWidth="2.5" strokeDasharray="7 4" />
+          <path d={path} fill="none" stroke="#ef4444" strokeWidth="2.5" strokeDasharray="7 4" />
         )}
-        {pts.slice(0, -1).map((p, i) => {
-          const h = bendHandle(p, pts[i + 1])
-          return (
-            <rect
-              key={`bend-${i}`}
-              x={h.x - 5} y={h.y - 5} width="10" height="10" transform={`rotate(45 ${h.x} ${h.y})`}
-              fill={p.bend ? '#f97316' : '#ffffff'} stroke="#f97316" strokeWidth="2"
-              style={{ cursor: 'move' }}
-              onPointerDown={startDrag(i, true)}
-              onDoubleClick={onStraighten(i)}
-            >
-              <title>Drag to curve this line. Double-click to straighten.</title>
-            </rect>
-          )
-        })}
         {pts.map((p, i) => (
           <circle
             key={i}
             cx={p.x} cy={p.y} r="7"
-            fill="#ffffff" stroke="#f97316" strokeWidth="2.5"
+            fill="#ffffff" stroke="#ef4444" strokeWidth="2.5"
             style={{ cursor: 'grab' }}
-            onPointerDown={startDrag(i, false)}
+            onPointerDown={onPtDown(i)}
             onDoubleClick={onPtDelete(i)}
           />
         ))}
       </svg>
 
-      {/* Controls — same bottom-centre toast as the other tool modes */}
-      <div className="hud absolute bottom-10 left-1/2 -translate-x-1/2 z-20 w-max max-w-[92%]"
-        >
-        <span>Click to draw the cut line, then press Slice.</span>
-        <button onClick={apply}    className="hud-btn hud-btn-primary">Slice</button>
-        <button onClick={clearAll} className="hud-btn">Clear</button>
-        <button onClick={exit}     className="hud-btn">Cancel</button>
+      {/* Controls */}
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-2 bg-gray-900/90 border border-red-500/60 text-red-200 text-xs font-medium px-3 py-2 rounded-full shadow-lg">
+        <span className="text-base">🔪</span>
+        <span>Click to draw the cut line · drag a dot to bend · double-click a dot to delete</span>
+        <button onClick={apply}   className="ml-1 px-2 py-1 rounded bg-red-700 hover:bg-red-600 text-white">✂ Slice</button>
+        <button onClick={clearAll} className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 text-gray-200">Clear</button>
+        <button onClick={exit}    className="px-2 py-1 rounded text-red-300 hover:text-white">✕ Exit</button>
       </div>
 
       {err && (
-        <div className="hud hud-error absolute bottom-[96px] left-1/2 -translate-x-1/2 z-20 pointer-events-none w-max max-w-[92%]"
-          >
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 bg-red-900/90 border border-red-500 text-red-100 text-xs px-3 py-1.5 rounded-lg shadow pointer-events-none">
           {err}
         </div>
       )}

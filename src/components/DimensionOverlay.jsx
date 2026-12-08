@@ -104,7 +104,7 @@ function LabelBox({ left, top, width, height, radius, axis, val, editAxis, draft
             pointerEvents: 'none',
           }}
         >
-          {fmt(val)}<span style={{ fontWeight: 400, color: '#64748b' }}> cm</span>
+          {fmt(val)}
         </span>
       )}
     </div>

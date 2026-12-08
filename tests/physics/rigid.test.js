@@ -8,10 +8,10 @@ import { L } from '../../src/managers/physics/robotics/units.js'
 describe('rigid body physics', () => {
   it('1. single rigid body falls under gravity as y = y0 − ½gt²', async () => {
     const { rt } = await makeWorld()
-    const r = rt.addRobot(buildBox({ center: { x: 0, y: 300, z: 0 }, half: { x: 0.5, y: 0.5, z: 0.5 }, mass: 1 }))
+    const r = rt.addRobot(buildBox({ center: { x: 0, y: 60, z: 0 }, half: { x: 0.5, y: 0.5, z: 0.5 }, mass: 1 }))
     const t = 0.5
     rt.run(seconds(rt, t))
-    const fell = 300 - r.basePose().p.y
+    const fell = 60 - r.basePose().p.y
     const expected = 0.5 * (9.81 / L) * t * t          // su
     expect(fell).toBeGreaterThan(expected * 0.98)
     expect(fell).toBeLessThan(expected * 1.02)
@@ -19,9 +19,9 @@ describe('rigid body physics', () => {
 
   it('1b. gravity is configurable (Moon, zero-g)', async () => {
     const { rt } = await makeWorld({ gravity: -1.62 })
-    const r = rt.addRobot(buildBox({ center: { x: 0, y: 300, z: 0 }, mass: 1 }))
+    const r = rt.addRobot(buildBox({ center: { x: 0, y: 60, z: 0 }, mass: 1 }))
     rt.run(seconds(rt, 0.5))
-    expect(300 - r.basePose().p.y).toBeCloseTo(0.5 * (1.62 / L) * 0.25, 0)
+    expect(60 - r.basePose().p.y).toBeCloseTo(0.5 * (1.62 / L) * 0.25, 0)
     rt.setGravity(0)
     const y = r.basePose().p.y, v = r.links.get('b').body.linvel().y
     rt.run(seconds(rt, 0.5))

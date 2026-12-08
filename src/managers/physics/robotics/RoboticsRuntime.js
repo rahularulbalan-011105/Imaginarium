@@ -38,9 +38,6 @@ export class RoboticsRuntime {
     // wall time is what reports slow-motion honestly (see DriveManager.simStats).
     this.stats = { stepsLastFrame: 0, stepMs: 0, stepMsAvg: 0, solveMsAvg: 0, physicsMsLastFrame: 0, simulatedLastFrame: 0, droppedTime: 0 }
     world.integrationParameters.numSolverIterations = this.config.solverIterations
-    // config.contactHz: contact stiffness (Rapier's default is 30 Hz). The app
-    // raises it for real-size robots — see ArticulatedSession (APP_CONTACT_HZ).
-    if (this.config.contactHz) { try { world.integrationParameters.contact_natural_frequency = this.config.contactHz } catch { /* older build */ } }
     this.setGravity(this.config.gravity)
     if (this.ground) this.setGroundMaterial(DEFAULT_GROUND_MATERIAL)
   }

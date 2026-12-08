@@ -60,8 +60,7 @@ describe('walkability', () => {
     const start = { ...r.basePose().p }
     r.setMode('gait'); r.setCommand({ forward: 1 })
     rt.run(seconds(rt, 8))
-    // Bipeds take small, careful steps by default (they balance on one foot each step).
-    expect(forwardProgress(r, start)).toBeGreaterThan(1)
+    expect(forwardProgress(r, start)).toBeGreaterThan(4)
     expect(r.bodyGroundContact).toBe(false)
   })
 })
