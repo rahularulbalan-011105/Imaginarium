@@ -12,16 +12,15 @@ export const LOGIN_URL = (() => {
 })()
 
 /**
- * Go to the Workshop Access login in this same tab. The project is saved first
- * (autosave flushed), and the login page is told to come back to this page
- * afterwards, where the project is waiting as it was.
+ * End of the trial: go to the sign-up page in this same tab. The project is saved
+ * first (autosave flushed). No `next`, so a new account lands on the dashboard.
  */
-export async function goToWorkshopLogin() {
+export async function goToWorkshopSignup() {
   try {
     const { storageManager } = await import('../managers/StorageManager.js')
     await Promise.race([storageManager.flush(), new Promise((r) => setTimeout(r, 1500))])
-  } catch { /* save failed or unavailable: still go to the login page */ }
-  window.location.assign(loginUrlReturningHere())
+  } catch { /* save failed or unavailable: still go to the sign-up page */ }
+  window.location.assign(new URL('/signup', LOGIN_URL).href)
 }
 
 /** The login URL with `next` = this editor page, so log-in / sign-up comes back here. */

@@ -13,6 +13,7 @@ import { useRigidStore } from '../stores/rigidStore.js'
 import { useJointStore } from '../stores/jointStore.js'
 import { useRobotStore } from '../stores/robotStore.js'
 import { storageManager } from '../managers/StorageManager.js'
+import { backToDashboard } from '../managers/CloudProjectManager.js'
 import { clear as clearHistory } from '../managers/history/editorDispatch.js'
 import { saveJSONToFile, readJSONFile } from '../utils/export.js'
 import { buildProjectSnapshot } from '../utils/helpers.js'
@@ -22,7 +23,7 @@ import { getTheme, toggleTheme } from '../theme/theme.js'
 import Icon from './ui/Icon.jsx'
 import TrixIcon from './ui/TrixIcon.jsx'
 import FieldMenu, { FIELD_NAMES } from './FieldMenu.jsx'
-import { useFieldStore, showField, senseFloorSensors } from '../managers/testField.js'
+import { useFieldStore, showField, senseFloorSensors, pickField } from '../managers/testField.js'
 import { useHistoryStore } from '../stores/historyStore.js'
 import { undo as historyUndo, redo as historyRedo } from '../managers/history/editorDispatch.js'
 
@@ -241,6 +242,7 @@ export default function Header() {
   }
   const handleNewProjectNow = () => {
     clearScene()
+    pickField(null)        // back to the plain green grid, not the last test track
     clearAttachments()
     // Everything else the old project owned, or it leaks into the new one
     // (dangling wires to deleted parts, the old sketch, bonds/joints/patches).
@@ -375,9 +377,8 @@ export default function Header() {
     <>
       <header data-tour="header" className="flex items-center gap-2 pl-4 pr-3 h-12 shrink-0 relative z-40"
         style={{ background: 'rgb(var(--g-900))', borderBottom: '1px solid rgb(var(--g-700))' }}>
-        {/* Logo = Home: opens the start screen (starter projects / empty / guided).
-            Nothing on screen changes unless you pick something; Esc closes it. */}
-        <button onClick={() => useOnboardingStore.getState().openWelcome()} title="Home" aria-label="Constructa home"
+        {/* Logo: saves and goes back to My robots (the dashboard on the landing site). */}
+        <button onClick={backToDashboard} title="My robots" aria-label="Back to My robots"
           className="brand-home mr-2">
           <img src={`${import.meta.env.BASE_URL}constructa-mark.png`} alt="" draggable={false} />
         </button>
@@ -582,7 +583,7 @@ function SimulateButton() {
         {preparing ? 'Starting…' : simActive ? 'Stop' : 'Simulate'}
       </button>
       {!simActive && (
-        <button className="ui-btn ui-btn-primary sim-more" onClick={() => setOpen(!open)} disabled={preparing}
+        <button data-tour="field-menu" className="ui-btn ui-btn-primary sim-more" onClick={() => setOpen(!open)} disabled={preparing}
           title="Choose a test field" aria-label="Choose a test field" aria-expanded={open}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" /></svg>
         </button>

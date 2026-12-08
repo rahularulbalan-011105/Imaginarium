@@ -27,7 +27,4 @@ export const ROBOT_TUTORIAL_STEPS = [
   { id: 'pick', targets: ['starter-projects'], clip: 'panel',
     title: 'Pick a robot', hint: 'Click a robot to open it',
     text: 'These are starter projects. Click any robot to open it.' },
-  { id: 'login', targets: [],
-    title: 'Save it to your workshop',
-    text: 'Your {robot} is open. Log in to Workshop Access to save your robots and pick up where you left off.' },
 ]

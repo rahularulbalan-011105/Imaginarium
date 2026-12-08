@@ -19,6 +19,14 @@ export const PRESETS = [
   { file: 'name-plate',      label: 'Name plate',        blurb: 'A 3D-printable sign with your name.' },
 ]
 
+// The robots a new visitor is offered: one is opened from the landing page, the
+// other four are what the trial shows in Starter projects (RobotTutorial).
+const TRIAL_FILES = ['robot-dog', 'mars-rover', 'humanoid', 'solarvision-rover', '2-wheel-chassis', 'k-1000']
+export const trialPresets = (openLabel) => TRIAL_FILES
+  .map((f) => PRESETS.find((p) => p.file === f))
+  .filter((p) => p && p.label !== openLabel)
+  .slice(0, 4)
+
 // Battle weapons, listed in Design > Library only (not on the start screen).
 export const WEAPON_PRESETS = [
   // Powered: motor or servo, Arduino and code.

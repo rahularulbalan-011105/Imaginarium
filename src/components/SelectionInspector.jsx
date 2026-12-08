@@ -101,7 +101,7 @@ function SelectionInspector() {
   // card is noise over the work (and it used to linger across sections).
   const more = useUiStore((s) => s.inspectorMore)
   const cardOpen = useUiStore((s) => s.cardOpen)
-  const otherSection = useUiStore((s) => s.panelOpen && locatePanel(s.activePanel).parent.id !== 'cad')
+  const otherSection = useUiStore((s) => s.panelOpen && !['cad', 'elec'].includes(locatePanel(s.activePanel).parent.id))
   const labels = useUiStore((s) => s.toolLabels)
   // Re-render when what this part is stuck to changes.
   useRigidStore((s) => s.bonds)

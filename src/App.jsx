@@ -12,13 +12,12 @@ import ConstructaLogo from './components/ConstructaLogo.jsx'
 import EmailCapture from './components/EmailCapture.jsx'
 import EmailGate from './components/EmailGate.jsx'
 import ProductTour from './components/onboarding/ProductTour.jsx'
-import GuidedCoach from './components/onboarding/GuidedCoach.jsx'
+import CoachGate from './components/onboarding/CoachGate.jsx'
 import RobotTutorial from './components/onboarding/RobotTutorial.jsx'
 import CloudSaveBar from './components/CloudSaveBar.jsx'
 import { initCloudSync } from './managers/CloudProjectManager.js'
 import { readMcpSetting } from './mcp/mcpFlag.js'
 import KeyboardShortcutsModal from './components/onboarding/KeyboardShortcutsModal.jsx'
-import BeginnerGuideModal from './components/onboarding/BeginnerGuideModal.jsx'
 import OverlayBridge from './components/OverlayBridge.jsx'
 import { useSceneStore } from './stores/sceneStore.js'
 import { useUiStore } from './stores/uiStore.js'
@@ -497,10 +496,9 @@ function AppEditor() {
       <EmailGate />
       <WelcomeOverlay />
       <ProductTour />
-      <GuidedCoach />
+      <CoachGate />
       <RobotTutorial />
       <KeyboardShortcutsModal />
-      <BeginnerGuideModal />
     </div>
   )
 }
