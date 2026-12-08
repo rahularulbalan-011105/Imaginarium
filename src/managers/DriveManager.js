@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { simulationManager } from './SimulationManager.js'
 import { physicsManager } from './physics/PhysicsManager.js'
+import { fieldWallBoxes } from './testField.js'
 import { DifferentialDrive, DEFAULT_DRIVE_RADIUS } from './robot/DifferentialDrive.js'
 import { isMecanum, groundRollerAxis, slipFactor, solveTwist, layoutCheck } from '../utils/mecanum.js'
 import { sideDriveRadius, wheelWorldRadius, driveRadiusFor } from '../utils/wheels.js'
@@ -23,7 +24,6 @@ import { frontFromView, inferForward } from './physics/robotics/forwardAxis.js'
 import { servoWiring, servoWiringIssues, engineIssue, makeIssue } from './physics/robotics/diagnosis.js'
 import { sideSpeedScale, rollingLoadNm, loadFactor, gearSpecs, ratioOf, hasGearbox, DEFAULT_WHEEL_RADIUS_M } from '../utils/gearMotor.js'
 import { reportIssue, clearIssues } from './simIssues.js'
-import { obstacleBoxesOf } from '../utils/fieldMesh.js'
 import { sceneManager } from './SceneManager.js'
 import { getCurrentQuality } from '../utils/devicePerformance.js'
 import { useRigidStore } from '../stores/rigidStore.js'
@@ -237,11 +237,11 @@ class DriveManager {
     const topLevel = []
     const standaloneObjects = []
     for (const obj of objects) {
-      if (obj.type === 'plane') continue
+      if (obj.type === 'plane' || obj.type === 'note') continue
       const mesh = this.objectMgr.getMesh(obj.id)
       if (!mesh || mesh.parent !== this.scene) continue
       // obj.loose = a pick-up part (gripper target): not part of the robot either
-      if (standaloneSet.has(obj.id) || obj.loose || obj.type === 'field') standaloneObjects.push(obj)   // a test field is the environment
+      if (standaloneSet.has(obj.id) || obj.loose) standaloneObjects.push(obj)
       else                            topLevel.push(obj)
     }
     if (topLevel.length === 0) return
@@ -253,7 +253,7 @@ class DriveManager {
     this._buried = []
     for (const obj of objects) {
       const m = this.objectMgr.getMesh(obj.id)
-      if (!m || standaloneSet.has(obj.id) || obj.loose || obj.type === 'field') continue
+      if (!m || standaloneSet.has(obj.id) || obj.loose) continue
       m.updateMatrixWorld(true)
       const bb = new THREE.Box3().setFromObject(m)
       if (!bb.isEmpty() && bb.max.y < BURIED_Y) {
@@ -308,6 +308,21 @@ class DriveManager {
       }
     }
 
+    // ── Wheeled robots on real physics ───────────────────────────────────────
+    // Motors spin their wheel joints and the wheels' grip on the ground moves
+    // the robot (no kinematic "slide the chassis"). Servos keep following their
+    // angles. Mecanum wheels need rollers the engine doesn't model yet, so a
+    // robot with them (or a user who chose 'kinematic') keeps the drive model below.
+    if (forcedPath === 'wheeled') {
+      const all = useSceneStore.getState().objects
+      const mecanum = all.some(o => isMecanum(o))
+      if (!mecanum && this._startArticulated(topLevel, standaloneObjects)) {
+        usePhysicsStore.getState().setSimMode('real')
+        return
+      }
+      if (this._articulatedFail) console.warn('[Drive] real-physics drive unavailable:', this._articulatedFail, '→ drive model')
+    }
+
     // Bonded (surface-welded) parts fall as ONE rigid body — a Rapier COMPOUND
     // body (a collider per part) so the weld tumbles and lands on a real face,
     // not as independent bodies (which let welded pieces dip below the floor).
@@ -333,6 +348,21 @@ class DriveManager {
       const zs = motorWorldPos.map(m => m.z)
       const xSpread = Math.max(...xs) - Math.min(...xs)
       const zSpread = Math.max(...zs) - Math.min(...zs)
+
+      // Preferred: the same frame the physics engine uses — wheels roll at right
+      // angles to their motor shafts, the distance sensor marks the front, and
+      // left/right are the robot's own sides. (The wheelbase-shape rule below
+      // put "forward" along the axles of a robot wider than it is long: a
+      // mecanum rover crabbed sideways with its sensor looking at nothing.)
+      const frame = this._wheelFrame(motors, motorWorldPos)
+      if (frame) {
+        this._leftIds = frame.leftIds
+        this._rightIds = frame.rightIds
+        pivotX = frame.pivotX; pivotZ = frame.pivotZ
+        this.wheelbase = frame.wheelbase
+        this._yawOffset = Math.atan2(frame.f.x, frame.f.z)   // heading (sin, cos) = forward
+        this._drive.wheelbase = this.wheelbase
+      } else {
 
       // Split left/right along the SHORTER axis (a vehicle's track is narrower
       // than its wheelbase), so "forward" runs along the LONGER axis — the way
@@ -370,27 +400,9 @@ class DriveManager {
         this.wheelbase  = Math.max(0.5, Math.sqrt(dx * dx + dz * dz))
         this._yawOffset = Math.atan2(-dz, dx)
 
-        // FRONT: a robot's distance sensors ("eyes": IR / ultrasonic) mark its
-        // front, as on a real one — so a line follower drives toward its line
-        // sensors. Without eyes the heading above stands (unchanged behaviour).
-        let fx = Math.sin(this._yawOffset), fz = Math.cos(this._yawOffset)
-        const eyes = this._eyePositions().map(e => (e.x - pivotX) * fx + (e.z - pivotZ) * fz)
-        const ahead = eyes.reduce((s, d) => s + d, 0)
-        if (eyes.length && ahead < -0.5) { this._yawOffset += Math.PI; fx = -fx; fz = -fz }
-        // LEFT / RIGHT by where each motor really is relative to that front
-        // (left = up × forward). The split above only grouped the motors into two
-        // sides; its "left" could be the robot's right, which mirrored every turn
-        // (ω = (vR − vL) / track must use the PHYSICAL right).
-        const lx = fz, lz = -fx
-        const side = (id) => { const m = motorWorldPos.find(p => p.id === id); return (m.x - pivotX) * lx + (m.z - pivotZ) * lz }
-        const all = [...new Set([...this._leftIds, ...this._rightIds])]
-        if (all.length >= 2 && all.every(id => Math.abs(side(id)) > 1e-3)) {
-          this._leftIds  = all.filter(id => side(id) > 0)
-          this._rightIds = all.filter(id => side(id) < 0)
-        }
-
         // Tell the motor model the real axle width
         this._drive.wheelbase = this.wheelbase
+      }
       }
     } else {
       this.wheelbase  = 3.0
@@ -578,13 +590,17 @@ class DriveManager {
       for (const obj of standaloneObjects) {
         const mesh = this.objectMgr.getMesh(obj.id)
         if (!mesh || obj.loose) continue        // loose parts are gripper targets, not walls
-        // one box per part — or per wall of a test field (utils/fieldMesh.js)
-        obstacleBoxesOf(mesh).forEach(({ center, half }, i) => {
-          const id = `obs_${obj.id}_${i}`
-          physicsManager.createStaticObstacle(id, center, half)
-          this._obstacleIds.push(id)
-        })
+        mesh.updateMatrixWorld(true)
+        const box  = new THREE.Box3().setFromObject(mesh)
+        const ctr2 = new THREE.Vector3(); box.getCenter(ctr2)
+        const half = new THREE.Vector3(); box.getSize(half).multiplyScalar(0.5)
+        physicsManager.createStaticObstacle(
+          'obs_' + obj.id, ctr2,
+          { x: Math.max(0.1, half.x), y: Math.max(0.1, half.y), z: Math.max(0.1, half.z) }
+        )
+        this._obstacleIds.push('obs_' + obj.id)
       }
+      this._addFieldWalls()
 
       this._useRapierFreefall = true
 
@@ -622,11 +638,15 @@ class DriveManager {
     // matrix and displace every mesh by (pivotX, 0, pivotZ).
     this.rootGroup.updateMatrixWorld(true)
 
+    // Every part's pose before the run: Stop puts the robot back where it was
+    // designed (like the articulated and free-fall paths), not where it drove to.
+    this._startPoses = new Map()
     for (const obj of topLevel) {
       const mesh = this.objectMgr.getMesh(obj.id)
       if (!mesh || mesh.parent !== this.scene) continue
       mesh.updateMatrixWorld(true)
       const wm = mesh.matrixWorld.clone()
+      this._startPoses.set(obj.id, wm.clone())
       mesh.removeFromParent()
       this.rootGroup.add(mesh)
       const localMat = new THREE.Matrix4()
@@ -787,11 +807,8 @@ class DriveManager {
       z: Math.max(0.3, robotSize.z * 0.5),
     }
 
-    // The drive body floats a little off the floor (its box spans y = 0.3 … 0.3 + height),
-    // so walls and parts block it but flat things lying on the floor (a test-field mat) do not.
-    this._robotHalf = robotHalf
     if (physicsManager.ready) {
-      physicsManager.createRobotBody(DRIVE_BODY_ID, { x: pivotX, y: robotHalf.y + 0.3, z: pivotZ }, robotHalf)
+      physicsManager.createRobotBody(DRIVE_BODY_ID, { x: pivotX, y: 0, z: pivotZ }, robotHalf)
     }
     // If Rapier isn't ready yet, the first few step() calls fall back to
     // direct kinematic integration — the body is created lazily in step().
@@ -801,16 +818,28 @@ class DriveManager {
       for (const obj of standaloneObjects) {
         const mesh = this.objectMgr.getMesh(obj.id)
         if (!mesh || obj.loose) continue        // loose parts are gripper targets, not walls
-        // one box per part — or per wall of a test field (utils/fieldMesh.js)
-        obstacleBoxesOf(mesh).forEach(({ center, half }, i) => {
-          const id = `obs_${obj.id}_${i}`
-          physicsManager.createStaticObstacle(id, center, half)
-          this._obstacleIds.push(id)
-        })
+        mesh.updateMatrixWorld(true)
+        const box    = new THREE.Box3().setFromObject(mesh)
+        const center = new THREE.Vector3(); box.getCenter(center)
+        const half   = new THREE.Vector3(); box.getSize(half).multiplyScalar(0.5)
+        physicsManager.createStaticObstacle(
+          'obs_' + obj.id, center,
+          { x: Math.max(0.1, half.x), y: Math.max(0.1, half.y), z: Math.max(0.1, half.z) },
+        )
+        this._obstacleIds.push('obs_' + obj.id)
       }
+      this._addFieldWalls()
     })
 
     this._lastTime = null
+  }
+
+  /** The test field's walls stop the robot too. */
+  _addFieldWalls() {
+    for (const { id, center, half } of fieldWallBoxes()) {
+      physicsManager.createStaticObstacle(id, center, half)
+      this._obstacleIds.push(id)
+    }
   }
 
   /**
@@ -898,6 +927,55 @@ class DriveManager {
     return toOffset(ax * sign, az * sign)
   }
 
+  /**
+   * The drive frame of a wheeled robot, chosen like the physics engine does
+   * (forwardAxis.js / ArticulatedRobot._motorForwardSigns): a wheel rolls at
+   * right angles to its motor shaft, so the shafts give the side axis; the
+   * distance sensor picks the front (else the author's Forward axis, else the
+   * camera). Left = the robot's own left (up × forward), so a faster right
+   * side turns it left, as on the real robot.
+   * @returns {{ f:{x,z}, leftIds, rightIds, pivotX, pivotZ, wheelbase } | null}
+   *          null when the shafts give no clue (then the wheelbase-shape rule).
+   */
+  _wheelFrame(motors, motorWorldPos) {
+    const q = new THREE.Quaternion(), axles = []
+    for (const o of motors) {
+      const m = this.objectMgr.getMesh(o.id)
+      if (!m) return null
+      m.updateMatrixWorld(true); m.getWorldQuaternion(q)
+      const n = m.userData?.rotorAxis ?? 'y'
+      const a = new THREE.Vector3(n === 'x' ? 1 : 0, n === 'y' ? 1 : 0, n === 'z' ? 1 : 0).applyQuaternion(q)
+      if (Math.hypot(a.x, a.z) < 0.7) return null           // a vertical shaft can't drive a wheel along the ground
+      axles.push({ type: 'revolute', axis: { x: a.x, y: a.y, z: a.z } })
+    }
+    const cx = motorWorldPos.reduce((s, m) => s + m.x, 0) / motorWorldPos.length
+    const cz = motorWorldPos.reduce((s, m) => s + m.z, 0) / motorWorldPos.length
+    let f = inferForward(axles, { x: cx, z: cz }, this._eyePositions(), this._viewDir())
+    if (!f) return null
+    // The author's Forward axis wins when the wheels can roll that way.
+    const cfgObj = useSceneStore.getState().objects.find(o => o.physics?.robot?.forward)
+    if (cfgObj) {
+      const v = resolveRobotConfig(cfgObj).forwardVector
+      const d = v.x * f.x + v.z * f.z
+      if (Math.abs(d) > 0.7) f = { x: f.x * Math.sign(d), y: 0, z: f.z * Math.sign(d) }
+    }
+    const lx = f.z, lz = -f.x                                 // up × forward = the robot's left
+    const side = (m) => (m.x - cx) * lx + (m.z - cz) * lz
+    const leftIds = motorWorldPos.filter(m => side(m) > 1e-3).map(m => m.id)
+    const rightIds = motorWorldPos.filter(m => side(m) < -1e-3).map(m => m.id)
+    if (!leftIds.length || !rightIds.length) return null
+    const cen = (ids) => {
+      const ps = motorWorldPos.filter(m => ids.includes(m.id))
+      return { x: ps.reduce((s, m) => s + m.x, 0) / ps.length, z: ps.reduce((s, m) => s + m.z, 0) / ps.length }
+    }
+    const L = cen(leftIds), R = cen(rightIds)
+    return {
+      f, leftIds, rightIds,
+      pivotX: (L.x + R.x) / 2, pivotZ: (L.z + R.z) / 2,
+      wheelbase: Math.max(0.5, Math.abs((L.x - R.x) * lx + (L.z - R.z) * lz)),
+    }
+  }
+
   /** World XZ positions of the robot's distance sensors ("eyes"). */
   _eyePositions() {
     const standalone = new Set(useSceneStore.getState().standaloneIds)
@@ -959,7 +1037,7 @@ class DriveManager {
     if (!ok) { this._articulatedFail = session.failReason || 'unknown reason'; return false }
     this._articulated = session
     this._lastTime = null
-    ps.setIsLeggedRobot(true)
+    ps.setIsLeggedRobot(session.walks && (session.robot?.legs?.length ?? 0) > 0)   // the walk D-pad is for legs only
     return true
   }
 
@@ -967,8 +1045,6 @@ class DriveManager {
   get articulated() { return this._articulated ?? null }
 
   exit(updateObject) {
-    this._simClock = 0
-    simulationManager.simTimeMs = null        // sketches go back to the wall clock
     // Un-flag buried parts first (every exit path below returns early somewhere).
     for (const m of this._buried ?? []) delete m.userData.simBuried
     this._buried = []
@@ -1036,7 +1112,8 @@ class DriveManager {
       const p = new THREE.Vector3()
       const q = new THREE.Quaternion()
       const s = new THREE.Vector3()
-      mesh.matrixWorld.decompose(p, q, s)
+      const start = id ? this._startPoses?.get(id) : null
+      ;(start ?? mesh.matrixWorld).decompose(p, q, s)
       this.rootGroup.remove(mesh)
       this.scene.add(mesh)
       mesh.position.copy(p); mesh.quaternion.copy(q); mesh.scale.copy(s)
@@ -1050,6 +1127,7 @@ class DriveManager {
     }
     this.scene.remove(this.rootGroup)
     this.rootGroup  = null
+    this._startPoses = null
     this._leftIds   = []
     this._rightIds  = []
     this._lastTime  = null
@@ -1207,14 +1285,6 @@ class DriveManager {
   // Real-time honesty: per ~1 s window, simulated seconds ÷ wall seconds. Below 1
   // the simulation is running in slow motion because this computer can't keep up
   // (both paths cap per-frame catch-up instead of spiralling). DrivePanel warns.
-  // The simulation clock the sketch's delay()/millis() run on (sketchSandbox):
-  // simulated seconds, not wall seconds — so on a computer that can't keep up,
-  // a timed move (a 1.6 s turn) still turns the robot as far as it would in real life.
-  _tickClock(simulated) {
-    this._simClock = (this._simClock ?? 0) + (simulated > 0 ? simulated : 0)
-    simulationManager.simTimeMs = this._simClock * 1000
-  }
-
   _trackRealtime(wallDt, simulated) {
     const s = this.simStats
     if (!(wallDt > 0) || wallDt > 0.5) return          // first frame / tab was hidden
@@ -1232,7 +1302,7 @@ class DriveManager {
       // DrivePanel speeds (±8 su/s, ±1.8 rad/s) → normalised gait command.
       this._articulated.frame(dt, { forward: (lc?.speed || 0) / 8, turn: (lc?.turn || 0) / 1.8 })
       const st = this._articulated.runtime?.stats
-      if (st) { this.simStats.physicsMs = st.physicsMsLastFrame; this._trackRealtime(raw, st.simulatedLastFrame); this._tickClock(st.simulatedLastFrame) }
+      if (st) { this.simStats.physicsMs = st.physicsMsLastFrame; this._trackRealtime(raw, st.simulatedLastFrame) }
       return
     }
     if (!this.rootGroup && !this._useRapierFreefall) return
@@ -1243,7 +1313,6 @@ class DriveManager {
     this._lastTime = now
     if (dt === 0) return
     this._trackRealtime(raw, dt)
-    this._tickClock(dt)
 
     // AI behaviors (if any) write drive commands into simulationManager.motorSpeeds
     // BEFORE the wheeled path reads them, so an AI robot drives via the same channel.
@@ -1533,9 +1602,9 @@ class DriveManager {
     if (!body && physicsManager.ready) {
       body = physicsManager.createRobotBody(DRIVE_BODY_ID, {
         x: this.rootGroup.position.x,
-        y: (this._robotHalf?.y ?? 0.25) + 0.3,
+        y: 0,
         z: this.rootGroup.position.z,
-      }, this._robotHalf)
+      })
       // Sync body rotation to current rootGroup yaw
       if (body) {
         this._q.setFromEuler(new THREE.Euler(0, this.rootGroup.rotation.y, 0))
@@ -1560,11 +1629,8 @@ class DriveManager {
       // above so the kinematic body stays at a fixed Y for correct XZ collision.
       // Body moves the SAME way the wheels roll (positive PWM → drive forward).
       // + sideways (mecanum only; 0 otherwise): robot-left = (cos yaw, −sin yaw)
-      // Walls stop it: the move goes through the obstacle-aware kinematic driver
-      // (PhysicsManager.driveKinematic) — it slides along a wall it meets and
-      // won't spin its box into one.
-      const vx = pV * Math.sin(yaw) + vy * Math.cos(yaw), vz = pV * Math.cos(yaw) - vy * Math.sin(yaw)
-      physicsManager.driveKinematic(DRIVE_BODY_ID, vx * dt, vz * dt, pOmega * dt, dt)
+      body.setLinvel({ x: pV * Math.sin(yaw) + vy * Math.cos(yaw), y: 0, z: pV * Math.cos(yaw) - vy * Math.sin(yaw) }, true)
+      body.setAngvel({ x: 0, y: pOmega, z: 0 }, true)
 
       physicsManager.step(dt)
 
@@ -1610,7 +1676,12 @@ class DriveManager {
       const bb = g.boundingBox
       if (!bb || !isFinite(bb.min.y)) return
       let mnY = Infinity, mxY = -Infinity
-      for (let i = 0; i < 8; i++) {
+      // A part spinning on a motor shaft (a wheel): its box corners swing as it
+      // turns and poke ~40 % of the radius below the tyre at 45°, so the robot
+      // bounced up and down while driving. Use the spin-proof bound instead.
+      const sb = this._spinBound(o)
+      if (sb) { mnY = sb.min; mxY = sb.max }
+      else for (let i = 0; i < 8; i++) {
         v.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(o.matrixWorld)
         if (v.y < mnY) mnY = v.y
         if (v.y > mxY) mxY = v.y
@@ -1631,6 +1702,43 @@ class DriveManager {
       if (m.mnY < minY) minY = m.mnY
     }
     return isFinite(minY) ? minY : gMin   // all filtered → fall back to raw min
+  }
+
+  /**
+   * World-Y extent of a mesh that spins on a motor shaft, the same at every
+   * shaft angle: the shaft line ± the mesh's largest distance from it
+   * (measured once from its vertices, in the shaft's frame — which the spin
+   * doesn't change). Null when the mesh isn't on a spinning shaft.
+   */
+  _spinBound(o) {
+    let G = null
+    for (let n = o.parent; n && n !== this.rootGroup; n = n.parent) {
+      if (n.parent?.userData?.rotorGroup === n) { G = n; break }
+    }
+    if (!G) return null
+    const axisName = G.parent.userData.rotorAxis ?? 'y'
+    const k = new THREE.Vector3(axisName === 'x' ? 1 : 0, axisName === 'y' ? 1 : 0, axisName === 'z' ? 1 : 0)
+    let c = o.userData.__spinBound
+    if (!c || c.g !== G || c.geo !== o.geometry || c.m !== o.matrix.elements.join()) {
+      const pos = o.geometry.attributes?.position
+      if (!pos) return null
+      const M = new THREE.Matrix4().copy(G.matrixWorld).invert().multiply(o.matrixWorld)   // mesh → shaft frame
+      const p = new THREE.Vector3()
+      let tMin = Infinity, tMax = -Infinity, rMax = 0
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(M)
+        const t = p.dot(k)
+        tMin = Math.min(tMin, t); tMax = Math.max(tMax, t)
+        rMax = Math.max(rMax, Math.sqrt(Math.max(0, p.lengthSq() - t * t)))
+      }
+      c = o.userData.__spinBound = { g: G, geo: o.geometry, m: o.matrix.elements.join(), tMin, tMax, rMax }
+    }
+    const a = G.localToWorld(k.clone().multiplyScalar(c.tMin))
+    const b = G.localToWorld(k.clone().multiplyScalar(c.tMax))
+    const ky = k.clone().transformDirection(G.matrixWorld).y      // shaft direction in the world (spin-invariant)
+    const s = G.getWorldScale(new THREE.Vector3()).x
+    const reach = c.rMax * s * Math.sqrt(Math.max(0, 1 - ky * ky))
+    return { min: Math.min(a.y, b.y) - reach, max: Math.max(a.y, b.y) + reach }
   }
 
   // DEBUG: dump every visible mesh in the drive group sorted by world lowest-Y,

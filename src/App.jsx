@@ -1,9 +1,9 @@
+import { useToolsStore } from './stores/toolsStore.js'
 import { useEffect, useRef, useState, useCallback } from 'react'
 
 import Header from './components/Header.jsx'
 import Viewport from './components/Viewport.jsx'
 import StatusBar from './components/StatusBar.jsx'
-import { isBooleanCandidate } from './components/BooleanPanel.jsx'
 import NavRail from './components/shell/NavRail.jsx'
 import ContextPanel from './components/shell/ContextPanel.jsx'
 import CenterWorkspace from './components/shell/CenterWorkspace.jsx'
@@ -12,11 +12,12 @@ import ConstructaLogo from './components/ConstructaLogo.jsx'
 import EmailCapture from './components/EmailCapture.jsx'
 import EmailGate from './components/EmailGate.jsx'
 import ProductTour from './components/onboarding/ProductTour.jsx'
-import GuidedCoach from './components/onboarding/GuidedCoach.jsx'
+import CoachGate from './components/onboarding/CoachGate.jsx'
+import RobotTutorial from './components/onboarding/RobotTutorial.jsx'
 import CloudSaveBar from './components/CloudSaveBar.jsx'
 import { initCloudSync } from './managers/CloudProjectManager.js'
+import { readMcpSetting } from './mcp/mcpFlag.js'
 import KeyboardShortcutsModal from './components/onboarding/KeyboardShortcutsModal.jsx'
-import BeginnerGuideModal from './components/onboarding/BeginnerGuideModal.jsx'
 import OverlayBridge from './components/OverlayBridge.jsx'
 import { useSceneStore } from './stores/sceneStore.js'
 import { useUiStore } from './stores/uiStore.js'
@@ -34,6 +35,8 @@ import { useGameStore } from './stores/gameStore.js'
 import { useCombatStore } from './stores/combatStore.js'
 import { sceneManager } from './managers/SceneManager.js'
 import { objectManager } from './managers/ObjectManager.js'
+import { keepAboveFloor } from './managers/floor.js'
+import { carryBonded, bondRoot } from './managers/bondCarry.js'
 import { storageManager } from './managers/StorageManager.js'
 import { simulationManager } from './managers/SimulationManager.js'
 import { driveManager } from './managers/DriveManager.js'
@@ -42,10 +45,13 @@ import { wireManager } from './managers/WireManager.js'
 import { buildProjectSnapshot, snapRotationToAxes } from './utils/helpers.js'
 import { prefetchModels } from './utils/modelLoader.js'
 import { bootProgress } from './utils/bootProgress.js'
+import { clearPresetParam } from './utils/presets.js'
 import PerfOverlay from './components/PerfOverlay.jsx'
 import { trackEvent } from './utils/utmTracking.js'
 import { loadCSG } from './utils/csgLib.js'
+import * as edit from './managers/editActions.js'
 import { hasGearbox, gearSpeedFactor, ratioOf } from './utils/gearMotor.js'
+import DialogHost from './components/ui/dialog.jsx'
 
 const SHAPE_KEYS = { '1': 'cylinder', '2': 'cone', '3': 'box', '4': 'sphere', '5': 'tetrahedron', '6': 'pyramid', '7': 'pentpyramid', '8': 'octahedron', '9': 'dodecahedron', '0': 'rectprism' }
 const ELEC_TYPES = ['arduino', 'subo', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'servo_cr', 'motor_enc', 'gripper']
@@ -53,30 +59,51 @@ const ELEC_TYPES = ['arduino', 'subo', 'motor', 'motor_bo', 'motor_dc', 'led', '
 // Startup overlay. It does NOT gate the editor: the editor mounts underneath at
 // once and this fades out as soon as the viewport has drawn its first frame.
 // Models, physics, Blockly etc. load later, on demand.
+// Exception: a ?preset=<file> link (a robot card on the landing page). Then the
+// overlay also waits for that robot to be in the scene, so the editor never
+// shows an empty "Untitled Project" first.
 function BootOverlay({ onDone }) {
   const [st, setSt] = useState(() => bootProgress.get())
   const [leaving, setLeaving] = useState(false)
+  const preset = useUiStore((s) => s.presetBoot)
+  const models = useUiStore((s) => s.projectLoading)
   useEffect(() => bootProgress.subscribe(setSt), [])
   useEffect(() => {
-    if (!st.workspace) return
+    if (!st.workspace || preset) return
     setLeaving(true)
     const t = setTimeout(onDone, 260)
     return () => clearTimeout(t)
-  }, [st.workspace, onDone])
+  }, [st.workspace, preset, onDone])
   const row = (done, label) => (
     <div className="flex items-center gap-2" style={{ color: done ? '#fdba74' : 'rgba(229,231,235,0.55)', fontSize: 13 }}>
       <span style={{ width: 14, display: 'inline-block', textAlign: 'center' }}>{done ? '✓' : '•'}</span>{label}
     </div>
   )
+  const failed = preset?.state === 'error'
+  const btn = { padding: '7px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' }
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: '#0b0d12', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 22, opacity: leaving ? 0 : 1, transition: 'opacity 240ms ease', pointerEvents: leaving ? 'none' : 'auto' }}>
       <ConstructaLogo width={360} style={{ maxWidth: '72vw' }} />
-      <div style={{ display: 'grid', gap: 6, minWidth: 200 }}>
+      <div style={{ display: 'grid', gap: 6, minWidth: 200 }} data-testid="boot-overlay">
         <div style={{ color: '#e5e7eb', fontSize: 13, marginBottom: 2 }}>Loading Constructa</div>
         {row(st.core, 'Core')}
         {row(st.renderer, 'Renderer')}
         {row(st.workspace, 'Workspace')}
+        {preset && !failed && row(false, models ? `${preset.label}: parts ${models.done}/${models.total}` : preset.label)}
       </div>
+      {failed && (
+        <div role="alert" style={{ display: 'grid', gap: 12, justifyItems: 'center', maxWidth: 360, textAlign: 'center' }}>
+          <div style={{ color: '#fca5a5', fontSize: 13 }}>
+            Couldn’t open “{preset.label}”. Check your connection and try again.
+            {preset.message ? <div style={{ color: 'rgba(229,231,235,0.45)', fontSize: 11, marginTop: 4 }}>{preset.message}</div> : null}
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button style={{ ...btn, background: '#f97316', color: '#fff', border: 'none' }} onClick={() => window.location.reload()}>Try again</button>
+            <button style={{ ...btn, background: 'transparent', color: '#e5e7eb', border: '1px solid rgba(229,231,235,0.3)' }}
+              onClick={() => { clearPresetParam(); useUiStore.getState().setPresetBoot(null) }}>Open the editor</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -86,7 +113,7 @@ function ResizeHandle({ onMouseDown }) {
   return (
     <div
       role="separator" aria-orientation="vertical" aria-label="Resize panel"
-      className="shrink-0 w-1.5 my-6 rounded-full cursor-col-resize transition-colors hover:bg-indigo-500/40 active:bg-indigo-500/60"
+      className="relative z-10 shrink-0 w-1 -mr-1 cursor-col-resize transition-colors hover:bg-indigo-500/40 active:bg-indigo-500/60"
       onMouseDown={onMouseDown}
     />
   )
@@ -106,6 +133,7 @@ function AppEditor() {
   const activePanel = useUiStore((s) => s.activePanel)
   const setActivePanel = useUiStore((s) => s.setActivePanel)
   const panelOpen = useUiStore((s) => s.panelOpen)
+  const codeOpen = useUiStore((s) => s.activePanel === 'code' || s.activePanel === 'blocks')
   const simActive = useUiStore((s) => s.simActive)
   const snapTranslate = useUiStore((s) => s.snapTranslate)
   const snapRotateDeg = useUiStore((s) => s.snapRotateDeg)
@@ -142,27 +170,11 @@ function AppEditor() {
   const addWireConnection    = useElectronicsStore((s) => s.addWireConnection)
   const removeWireConnection = useElectronicsStore((s) => s.removeWireConnection)
 
-  // Boolean panel now supports both geometry + electronics pairs. Selected as a
-  // primitive so the whole editor does NOT re-render on every transform tick
-  // (subscribing to `objects` here re-rendered every panel on each drag move).
-  const bothBoolean = useSceneStore((s) => {
-    if (!s.secondaryId) return false
-    const a = s.objects.find(o => o.id === s.selectedId), b = s.objects.find(o => o.id === s.secondaryId)
-    return isBooleanCandidate(a) && isBooleanCandidate(b)
-  })
 
-  // When a second object is selected, jump to the Boolean tab automatically —
-  // but keep all other tabs (Joints, Props, …) reachable so two-object actions
-  // aren't limited to booleans. When the pair is broken, leave the Boolean tab.
-  const prevBothBoolean = useRef(false)
-  useEffect(() => {
-    if (bothBoolean && !prevBothBoolean.current) {
-      setActivePanel('boolean')
-    } else if (!bothBoolean && prevBothBoolean.current && activePanel === 'boolean') {
-      setActivePanel('properties')
-    }
-    prevBothBoolean.current = bothBoolean
-  }, [bothBoolean, activePanel, setActivePanel])
+  // Selecting a second shape doesn't yank the panel to Combine — the bottom
+  // toast in the 3D view offers a "Group" button instead. Combine stays open when
+  // the selection changes: it handles any selection (and shows Ungroup right
+  // after a Group), so it no longer bounces back to the Library.
 
   // ── Motor + LED animation, and differential drive physics ────────────────
   const simActiveRef = useRef(false)
@@ -286,7 +298,7 @@ function AppEditor() {
   // Wiring panel is open, or just the selected board's pins otherwise. Keeps the GLB
   // boards clean (no floating helper spheres/labels) until the user is actually wiring.
   useEffect(() => {
-    if (activePanel === 'wiring') wireManager.setReveal({ all: true })
+    if (activePanel === 'workbench') wireManager.setReveal({ all: true })
     else if (selectedId)         wireManager.setReveal({ components: [selectedId] })
     else                         wireManager.setReveal({ components: [] })
   }, [activePanel, selectedId])
@@ -315,6 +327,13 @@ function AppEditor() {
   // auto-saving. No-op otherwise (standalone editor behaves exactly as before).
   useEffect(() => { initCloudSync() }, [])
 
+  // Claude (MCP) bridge — opt-in per browser with ?mcp (src/mcp/mcpFlag.js). The
+  // bridge and its tools are a lazy chunk; nothing loads unless it is switched on.
+  useEffect(() => {
+    const { enabled, port } = readMcpSetting()
+    if (enabled) import('./mcp/mcpBridge.js').then((m) => m.startMcpBridge(port))
+  }, [])
+
   // First the "Start Session" banner is shown (StartSessionBanner). When the user
   // starts it, the banner is removed and it launches the puppy mission itself —
   // so there's no auto-launch here anymore.
@@ -335,46 +354,6 @@ function AppEditor() {
 
   // Keyboard shortcuts
   useEffect(() => {
-    // Tinkercad-style smart duplicate: the FIRST Ctrl+D offsets a copy; once you
-    // move/rotate/scale that copy, each subsequent Ctrl+D repeats the same delta,
-    // building a linear or radial array from a single demonstrated step.
-    const smartDuplicate = () => {
-      const st  = useSceneStore.getState()
-      const src = st.objects.find(o => o.id === st.selectedId)
-      if (!src) return
-      const chain = dupChain.current
-      if (chain && chain.newId === src.id) {
-        const p = chain.prev
-        const dPos = { x: src.position.x - p.position.x, y: src.position.y - p.position.y, z: src.position.z - p.position.z }
-        const dRot = { x: src.rotation.x - p.rotation.x, y: src.rotation.y - p.rotation.y, z: src.rotation.z - p.rotation.z }
-        const dScl = { x: src.scale.x / (p.scale.x || 1), y: src.scale.y / (p.scale.y || 1), z: src.scale.z / (p.scale.z || 1) }
-        const moved = Math.abs(dPos.x) + Math.abs(dPos.y) + Math.abs(dPos.z) +
-                      Math.abs(dRot.x) + Math.abs(dRot.y) + Math.abs(dRot.z) +
-                      Math.abs(dScl.x - 1) + Math.abs(dScl.y - 1) + Math.abs(dScl.z - 1) > 1e-6
-        if (moved) {
-          const clone = {
-            ...JSON.parse(JSON.stringify(src)),
-            id: crypto.randomUUID(),
-            name: src.name.replace(/_copy.*$/, '') + '_copy',
-            position: { x: src.position.x + dPos.x, y: src.position.y + dPos.y, z: src.position.z + dPos.z },
-            rotation: { x: src.rotation.x + dRot.x, y: src.rotation.y + dRot.y, z: src.rotation.z + dRot.z },
-            scale:    { x: src.scale.x * dScl.x,    y: src.scale.y * dScl.y,    z: src.scale.z * dScl.z },
-            metadata: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-          }
-          insertObject(clone)
-          dupChain.current = { newId: clone.id, prev: { position: { ...src.position }, rotation: { ...src.rotation }, scale: { ...src.scale } } }
-          snapshot()
-          return
-        }
-      }
-      // First duplicate (or chain broken): plain offset copy, then start a new chain.
-      const dupe = duplicateObject(src.id)
-      if (dupe) {
-        dupChain.current = { newId: dupe.id, prev: { position: { ...src.position }, rotation: { ...src.rotation }, scale: { ...src.scale } } }
-        snapshot()
-      }
-    }
-
     const handleKeyDown = (e) => {
       const tag = e.target.tagName.toLowerCase()
       const isTyping = tag === 'input' || tag === 'textarea'
@@ -389,42 +368,17 @@ function AppEditor() {
       if (!ownUndo && (e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); return }
       if (!ownUndo && (e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); redo(); return }
 
-      // Ctrl+C — copy selected (non-electronics only)
-      if ((e.ctrlKey || e.metaKey) && e.key === 'c') {
-        const obj = useSceneStore.getState().objects.find(o => o.id === selectedId)
-        if (obj && !ELEC_TYPES.includes(obj.type)) {
-          clipboard.current = JSON.parse(JSON.stringify(obj))
-        }
-        return
-      }
-      // Ctrl+V — paste clipboard
-      if ((e.ctrlKey || e.metaKey) && e.key === 'v') {
-        if (clipboard.current) {
-          const src = clipboard.current
-          const pasted = {
-            ...JSON.parse(JSON.stringify(src)),
-            id: crypto.randomUUID(),
-            name: src.name + '_copy',
-            position: { x: src.position.x + 2, y: src.position.y, z: src.position.z + 2 },
-            metadata: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-          }
-          insertObject(pasted)
-          snapshot()
-        }
-        return
-      }
-
-      // Ctrl+G — group selected pair (CSG combine, holes subtract); Ctrl+Shift+G — ungroup
+      // Copy / paste / group — the same actions as the edit toolbar
+      // (managers/editActions.js), so a button and its shortcut never differ.
+      if (!isTyping && (e.ctrlKey || e.metaKey) && e.key === 'c') { edit.copySelection(); return }
+      if (!isTyping && (e.ctrlKey || e.metaKey) && e.key === 'v') { edit.paste(); return }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'g' || e.key === 'G')) {
         e.preventDefault()
-        const st = useSceneStore.getState()
-        // CSG engine loads on demand (normally already preloaded at idle).
-        loadCSG().then(() => {
-          if (e.shiftKey) { if (st.ungroupSelected()) snapshot() }
-          else            { if (st.groupSelected())   snapshot() }
-        })
+        if (!e.shiftKey) edit.groupSelection()
         return
       }
+      if (!isTyping && (e.ctrlKey || e.metaKey) && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); edit.toggleLockSelection(); return }
+      if (!isTyping && (e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'h' || e.key === 'H')) { e.preventDefault(); edit.hideSelection(); return }
 
       if (isTyping) return
       if (SHAPE_KEYS[e.key]) { addObject(SHAPE_KEYS[e.key]); snapshot(); return }
@@ -438,19 +392,24 @@ function AppEditor() {
             surfState.selectedIds.forEach(id => surfState.removePatch(id))
             snapshot()
           } else {
-            deleteSelected(); snapshot()
+            edit.deleteSelection()
           }
           break
         }
         case 'd': case 'D':
-          if (e.ctrlKey || e.metaKey) { e.preventDefault(); smartDuplicate(); }
+          if (e.ctrlKey || e.metaKey) { e.preventDefault(); edit.duplicateSelection() }
           break
         case 'ArrowUp': case 'ArrowDown': case 'ArrowLeft': case 'ArrowRight': {
           // Nudge the selected object by the snap step (or 1 unit). Shift = vertical (Y).
           // Skipped during simulation so arrows still drive legged robots.
           if (useUiStore.getState().simActive || !selectedId) break
           const st = useSceneStore.getState()
-          const sel = st.objects.find(o => o.id === selectedId)
+          // A stuck part moves its whole assembly (like dragging it): nudge the
+          // bottom of the stack, and everything on it follows.
+          const root = bondRoot(selectedId)
+          const onShaft = (id) => !!useElectronicsStore.getState().attachments[id]
+          const moveId = root !== selectedId && !onShaft(root) && !st.objects.find(o => o.id === root)?.locked ? root : selectedId
+          const sel = st.objects.find(o => o.id === moveId)
           if (!sel) break
           e.preventDefault()
           const step = (useUiStore.getState().snapTranslate || 1)
@@ -462,19 +421,26 @@ function AppEditor() {
             if (e.key === 'ArrowUp')    p.z -= step
             if (e.key === 'ArrowDown')  p.z += step
           }
-          st.updateObject(selectedId, { position: p })
-          const mesh = objectManager.getMesh(selectedId)
-          if (mesh) mesh.position.set(p.x, p.y, p.z)
+          st.updateObject(moveId, { position: p })
+          const mesh = objectManager.getMesh(moveId)
+          if (mesh) { mesh.position.set(p.x, p.y, p.z); mesh.updateMatrixWorld(true) }
+          carryBonded(moveId)
+          keepAboveFloor(moveId)   // Shift+Down stops at the grid
           snapshot()
           break
         }
         case 'g': case 'G': toggleGrid(); break
         case 'a': case 'A': toggleAxes(); break
         case 'f': case 'F':
-          if (selectedId) sceneManager.fitToView(selectedId); else sceneManager.resetCamera(); break
+          if (selectedId) sceneManager.fitToView(selectedId); else sceneManager.fitAll(); break
         case 'Escape':
           if (wireManager.isDragging) { wireManager.onKeyDown(e) }
-          else useSceneStore.getState().clearSelection()
+          else {
+            useToolsStore.getState().clearPickMode()
+            const ui = useUiStore.getState()
+            if (ui.surfaceToolActive || ui.sliceToolActive) { ui.setSurfaceTool(false); ui.setSliceTool(false) }
+            else useSceneStore.getState().clearSelection()
+          }
           break
         case 's': case 'S':
           if (e.shiftKey && selectedId) {
@@ -488,12 +454,13 @@ function AppEditor() {
             }
           }
           break
+        case 'q': case 'Q': setTransformMode('translate'); break
         case 'w': case 'W': setTransformMode('translate'); break
         case 'e': case 'E': setTransformMode('rotate'); break
         case 'r': case 'R': {
           // Block scale mode for electronics
           const selObj = useSceneStore.getState().objects.find(o => o.id === selectedId)
-          if (!selObj || !ELEC_TYPES.includes(selObj.type)) setTransformMode('scale')
+          if (!selObj || !ELEC_TYPES.includes(selObj.type)) setTransformMode('handles')
           break
         }
       }
@@ -521,8 +488,9 @@ function AppEditor() {
         </div>
 
         {/* Right: context panel (level 2/3) beside the permanent nav rail (level 1). */}
-        {panelOpen && <ResizeHandle onMouseDown={startRightResize} />}
-        {panelOpen && <ContextPanel width={rightWidth} />}
+        {/* Code has no side panel: its switches sit on top of the editor. */}
+        {panelOpen && !codeOpen && <ResizeHandle onMouseDown={startRightResize} />}
+        {panelOpen && !codeOpen && <ContextPanel width={rightWidth} />}
         <NavRail />
       </div>
       <StatusBar />
@@ -531,14 +499,15 @@ function AppEditor() {
       {/* Mirrors onboarding flags into the overlay coordinator so the View Cube
           yields to the welcome card / tour / coach / reference modals. */}
       <OverlayBridge />
+      <DialogHost />
       <CloudSaveBar />
       <EmailCapture />
       <EmailGate />
       <WelcomeOverlay />
       <ProductTour />
-      <GuidedCoach />
+      <CoachGate />
+      <RobotTutorial />
       <KeyboardShortcutsModal />
-      <BeginnerGuideModal />
     </div>
   )
 }
@@ -552,7 +521,7 @@ const bondsCache = { obj: null, arr: [] }
 // Built-in models to warm at idle after boot. On Data-Saver / slow links only
 // the small, most-used parts are prefetched; everything else loads on use.
 const PREFETCH_SMALL = ['servo', 'motor_bo', 'motor_dc', 'led', 'buzzer', 'ultrasonic']
-const PREFETCH_REST  = ['arduino', 'subo', 'ir_sensor', 'ldr_sensor', 'oled', 'gas_sensor', 'dht11', 'free_wheels', 'l298n', 'stepper', 'uln2003', 'pca9685']
+const PREFETCH_REST  = ['arduino', 'subo', 'ir_sensor', 'ldr_sensor', 'oled', 'gas_sensor', 'dht11', 'free_wheels', 'l298n', 'stepper', 'uln2003', 'pca9685', 'tft28']
 function prefetchAfterBoot() {
   const c = typeof navigator !== 'undefined' ? navigator.connection : null
   const constrained = !!(c && (c.saveData || /2g|3g/.test(c.effectiveType || '')))

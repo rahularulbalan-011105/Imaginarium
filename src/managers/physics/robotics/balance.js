@@ -8,19 +8,21 @@
 // COM: shifting all stance targets toward the COM's offset from the support
 // centroid moves the body back over its feet.
 import * as THREE from 'three'
+import { legScale } from './gait.js'
 
 export const DEFAULT_BALANCE = {
   enabled:  true,
   kpAttitude: 0.9,   // fraction of measured tilt corrected per step
   kdAttitude: 0.08,  // s — rate damping
   kCom:       0.5,   // fraction of COM offset shifted
-  maxCorrection: 1.5, // su per foot
+  maxCorrection: null, // su per foot (null → 1.5 at the reference leg, scaled with leg length)
   maxTilt:   0.6,    // rad — beyond this we don't try (fallen)
 }
 
 export class BalanceController {
   constructor(params = {}) {
     this.params = { ...DEFAULT_BALANCE, ...params }
+    this.params.maxCorrection ??= 1.5 * legScale(this.params.legLength)
     this._r = new THREE.Vector3()
     this._c = new THREE.Vector3()
     this._o = new THREE.Vector3()

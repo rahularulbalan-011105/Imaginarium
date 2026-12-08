@@ -4,7 +4,7 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { objectManager } from '../managers/ObjectManager.js'
 import { useHistory } from '../hooks/useHistory.js'
 import { useOverlay } from './ui/overlay.js'
-import Icon from './ui/Icon.jsx'
+import Icon from './ui/IconClassic.jsx'
 import { wireStyle, friendlyPin, ROLE_COLORS, SIGNAL_COLORS } from '../utils/wiring.js'
 
 /**

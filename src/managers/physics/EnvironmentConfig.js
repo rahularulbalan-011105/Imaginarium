@@ -1,7 +1,7 @@
 // Physics environment presets.
 // gravity: m/s² (negative Y), airDensity: kg/m³, rollingFriction: dimensionless
 
-export const SCENE_TO_M = 0.05  // 1 scene unit = 0.05 m (5 cm)
+export const SCENE_TO_M = 0.01  // 1 scene unit = 1 cm: parts are drawn at their real size
 
 export const ENVIRONMENTS = {
   earth: {
