@@ -1,30 +1,20 @@
 import * as THREE from 'three'
 import { csgLib } from './csgLib.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { objectManager } from '../managers/ObjectManager.js'
-import { extractGeometry } from './csg.js'
-import { cleanSolid, measureSolid, isSolidCut, cutError, nudgeMatrix, CUT_ATTEMPTS } from './solidCheck.js'
-import { crossesItself } from './slicePath.js'
 
 // ── Slice tool ───────────────────────────────────────────────────────────────
-// "Knife through view": the user draws a screen-space line (straight and/or
-// curved segments) across a shape.
+// "Knife through view": the user draws a screen-space polyline across a shape.
 // We project it onto a plane facing the camera (through the shape's centre),
 // close it into a one-sided region, extrude that region along the camera's view
 // direction into a cutting SOLID that passes through the whole shape, then use
 // CSG to produce the two pieces:
 //   pieceA = shape ∩ cutter      (the side the region covers)
 //   pieceB = shape − cutter      (the other side)
-// Both pieces must come out SOLID: the CSG engine can drop faces when the cut
-// runs through corners or sliver triangles, so every result is checked and, if
-// it has a hole, cut again with an invisibly small nudge (utils/solidCheck.js).
 
 let _evaluator = null   // created on first use (the CSG engine loads on demand)
 function evaluatorOf(L) {
-  if (!_evaluator) {
-    _evaluator = new L.Evaluator()
-    _evaluator.useGroups = false                       // geometry only
-    _evaluator.attributes = ['position', 'normal']     // pieces are plain colour — no UVs
-  }
+  if (!_evaluator) { _evaluator = new L.Evaluator(); _evaluator.useGroups = false }   // geometry only
   return _evaluator
 }
 
@@ -32,15 +22,21 @@ function evaluatorOf(L) {
 function worldGeometry(object3d) {
   if (!object3d) return null
   if (object3d.isMesh && object3d.geometry) {
+    const g = object3d.geometry.clone()
     object3d.updateMatrixWorld(true)
-    return cleanSolid(object3d.geometry, object3d.matrixWorld)
+    g.applyMatrix4(object3d.matrixWorld)
+    return g
   }
   const geos = []
   object3d.updateMatrixWorld(true)
   object3d.traverse(c => {
     if (!c.isMesh || !c.geometry) return
     c.updateMatrixWorld(true)
-    geos.push(cleanSolid(c.geometry, c.matrixWorld))
+    const g = c.geometry.clone(); g.applyMatrix4(c.matrixWorld)
+    const out = new THREE.BufferGeometry()
+    if (g.attributes.position) out.setAttribute('position', g.attributes.position)
+    if (g.attributes.normal)   out.setAttribute('normal', g.attributes.normal)
+    geos.push(out)
   })
   if (!geos.length) return null
   return geos.length === 1 ? geos[0] : mergeGeometries(geos, false)
@@ -101,17 +97,15 @@ function perimeterCorners(from, to, L) {
 }
 
 /**
- * Slice `objectId` along the screen-space polyline (array of {x,y} client px;
- * curves arrive already sampled — utils/slicePath.js).
- * Returns { pieceA, pieceB } (each { geometryJSON, color, position }),
- * { error: 'crosses' } for a self-crossing line, or null.
+ * Slice `objectId` along the screen-space polyline (array of {x,y} client px).
+ * Returns { pieceA, pieceB } (each { geometryJSON, color, position }) or null.
  */
 export function sliceByScreenPolyline(objectId, screenPts, camera, rect) {
   const CSG = csgLib(), { Brush, INTERSECTION, SUBTRACTION } = CSG, evaluator = evaluatorOf(CSG)
   const mesh = objectManager.getMesh(objectId)
   if (!mesh || !camera || !rect || screenPts.length < 2) return null
 
-  const baseGeo = extractGeometry(mesh)
+  const baseGeo = worldGeometry(mesh)
   if (!baseGeo) return null
 
   mesh.updateMatrixWorld(true)
@@ -153,10 +147,6 @@ export function sliceByScreenPolyline(objectId, screenPts, camera, rect) {
   const b1 = toBoundary(last,  last.clone().sub(prev).normalize(),   L)
   if (!b0 || !b1) return null
 
-  // A line that crosses itself (or whose run-off ends do — a curve bent almost
-  // into a loop) has no "one side", so there is nothing sensible to cut.
-  if (crossesItself([b0, ...pts, b1])) return { error: 'crosses' }
-
   const poly = [b0, ...pts, b1, ...perimeterCorners(b1, b0, L)]
   // Ensure CCW winding so the extruded cutter's faces point outward (correct CSG).
   let area = 0
@@ -183,33 +173,19 @@ export function sliceByScreenPolyline(objectId, screenPts, camera, rect) {
   cutterGeo.applyMatrix4(basis)
   cutterGeo.computeVertexNormals()
 
-  let sourceColor = null   // first mesh's colour (a group has no material of its own)
-  mesh.traverse((c) => { if (c.isMesh && !sourceColor) sourceColor = [].concat(c.material)[0]?.color })
-  const color = '#' + (sourceColor?.getHexString() ?? '3b82f6')
+  const color = '#' + (mesh.material?.color?.getHexString?.() ?? '3b82f6')
   const mat = new THREE.MeshStandardMaterial()
   const mkBrush = (g) => { const b = new Brush(g, mat); b.updateMatrixWorld(true); return b }
 
-  const whole = measureSolid(baseGeo)
-  let best = null
-  for (let attempt = 0; attempt < CUT_ATTEMPTS; attempt++) {
-    const cutter = cutterGeo.clone()
-    if (attempt) cutter.applyMatrix4(nudgeMatrix(attempt, C, R))
-    try {
-      const sideA = evaluator.evaluate(mkBrush(baseGeo.clone()), mkBrush(cutter.clone()), INTERSECTION)
-      const sideB = evaluator.evaluate(mkBrush(baseGeo.clone()), mkBrush(cutter.clone()), SUBTRACTION)
-      const a = measureSolid(sideA.geometry), b = measureSolid(sideB.geometry)
-      const error = cutError(whole, a, b)
-      if (!best || error < best.error) best = { sideA, sideB, error, solid: isSolidCut(whole, a, b) }
-      if (best.solid) break
-    } catch (e) {
-      console.warn('[slice] CSG attempt failed:', e?.message ?? e)
-    }
+  try {
+    const sideA = evaluator.evaluate(mkBrush(baseGeo.clone()), mkBrush(cutterGeo.clone()), INTERSECTION)
+    const sideB = evaluator.evaluate(mkBrush(baseGeo.clone()), mkBrush(cutterGeo.clone()), SUBTRACTION)
+    const pieceA = centerResult(sideA, color)
+    const pieceB = centerResult(sideB, color)
+    if (!pieceA || !pieceB) return null   // line didn't actually divide the shape
+    return { pieceA, pieceB }
+  } catch (e) {
+    console.error('[slice] CSG failed:', e?.message ?? e)
+    return null
   }
-  // A closed shape must never come back hollow. (An imported model that already
-  // has holes can't be checked that way: keep the best cut of it.)
-  if (!best || (whole.closed && !best.solid)) return null
-  const pieceA = centerResult(best.sideA, color)
-  const pieceB = centerResult(best.sideB, color)
-  if (!pieceA || !pieceB) return null   // line didn't actually divide the shape
-  return { pieceA, pieceB }
 }

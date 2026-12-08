@@ -13,9 +13,7 @@ const GROUPS = [
   {
     title: 'Transform',
     rows: [
-      ['Q', 'Handles: squares resize, cone lifts, arrows turn'],
-      ['W', 'Move arrows'], ['E', 'Rotate rings'], ['R', 'Scale handles'],
-      ['Arrow keys', 'Nudge (Shift = up/down)'],
+      ['W', 'Move (translate)'], ['E', 'Rotate'], ['R', 'Scale'],
       ['Shift + S', 'Snap rotation to nearest axis'],
     ],
   },
@@ -24,24 +22,20 @@ const GROUPS = [
     rows: [
       ['Ctrl + Z', 'Undo'], ['Ctrl + Y', 'Redo'],
       ['Ctrl + C', 'Copy selected'], ['Ctrl + V', 'Paste'],
-      ['Ctrl + D', 'Duplicate (repeat to copy the last step)'], ['Delete', 'Delete selected'],
-      ['Ctrl + G', 'Group'],
-      ['Ctrl + L', 'Lock / unlock'], ['Ctrl + Shift + H', 'Hide'],
+      ['Ctrl + D', 'Duplicate selected'], ['Delete', 'Delete selected'],
     ],
   },
   {
     title: 'View & selection',
     rows: [
       ['G', 'Toggle grid'], ['A', 'Toggle axes'], ['F', 'Frame / fit selection'],
-      ['Tab', 'Hide / show the right side'],
-      ['Esc', 'Deselect / cancel'],
+      ['Shift + Click', 'Select a 2nd object (Boolean / joints)'], ['Esc', 'Deselect / cancel'],
     ],
   },
   {
     title: 'Camera (mouse)',
     rows: [
-      ['Drag a part', 'Move it on the grid'], ['Drag empty space / Shift + right-drag', 'Orbit'],
-      ['Right-drag / middle-drag', 'Pan'], ['Scroll', 'Zoom'], ['Alt + drag', 'Orbit (trackpad)'],
+      ['Scroll', 'Zoom'], ['Middle-drag', 'Orbit'], ['Right-drag', 'Pan'],
     ],
   },
 ]
@@ -61,23 +55,24 @@ export default function KeyboardShortcutsModal() {
 
   return (
     <div className="fixed inset-0 z-[130] flex items-center justify-center p-4">
-      <div className="absolute inset-0 sheet-dim" onClick={close} />
-      <div className="relative w-full max-w-2xl sheet overflow-hidden"
-        >
-        <div className="cx-sheet-head">
-          <h2 className="cx-pop-title">Shortcuts</h2>
-          <button onClick={close} aria-label="Close" className="cx-sheet-close">×</button>
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={close} />
+      <div className="relative w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden"
+        style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--a-500) / 0.3)' }}>
+        <div className="flex items-center justify-between px-5 py-3.5" style={{ borderBottom: '1px solid rgb(var(--a-500) / 0.15)' }}>
+          <h2 className="text-sm font-semibold text-slate-900">⌨ Keyboard Shortcuts</h2>
+          <button onClick={close} className="text-gray-500 hover:text-slate-900 text-lg leading-none">✕</button>
         </div>
 
         <div className="p-5 max-h-[70vh] overflow-y-auto grid sm:grid-cols-2 gap-x-8 gap-y-5">
           {GROUPS.map((g) => (
             <div key={g.title}>
-              <div className="text-[13px] font-semibold text-gray-100 mb-2">{g.title}</div>
+              <div className="text-[10px] uppercase tracking-wider text-indigo-500/80 font-semibold mb-2">{g.title}</div>
               <div className="space-y-1">
                 {g.rows.map(([key, desc]) => (
                   <div key={key} className="flex items-center justify-between gap-3">
                     <span className="text-[11px] text-gray-400">{desc}</span>
-                    <kbd className="cx-kbd">
+                    <kbd className="shrink-0 text-[10px] font-mono text-indigo-700 px-1.5 py-0.5 rounded"
+                      style={{ background: 'rgb(var(--a-500) / 0.12)', border: '1px solid rgb(var(--a-500) / 0.25)' }}>
                       {key}
                     </kbd>
                   </div>

@@ -52,7 +52,7 @@ describe('servo actuator', () => {
       maxAngle = Math.max(maxAngle, J.angle)
       if (A.servo.saturated) satSteps++
       // Stall torque scales with bus voltage (MG90S is rated at 4.8 V; the pack is ~5.3 V).
-      expect(Math.abs(A.servo.motorTorque)).toBeLessThanOrEqual(A.servo.spec.maxTorque * robot.battery.voltage / A.servo.spec.nominalVoltage * 1.001)
+      expect(Math.abs(A.servo.motorTorque)).toBeLessThanOrEqual(A.servo.spec.maxTorque * robot.battery.voltage / A.servo.spec.nominalVoltage + 1e-6)
     }
     expect(maxAngle).toBeLessThan(0.05)                     // never got the load up to its target
     expect(satSteps / n).toBeGreaterThan(0.8)               // pushing flat-out the whole time

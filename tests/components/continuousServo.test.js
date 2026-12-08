@@ -54,7 +54,7 @@ describe('registration', () => {
     expect(COMPONENT_VARIANTS.fs90r.base).toBe('servo_cr')
     const o = variantOverrides('fs90r', [])
     expect(o.name).toBe('FS90R_1')
-    expect(o.scale.x).toBe(1)        // the servo model is drawn at SG90 size
+    expect(o.scale.x).toBe(0.6)
   })
 })
 

@@ -2,8 +2,6 @@ import * as THREE from 'three'
 import { GRIP, fingerRoot } from './gripper.js'
 import { cloneModel, findRotorNode, detectRotorAxis, findEmissiveMeshes } from './modelLoader.js'
 import { ESP32_PINS } from './esp32Board.js'
-import { onPartsRegistered, partPinDefs3D } from '../parts/registry.js'
-import { TFT28_PINS_TABLE, TFT28_GH } from './tft28.js'
 
 // ─── shared material helper ───────────────────────────────────────────────────
 const mat = (color, opts = {}) =>
@@ -13,90 +11,67 @@ const mat = (color, opts = {}) =>
 // type: 'pwm' | 'digital' | 'analog' | 'gnd' | 'power'
 // Positions are tuned to match the scaled GLB / procedural models
 
-// Uno R3 header layout as fractions along the board's long edge (0 = USB end).
-// Digital row (top edge): D13 … D0 run away from the USB end, after GND/SDA/SCL.
-// Bottom edge: power header (3V3 5V GND GND VIN) then analog A0 … A5.
-const UNO_PWM = new Set([3, 5, 6, 9, 10, 11])
-export const UNO_LAYOUT = [
-  ...['SCL', 'SDA', 'GND3'].map((name, i) => ({ name, row: 'dig', t: 0.24 + i * 0.037 })),
-  ...Array.from({ length: 14 }, (_, k) => 13 - k).map((n, k) => ({ name: `D${n}`, row: 'dig', t: 0.36 + k * 0.037 + (n <= 7 ? 0.035 : 0) })),
-  ...['3V3', '5V', 'GND1', 'GND2', 'VIN'].map((name, i) => ({ name, row: 'pwr', t: 0.37 + i * 0.037 })),
-  ...['A0', 'A1', 'A2', 'A3', 'A4', 'A5'].map((name, i) => ({ name, row: 'pwr', t: 0.6 + i * 0.037 })),
-  { name: 'AREF', row: 'dig', t: 0.314 },
-  // Two spare holes this 3D model has before D7 (a real Uno has none): not connected.
-  ...['NC2', 'NC3'].map((name, i) => ({ name, row: 'dig', t: 0.655 + i * 0.018 })),
-  ...['NC', 'IOREF', 'RESET'].map((name, i) => ({ name, row: 'pwr', t: 0.259 + i * 0.037 })),
-]
-export function unoPinStyle(name) {
-  if (name === 'IOREF') return { color: 0xff2222, type: 'power', label: name }
-  if (name === 'AREF' || name === 'RESET' || name.startsWith('NC')) return { color: 0x3b82f6, type: 'digital', label: name.startsWith('NC') ? 'NC' : name }
-  const d = name.match(/^D(\d+)$/)
-  if (d) { const n = +d[1]; return UNO_PWM.has(n) ? { color: 0xff8800, type: 'pwm', label: `~${n}` } : { color: 0xffcc00, type: 'digital', label: `${n}` } }
-  if (/^A\d$/.test(name)) return { color: 0x22cc88, type: 'analog', label: name }
-  if (name === '5V' || name === '3V3' || name === 'VIN') return { color: 0xff2222, type: 'power', label: name }
-  if (name.startsWith('GND')) return { color: 0x333333, type: 'gnd', label: 'GND' }
-  if (name === 'SDA') return { color: 0x22c55e, type: 'digital', label: 'SDA' }
-  return { color: 0x3b82f6, type: 'digital', label: 'SCL' }
+export const ARDUINO_PINS = {
+  D2:   { x: -2.38 + 2*0.365, y: 0.62, z: 3.1,  color: 0xffcc00, type: 'digital', label: '~2'  },
+  D3:   { x: -2.38 + 3*0.365, y: 0.62, z: 3.1,  color: 0xff8800, type: 'pwm',     label: '~3'  },
+  D4:   { x: -2.38 + 4*0.365, y: 0.62, z: 3.1,  color: 0xffcc00, type: 'digital', label: '4'   },
+  D5:   { x: -2.38 + 5*0.365, y: 0.62, z: 3.1,  color: 0xff8800, type: 'pwm',     label: '~5'  },
+  D6:   { x: -2.38 + 6*0.365, y: 0.62, z: 3.1,  color: 0xff8800, type: 'pwm',     label: '~6'  },
+  D9:   { x: -2.38 + 9*0.365, y: 0.62, z: 3.1,  color: 0xff8800, type: 'pwm',     label: '~9'  },
+  D10:  { x: -2.38 +10*0.365, y: 0.62, z: 3.1,  color: 0xff8800, type: 'pwm',     label: '~10' },
+  D11:  { x: -2.38 +11*0.365, y: 0.62, z: 3.1,  color: 0xff8800, type: 'pwm',     label: '~11' },
+  '5V': { x: 2.12,            y: 0.62, z: -3.1, color: 0xff2222, type: 'power',   label: '5V'  },
+  GND1: { x: 2.45,            y: 0.62, z: -3.1, color: 0x333333, type: 'gnd',     label: 'GND' },
+  GND2: { x: 2.78,            y: 0.62, z: -3.1, color: 0x333333, type: 'gnd',     label: 'GND' },
+  SDA:  { x: -1.0,            y: 0.62, z: -3.1, color: 0x22c55e, type: 'digital', label: 'SDA' },
+  SCL:  { x: -0.67,           y: 0.62, z: -3.1, color: 0x3b82f6, type: 'digital', label: 'SCL' },
 }
-// Static fallback (procedural board, 6.86 × 5.34 cm): long axis X, top edge +Z.
-export const ARDUINO_PINS = Object.fromEntries(UNO_LAYOUT.map(({ name, row, t }, i) => [name, {
-  x: -3.43 + 6.86 * t, y: 0.62, z: row === 'dig' ? 2.5 : -2.5, r: 0.1, ...unoPinStyle(name), ldy: i % 2 ? 0.3 : 0,
-}]))
 
 export const MOTOR_PINS = {
   TERM_A: { x: -2.55, y: -0.25, z: 0, color: 0xff2222, type: 'power', label: '+' },
   TERM_B: { x: -2.55, y:  0.25, z: 0, color: 0x111111, type: 'gnd',   label: '−' },
 }
 
-// Solder tabs measured on motor_bo.glb / motor_dc.glb.
-const motorTabs = (a, b) => ({
-  TERM_A: { ...MOTOR_PINS.TERM_A, ...a, r: 0.1 },
-  TERM_B: { ...MOTOR_PINS.TERM_B, ...b, r: 0.1 },
-})
-export const MOTOR_BO_PINS = motorTabs({ x: -3.0, y: 0.79, z: 0.6 }, { x: -3.0, y: 0.81, z: -0.71 })
-export const MOTOR_DC_PINS = motorTabs({ x: -0.44, y: 0.6, z: 1.11 }, { x: 0.47, y: 0.6, z: 1.11 })
-
 export const LED_PINS = {
-  ANODE:   { x: -0.06, y: -0.586, z: 0.011, r: 0.06, color: 0xff2222, type: 'power', label: '+' },
-  CATHODE: { x: 0.077, y: -0.463, z: 0.011, r: 0.06, color: 0x333333, type: 'gnd',   label: '−' },
+  ANODE:   { x: 0,  y: -0.55, z:  0.12, color: 0xff2222, type: 'power', label: '+' },
+  CATHODE: { x: 0,  y: -0.55, z: -0.12, color: 0x333333, type: 'gnd',   label: '−' },
 }
 
 export const SERVO_PINS = {
-  SIGNAL:  { x: -0.115, y: -0.957, z: 1.6, r: 0.055, color: 0xff8800, type: 'pwm',   label: 'SIG' },
-  VCC:     { x: 0, y: -0.957, z: 1.6, r: 0.055, color: 0xff2222, type: 'power', label: 'VCC' },
-  GND:     { x: 0.115, y: -0.957, z: 1.6, r: 0.055, color: 0x222222, type: 'gnd',   label: 'GND' },
+  SIGNAL:  { x: -2.2, y: 0.4, z:  0.4, color: 0xff8800, type: 'pwm',   label: 'SIG' },
+  VCC:     { x: -2.2, y: 0.4, z:  0,   color: 0xff2222, type: 'power', label: 'VCC' },
+  GND:     { x: -2.2, y: 0.4, z: -0.4, color: 0x222222, type: 'gnd',   label: 'GND' },
 }
 
 // ─── Sensors & extra outputs ──────────────────────────────────────────────────
 // Static pin layouts (used since these GLBs don't auto-compute dynamic pins).
 // Pins sit in a small fanned row near the model so they're easy to click + wire.
 export const IR_PINS = {
-  OUT: { x: -0.238, y: -1.5, z: 0, r: 0.08, color: 0xffcc00, type: 'digital', label: 'OUT' },
-  GND: { x: -0.056, y: -1.5, z: 0, r: 0.08, color: 0x333333, type: 'gnd',     label: 'GND' },
-  VCC: { x: 0.126, y: -1.5, z: 0, r: 0.08, color: 0xff2222, type: 'power',   label: 'VCC' },
+  OUT: { x:  0.7, y: -0.1, z: 1.2, color: 0xffcc00, type: 'digital', label: 'OUT' },
+  GND: { x:  0.0, y: -0.1, z: 1.2, color: 0x333333, type: 'gnd',     label: 'GND' },
+  VCC: { x: -0.7, y: -0.1, z: 1.2, color: 0xff2222, type: 'power',   label: 'VCC' },
 }
-// Measured on ultrasonic.glb: the ends of the four header legs below the board.
 export const ULTRASONIC_PINS = {
-  VCC:  { x: -0.41, y: -1.25, z: -0.84, r: 0.1, color: 0xff2222, type: 'power',   label: 'VCC'  },
-  TRIG: { x: -0.152, y: -1.25, z: -0.84, r: 0.1, color: 0xff8800, type: 'pwm',     label: 'TRIG' },
-  ECHO: { x: 0.098, y: -1.25, z: -0.84, r: 0.1, color: 0xffcc00, type: 'digital', label: 'ECHO' },
-  GND:  { x: 0.346, y: -1.25, z: -0.84, r: 0.1, color: 0x333333, type: 'gnd',     label: 'GND'  },
+  VCC:  { x: -1.2, y: -0.2, z: 1.3, color: 0xff2222, type: 'power',   label: 'VCC'  },
+  TRIG: { x: -0.4, y: -0.2, z: 1.3, color: 0xff8800, type: 'pwm',     label: 'TRIG' },
+  ECHO: { x:  0.4, y: -0.2, z: 1.3, color: 0xffcc00, type: 'digital', label: 'ECHO' },
+  GND:  { x:  1.2, y: -0.2, z: 1.3, color: 0x333333, type: 'gnd',     label: 'GND'  },
 }
 export const BUZZER_PINS = {
-  SIGNAL: { x: 0.54, y: -1.014, z: 0.035, r: 0.1, color: 0xff8800, type: 'pwm', label: 'I/O' },
-  GND:    { x: -0.54, y: -1.014, z: 0.035, r: 0.1, color: 0x333333, type: 'gnd', label: 'GND' },
+  SIGNAL: { x:  0.4, y: -0.1, z: 0.9, color: 0xff8800, type: 'pwm', label: 'I/O' },
+  GND:    { x: -0.4, y: -0.1, z: 0.9, color: 0x333333, type: 'gnd', label: 'GND' },
 }
 export const OLED_PINS = {
-  GND: { x: -1.084, y: 0.36, z: 1.33, r: 0.1, color: 0x333333, type: 'gnd',     label: 'GND' },
-  VCC: { x: -0.685, y: 0.36, z: 1.33, r: 0.1, color: 0xff2222, type: 'power',   label: 'VCC' },
-  SCL: { x: 0.685, y: 0.36, z: 1.33, r: 0.1, color: 0x66aaff, type: 'digital', label: 'SCL' },
-  SDA: { x: 1.084, y: 0.36, z: 1.33, r: 0.1, color: 0x66aaff, type: 'digital', label: 'SDA' },
+  GND: { x: -1.2, y: -0.1, z: 1.1, color: 0x333333, type: 'gnd',     label: 'GND' },
+  VCC: { x: -0.4, y: -0.1, z: 1.1, color: 0xff2222, type: 'power',   label: 'VCC' },
+  SCL: { x:  0.4, y: -0.1, z: 1.1, color: 0x66aaff, type: 'digital', label: 'SCL' },
+  SDA: { x:  1.2, y: -0.1, z: 1.1, color: 0x66aaff, type: 'digital', label: 'SDA' },
 }
 export const GAS_PINS = {
-  VCC: { x: -0.3, y: -0.79, z: 1.57, r: 0.085, color: 0xff2222, type: 'power',   label: 'VCC' },
-  GND: { x: -0.1, y: -0.79, z: 1.57, r: 0.085, color: 0x333333, type: 'gnd',     label: 'GND' },
-  DO:  { x: 0.1, y: -0.79, z: 1.57, r: 0.085, color: 0xffcc00, type: 'digital', label: 'DO'  },
-  AO:  { x: 0.3, y: -0.79, z: 1.57, r: 0.085, color: 0x22cc88, type: 'analog',  label: 'AO'  },
+  VCC: { x: -1.2, y: -0.1, z: 1.2, color: 0xff2222, type: 'power',   label: 'VCC' },
+  GND: { x: -0.4, y: -0.1, z: 1.2, color: 0x333333, type: 'gnd',     label: 'GND' },
+  DO:  { x:  0.4, y: -0.1, z: 1.2, color: 0xffcc00, type: 'digital', label: 'DO'  },
+  AO:  { x:  1.2, y: -0.1, z: 1.2, color: 0x22cc88, type: 'analog',  label: 'AO'  },
 }
 // TCS3200 colour sensor — VCC/GND + S0/S1 (freq scale), S2/S3 (filter), OUT.
 export const COLOR_PINS = {
@@ -110,71 +85,17 @@ export const COLOR_PINS = {
 }
 // LDR (photoresistor) module — analog + digital-threshold outputs.
 export const LDR_PINS = {
-  VCC: { x: 0.19, y: -1.325, z: 0.227, r: 0.085, color: 0xff2222, type: 'power',   label: 'VCC' },
-  GND: { x: -0.015, y: -1.325, z: 0.227, r: 0.085, color: 0x333333, type: 'gnd',     label: 'GND' },
-  AO:  { x: 0.394, y: -1.325, z: 0.227, r: 0.085, color: 0x22cc88, type: 'analog',  label: 'AO'  },
-  DO:  { x: -0.219, y: -1.325, z: 0.227, r: 0.085, color: 0xffcc00, type: 'digital', label: 'DO'  },
+  VCC: { x: -1.05, y: -0.1, z: 1.0, color: 0xff2222, type: 'power',   label: 'VCC' },
+  GND: { x: -0.35, y: -0.1, z: 1.0, color: 0x333333, type: 'gnd',     label: 'GND' },
+  AO:  { x:  0.35, y: -0.1, z: 1.0, color: 0x22cc88, type: 'analog',  label: 'AO'  },
+  DO:  { x:  1.05, y: -0.1, z: 1.0, color: 0xffcc00, type: 'digital', label: 'DO'  },
 }
 // DHT11 temperature + humidity — single one-wire DATA line.
 export const DHT11_PINS = {
-  VCC:  { x: -0.28, y: -1.32, z: 0.3, r: 0.1, color: 0xff2222, type: 'power',   label: 'VCC'  },
-  GND:  { x: 0, y: -1.32, z: 0.3, r: 0.1, color: 0x333333, type: 'gnd',     label: 'GND'  },
-  DATA: { x: 0.28, y: -1.32, z: 0.3, r: 0.1, color: 0xffcc00, type: 'digital', label: 'DATA' },
+  VCC:  { x: -0.7, y: -0.1, z: 1.0, color: 0xff2222, type: 'power',   label: 'VCC'  },
+  GND:  { x:  0.0, y: -0.1, z: 1.0, color: 0x333333, type: 'gnd',     label: 'GND'  },
+  DATA: { x:  0.7, y: -0.1, z: 1.0, color: 0xffcc00, type: 'digital', label: 'DATA' },
 }
-
-// ─── Module sensors (procedural models, real module sizes — 1 unit = 1 cm) ───
-// PIR · flame · soil moisture · rain · sound · touch · BMP280 · MPU6050 (as the
-// accelerometer and the gyroscope parts) · Hall. Each pin sphere sits on the tip
-// of its real 2.54 mm-pitch header pin (createModuleSensor builds the header
-// from the same layout), with labels staggered over two rows like the L298N.
-const MS_TOP = 0.08                       // PCB top face (1.6 mm board centred on y = 0)
-const MS_PITCH = 0.254
-const MS_PIN_STYLE = {
-  VCC: [0xff2222, 'power'], GND: [0x333333, 'gnd'],
-  DO: [0xffcc00, 'digital'], OUT: [0xffcc00, 'digital'], AO: [0x22cc88, 'analog'],
-  SCL: [0x3b82f6, 'digital'], SDA: [0x22c55e, 'digital'],
-}
-const MS_PIN_LABEL = { OUT: 'OUT' }
-// names → { [name]: pinDef } for a right-angle header whose pins point out of
-// the +Z board edge (style 'out') or straight down under the board ('down').
-function moduleHeaderPins(names, { z, cx = 0, style = 'out' }) {
-  const x0 = cx - ((names.length - 1) * MS_PITCH) / 2
-  return Object.fromEntries(names.map((name, i) => {
-    const [color, type] = MS_PIN_STYLE[name] ?? [0xa855f7, 'digital']
-    const pos = style === 'down'
-      ? { x: x0 + i * MS_PITCH, y: -0.66, z }
-      : { x: x0 + i * MS_PITCH, y: MS_TOP + 0.125, z: z + 0.58 }
-    return [name, { ...pos, r: 0.1, color, type, label: MS_PIN_LABEL[name] ?? name, ldy: i % 2 ? 0.3 : 0 }]
-  }))
-}
-// Board outlines + header placement, shared by the pin tables and the models.
-export const MODULE_SENSOR_LAYOUT = {
-  pir_sensor:    { w: 3.2, d: 2.4,  pins: ['VCC', 'OUT', 'GND'],      hdrZ: 1.02, style: 'down' },
-  flame_sensor:  { w: 1.5, d: 3.2,  pins: ['VCC', 'GND', 'DO', 'AO'], hdrZ: 1.6 },
-  // Probe boards (soil fork / rain plate) + the YL-38 comparator they plug into:
-  // the comparator is centred at `compZ`, its 4-pin header at its +Z end.
-  soil_moisture: { w: 1.6, d: 3.0,  pins: ['VCC', 'GND', 'DO', 'AO'], hdrZ: 5.3, compZ: 3.8 },
-  rain_sensor:   { w: 1.6, d: 3.0,  pins: ['VCC', 'GND', 'DO', 'AO'], hdrZ: 4.85, compZ: 3.35 },
-  sound_sensor:  { w: 1.5, d: 3.5,  pins: ['AO', 'GND', 'VCC', 'DO'], hdrZ: 1.75 },
-  touch_sensor:  { w: 1.1, d: 1.5,  pins: ['GND', 'OUT', 'VCC'],      hdrZ: 0.75 },
-  bmp280:        { w: 1.5, d: 1.15, pins: ['VCC', 'GND', 'SCL', 'SDA', 'CSB', 'SDO'], hdrZ: 0.575 },
-  accelerometer: { w: 2.1, d: 1.6,  pins: ['VCC', 'GND', 'SCL', 'SDA', 'XDA', 'XCL', 'AD0', 'INT'], hdrZ: 0.8 },
-  gyroscope:     { w: 2.1, d: 1.6,  pins: ['VCC', 'GND', 'SCL', 'SDA', 'XDA', 'XCL', 'AD0', 'INT'], hdrZ: 0.8 },
-  hall_sensor:   { w: 1.5, d: 1.85, pins: ['GND', 'VCC', 'OUT'],      hdrZ: 0.925 },
-}
-const msPins = (type) => {
-  const L = MODULE_SENSOR_LAYOUT[type]
-  return moduleHeaderPins(L.pins, { z: L.hdrZ, style: L.style })
-}
-export const PIR_PINS    = msPins('pir_sensor')
-export const FLAME_PINS  = msPins('flame_sensor')
-export const SOIL_PINS   = msPins('soil_moisture')
-export const RAIN_PINS   = msPins('rain_sensor')
-export const SOUND_PINS  = msPins('sound_sensor')
-export const TOUCH_PINS  = msPins('touch_sensor')
-export const BMP280_PINS = msPins('bmp280')
-export const MPU6050_PINS = msPins('accelerometer')
-export const HALL_PINS   = msPins('hall_sensor')
 
 // SUBO board (custom ESP32-S3). Pin names + GPIO map come STRAIGHT from the official Subo
 // library (Subo.h): the header exposes IO1..IO21 (the exact silk labels), plus 5V and GND.
@@ -187,26 +108,49 @@ const suboPinStyle = (io) => SUBO_ADC.has(io)
   ? { color: 0x3b82f6, type: 'analog' }    // ADC → Blue (Analog)
   : { color: 0x22cc55, type: 'digital' }   // GPIO → Green (Digital)
 
+// The official Subo header (silk order): G · 5V · IO4 … IO21 · G, plus IO1–IO3.
+export const SUBO_HEADER_A = ['GND1', '5V', 'IO4', 'IO5', 'IO6', 'IO7', 'IO8', 'IO9', 'IO10', 'IO11', 'IO12', 'IO13', 'IO14', 'IO15', 'IO16', 'IO17', 'IO18', 'IO19', 'IO20', 'IO21', 'GND2']
+export const SUBO_HEADER_B = ['IO1', 'IO2', 'IO3']
 // Wiring-panel order — the full official IO header, IO1..IO21 ascending, then the power rails.
-export const SUBO_PIN_ORDER = [...Array.from({ length: 21 }, (_, i) => `IO${i + 1}`), '5V', 'GND1', 'GND2', 'IO2_V', 'IO2_G', 'IO3_V', 'IO3_G', 'IO4_V']
-const suboPinDef = (name) => name.startsWith('IO') && !name.includes('_')
+export const SUBO_PIN_ORDER = [...Array.from({ length: 21 }, (_, i) => `IO${i + 1}`), '5V', 'GND1', 'GND2']
+const suboPinDef = (name) => name.startsWith('IO')
   ? suboPinStyle(name)
-  : name === '5V' || name.endsWith('_V') ? { color: 0xff2222, type: 'power' } : { color: 0x111111, type: 'gnd' }
-const suboRail = (name) => name === '5V' || name.endsWith('_V') ? '5V' : name.startsWith('GND') || name.endsWith('_G') ? 'GND' : null
-const suboPinLabel = (name) => suboRail(name) ?? name
+  : name === '5V' ? { color: 0xff2222, type: 'power' } : { color: 0x111111, type: 'gnd' }
+const suboPinLabel = (name) => name.startsWith('IO') ? name : name === '5V' ? '5V' : 'GND'
 
-// Positions match the GLB (tools/models/subo.model.js). The four 3-pin headers on
-// the front edge are IO1–IO4 (S · 5V · G), one pin point on every header pin. IO1's
-// 5V/G are '5V'/'GND1', IO4's G is 'GND2' (older wires use those names). IO5–IO21 have
-// no header on the front of the board; they run along its back edge.
-const SUBO_FRONT = { IO1: -3.806, IO2: -2.836, IO3: 2.302, IO4: 3.311, '5V': -3.552, GND1: -3.298, GND2: 3.819,
-  IO2_V: -2.582, IO2_G: -2.328, IO3_V: 2.556, IO3_G: 2.81, IO4_V: 3.565 }
-const SUBO_BACK = Array.from({ length: 17 }, (_, i) => `IO${i + 5}`)
-const suboPin = (name, x, z, ldy, y = 0.22) => [name, { x, y, z, r: 0.09, ...suboPinDef(name), label: suboPinLabel(name), ldy }]
-export const SUBO_PINS = Object.fromEntries([
-  ...Object.entries(SUBO_FRONT).map(([name, x]) => suboPin(name, x, 1.97, suboRail(name) === '5V' ? 0.3 : 0)),
-  ...SUBO_BACK.map((name, i) => suboPin(name, -2.03 + i * 0.254, -1.91, (i % 3) * 0.24, 0.1)),   // on the board, behind the LEDs
-])
+// SUBO connector spheres — smaller than the 0.17 default (per-pin `r`, honoured by
+// addPinSpheresToGroup) so the dense IO header stays clean.
+const SUBO_PIN_R = 0.11
+
+// Lay the official IO header in two rows on the "bottom" of the board (Row A = the main
+// 21-pin header, Row B = IO1–IO3), matching the physical silk. Center-anchored with
+// ABSOLUTE-capped spacing so it stays compact on the board at any GLB size.
+function placeSuboHeaders(pins, geo) {
+  const { A, B, thinAxis, aCtr, bCtr, aSpan, bSpan, above } = geo
+  const belowOff = Math.min(aSpan * 0.28, 1.8)     // header sits below the LED matrix (−A)
+  const rowGap   = Math.min(aSpan * 0.10, 0.5)     // gap between the two header rows
+  const place = (names, aRow) => {
+    const span = Math.min(bSpan * 0.85, Math.max(names.length - 1, 1) * 0.32)   // capped row width
+    const gap  = names.length > 1 ? span / (names.length - 1) : 0
+    names.forEach((name, i) => {
+      const pos = { x: 0, y: 0, z: 0 }
+      pos[B] = bCtr - span / 2 + i * gap
+      pos[A] = aCtr - belowOff + aRow
+      pos[thinAxis] = above
+      pins[name] = { ...pos, r: SUBO_PIN_R, ...suboPinDef(name), label: suboPinLabel(name) }
+    })
+  }
+  place(SUBO_HEADER_A, +rowGap)   // main 21-pin header (rear row)
+  place(SUBO_HEADER_B, -rowGap)   // IO1 · IO2 · IO3 (front row)
+}
+
+// Static fallback layout (only used if the GLB is missing; the GLB path auto-places the
+// headers over the real board via buildSuboFromGLB → placeSuboHeaders).
+export const SUBO_PINS = (() => {
+  const pins = {}
+  placeSuboHeaders(pins, { A: 'z', B: 'x', thinAxis: 'y', aCtr: 0, bCtr: 0, aSpan: 4.0, bSpan: 5.6, above: 0.18 })
+  return pins
+})()
 
 // L298N dual motor driver (~4.3 units square like the real 43 mm module).
 // Positions match the GLB (tools/models/l298n.model.js, L298N_LAYOUT): motor
@@ -285,19 +229,7 @@ export const GRIPPER_PINS = {
   SIGNAL: { x: -0.196, y: 1.55, z: -2.95, r: 0.09, color: 0xff8800, type: 'pwm',   label: 'SIG' },
 }
 
-// Waveshare 2.8" capacitive touch LCD (tools/models/tft28.model.js, utils/tft28.js):
-// the 13 pins sit in the mouth of the GH1.25 connector on the rear, which faces
-// the thick-bezel (+z) edge. 1.25 mm pitch, so the labels stagger over 3 rows and
-// sit just past the glass edge where the module does not hide them.
-const TFT_ROLE_COLOR = { power: 0xff2222, gnd: 0x333333, pwm: 0xff8800 }
-const TFT_SIG_COLOR = { MISO: 0x64748b, MOSI: 0x3b82f6, SCLK: 0x06b6d4, LCD_CS: 0xa855f7, LCD_DC: 0xec4899, LCD_RST: 0xeab308, TP_SDA: 0x22c55e, TP_SCL: 0x14b8a6, TP_INT: 0xf97316, TP_RST: 0xfacc15 }
-export const TFT28_PINS = Object.fromEntries(TFT28_PINS_TABLE.map(({ name, role }, i) => [name, {
-  x: (TFT28_GH.x0 - i * TFT28_GH.pitch) / 10, y: TFT28_GH.mouthY / 10, z: TFT28_GH.mouthZ / 10 + 0.04, r: 0.05,
-  color: TFT_ROLE_COLOR[role] ?? TFT_SIG_COLOR[name] ?? 0x66aaff, type: role, label: name, ldy: (i % 3) * 0.11,
-}]))
-
 export const PIN_DEFS = {
-  tft28:    TFT28_PINS,
   gripper:  GRIPPER_PINS,
   pca9685:  PCA9685_PINS,
   l298n:    L298N_PINS,
@@ -307,8 +239,8 @@ export const PIN_DEFS = {
   arduino:  ARDUINO_PINS,
   subo:     SUBO_PINS,
   motor:    MOTOR_PINS,
-  motor_bo: MOTOR_BO_PINS,
-  motor_dc: MOTOR_DC_PINS,
+  motor_bo: MOTOR_PINS,
+  motor_dc: MOTOR_PINS,
   led:      LED_PINS,
   servo:    SERVO_PINS,
   servo_cr: SERVO_PINS,     // continuous servo: same 3-wire lead as a servo
@@ -320,20 +252,7 @@ export const PIN_DEFS = {
   color_sensor: COLOR_PINS,
   ldr_sensor:   LDR_PINS,
   dht11:        DHT11_PINS,
-  pir_sensor:    PIR_PINS,
-  flame_sensor:  FLAME_PINS,
-  soil_moisture: SOIL_PINS,
-  rain_sensor:   RAIN_PINS,
-  sound_sensor:  SOUND_PINS,
-  touch_sensor:  TOUCH_PINS,
-  bmp280:        BMP280_PINS,
-  accelerometer: MPU6050_PINS,
-  gyroscope:     MPU6050_PINS,
-  hall_sensor:   HALL_PINS,
 }
-
-// Catalogue parts (src/parts) bring their own 3D pin tables.
-onPartsRegistered((p) => { PIN_DEFS[p.type] = partPinDefs3D(p.type) })
 
 const PIN_SPHERE_R = 0.17
 
@@ -353,13 +272,10 @@ const LABEL_OFFSET = {
 // Create a canvas-texture sprite label for a pin
 function createPinLabelSprite(text, color) {
   const W = 128, H = 30, S = 2
-  // No DOM / no 2D canvas (headless tests, a locked-down WebView): a blank label
-  // keeps the pin itself working instead of throwing.
-  const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null
-  const ctx = canvas?.getContext?.('2d')
-  if (!ctx) return new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, opacity: 0 }))
+  const canvas = document.createElement('canvas')
   canvas.width  = W * S
   canvas.height = H * S
+  const ctx = canvas.getContext('2d')
 
   ctx.fillStyle = 'rgba(5, 5, 18, 0.82)'
   const r = 7 * S, w = W * S, h = H * S
@@ -411,9 +327,6 @@ export function addPinSpheresToGroup(group, componentId, type) {
     sphere.userData.pinLabel      = def.label
     sphere.userData.pinColor      = def.color
     group.add(sphere)
-    // Dense grids (breadboard holes) skip the per-pin label sprite: hundreds of
-    // canvas textures would cost far more than they help.
-    if (def.noLabel) continue
 
     const label = createPinLabelSprite(def.label, def.color)
     // Optional per-component label shrink (dense boards like SUBO) so labels never overlap.
@@ -437,31 +350,83 @@ export function createArduinoGroup() {
   return buildArduinoProcedural()
 }
 
-// Socket centres measured on arduino_uno.glb (long axis X, face +Z, digital row +Y).
-const UNO_SOCKETS = (() => {
-  const row = (xs, y, z) => Object.entries(xs).map(([name, x]) => [name, { x, y, z }])
-  return Object.fromEntries([
-    ...row({ SCL: -1.155, SDA: -0.96, GND3: -0.51, D13: -0.29, D12: -0.053, D11: 0.17, D10: 0.407, D9: 0.634, D8: 0.854 }, 2.166, 0.18),
-    ...row({ D7: 1.604, D6: 1.781, D5: 1.962, D4: 2.15, D3: 2.33, D2: 2.518, D1: 2.699, D0: 2.879 }, 2.175, 0.187),
-    ...row({ AREF: -0.735 }, 2.166, 0.18),
-    ...row({ NC2: 1.246, NC3: 1.425 }, 2.175, 0.187),
-    ...row({ NC: -0.361, IOREF: -0.123, RESET: 0.115 }, -2.124, 0.18),
-    ...row({ '3V3': 0.354, '5V': 0.591, GND1: 0.839, GND2: 1.077, VIN: 1.314 }, -2.124, 0.18),
-    ...row({ A0: 1.718, A1: 1.951, A2: 2.182, A3: 2.412, A4: 2.639, A5: 2.862 }, -2.106, 0.16),
-  ])
-})()
-
 function buildArduinoFromGLB(scene) {
   const root = new THREE.Group()
   root.add(scene)
   root.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true } })
 
+  root.updateMatrixWorld(true)
+  const box  = new THREE.Box3().setFromObject(root)
+  const size = box.getSize(new THREE.Vector3())
+
+  // Sort axes by dimension:
+  //   thinAxis = board PCB thickness  (smallest)
+  //   medAxis  = board width          (middle) — pin ROWS run parallel to this edge
+  //   longAxis = board length         (largest) — pins are SPACED along this axis
+  //
+  // Arduino Uno pin layout:
+  //   • Digital row  (D0-D13): one long edge  → medAxis = box.max[medAxis]
+  //   • Power row (5V/GND):    other long edge → medAxis = box.min[medAxis]
+  //   Both rows span the full board LENGTH (longAxis).
+  const sorted = [['x', size.x], ['y', size.y], ['z', size.z]].sort((a, b) => a[1] - b[1])
+  const thinAxis = sorted[0][0]
+  const medAxis  = sorted[1][0]
+  const longAxis = sorted[2][0]
+
+  // Slightly above the top face of the board
+  const above = box.max[thinAxis] + 0.32
+
+  // Digital pin row sits at the MAX medAxis edge; power at MIN
+  const digRow = box.max[medAxis] - 0.1
+  const pwrRow = box.min[medAxis] + 0.1
+
+  // Spread pins from ~12% to ~88% of the board's long dimension
+  const longMin  = box.min[longAxis]
+  const longSpan = size[longAxis]
+
+  const PWM = new Set([3, 5, 6, 9, 10, 11])
   const pins = {}
-  UNO_LAYOUT.forEach(({ name }, i) => {
-    pins[name] = { ...UNO_SOCKETS[name], r: 0.1, ...unoPinStyle(name), ldy: i % 2 ? 0.3 : 0 }
-  })
+
+  // D2–D11 (10 pins) spaced along the long edge
+  for (let i = 2; i <= 11; i++) {
+    const t = (i - 2) / 9                          // 0 → 1
+    const p = { x: 0, y: 0, z: 0 }
+    p[longAxis] = longMin + longSpan * (0.12 + t * 0.76)
+    p[medAxis]  = digRow
+    p[thinAxis] = above
+    pins[`D${i}`] = {
+      ...p,
+      color: PWM.has(i) ? 0xff8800 : 0xffcc00,
+      type:  PWM.has(i) ? 'pwm' : 'digital',
+      label: PWM.has(i) ? `~${i}` : `${i}`,
+    }
+  }
+
+  // 5V + two GND pins along the opposite long edge
+  const pwrDefs = [
+    { name: '5V',   t: 0.20, color: 0xff2222, type: 'power', label: '5V'  },
+    { name: 'GND1', t: 0.40, color: 0x444444, type: 'gnd',   label: 'GND' },
+    { name: 'GND2', t: 0.60, color: 0x444444, type: 'gnd',   label: 'GND' },
+    // I2C: A4 = SDA, A5 = SCL on the analog header (same end as the real board)
+    { name: 'SDA',  t: 0.80, color: 0x22c55e, type: 'digital', label: 'SDA' },
+    { name: 'SCL',  t: 0.88, color: 0x3b82f6, type: 'digital', label: 'SCL' },
+  ]
+  for (const { name, t, color, type, label } of pwrDefs) {
+    const p = { x: 0, y: 0, z: 0 }
+    p[longAxis] = longMin + longSpan * t
+    p[medAxis]  = pwrRow
+    p[thinAxis] = above
+    pins[name] = { ...p, color, type, label }
+  }
+
   root.userData.dynamicPins = pins
-  root.userData.labelOffset = { dx: 0, dy: 0, dz: 0.55 }   // labels float off the board face
+
+  // Labels float away from the board face (thinAxis direction)
+  const lo = { dx: 0, dy: 0, dz: 0 }
+  if (thinAxis === 'x') lo.dx = 0.55
+  else if (thinAxis === 'z') lo.dz = 0.55
+  else lo.dy = 0.55
+  root.userData.labelOffset = lo
 
   return root
 }
@@ -528,8 +493,6 @@ function buildArduinoProcedural() {
 // Pins come from the ONE board table (utils/esp32Board.js) and are placed on the
 // real GLB's two header edges, so the 3D board and the wiring UI can never drift
 // apart. Same dynamic-placement approach as the Arduino board.
-const ESP32_HOLES = { x0: -1.819, pitch: 0.2646, left: { y: 0.4, z: -1.158 }, right: { y: 0.41, z: 1.217 } }
-
 export function createEsp32Group() {
   const glbScene = cloneModel('esp32')
   if (!glbScene) return buildEsp32Procedural()
@@ -537,12 +500,27 @@ export function createEsp32Group() {
   const root = new THREE.Group()
   root.add(glbScene)
   root.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true } })
+  root.updateMatrixWorld(true)
+
+  const box  = new THREE.Box3().setFromObject(root)
+  const size = box.getSize(new THREE.Vector3())
+  // thin = PCB thickness, med = board width (header rows sit on its two edges),
+  // long = board length (pins are spaced along it).
+  const sorted   = [['x', size.x], ['y', size.y], ['z', size.z]].sort((a, b) => a[1] - b[1])
+  const thinAxis = sorted[0][0], medAxis = sorted[1][0], longAxis = sorted[2][0]
+  const above    = box.max[thinAxis] + 0.3
+  const rowFor   = (side) => (side === 'left' ? box.min[medAxis] + 0.1 : box.max[medAxis] - 0.1)
+  const longMin  = box.min[longAxis], longSpan = size[longAxis]
+
   const COLOR = { power: 0xff2222, gnd: 0x333333, enable: 0x9b59b6, digital: 0xffcc00 }
+  const perSide = Math.max(...ESP32_PINS.map(p => p.index)) + 1      // 15
   const pins = {}
   for (const p of ESP32_PINS) {
-    // Hole centres measured on esp32_wroom.glb.
-    const row = p.side === 'left' ? ESP32_HOLES.left : ESP32_HOLES.right
-    const pos = { x: ESP32_HOLES.x0 + p.index * ESP32_HOLES.pitch, ...row, r: 0.09, ldy: p.index % 2 ? 0.3 : 0 }
+    const t = perSide > 1 ? p.index / (perSide - 1) : 0.5
+    const pos = { x: 0, y: 0, z: 0 }
+    pos[longAxis] = longMin + longSpan * (0.08 + t * 0.84)
+    pos[medAxis]  = rowFor(p.side)
+    pos[thinAxis] = above
     // ADC-capable GPIOs get the analog colour so the header reads at a glance.
     const color = p.kind !== 'digital' ? COLOR[p.kind]
       : p.adc ? 0x3aa3ff : (p.pwm ? 0xff8800 : COLOR.digital)
@@ -604,53 +582,123 @@ function _hsv(h, s, v) {
   return { r: Math.round((r + m) * 255), g: Math.round((g + m) * 255), b: Math.round((b + m) * 255) }
 }
 
-// ─── SUBO on-board 48-LED NeoPixel matrix ────────────────────────────────────
-// The GLB carries one lens mesh per LED, led_1 … led_48, counted row by row from
-// the top-left star. The matrix API changes only their materials (cloneModel gives
-// every board its own). Exposes root.userData.suboMatrix { clear, all, one, seq };
-// without those meshes (fallback model) the API does nothing.
-function attachSuboMatrix(root) {
-  const leds = []
+// World-space bounding box of the actual SUBO board substrate.
+// The SUBO GLB is a MIXED-UNIT hierarchy: several meshes are named *PCB* but only
+// the board substrate spans the full footprint (~6.45 × 6.8 world units) while other
+// /pcb/i sub-parts are tiny (down to ~0.3 units). Picking the *first* pcb mesh landed
+// on one of those tiny parts, which clustered every pin at the board centre and shrank
+// the LED-matrix panel to a speck. Pick the LARGEST pcb mesh (the real board) so pins
+// and the matrix always span the true board footprint — robust to the unit mismatch.
+function suboBoardBox(root) {
+  root.updateMatrixWorld(true)
+  const tmp = new THREE.Box3(), size = new THREE.Vector3()
+  let best = null, bestDim = -1
   root.traverse(c => {
-    const n = c.isMesh && /^led_(\d+)$/.exec(c.material?.name || '')
-    if (n) leds[n[1] - 1] = { mat: c.material, off: c.material.color.clone() }
+    if (!c.isMesh || !/pcb/i.test(c.name || '')) return
+    tmp.setFromObject(c); tmp.getSize(size)
+    const d = Math.max(size.x, size.y, size.z)
+    if (d > bestDim) { bestDim = d; best = c }
+  })
+  const box = new THREE.Box3()
+  return best ? box.setFromObject(best) : box.setFromObject(root)
+}
+
+// ─── SUBO on-board 48-LED NeoPixel matrix ────────────────────────────────────
+// The LED matrix is the GLB's OWN geometry, rendered exactly as exported — we add
+// NO procedural geometry here (no canvas panel, no PlaneGeometry). The matrix API
+// instead drives the EMISSIVE of the GLB's LED material(s) so setAllLED / stripclear
+// / playLEDSeq still light the real on-board LEDs. Exposes root.userData.suboMatrix
+// { clear, all, one, seq }. If the GLB has no identifiable LED material the API is a
+// safe no-op (simulation runtime still runs unchanged; only the glow is skipped).
+function attachSuboMatrix(root) {
+  const ledMats = new Set()
+  root.traverse(c => {
+    if (!c.isMesh || !c.material) return
+    const mats = Array.isArray(c.material) ? c.material : [c.material]
+    for (const m of mats) {
+      if (m && m.emissive && /led|emiss|neopix|pixel|matrix/i.test(m.name || '')) ledMats.add(m)
+    }
   })
   const clamp = (v) => Math.max(0, Math.min(255, Math.round(Number(v) || 0)))
-  const paint = (led, r, g, b) => {
-    if (!led) return
-    const rgb = [clamp(r) / 255, clamp(g) / 255, clamp(b) / 255]
-    const on = rgb.some(Boolean)
-    // a lit LED turns dark underneath so its colour isn't washed out by the white lens
-    if (on) led.mat.color.setRGB(...rgb).multiplyScalar(0.25)
-    else led.mat.color.copy(led.off)
-    led.mat.emissive.setRGB(...rgb)
-    led.mat.emissiveIntensity = on ? 1.4 : 1
+  const setEmissive = (r, g, b) => {
+    const on = (clamp(r) || clamp(g) || clamp(b))
+    for (const m of ledMats) {
+      m.emissive.setRGB(clamp(r) / 255, clamp(g) / 255, clamp(b) / 255)
+      if ('emissiveIntensity' in m) m.emissiveIntensity = on ? 1.4 : 1
+      m.needsUpdate = true
+    }
   }
-  const all = (r, g, b) => leds.forEach(led => paint(led, r, g, b))
+  // Merged single-mesh GLBs can't isolate one cell, so setSingleLED tints the matrix.
   root.userData.suboMatrix = {
-    clear: () => all(0, 0, 0),
-    all,
-    one:   (n, r, g, b) => paint(leds[Math.round(n) - 1], r, g, b),   // n is 1-based, as in Subo.h
-    seq:   (id) => { const p = _hsv(((Math.round(id) || 1) * 53) % 360, 1, 1); all(p.r, p.g, p.b) },
+    clear: () => setEmissive(0, 0, 0),
+    all:   (r, g, b) => setEmissive(r, g, b),
+    one:   (_n, r, g, b) => setEmissive(r, g, b),
+    seq:   (id) => { const p = _hsv(((Math.round(id) || 1) * 53) % 360, 1, 1); setEmissive(p.r, p.g, p.b) },
   }
 }
 
 function buildSuboFromGLB(scene) {
-  // subo.glb is generated in scene units, lying flat, in the same frame as
-  // SUBO_PINS — no rescale or rotation, so the pins land on the headers.
+  // subo_calibrated.glb is authored to its final size directly in Blender and loaded
+  // WITHOUT rescale/normalisation (MODEL_SCALE_TARGET.subo = null). root stays at scale
+  // 1 so pin spheres added to it land in true world coordinates.
   const root = new THREE.Group()
   root.add(scene)
+  // The board is authored FLAT already (thin axis = Y up, PCB substrate resting on the
+  // workplane, LED matrix facing up), so NO rotation is applied here — the old upright
+  // GLB needed a -90° X flatten; the calibrated GLB does not. pins + matrix anchor to
+  // the real board substrate via suboBoardBox, so they span the board in any orientation.
   root.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true } })
-  root.userData.dynamicPins = SUBO_PINS
-  // Small labels just above each pin, so the dense rows don't overlap.
-  root.userData.labelOffset = { dx: 0, dy: 0.28, dz: 0 }
-  root.userData.labelScale = 0.4
+  root.updateMatrixWorld(true)
+
+  // Anchor pins to the true board substrate bounds (see suboBoardBox) — the largest
+  // /pcb/i mesh — so the two header rows span the full board instead of collapsing
+  // onto a tiny sub-part.
+  const box  = suboBoardBox(root)
+  const size = box.getSize(new THREE.Vector3())
+  const sorted = [['x', size.x], ['y', size.y], ['z', size.z]].sort((a, b) => a[1] - b[1])
+  const thinAxis = sorted[0][0]   // thickness
+  const medAxis  = sorted[1][0]   // shorter dim (connectors spread along this)
+  const longAxis = sorted[2][0]   // longer dim — headers on the left/right wings
+
+  // Seat the pin spheres just above the PCB top face, but CAP the height so an oversized
+  // GLB can't push the connector bank far off the workplane.
+  const thinCtr  = (box.min[thinAxis] + box.max[thinAxis]) / 2
+  const thinHalf = (box.max[thinAxis] - box.min[thinAxis]) / 2
+  const above = thinCtr + Math.min(thinHalf + SUBO_PIN_R * 0.5, 0.55)
+  const pins = {}
+
+  // Eight 3-pin IO headers laid over the real PCB: IO1–IO4 on the LEFT of the LED matrix,
+  // IO5–IO8 on the RIGHT (see placeSuboHeaders). longAxis = left↔right (matrix centred,
+  // groups flank it); medAxis = the axis the 4 headers stack along. The GLB models no
+  // header geometry, so anchors are derived from the measured PCB bbox with uniform spacing.
+  placeSuboHeaders(pins, {
+    A: medAxis, B: longAxis, thinAxis,
+    aCtr: (box.min[medAxis] + box.max[medAxis]) / 2,
+    bCtr: (box.min[longAxis] + box.max[longAxis]) / 2,
+    aSpan: size[medAxis], bSpan: size[longAxis], above,
+  })
+
+  // Render the GLB's own LED-matrix geometry exactly as exported — the GLB is the
+  // visual source of truth. (Previously the GLB LEDs were hidden and a procedural
+  // canvas matrix panel replaced them; that procedural geometry has been removed, so
+  // nothing hides or redraws the imported LEDs.)
+
+  root.userData.dynamicPins = pins
+  // Labels sit just ABOVE the pin along the board normal (thin axis) — readable,
+  // never intersecting the PCB. Shrunk (labelScale) so the dense 3-pin headers never overlap.
+  const lo = { dx: 0, dy: 0, dz: 0 }
+  if (thinAxis === 'x') lo.dx = 0.28
+  else if (thinAxis === 'z') lo.dz = 0.28
+  else lo.dy = 0.28
+  root.userData.labelOffset = lo
+  root.userData.labelScale = 0.5
+
   return root
 }
 
 function buildSuboProcedural() {
   const root = new THREE.Group()
-  const board = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.16, 4.3), mat(0x0b0b14, { roughness: 0.7 }))
+  const board = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 4.0), mat(0x0b0b14, { roughness: 0.7 }))
   root.add(board)
   // 6×8 LED matrix hint
   const matrix = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.02, 1.8), mat(0x1a1a22, { roughness: 1 }))
@@ -1226,43 +1274,6 @@ export function createOLEDGroup() {
   return r
 }
 
-// ─── Waveshare 2.8" capacitive touch LCD (240×320, ST7789 + CST328) ─────────
-// GLB first: public/models/tft28.glb (tools/models/tft28.model.js), authored in
-// scene units in the same frame as TFT28_PINS — screen up, resting on its four
-// standoffs at y = 0. The powered-off active area is the mesh 'lcd_active_area'.
-export function createTft28Group() {
-  const root = new THREE.Group()
-  root.userData.labelScale = 0.36
-  root.userData.labelOffset = { dx: 0, dy: 0.02, dz: 0.75 }
-  root.userData.isTft = true
-  const glb = cloneModel('tft28')
-  if (glb) {
-    root.add(glb)
-    root.traverse(c => {
-      if (!c.isMesh) return
-      c.castShadow = true; c.receiveShadow = true
-      // Outline only the big shells, not every resistor and solder joint.
-      if (c.name !== 'pcb' && c.name !== 'touch_glass') c.userData.noOutline = true
-    })
-  } else {
-    // Procedural stand-in with the real stack: glass 0.7 mm · LCD 2.9 · PCB 1.6 · rear parts 4.
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(5.054, 0.07, 7.306), mat(0x0b0c0e, { roughness: 0.06 }))
-    glass.position.set(0, 0.965, 0); root.add(glass)
-    const lcd = new THREE.Mesh(new THREE.BoxGeometry(4.94, 0.29, 6.98), mat(0x26272b))
-    lcd.position.set(0, 0.785, -0.04); root.add(lcd)
-    const pcb = new THREE.Mesh(new THREE.BoxGeometry(4.99, 0.16, 6.9), mat(0x2457ac, { roughness: 0.65 }))
-    pcb.position.set(0, 0.48, 0); root.add(pcb)
-    const gh = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.39, 0.44), mat(0xece6d6))
-    gh.position.set(0.095, 0.205, 2.8); root.add(gh)
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const so = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.4, 16), mat(0xd3d6db, { metalness: 0.8, roughness: 0.3 }))
-      so.position.set(sx * 2.045, 0.2, sz * 3.0); root.add(so)
-    }
-    root.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true } })
-  }
-  return root
-}
-
 // ─── New sensors (GLB when present, tailored procedural fallback otherwise) ────
 // Same pattern as the Arduino/servo/motor builders: prefer the preloaded GLB;
 // if it 404s, build a small distinctive module so the part still looks the part.
@@ -1344,8 +1355,6 @@ export function createEncoderMotorGroup() {
   }
   enc.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.userData.noOutline = true } })
   root.add(enc)
-  root.userData.dynamicPins = Object.fromEntries(Object.entries(ENC_MOTOR_PINS)
-    .map(([name, def]) => [name, { ...def, x: x0 - 0.12, y: 1.16 }]))
   root.userData.hasEncoder = true
   return root
 }
@@ -1689,585 +1698,3 @@ export function createDHT11Group() {
   root.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true } })
   return root
 }
-
-// ─── Module sensors: procedural models ───────────────────────────────────────
-// PIR HC-SR501 · flame (LM393) · YL-69 soil probe + YL-38 · FC-37 rain board +
-// comparator · KY-038 sound · TTP223 touch · GY-BMP280 · GY-521 (MPU6050) ·
-// KY-003 Hall (A3144). Drawn at their real sizes (1 unit = 1 cm) in the frame of
-// MODULE_SENSOR_LAYOUT, so the header pins line up with the pin spheres. A GLB
-// named after the type is used instead if one is ever added (same rule as the
-// other sensors). The board mesh is named 'pcb'; the small parts skip the
-// selection outline (see createL298NGroup) so a selected module stays readable.
-const MS_GOLD   = () => mat(0xd4a017, { roughness: 0.3, metalness: 0.75 })
-const MS_BLACK  = () => mat(0x111113, { roughness: 0.55 })
-const MS_NICKEL = () => mat(0xcfd3d8, { roughness: 0.25, metalness: 0.85 })
-
-function msBox(root, w, h, d, x, y, z, material) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material)
-  m.position.set(x, y, z)
-  root.add(m)
-  return m
-}
-function msPcb(root, w, d, color, cz = 0) {
-  const pcb = msBox(root, w, 0.16, d, 0, 0, cz, mat(color, { roughness: 0.75 }))
-  pcb.name = 'pcb'
-  return pcb
-}
-// Silkscreen: a canvas sheet just above (or below) the board. draw(ctx, P, text, sz)
-// gets P(x, z) → canvas pixels, a text helper and pixels-per-unit, all in board units.
-function msSilk(root, w, d, cz, draw, { bottom = false } = {}) {
-  const S = 96, W = Math.min(1024, Math.round(w * S)), H = Math.min(1024, Math.round(d * S))
-  const canvas = document.createElement('canvas')
-  canvas.width = W; canvas.height = H
-  const ctx = canvas.getContext('2d')
-  const sx = W / w, sz = H / d
-  const P = (x, z) => [(x + w / 2) * sx, ((bottom ? -1 : 1) * (z - cz) + d / 2) * sz]
-  const text = (s, x, z, size = 0.11, align = 'center') => {
-    ctx.font = `bold ${Math.round(size * sz)}px Arial, sans-serif`
-    ctx.textAlign = align; ctx.textBaseline = 'middle'
-    const [px, py] = P(x, z)
-    ctx.fillText(s, px, py)
-  }
-  ctx.fillStyle = '#f4f4f0'; ctx.strokeStyle = '#f4f4f0'; ctx.lineWidth = Math.max(1, 0.018 * sz)
-  draw(ctx, P, text, sz)
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.anisotropy = 4
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d),
-    new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.8, depthWrite: false }))
-  sheet.rotation.x = bottom ? Math.PI / 2 : -Math.PI / 2
-  sheet.position.set(0, bottom ? -MS_TOP - 0.002 : MS_TOP + 0.002, cz)
-  sheet.name = 'pcb_silkscreen'
-  root.add(sheet)
-  return sheet
-}
-// 2.54 mm header. 'out' = right-angle pins leaving the +Z edge at `edgeZ`;
-// 'down' = straight pins under the board; 'up' = straight pins standing on top.
-function msHeader(root, n, { edgeZ, cx = 0, style = 'out' }) {
-  const span = n * MS_PITCH, x0 = cx - ((n - 1) * MS_PITCH) / 2
-  const gold = MS_GOLD()
-  if (style === 'out') {
-    msBox(root, span, 0.25, 0.25, cx, MS_TOP + 0.125, edgeZ - 0.15, MS_BLACK())
-    for (let i = 0; i < n; i++) {
-      const x = x0 + i * MS_PITCH
-      msBox(root, 0.064, 0.064, 0.86, x, MS_TOP + 0.125, edgeZ + 0.15, gold)          // horizontal pin
-      msBox(root, 0.064, 0.3, 0.064, x, 0.0, edgeZ - 0.27, gold)                      // leg through the board
-    }
-  } else if (style === 'down') {
-    msBox(root, span, 0.25, 0.25, cx, -MS_TOP - 0.125, edgeZ, MS_BLACK())
-    for (let i = 0; i < n; i++) msBox(root, 0.064, 0.84, 0.064, x0 + i * MS_PITCH, -0.26, edgeZ, gold)
-  } else {
-    msBox(root, span, 0.25, 0.25, cx, MS_TOP + 0.125, edgeZ, MS_BLACK())
-    for (let i = 0; i < n; i++) msBox(root, 0.064, 0.84, 0.064, x0 + i * MS_PITCH, MS_TOP + 0.3, edgeZ, gold)
-  }
-}
-// 0805/0603 SMD resistor or capacitor (black/tan body, tinned ends).
-function msSmd(root, x, z, { rot = 0, cap = false, under = false } = {}) {
-  const g = new THREE.Group()
-  const body = cap ? mat(0xb08d57, { roughness: 0.6 }) : mat(0x1b1b1b, { roughness: 0.5 })
-  const tin = mat(0xcfd2d6, { roughness: 0.3, metalness: 0.8 })
-  msBox(g, 0.12, 0.05, 0.08, 0, 0, 0, body)
-  msBox(g, 0.03, 0.055, 0.085, -0.075, 0, 0, tin)
-  msBox(g, 0.03, 0.055, 0.085, 0.075, 0, 0, tin)
-  g.position.set(x, under ? -MS_TOP - 0.025 : MS_TOP + 0.025, z)
-  g.rotation.y = rot
-  root.add(g)
-}
-// 0805 LED; returns the lens mesh (own material) so the sim can light it.
-function msLed(root, x, z, color, { under = false } = {}) {
-  const sign = under ? -1 : 1
-  msBox(root, 0.16, 0.04, 0.08, x, sign * (MS_TOP + 0.02), z, mat(0xe8e8e8, { roughness: 0.4 }))
-  const lens = msBox(root, 0.12, 0.05, 0.075, x, sign * (MS_TOP + 0.06), z,
-    new THREE.MeshStandardMaterial({ color, roughness: 0.25, transparent: true, opacity: 0.85, emissive: 0x000000 }))
-  lens.userData.ledColor = color
-  return lens
-}
-// SOIC / SOT IC body with gull-wing legs along its two long sides.
-function msChip(root, x, z, { w = 0.5, d = 0.39, h = 0.15, legs = 4, under = false, rot = 0 } = {}) {
-  const g = new THREE.Group()
-  msBox(g, w, h, d, 0, h / 2, 0, mat(0x18181a, { roughness: 0.45 }))
-  const leg = mat(0xb9bdc3, { roughness: 0.3, metalness: 0.8 })
-  const pitch = w / legs
-  for (let i = 0; i < legs; i++) for (const s of [-1, 1])
-    msBox(g, 0.04, 0.03, 0.1, -w / 2 + pitch * (i + 0.5), 0.02, s * (d / 2 + 0.04), leg)
-  if (under) { g.rotation.x = Math.PI; g.position.set(x, -MS_TOP, z) } else g.position.set(x, MS_TOP, z)
-  g.rotation.y = rot
-  root.add(g)
-}
-// Blue 3296 multi-turn trim-pot (the threshold adjuster on comparator modules).
-function msTrimpot(root, x, z, { rot = 0 } = {}) {
-  const g = new THREE.Group()
-  msBox(g, 0.48, 0.95, 0.95, 0, 0.475, 0, mat(0x2563eb, { roughness: 0.55 }))
-  const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 16), mat(0xd6b45a, { roughness: 0.3, metalness: 0.8 }))
-  screw.position.set(0, 0.975, -0.3)
-  g.add(screw)
-  msBox(g, 0.18, 0.012, 0.03, 0, 1.0, -0.3, MS_BLACK())                               // screw slot
-  g.position.set(x, MS_TOP, z)
-  g.rotation.y = rot
-  root.add(g)
-}
-// Plated mounting hole (gold annulus over a dark drill).
-function msHole(root, x, z, r = 0.15) {
-  const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.62, r, 24), mat(0xd4a017, { roughness: 0.35, metalness: 0.7, side: THREE.DoubleSide }))
-  ring.rotation.x = -Math.PI / 2
-  ring.position.set(x, MS_TOP + 0.004, z)
-  root.add(ring)
-  const drill = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.17, 20), mat(0x050505, { roughness: 0.9 }))
-  drill.position.set(x, 0, z)
-  root.add(drill)
-}
-const msLabelRow = (names, edgeZ, cx = 0, map = {}) => (ctx, P, text) => {
-  const x0 = cx - ((names.length - 1) * MS_PITCH) / 2
-  names.forEach((n, i) => text(map[n] ?? n, x0 + i * MS_PITCH, edgeZ - 0.42, 0.075))
-}
-function msFinish(root, leds) {
-  root.userData.labelScale = 0.5                       // dense 2.54 mm headers → small pin labels
-  root.userData.moduleLeds = leds
-  root.traverse(c => {
-    if (!c.isMesh) return
-    c.castShadow = true; c.receiveShadow = true
-    if (c.name !== 'pcb') c.userData.noOutline = true
-    if (c.name === 'pcb' || c.name === 'pcb_silkscreen') c.castShadow = false
-  })
-  return root
-}
-
-// LM393 comparator module body (flame / sound / YL-38): chip, trim-pot,
-// PWR + DO LEDs and the passives. Returns { pwr, sig } LEDs.
-function msComparatorParts(root, { cz = 0, potX = -0.35, potZ = -0.3, chipX = 0.32, chipZ = 0.35, ledX = 0.5, ledZ = -0.7 }) {
-  msTrimpot(root, potX, cz + potZ)
-  msChip(root, chipX, cz + chipZ, { rot: Math.PI / 2 })
-  const pwr = msLed(root, ledX, cz + ledZ, 0xff2a1a)
-  const sig = msLed(root, ledX, cz + ledZ - 0.3, 0x22ff55)
-  msSmd(root, -0.45, cz + 0.55, { rot: Math.PI / 2 })
-  msSmd(root, -0.2, cz + 0.6, { rot: Math.PI / 2 })
-  msSmd(root, 0.05, cz + 0.85, { cap: true })
-  msSmd(root, ledX - 0.25, cz + ledZ - 0.15, { rot: Math.PI / 2 })
-  return { pwr, sig }
-}
-
-function buildPir() {
-  const L = MODULE_SENSOR_LAYOUT.pir_sensor, root = new THREE.Group()
-  msPcb(root, L.w, L.d, 0x23733a)
-  // Fresnel lens: white square flange + faceted dome over the pyro sensor.
-  const lensMat = mat(0xf2f2ec, { roughness: 0.92, flatShading: true })
-  msBox(root, 2.4, 0.18, 2.4, 0, MS_TOP + 0.09, 0, lensMat)
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(1.15, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), lensMat)
-  dome.position.y = MS_TOP + 0.18
-  root.add(dome)
-  msHole(root, -1.43, 0); msHole(root, 1.43, 0)
-  // Underside: BISS0001 controller, the two orange trim-pots (sensitivity, time),
-  // the trigger-mode jumper and the header pointing down.
-  msChip(root, 0.25, -0.2, { w: 0.98, d: 0.39, legs: 8, under: true })
-  for (const z of [-0.6, 0.15]) {
-    msBox(root, 0.6, 0.22, 0.6, -1.0, -MS_TOP - 0.11, z, mat(0xf08a1c, { roughness: 0.5 }))
-    const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 16), mat(0xf6f6f6))
-    rotor.position.set(-1.0, -MS_TOP - 0.245, z)
-    root.add(rotor)
-  }
-  msHeader(root, 3, { edgeZ: -0.55, cx: 1.15, style: 'down' })                            // H / L jumper
-  msBox(root, 0.25, 0.3, 0.5, 1.15 - MS_PITCH / 2, -0.55, -0.55, mat(0xf5c518, { roughness: 0.5 }))
-  msHeader(root, 3, { edgeZ: L.hdrZ, style: 'down' })
-  for (const [x, z] of [[0.9, 0.6], [0.6, 0.65], [-0.3, 0.55], [-0.55, 0.6]]) msSmd(root, x, z, { under: true, rot: Math.PI / 2 })
-  msSilk(root, L.w, L.d, 0, (ctx, P, text) => {
-    msLabelRow(L.pins, L.hdrZ + 0.1)(ctx, P, text)
-    text('HC-SR501', 0.25, -0.75, 0.13)
-    text('SX', -1.0, -0.98, 0.08); text('TX', -1.0, 0.53, 0.08)
-  }, { bottom: true })
-  return msFinish(root, { pwr: null, sig: null })
-}
-
-function buildFlame() {
-  const L = MODULE_SENSOR_LAYOUT.flame_sensor, root = new THREE.Group()
-  msPcb(root, L.w, L.d, 0x1d4fb0)
-  const leds = msComparatorParts(root, {})
-  msHole(root, 0, 0.95, 0.14)
-  // 5 mm IR receiver (black) on bent leads, looking out of the −Z end.
-  const black = mat(0x0b0b0d, { roughness: 0.18 })
-  const ledZ = -L.d / 2 - 0.35, ledY = MS_TOP + 0.3
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.5, 24), black)
-  body.rotation.x = Math.PI / 2; body.position.set(0, ledY, ledZ)
-  root.add(body)
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.25, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), black)
-  tip.rotation.x = -Math.PI / 2; tip.position.set(0, ledY, ledZ - 0.25)
-  root.add(tip)
-  const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.08, 24), black)
-  flange.rotation.x = Math.PI / 2; flange.position.set(0, ledY, ledZ + 0.27)
-  root.add(flange)
-  const gold = MS_GOLD()
-  for (const x of [-0.1, 0.1]) {
-    msBox(root, 0.04, 0.04, 0.42, x, ledY, -L.d / 2 + 0.0, gold)
-    msBox(root, 0.04, ledY - MS_TOP + 0.02, 0.04, x, (ledY + MS_TOP) / 2, -L.d / 2 + 0.2, gold)
-  }
-  msHeader(root, 4, { edgeZ: L.hdrZ })
-  msSilk(root, L.w, L.d, 0, (ctx, P, text) => {
-    msLabelRow(L.pins, L.hdrZ, 0, { AO: 'A0', DO: 'D0' })(ctx, P, text)
-    text('PWR', 0.22, -0.7, 0.07, 'right'); text('D0', 0.22, -1.0, 0.07, 'right')
-  })
-  return msFinish(root, leds)
-}
-
-// YL-38 style comparator + the 2-wire lead to its probe (soil / rain).
-function buildComparatorWithLead(root, L, probeHdrZ, wires = [0xef4444, 0x1f2937]) {
-  const cz = L.compZ
-  msPcb(root, L.w, L.d, 0x1d4fb0, cz)
-  const leds = msComparatorParts(root, { cz })
-  msHeader(root, 2, { edgeZ: cz - L.d / 2 + 0.25, style: 'up' })                           // to the probe
-  msHeader(root, 4, { edgeZ: L.hdrZ })
-  msSilk(root, L.w, L.d, cz, (ctx, P, text) => {
-    msLabelRow(L.pins, L.hdrZ, 0, { AO: 'A0', DO: 'D0' })(ctx, P, text)
-    text('+  −', 0, cz - L.d / 2 + 0.55, 0.08)
-    text('PWR', 0.22, cz - 0.7, 0.07, 'right'); text('D0', 0.22, cz - 1.0, 0.07, 'right')
-  })
-  // Dupont lead: female housings on both 2-pin headers, wires arcing between.
-  const from = cz - L.d / 2 + 0.25
-  wires.forEach((c, i) => {
-    const x = (i - 0.5) * MS_PITCH
-    msBox(root, 0.24, 0.6, 0.24, x, MS_TOP + 0.62, from, MS_BLACK())
-    msBox(root, 0.24, 0.6, 0.24, x, MS_TOP + 0.62, probeHdrZ, MS_BLACK())
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(x, MS_TOP + 0.92, from), new THREE.Vector3(x * 1.6, MS_TOP + 1.35, (from * 2 + probeHdrZ) / 3),
-      new THREE.Vector3(x * 1.6, MS_TOP + 1.35, (from + probeHdrZ * 2) / 3), new THREE.Vector3(x, MS_TOP + 0.92, probeHdrZ),
-    ])
-    root.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.045, 6, false), mat(c, { roughness: 0.6 })))
-  })
-  return leds
-}
-
-function buildSoil() {
-  const L = MODULE_SENSOR_LAYOUT.soil_moisture, root = new THREE.Group()
-  // YL-69 fork (60 × 20 mm): head at +Z, two pointed prongs towards −Z.
-  // Shape y = −z (the extrude is rotated −90° about X).
-  const head = 0.7, prongEnd = -4.9, tip = -5.3
-  const s = new THREE.Shape()
-  s.moveTo(-1, -head); s.lineTo(1, -head); s.lineTo(1, -prongEnd); s.lineTo(0.69, -tip); s.lineTo(0.38, -prongEnd)
-  s.lineTo(0.38, 1.1); s.lineTo(-0.38, 1.1); s.lineTo(-0.38, -prongEnd); s.lineTo(-0.69, -tip); s.lineTo(-1, -prongEnd); s.lineTo(-1, -head)
-  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelEnabled: false })
-  geo.rotateX(-Math.PI / 2); geo.translate(0, -0.08, 0)
-  const fork = new THREE.Mesh(geo, mat(0x2a2d33, { roughness: 0.7 }))
-  fork.name = 'pcb'
-  root.add(fork)
-  // Nickel-plated electrodes down each prong + the pads in the head.
-  const ni = MS_NICKEL()
-  for (const x of [-0.69, 0.69]) msBox(root, 0.46, 0.012, 3.7, x, MS_TOP + 0.006, -2.95, ni)
-  for (const x of [-0.69, 0.69]) msBox(root, 0.46, 0.012, 1.0, x, MS_TOP + 0.006, -0.55, ni)
-  msHeader(root, 2, { edgeZ: 0.35, style: 'up' })
-  msSilk(root, 2.0, 1.8, -0.2, (ctx, P, text) => { text('YL-69', 0, -0.55, 0.2) })
-  const leds = buildComparatorWithLead(root, L, 0.35)
-  return msFinish(root, leds)
-}
-
-function buildRain() {
-  const L = MODULE_SENSOR_LAYOUT.rain_sensor, root = new THREE.Group()
-  // FC-37 rain plate (54 × 40 mm) with an interleaved nickel comb.
-  const pw = 4.0, pd = 5.4, pz = -2.55
-  msPcb(root, pw, pd, 0x14253f, pz)
-  const ni = MS_NICKEL()
-  msBox(root, 0.2, 0.012, 4.7, -1.75, MS_TOP + 0.006, pz - 0.15, ni)
-  msBox(root, 0.2, 0.012, 4.7, 1.75, MS_TOP + 0.006, pz - 0.15, ni)
-  for (let i = 0; i < 14; i++) {
-    const z = pz - 2.3 + i * 0.33, left = i % 2 === 0
-    msBox(root, 3.25, 0.012, 0.14, left ? -0.075 : 0.075, MS_TOP + 0.006, z, ni)
-  }
-  msHole(root, -1.6, pz + pd / 2 - 0.35); msHole(root, 1.6, pz + pd / 2 - 0.35)
-  msHeader(root, 2, { edgeZ: pz + pd / 2 - 0.25, style: 'up' })
-  msSilk(root, pw, pd, pz, (ctx, P, text) => { text('FC-37', 0, pz + pd / 2 - 0.62, 0.18) })
-  const leds = buildComparatorWithLead(root, L, pz + pd / 2 - 0.25, [0xf59e0b, 0x1f2937])
-  return msFinish(root, leds)
-}
-
-function buildSound() {
-  const L = MODULE_SENSOR_LAYOUT.sound_sensor, root = new THREE.Group()
-  msPcb(root, L.w, L.d, 0xb3201e)
-  const leds = msComparatorParts(root, { potX: 0.25, potZ: -0.25, chipX: -0.3, chipZ: 0.45, ledX: -0.45, ledZ: -0.55 })
-  // Electret capsule (9.7 mm) lying at the −Z end, felt face outwards.
-  const can = new THREE.Mesh(new THREE.CylinderGeometry(0.485, 0.485, 0.67, 32), mat(0xc4c7cc, { roughness: 0.3, metalness: 0.8 }))
-  can.rotation.x = Math.PI / 2; can.position.set(0, MS_TOP + 0.49, -L.d / 2 - 0.05)
-  root.add(can)
-  const felt = new THREE.Mesh(new THREE.CircleGeometry(0.44, 32), mat(0x141414, { roughness: 1 }))
-  felt.rotation.y = Math.PI; felt.position.set(0, MS_TOP + 0.49, -L.d / 2 - 0.385)
-  root.add(felt)
-  msHole(root, 0, 0.95, 0.14)
-  msHeader(root, 4, { edgeZ: L.hdrZ })
-  msSilk(root, L.w, L.d, 0, (ctx, P, text) => {
-    msLabelRow(L.pins, L.hdrZ, 0, { AO: 'A0', GND: 'G', VCC: '+', DO: 'D0' })(ctx, P, text)
-    text('L1', -0.2, -0.55, 0.07, 'left'); text('L2', -0.2, -0.85, 0.07, 'left')
-  })
-  return msFinish(root, leds)
-}
-
-function buildTouch() {
-  const L = MODULE_SENSOR_LAYOUT.touch_sensor, root = new THREE.Group()
-  msPcb(root, L.w, L.d, 0xc0262d)
-  const sig = msLed(root, 0.36, 0.38, 0xff2a1a)
-  msChip(root, 0, 0, { w: 0.29, d: 0.16, h: 0.11, legs: 3, under: true })                  // TTP223 (SOT-23-6)
-  msSmd(root, 0.3, 0.2, { under: true, cap: true }); msSmd(root, -0.3, 0.2, { under: true })
-  msHeader(root, 3, { edgeZ: L.hdrZ })
-  const pad = new THREE.Mesh(new THREE.CircleGeometry(0.39, 32), mat(0xd9483e, { roughness: 0.4, metalness: 0.3 }))
-  pad.rotation.x = -Math.PI / 2; pad.position.set(0, MS_TOP + 0.001, -0.2)
-  root.add(pad)
-  msSilk(root, L.w, L.d, 0, (ctx, P, text, sz) => {
-    // The copper touch pad under the mask, outlined in silk.
-    const [cx, cy] = P(0, -0.2)
-    ctx.beginPath(); ctx.arc(cx, cy, 0.4 * sz, 0, Math.PI * 2); ctx.stroke()
-    ctx.beginPath(); ctx.arc(cx, cy, 0.3 * sz, 0, Math.PI * 2); ctx.stroke()
-    msLabelRow(L.pins, L.hdrZ, 0, { OUT: 'I/O' })(ctx, P, text)
-  })
-  return msFinish(root, { pwr: null, sig })
-}
-
-function buildBmp280() {
-  const L = MODULE_SENSOR_LAYOUT.bmp280, root = new THREE.Group()
-  msPcb(root, L.w, L.d, 0x5b2a86)
-  // The BMP280 itself: a 2.0 × 2.5 mm metal-lid LGA with its vent hole.
-  msBox(root, 0.2, 0.09, 0.25, 0.15, MS_TOP + 0.045, -0.12, mat(0xd7d9dd, { roughness: 0.25, metalness: 0.85 }))
-  const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.01, 12), MS_BLACK())
-  vent.position.set(0.2, MS_TOP + 0.095, -0.18)
-  root.add(vent)
-  msSmd(root, -0.15, -0.15, { cap: true, rot: Math.PI / 2 }); msSmd(root, 0.45, -0.1, { rot: Math.PI / 2 })
-  msSmd(root, 0.45, 0.12, { rot: Math.PI / 2 }); msSmd(root, -0.15, 0.1, { cap: true, rot: Math.PI / 2 })
-  msHole(root, -0.5, -0.25, 0.15)
-  msHeader(root, 6, { edgeZ: L.hdrZ })
-  msSilk(root, L.w, L.d, 0, (ctx, P, text) => {
-    msLabelRow(L.pins, L.hdrZ)(ctx, P, text)
-    text('GY-BMP280', 0.15, -0.42, 0.1)
-  })
-  return msFinish(root, { pwr: null, sig: null })
-}
-
-function buildMpu6050() {
-  const L = MODULE_SENSOR_LAYOUT.accelerometer, root = new THREE.Group()
-  msPcb(root, L.w, L.d, 0x1d4fb0)
-  msBox(root, 0.4, 0.09, 0.4, 0, MS_TOP + 0.045, -0.15, mat(0x161618, { roughness: 0.4 }))    // MPU-6050 (4 × 4 mm QFN)
-  msBox(root, 0.04, 0.005, 0.04, -0.15, MS_TOP + 0.092, -0.3, mat(0x8a8a8a))                 // pin-1 dot
-  msChip(root, -0.62, -0.38, { w: 0.29, d: 0.16, h: 0.1, legs: 3 })                          // 3.3 V regulator
-  const pwr = msLed(root, 0.68, -0.05, 0x22ff55)
-  for (const [x, z, cap] of [[0.42, -0.35, true], [-0.4, 0.15, false], [0.42, 0.15, false], [-0.35, -0.12, true], [0.6, -0.35, false]])
-    msSmd(root, x, z, { cap, rot: Math.PI / 2 })
-  msHole(root, -0.8, -0.55); msHole(root, 0.8, -0.55)
-  msHeader(root, 8, { edgeZ: L.hdrZ })
-  msSilk(root, L.w, L.d, 0, (ctx, P, text, sz) => {
-    msLabelRow(L.pins, L.hdrZ)(ctx, P, text)
-    text('GY-521', 0, -0.62, 0.11)
-    // Axis arrows: chip X → +X, chip Y → −Z (see arduino/motionSim.js).
-    const arrow = (x1, z1, x2, z2) => {
-      const [a, b] = P(x1, z1), [c, d] = P(x2, z2)
-      ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke()
-      const ang = Math.atan2(d - b, c - a), h = 0.06 * sz
-      ctx.beginPath(); ctx.moveTo(c, d)
-      ctx.lineTo(c - h * Math.cos(ang - 0.5), d - h * Math.sin(ang - 0.5))
-      ctx.lineTo(c - h * Math.cos(ang + 0.5), d - h * Math.sin(ang + 0.5)); ctx.closePath(); ctx.fill()
-    }
-    arrow(0.3, 0.3, 0.62, 0.3); text('X', 0.72, 0.3, 0.08)
-    arrow(0.3, 0.3, 0.3, -0.02); text('Y', 0.3, -0.1, 0.08)
-  })
-  return msFinish(root, { pwr, sig: null })
-}
-
-function buildHall() {
-  const L = MODULE_SENSOR_LAYOUT.hall_sensor, root = new THREE.Group()
-  msPcb(root, L.w, L.d, 0x18181b)
-  // A3144 in its TO-92S package, standing on three legs at the −Z end.
-  const legY = 0.4
-  msBox(root, 0.4, 0.3, 0.15, 0, MS_TOP + legY + 0.15, -0.72, mat(0x141416, { roughness: 0.35 }))
-  const gold = MS_GOLD()
-  for (const x of [-0.127, 0, 0.127]) msBox(root, 0.04, legY, 0.03, x, MS_TOP + legY / 2, -0.72, gold)
-  const sig = msLed(root, 0.45, 0.15, 0xff2a1a)
-  msSmd(root, 0.45, -0.15, { rot: Math.PI / 2 }); msSmd(root, -0.4, 0.15, { rot: Math.PI / 2 })
-  msHole(root, -0.45, -0.3, 0.15)
-  msHeader(root, 3, { edgeZ: L.hdrZ })
-  msSilk(root, L.w, L.d, 0, (ctx, P, text) => {
-    msLabelRow(L.pins, L.hdrZ, 0, { GND: '−', VCC: '+', OUT: 'S' })(ctx, P, text)
-    text('KY-003', 0, 0.15, 0.1)
-  })
-  return msFinish(root, { pwr: null, sig })
-}
-
-const MODULE_SENSOR_BUILDERS = {
-  pir_sensor: buildPir, flame_sensor: buildFlame, soil_moisture: buildSoil, rain_sensor: buildRain,
-  sound_sensor: buildSound, touch_sensor: buildTouch, bmp280: buildBmp280,
-  accelerometer: buildMpu6050, gyroscope: buildMpu6050, hall_sensor: buildHall,
-}
-/** True for the module sensors built by createModuleSensorGroup. */
-export const isModuleSensorType = (type) => type in MODULE_SENSOR_BUILDERS
-
-export function createModuleSensorGroup(type) {
-  const glb = cloneModel(type)
-  if (glb) {
-    const root = new THREE.Group()
-    root.add(glb)
-    root.userData.labelScale = 0.5
-    root.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true } })
-    return root
-  }
-  return MODULE_SENSOR_BUILDERS[type]()
-}
-
-// ─── Gear motors: N20 micro and JGA25-370 metal (± Hall encoder) ─────────────
-// Variants of the existing motor types (utils/componentVariants.js): a plain
-// gear motor is a `motor_bo` (TERM_A / TERM_B), an encoder gear motor is a
-// `motor_enc` (the same 6-pin M1 GND A B VCC M2 header as the TT encoder
-// motor). So wiring, driving, gearbox, encoder pulses and code all work as for
-// those types; only the model differs. Unlike the TT, these have the output
-// shaft IN LINE with the motor: it runs along +X (rotorAxis 'x', like the
-// procedural motor), and wheels / props attach at its tip. Real sizes, 1 unit = 1 cm.
-// The pins sit on the parts' real terminals and connector contacts, so they are
-// per-object (userData.dynamicPins, as the GLB boards use).
-const GM_STEEL  = () => mat(0xc9ccd1, { roughness: 0.35, metalness: 0.45 })
-const GM_BRASS  = () => mat(0xc8a24a, { roughness: 0.4, metalness: 0.5 })
-const GM_COPPER = () => mat(0xc77b42, { roughness: 0.4, metalness: 0.5 })
-const GM_BLACK  = () => mat(0x161618, { roughness: 0.6 })
-
-function gmMesh(root, geo, material, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(geo, material)
-  m.position.set(x, y, z)
-  root.add(m)
-  return m
-}
-// A solid of revolution along X from x0 to x1 (cylinder turned onto the X axis).
-function gmCyl(root, r, x0, x1, material, segs = 32, y = 0, z = 0) {
-  const g = new THREE.CylinderGeometry(r, r, x1 - x0, segs)
-  g.rotateZ(Math.PI / 2)
-  return gmMesh(root, g, material, (x0 + x1) / 2, y, z)
-}
-// Extrude a 2D profile (in the YZ plane: shape x → −z, shape y → y) along X.
-function gmExtrudeX(shape, x0, x1) {
-  const g = new THREE.ExtrudeGeometry(shape, { depth: x1 - x0, bevelEnabled: false, curveSegments: 24 })
-  g.rotateY(Math.PI / 2)
-  g.translate(x0, 0, 0)
-  return g
-}
-// Round profile with two flats at |y| = h/2 (the N20's flattened can).
-function gmFlatRound(r, h) {
-  const t = Math.asin(Math.min(1, h / 2 / r))
-  const s = new THREE.Shape()
-  s.absarc(0, 0, r, -t, t, false)
-  s.absarc(0, 0, r, Math.PI - t, Math.PI + t, false)
-  s.closePath()
-  return s
-}
-// D-profile output shaft (diameter d, one flat) from x0 to x1 — spins about X.
-function gmDShaft(root, d, x0, x1) {
-  const r = d / 2, flat = r * 0.6, t = Math.acos(flat / r)
-  const s = new THREE.Shape()
-  s.absarc(0, 0, r, t, 2 * Math.PI - t, false)   // the round part …
-  s.closePath()                                  // … closed by the flat at x = flat
-  const shaft = gmMesh(root, gmExtrudeX(s, x0, x1), GM_STEEL())
-  shaft.name = 'shaft'
-  return shaft
-}
-// The two brush terminals at the rear: copper tabs with a solder hole.
-function gmTerminals(root, x, zs, { y = 0, len = 0.3, w = 0.16 } = {}) {
-  for (const z of zs) {
-    gmMesh(root, new THREE.BoxGeometry(len, 0.03, w), GM_COPPER(), x - len / 2, y, z)
-    gmMesh(root, new THREE.CylinderGeometry(w * 0.22, w * 0.22, 0.035, 12), GM_BLACK(), x - len * 0.62, y, z)
-  }
-}
-// Encoder at the rear end (x = rear face): magnet disc, PCB in the YZ plane,
-// two Hall sensors and a 6-way 2.0 mm connector whose contacts face −X.
-// Returns the connector contact positions (pin order M1 GND A B VCC M2).
-function gmEncoder(root, x, { pcbW, pcbH, round = false, magnetR, connY, pcbColor = 0x1f7a3a }) {
-  gmCyl(root, magnetR, x - 0.06, x, mat(0x2b2b30, { roughness: 0.5, metalness: 0.3 }), 28)
-  const pcbMat = mat(pcbColor, { roughness: 0.7 })
-  const px0 = x - 0.2, px1 = x - 0.08
-  const pcb = round ? gmCyl(root, pcbW / 2, px0, px1, pcbMat, 40)
-    : gmMesh(root, new THREE.BoxGeometry(px1 - px0, pcbH, pcbW), pcbMat, (px0 + px1) / 2)
-  pcb.name = 'encoder_pcb'
-  for (const z of [-0.18, 0.18])                                               // Hall A / B (SOT-23) on the inner face
-    gmMesh(root, new THREE.BoxGeometry(0.06, 0.13, 0.1), GM_BLACK(), x - 0.05, magnetR + 0.1, z)
-  for (const [dy, dz] of [[-0.25, 0.3], [-0.25, -0.3]])                       // pull-up resistors on the outer face
-    gmMesh(root, new THREE.BoxGeometry(0.04, 0.05, 0.1), GM_BLACK(), px0 - 0.02, dy, dz)
-  // White 6-way connector housing on the outer face, gold contacts pointing −X.
-  const n = 6, pitch = 0.2, span = n * pitch
-  gmMesh(root, new THREE.BoxGeometry(0.45, 0.45, span + 0.1), mat(0xf1efe8, { roughness: 0.6 }), px0 - 0.225, connY, 0)
-  const pins = []
-  for (let i = 0; i < n; i++) {
-    const z = -((n - 1) * pitch) / 2 + i * pitch
-    gmMesh(root, new THREE.BoxGeometry(0.5, 0.05, 0.05), MS_GOLD(), px0 - 0.25, connY, z)
-    pins.push({ x: px0 - 0.5, y: connY, z })
-  }
-  return pins
-}
-const GM_ENC_PINS = [['TERM_A', 'M1', 0xff2222, 'power'], ['GND', 'GND', 0x333333, 'gnd'], ['ENC_A', 'A', 0x22c55e, 'digital'],
-  ['ENC_B', 'B', 0x3b82f6, 'digital'], ['VCC', 'VCC', 0xff6666, 'power'], ['TERM_B', 'M2', 0x111111, 'gnd']]
-const gmEncPinDefs = (pts) => Object.fromEntries(GM_ENC_PINS.map(([name, label, color, type], i) =>
-  [name, { ...pts[i], r: 0.07, color, type, label, ldy: i % 2 ? 0.28 : 0 }]))
-const gmTermPinDefs = (x, y, zs) => ({
-  TERM_A: { x, y, z: zs[0], r: 0.09, color: 0xff2222, type: 'power', label: '+' },
-  TERM_B: { x, y, z: zs[1], r: 0.09, color: 0x111111, type: 'gnd',   label: '−' },
-})
-function gmFinish(root, shaft, pins, encoder) {
-  setupRotorGroup(root, shaft, 'x')
-  root.userData.motorMeshNames = [shaft.name]
-  root.userData.dynamicPins = pins
-  root.userData.labelScale = encoder ? 0.42 : 0.5
-  root.userData.labelOffset = encoder ? { dx: -0.3, dy: 0.32, dz: 0 } : { dx: -0.45, dy: 0.2, dz: 0 }
-  if (encoder) root.userData.hasEncoder = true
-  root.traverse(c => {
-    if (!c.isMesh) return
-    c.castShadow = true; c.receiveShadow = true
-    if (c.name !== 'body') c.userData.noOutline = true
-  })
-  return root
-}
-
-// N20 micro gear motor: 12 × 10 mm flattened can (15 mm) + 9 mm metal gearbox,
-// Ø3 mm D-shaft (10 mm). The encoder version adds a magnet disc, a 12 mm
-// square PCB with two Hall sensors and the 6-way connector.
-function buildN20(encoder) {
-  const root = new THREE.Group()
-  const prof = gmFlatRound(0.6, 1.0)
-  const can = gmMesh(root, gmExtrudeX(prof, -1.15, 0.38), GM_STEEL())
-  can.name = 'body'
-  gmMesh(root, gmExtrudeX(gmFlatRound(0.58, 0.96), -1.35, -1.15), mat(0x1d1d20, { roughness: 0.55 }))      // brush end cap
-  // Gearbox: two plates on four posts, the gear stack visible between them.
-  gmMesh(root, new THREE.BoxGeometry(0.1, 1.0, 1.2), GM_STEEL(), 0.43)
-  gmMesh(root, new THREE.BoxGeometry(0.1, 1.0, 1.2), GM_STEEL(), 1.25)
-  for (const [y, z] of [[0.4, 0.5], [-0.4, 0.5], [0.4, -0.5], [-0.4, -0.5]])
-    gmCyl(root, 0.05, 0.48, 1.2, GM_STEEL(), 10, y, z)
-  for (const [x, r, y, z] of [[0.6, 0.42, 0.05, 0.05], [0.78, 0.3, -0.12, -0.15], [0.94, 0.4, 0.1, -0.05], [1.1, 0.33, -0.05, 0.12]])
-    gmCyl(root, r, x - 0.05, x + 0.05, GM_BRASS(), 18, y, z)
-  gmCyl(root, 0.2, 1.3, 1.42, GM_BRASS(), 20)                                  // shaft bushing
-  const shaft = gmDShaft(root, 0.3, 1.42, 2.42)
-  if (encoder) {
-    gmTerminals(root, -1.35, [0.35, -0.35], { len: 0.12 })
-    const pts = gmEncoder(root, -1.38, { pcbW: 1.2, pcbH: 1.05, magnetR: 0.42, connY: -0.2 })
-    return gmFinish(root, shaft, gmEncPinDefs(pts), true)
-  }
-  gmTerminals(root, -1.35, [0.35, -0.35])
-  return gmFinish(root, shaft, gmTermPinDefs(-1.62, 0, [0.35, -0.35]), false)
-}
-
-// JGA25-370 metal gear motor: Ø25 mm steel gearbox (21 mm) on a Ø24.4 mm
-// 370 can (31 mm), Ø4 mm D-shaft (12 mm), two M3 mounting holes in the front.
-// The encoder version: magnet ring + round Ø25 mm Hall encoder board and the
-// 6-way connector (M1 GND C1 C2 VCC M2).
-function buildMetalGear(encoder) {
-  const root = new THREE.Group()
-  const can = gmCyl(root, 1.22, -2.75, 0.3, mat(0xb7bbc2, { roughness: 0.3, metalness: 0.45 }), 40)
-  can.name = 'body'
-  for (const x of [-2.2, -0.2]) gmCyl(root, 1.235, x, x + 0.08, mat(0x8d9299, { roughness: 0.35, metalness: 0.45 }), 40)   // crimp rings
-  gmCyl(root, 1.0, -2.95, -2.75, mat(0x2a2a2e, { roughness: 0.5 }), 36)       // brush holder
-  gmCyl(root, 1.27, 0.3, 2.4, mat(0xd7d9dc, { roughness: 0.45, metalness: 0.4 }), 44)   // gearbox
-  for (const x of [0.9, 1.5]) gmCyl(root, 1.28, x, x + 0.04, mat(0x9ea3a9, { roughness: 0.4, metalness: 0.45 }), 44)     // stage seams
-  for (const z of [-0.85, 0.85]) {                                            // M3 holes on the front face
-    gmCyl(root, 0.17, 2.39, 2.42, mat(0x0b0b0c), 16, 0, z)
-  }
-  gmCyl(root, 0.35, 2.4, 2.55, GM_BRASS(), 24)                                 // bearing boss
-  const shaft = gmDShaft(root, 0.4, 2.55, 3.75)
-  if (encoder) {
-    gmTerminals(root, -2.95, [0.55, -0.55], { y: 0.2, len: 0.14, w: 0.2 })
-    const pts = gmEncoder(root, -3.02, { pcbW: 2.5, round: true, magnetR: 0.62, connY: 0.75, pcbColor: 0x1d4fb0 })
-    return gmFinish(root, shaft, gmEncPinDefs(pts), true)
-  }
-  gmTerminals(root, -2.95, [0.55, -0.55], { y: 0.2, w: 0.2 })
-  return gmFinish(root, shaft, gmTermPinDefs(-3.25, 0.2, [0.55, -0.55]), false)
-}
-
-const GEAR_MOTOR_BUILDERS = {
-  n20: () => buildN20(false), n20_enc: () => buildN20(true),
-  metal_gear: () => buildMetalGear(false), metal_gear_enc: () => buildMetalGear(true),
-}
-/** True when a scene object is a gear-motor variant with its own model. */
-export const isGearMotorModel = (obj) => !!obj?.variant && obj.variant in GEAR_MOTOR_BUILDERS
-  && (obj.type === 'motor_bo' || obj.type === 'motor_enc')
-export function createGearMotorGroup(variant) { return GEAR_MOTOR_BUILDERS[variant]() }

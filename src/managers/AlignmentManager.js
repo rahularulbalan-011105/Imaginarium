@@ -23,31 +23,15 @@ import { sceneManager } from './SceneManager.js'
 const AXES = ['x', 'y', 'z']
 
 const PIXEL_THRESHOLD = 7        // magnetic radius in screen pixels
-const NEAR_RADIUS     = 40       // broad-phase: only consider objects this close
+const NEAR_RADIUS     = 16       // broad-phase: only consider objects this close
 const MAX_OBJECTS     = 48       // hard cap on compared objects (perf)
 const GUIDE_OPACITY   = 0.85
 const FADE_LERP       = 0.30     // opacity easing per frame (fade in / out)
 const SPAN_MARGIN     = 0.6      // guide-line overhang past the objects
-const MM_PER_UNIT     = 10       // 1 scene unit = 1 cm, as the size labels show it
+const MM_PER_UNIT     = 50       // 1 scene unit = 50 mm (matches print bed)
 
-const GUIDE_COLOR = 0x2563eb     // the 3D canvas is white in both themes
-const CENTER_COLOR = 0xf97316    // center-to-center line-ups stand out
-
-/** World box of what you can SEE of a part (hidden pins and labels don't count). */
-export function visibleMeshBox(root) {
-  const box = new THREE.Box3(), part = new THREE.Box3()
-  const walk = (n) => {
-    if (!n.visible || n.userData?.pinId != null) return
-    if (n.isMesh && n.geometry) {
-      n.geometry.boundingBox || n.geometry.computeBoundingBox()
-      box.union(part.copy(n.geometry.boundingBox).applyMatrix4(n.matrixWorld))
-    }
-    n.children.forEach(walk)
-  }
-  root.updateMatrixWorld(true)
-  walk(root)
-  return box
-}
+const COLOR_LIGHT = 0x3b82f6
+const COLOR_DARK  = 0x60a5fa
 
 class AlignmentManager {
   constructor() {
@@ -59,7 +43,7 @@ class AlignmentManager {
     this._others = []           // cached { id, min, max, center, half } for other objects
     this._lines = new Map()     // key → { line, mat, target, current, label, labelMat }
     this._raf = null
-    this._color = GUIDE_COLOR
+    this._color = COLOR_DARK
   }
 
   init(scene, camera, renderer) {
@@ -76,19 +60,21 @@ class AlignmentManager {
     if (this._group.parent !== scene) scene.add(this._group)
   }
 
-  /** The parts a drag can line up with: [{ id (mesh uuid), center, half }]. Empty when idle. */
-  targets() { return this._others }
-
   // ── Drag lifecycle ─────────────────────────────────────────────────────────
 
   // otherMeshes = every scene object EXCEPT the dragged one (caller filters out
   // wires / helpers / the ground plane).
   beginDrag(draggedMesh, otherMeshes) {
     if (!this.scene || !draggedMesh) return
+    // Theme-aware guide colour (default dark).
+    const theme = (typeof document !== 'undefined') ? document.documentElement.getAttribute('data-theme') : null
+    this._color = theme === 'light' ? COLOR_LIGHT : COLOR_DARK
+
     this._others = []
     for (const m of otherMeshes) {
       if (!m) continue
-      const box = visibleMeshBox(m)
+      m.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(m)
       if (box.isEmpty()) continue
       const center = box.getCenter(new THREE.Vector3())
       const size = box.getSize(new THREE.Vector3())
@@ -110,8 +96,7 @@ class AlignmentManager {
   }
 
   // ── Per-frame snap + guide computation (called from onTransformChange) ──────
-  // opts: { object, surface, axis, flat }; flat = sliding on the grid (level guides).
-  // `axis` is transformControls.axis (e.g.
+  // opts: { object, surface, axis }. `axis` is transformControls.axis (e.g.
   // 'X' | 'XY' | 'XYZ') so snapping is limited to the dragged axes. Mutates
   // draggedMesh.position in place.
   update(draggedMesh, opts = {}) {
@@ -128,7 +113,8 @@ class AlignmentManager {
       : AXES)
     if (allowed.size === 0) AXES.forEach(a => allowed.add(a))
 
-    let box = visibleMeshBox(draggedMesh)
+    draggedMesh.updateMatrixWorld(true)
+    let box = new THREE.Box3().setFromObject(draggedMesh)
     if (box.isEmpty()) { this._deactivateAll(); return }
     let dc = box.getCenter(new THREE.Vector3())
     const dsize = box.getSize(new THREE.Vector3())
@@ -173,7 +159,8 @@ class AlignmentManager {
     if (!snapped) { this._deactivateAll(); return }
 
     // Recompute the dragged box AFTER snapping so guides sit on the final edges.
-    box = visibleMeshBox(draggedMesh)
+    draggedMesh.updateMatrixWorld(true)
+    box = new THREE.Box3().setFromObject(draggedMesh)
     dc = box.getCenter(new THREE.Vector3())
     const dmin = box.min, dmax = box.max
 
@@ -186,9 +173,8 @@ class AlignmentManager {
       const others = AXES.filter(x => x !== a)
       // Separation axis = the perpendicular axis with the biggest gap between
       // the two objects → the guide runs parallel to it (Figma-style).
-      const sepA = opts.flat && a !== 'y' ? (a === 'x' ? 'z' : 'x')
-        : Math.abs(dc[others[0]] - o.center[others[0]]) >= Math.abs(dc[others[1]] - o.center[others[1]])
-          ? others[0] : others[1]
+      const sepA = Math.abs(dc[others[0]] - o.center[others[0]]) >= Math.abs(dc[others[1]] - o.center[others[1]])
+        ? others[0] : others[1]
       const third = others[0] === sepA ? others[1] : others[0]
 
       const lo = Math.min(dmin[sepA], o.min[sepA]) - SPAN_MARGIN
@@ -203,16 +189,12 @@ class AlignmentManager {
 
       // Spacing label: edge-to-edge gap along the separation axis (Feature 7).
       const gap = Math.abs(dc[sepA] - o.center[sepA]) - (dhalf[sepA] + o.half[sepA])
-      const labelText = gap > 0.05 ? `${(gap * MM_PER_UNIT / 10).toFixed(2)} cm` : null
+      const labelText = gap > 0.05 ? `${Math.round(gap * MM_PER_UNIT)} mm` : null
       const labelPos = gap > 0.05
         ? new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5)
         : null
 
-      // Say so when two CENTERS are what lined up.
-      const centered = b.type === 'center'
-      this._upsertGuide(key, p1, p2, centered ? 'Center' : labelText,
-        centered ? new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5) : labelPos,
-        centered ? CENTER_COLOR : this._color)
+      this._upsertGuide(key, p1, p2, labelText, labelPos)
     }
 
     // Fade out any guide that's no longer active.
@@ -221,12 +203,12 @@ class AlignmentManager {
 
   // ── Guide line pool ─────────────────────────────────────────────────────────
 
-  _upsertGuide(key, p1, p2, labelText, labelPos, color) {
+  _upsertGuide(key, p1, p2, labelText, labelPos) {
     let g = this._lines.get(key)
     if (!g) {
       const geo = new THREE.BufferGeometry().setFromPoints([p1, p2])
       const mat = new THREE.LineBasicMaterial({
-        color, transparent: true, opacity: 0, depthTest: false, fog: false,
+        color: this._color, transparent: true, opacity: 0, depthTest: false, fog: false,
       })
       const line = new THREE.Line(geo, mat)
       line.renderOrder = 1000
@@ -239,7 +221,7 @@ class AlignmentManager {
       pos.setXYZ(0, p1.x, p1.y, p1.z)
       pos.setXYZ(1, p2.x, p2.y, p2.z)
       pos.needsUpdate = true
-      g.mat.color.setHex(color)
+      g.mat.color.setHex(this._color)
       g.target = GUIDE_OPACITY
     }
     this._updateLabel(g, labelText, labelPos)
@@ -260,17 +242,12 @@ class AlignmentManager {
       g.label.material.map?.dispose()
       const s = this._makeLabelSprite(text)
       g.label.material.map = s.material.map
+      g.label.scale.copy(s.scale)
       g.labelText = text
       s.material.dispose()
     }
     g.label.visible = true
     g.label.position.copy(pos)
-    // Same size on screen at any zoom.
-    if (this.camera) {
-      const v = new THREE.Vector2(); this.renderer?.getSize(v)
-      const perPx = (2 * Math.tan((this.camera.fov * Math.PI / 180) / 2) * this.camera.position.distanceTo(pos)) / (v.y || 800)
-      g.label.scale.set(96 * perPx, 30 * perPx, 1)
-    }
   }
 
   _makeLabelSprite(text) {
@@ -285,14 +262,15 @@ class AlignmentManager {
     ctx.lineTo(w, h - r); ctx.arcTo(w, h, w - r, h, r)
     ctx.lineTo(r, h); ctx.arcTo(0, h, 0, h - r, r)
     ctx.lineTo(0, r); ctx.arcTo(0, 0, r, 0, r); ctx.closePath(); ctx.fill()
-    ctx.fillStyle = '#ffffff'
-    ctx.font = `bold ${15 * S}px Arial, sans-serif`
+    ctx.fillStyle = '#' + new THREE.Color(this._color).getHexString()
+    ctx.font = `bold ${13 * S}px 'Courier New', monospace`
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     ctx.fillText(text, w / 2, h / 2)
     const tex = new THREE.CanvasTexture(canvas)
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: tex, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, toneMapped: false,
+      map: tex, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false,
     }))
+    sprite.scale.set(1.6, 0.5, 1)
     sprite.renderOrder = 1001
     return sprite
   }

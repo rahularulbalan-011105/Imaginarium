@@ -15,9 +15,9 @@
 
 import { DEFAULT_DRIVE_RADIUS } from '../managers/robot/DifferentialDrive.js'
 
-/** Default wheel: the real yellow TT / BO-motor wheel, 65 mm across × 26 mm wide
- *  (scene units = cm, the same scale as the electronics). */
-export const WHEEL_DEFAULTS  = { wheelDiameter: 6.5, wheelWidth: 2.6 }
+/** Default wheel: same size as the preset chassis wheels (8.0 GLB × 0.421). */
+// Width 1.3 ≈ the 65 × 26 mm proportions of the yellow BO-motor wheel.
+export const WHEEL_DEFAULTS  = { wheelDiameter: 3.4, wheelWidth: 1.3 }
 /** Default colours: yellow rim (the object's normal colour) + black tyre. */
 export const WHEEL_RIM_COLOR  = '#facc15'
 export const WHEEL_TYRE_COLOR = '#1f2226'
@@ -25,8 +25,7 @@ export const WHEEL_TYRE_COLOR = '#1f2226'
 export const CASTER_BODY_COLOR = '#b4bfcb'
 export const CASTER_BALL_COLOR = '#dfe3e8'
 /** Default ball caster: total height and steel-ball diameter (scene units). */
-// Sized to level a chassis on the default 65 mm wheels (16 mm steel ball).
-export const CASTER_DEFAULTS = { casterHeight: 3.6, casterBall: 1.6 }
+export const CASTER_DEFAULTS = { casterHeight: 1.6, casterBall: 1.0 }
 
 /** Wheel radius the drive was tuned on (scene units). */
 export const REF_WHEEL_RADIUS = WHEEL_DEFAULTS.wheelDiameter / 2

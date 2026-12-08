@@ -15,7 +15,6 @@ import { buildProjectSnapshot } from '../utils/helpers.js'
 import { setLoginEmail } from '../utils/utmTracking.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
-import { storageManager } from './StorageManager.js'
 
 const DASHBOARD_URL =
   import.meta.env.VITE_DASHBOARD_URL || 'https://constructa-page.atumx.in/dashboard'
@@ -392,20 +391,8 @@ function flushKeepalive() {
 
 // ── Navigation ────────────────────────────────────────────────────────────────
 
-/** Save, then go to the dashboard (the logo and the "Dashboard" button). */
-let leaving = false
-export async function backToDashboard() {
-  if (leaving) return
-  leaving = true
-  clearTimeout(S.timer)
-  // A normal save first: the keepalive one on page unload is limited to 64 KB,
-  // too small for most robots. Never hold the user up for more than 4 s.
-  const save = async () => {
-    while (S.saving) await new Promise((r) => setTimeout(r, 100))
-    await Promise.allSettled([runSave(), storageManager.flush()])
-  }
-  await Promise.race([save(), new Promise((r) => setTimeout(r, 4000))])
-  leaving = false   // the page may be restored by the Back button
+export function backToDashboard() {
+  flushKeepalive()
   window.location.href = DASHBOARD_URL
 }
 

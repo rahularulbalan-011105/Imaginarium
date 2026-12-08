@@ -24,9 +24,9 @@ export default function CreditDialog() {
 
   return (
     <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
-      <div className="absolute inset-0 sheet-dim" onClick={close} />
+      <div className="absolute inset-0 bg-black/75 backdrop-blur-sm" onClick={close} />
 
-      <div className="relative w-full max-w-sm sheet overflow-hidden text-center"
+      <div className="relative w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden text-center"
         style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--a-500) / 0.35)' }}>
 
         <div className="px-8 pt-8 pb-2"

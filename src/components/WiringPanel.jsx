@@ -4,8 +4,7 @@ import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 import ConnectionMenu from './ConnectionMenu.jsx'
-import { ELEC_TYPES, PIN_DEFS, pinNamesFor, pinRole, wireStyle, friendlyPin, isDuplicate, ROLE_COLORS } from '../utils/wiring.js'
-import { getPart } from '../parts/registry.js'
+import { ELEC_TYPES, PIN_DEFS, pinRole, wireStyle, friendlyPin, isDuplicate, ROLE_COLORS } from '../utils/wiring.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Pick a Pin — click a pin, click another, Connect. Reads and writes the single
@@ -15,8 +14,7 @@ import { getPart } from '../parts/registry.js'
 // the pins it joins; right-click a wire (or a wired pin) → Edit / Delete.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const COMP_ICONS = { arduino: '🟢', subo: '🟣', motor: '⚙', motor_bo: '⚙', motor_dc: '🔧', led: '💡', servo: '🔩', ir_sensor: '👁', ultrasonic: '📡', buzzer: '🔔', oled: '📺', tft28: '🖥', gas_sensor: '💨', color_sensor: '🎨', ldr_sensor: '🔆', dht11: '🌡', l298n: '🎛', stepper: '🌀', uln2003: '🟩', servo_cr: '🔄', motor_enc: '🎯', pca9685: '🎚', gripper: '🦾',
-  pir_sensor: '🚶', flame_sensor: '🔥', soil_moisture: '🌱', rain_sensor: '🌧', sound_sensor: '🎤', touch_sensor: '👆', bmp280: '🎈', accelerometer: '📐', gyroscope: '🌀', hall_sensor: '🧲' }
+const COMP_ICONS = { arduino: '🟢', subo: '🟣', motor: '⚙', motor_bo: '⚙', motor_dc: '🔧', led: '💡', servo: '🔩', ir_sensor: '👁', ultrasonic: '📡', buzzer: '🔔', oled: '📺', gas_sensor: '💨', color_sensor: '🎨', ldr_sensor: '🔆', dht11: '🌡', l298n: '🎛', stepper: '🌀', uln2003: '🟩', servo_cr: '🔄', motor_enc: '🎯', pca9685: '🎚', gripper: '🦾' }
 const ROLE_DOT = { power: ROLE_COLORS.power, gnd: ROLE_COLORS.gnd, signal: '#f97316' }
 
 export default function WiringPanel() {
@@ -87,7 +85,7 @@ export default function WiringPanel() {
     return (
       <div className="p-4 text-center py-10">
         <div className="text-3xl mb-2 opacity-30">⚡</div>
-        <div className="text-xs text-gray-500">No electronics in scene.<br />Add an Arduino, Motor, Servo, or LED from Electronics first.</div>
+        <div className="text-xs text-gray-500">No electronics in scene.<br />Add an Arduino, Motor, Servo, or LED from ELEC → Elec first.</div>
       </div>
     )
   }
@@ -150,11 +148,11 @@ export default function WiringPanel() {
 
       <div className="px-3 pb-3 space-y-2.5">
         {elecObjects.map(comp => {
-          const pins = pinNamesFor(comp)
+          const pins = PIN_DEFS[comp.type] ?? []
           return (
             <div key={comp.id} className="ui-card overflow-hidden">
               <div className="flex items-center gap-2 px-3 py-2" style={{ borderBottom: '1px solid rgb(var(--g-700) / 0.45)' }}>
-                <span className="text-base">{COMP_ICONS[comp.type] ?? getPart(comp.type)?.icon ?? '📦'}</span>
+                <span className="text-base">{COMP_ICONS[comp.type] ?? '📦'}</span>
                 <div className="min-w-0">
                   <div className="text-xs font-semibold leading-tight truncate" style={{ color: 'rgb(var(--g-100))' }}>{comp.name}</div>
                   <div className="text-[9px] capitalize leading-tight" style={{ color: 'rgb(var(--g-500))' }}>{comp.type.replace('_', ' ')}</div>

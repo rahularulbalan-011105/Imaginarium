@@ -25,10 +25,8 @@ export function scanCapabilities(memberIds, byId) {
   return { actuators, sensors, controller }
 }
 
-/** Default locomotion from the scan (2+ drive motors → wheels, else servos → legs).
- *  Two drive motors win over servos: a rover with a servo arm still rolls. */
+/** Default locomotion from the scan (servos → legs, drive motors → wheels). */
 export function suggestLocomotion(actuators) {
-  if (actuators.filter(a => a.role === 'drive').length >= 2) return 'wheels'
   if (actuators.some(a => a.type === 'servo')) return 'legs'
   if (actuators.some(a => a.role === 'drive')) return 'wheels'
   return 'wheels'

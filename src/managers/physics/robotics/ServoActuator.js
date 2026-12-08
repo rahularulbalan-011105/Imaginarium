@@ -30,7 +30,6 @@ export const SERVO_PRESETS = {
   mg90s:  { label: 'MG90S (metal, 2.2 kg·cm)',   maxTorque: 0.216, maxVelocity: 10.5, nominalVoltage: 4.8, stallCurrent: 0.70, idleCurrent: 0.01, rotorInertia: 4e-4,   backlash: 0.6 * DEG, efficiency: 0.72, gearFriction: 0.004 },
   mg996r: { label: 'MG996R (metal, 11 kg·cm)',   maxTorque: 1.08,  maxVelocity: 7.5,  nominalVoltage: 6.0, stallCurrent: 2.5,  idleCurrent: 0.01, rotorInertia: 1.2e-3, backlash: 0.5 * DEG, efficiency: 0.75, gearFriction: 0.02  },
   ds3218: { label: 'DS3218 (metal, 21 kg·cm)',   maxTorque: 2.06,  maxVelocity: 8.7,  nominalVoltage: 6.8, stallCurrent: 3.0,  idleCurrent: 0.02, rotorInertia: 1.5e-3, backlash: 0.4 * DEG, efficiency: 0.78, gearFriction: 0.03  },
-  ds3235: { label: 'DS3235 (metal, 35 kg·cm)',   maxTorque: 3.43,  maxVelocity: 8.0,  nominalVoltage: 6.8, stallCurrent: 3.5,  idleCurrent: 0.02, rotorInertia: 1.8e-3, backlash: 0.4 * DEG, efficiency: 0.78, gearFriction: 0.035 },
 }
 export const DEFAULT_SERVO_PRESET = 'mg90s'
 

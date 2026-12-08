@@ -1,6 +1,4 @@
 import * as THREE from 'three'
-import { useSceneStore } from '../stores/sceneStore.js'
-import { worldTriangles, faceAxes, faceSpot, holeAlongRay } from '../utils/attachGeometry.js'
 
 const IDLE_COLOR  = 0x00aaff
 const SEL_COLOR   = 0xffaa00
@@ -75,120 +73,32 @@ class PatchManager {
 
   cancelDraw() { this._clearDraw() }
 
-  // ── Click → the hole, face or point that was clicked, as a patch ─────────
+  // ── Click a face → auto-detect the entire face extent and highlight it ──
   buildFacePatch(event, bounds) {
-    const found = this._attachSpot(event, bounds)
-    if (!found) return null
-    const { objectId, center, normal, tangent, width, height } = found
+    const info = this._detectFace(event, bounds)
+    if (!info) return null
+    const { objectId, faceNormal, faceTangent, faceBitangent, faceCenterWorld, faceWidth, faceHeight } = info
 
     const om = this.objectMgr.getMesh(objectId)
     if (!om) return null
     om.updateMatrixWorld(true)
 
     const invM = new THREE.Matrix4().copy(om.matrixWorld).invert()
-    const invQ = om.getWorldQuaternion(new THREE.Quaternion()).invert()
-    const localCenter  = center.clone().applyMatrix4(invM)
-    const localNormal  = normal.clone().applyQuaternion(invQ).normalize()
-    const localTangent = tangent.clone().applyQuaternion(invQ).normalize()
-    const xyz = (v) => ({ x: v.x, y: v.y, z: v.z })
+    const wq   = new THREE.Quaternion(); om.getWorldQuaternion(wq)
+    const invQ = wq.clone().invert()
+
+    const localCenter  = faceCenterWorld.clone().applyMatrix4(invM)
+    const localNormal  = faceNormal.clone().applyQuaternion(invQ).normalize()
+    const localTangent = faceTangent.clone().applyQuaternion(invQ).normalize()
 
     return {
       id: crypto.randomUUID(),
       objectId,
-      localCenter:  xyz(localCenter),
-      localNormal:  xyz(localNormal),
-      localTangent: xyz(localTangent),
-      // Where the click put it — manual moves are measured from here.
-      origin:       xyz(localCenter),
-      width:  Math.max(width, 0.2),
-      height: Math.max(height, 0.2),
-    }
-  }
-
-  // How far a patch has been moved from where it was picked, in world units
-  // along its two in-face directions.
-  patchOffset(patch) {
-    const f = this._patchFrame(patch)
-    if (!f) return null
-    const from = this._world(f.om, patch.origin ?? patch.localCenter)
-    const d = this._world(f.om, patch.localCenter).sub(from)
-    return { u: d.dot(f.tangent), v: d.dot(f.bitangent) }
-  }
-
-  // Updates that put a patch at exactly (u, v) from where it was picked.
-  moveTo(patch, u, v) {
-    const f = this._patchFrame(patch)
-    if (!f) return null
-    const origin = patch.origin ?? patch.localCenter
-    const at = this._world(f.om, origin)
-      .addScaledVector(f.tangent, u).addScaledVector(f.bitangent, v)
-      .applyMatrix4(f.om.matrixWorld.clone().invert())
-    return { origin, localCenter: { x: at.x, y: at.y, z: at.z } }
-  }
-
-  _world(om, p) { return new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(om.matrixWorld) }
-
-  _patchFrame(patch) {
-    const om = this.objectMgr?.getMesh(patch.objectId)
-    if (!om) return null
-    om.updateMatrixWorld(true)
-    const q = om.getWorldQuaternion(new THREE.Quaternion())
-    const dir = (p) => new THREE.Vector3(p.x, p.y, p.z).applyQuaternion(q).normalize()
-    const normal = dir(patch.localNormal)
-    // On a top or bottom face: ↔ is left/right (X) and ↕ is back/front (Z).
-    if (Math.abs(normal.y) > 0.99) return { om, tangent: new THREE.Vector3(1, 0, 0), bitangent: new THREE.Vector3(0, 0, -1) }
-    const tangent = dir(patch.localTangent)
-    const bitangent = new THREE.Vector3().crossVectors(normal, tangent).normalize()
-    return { om, tangent, bitangent }
-  }
-
-  // World-space spot under the cursor: { objectId, center, normal, tangent, width, height }.
-  _attachSpot(event, bounds) {
-    const rc = this._rc(event, bounds)
-    const hit = rc.intersectObjects(this._objectCandidates(), false).find(h => h.face)
-    const hitId = hit ? this.objectMgr.resolveId(hit.object) : null
-    const objects = useSceneStore.getState().objects
-    const part = objects.find(o => o.id === hitId)
-
-    // A hole placed with the Hole tool: its centre on the model it belongs to.
-    if (part?.isHole && this.objectMgr.getMesh(part.holeFor)) return this._holeObjectSpot(part)
-
-    let normal = null
-    if (hit) {
-      normal = hit.face.normal.clone()
-        .applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize()
-      if (normal.dot(rc.ray.direction) > 0) normal.negate()   // double-sided surfaces
-    }
-
-    // Clicked into a hole (its wall or floor), or straight through one.
-    const ids = hitId ? [hitId] : objects.filter(o => !o.isHole && o.visible !== false).map(o => o.id)
-    for (const id of ids) {
-      const om = this.objectMgr.getMesh(id)
-      if (!om) continue
-      const hole = holeAlongRay(worldTriangles(om), rc.ray, hit?.distance ?? Infinity, normal)
-      if (hole) return { objectId: id, ...hole }
-    }
-    const om = hitId && this.objectMgr.getMesh(hitId)
-    if (!om) return null
-    const spot = faceSpot(worldTriangles(om), hit.point, normal)
-    if (spot) return { objectId: hitId, ...spot }
-    // Broken surfaces (open imports): the exact point clicked.
-    const { tangent } = faceAxes(normal)
-    return { objectId: hitId, center: hit.point.clone(), normal, tangent, width: 0.5, height: 0.5 }
-  }
-
-  _holeObjectSpot(hole) {
-    const m = this.objectMgr.getMesh(hole.id)
-    if (!m) return null
-    m.updateMatrixWorld(true)
-    const q = m.getWorldQuaternion(new THREE.Quaternion())
-    const normal = new THREE.Vector3(0, 1, 0).applyQuaternion(q)
-    const center = m.getWorldPosition(new THREE.Vector3())
-      .addScaledVector(normal, Math.abs(hole.scale.y) - (hole.holeMargin ?? 0))
-    return {
-      objectId: hole.holeFor, center, normal,
-      tangent: new THREE.Vector3(1, 0, 0).applyQuaternion(q),
-      width: Math.abs(hole.scale.x) * 2, height: Math.abs(hole.scale.z) * 2,
+      localCenter:  { x: localCenter.x,  y: localCenter.y,  z: localCenter.z  },
+      localNormal:  { x: localNormal.x,  y: localNormal.y,  z: localNormal.z  },
+      localTangent: { x: localTangent.x, y: localTangent.y, z: localTangent.z },
+      width:  Math.max(faceWidth, 0.05),
+      height: Math.max(faceHeight, 0.05),
     }
   }
 
@@ -571,9 +481,8 @@ class PatchManager {
     const candidates = []
     for (const m of (this.objectMgr?.getAllMeshes() ?? [])) {
       m.traverse(c => {
-        if (!c.isMesh || c.userData.isPatchMesh || c.userData.isPinSphere || c.userData.isAttachMarker || c.userData.isSelectionOutline) return
-        for (let p = c; p; p = p.parent) if (p.visible === false) return
-        candidates.push(c)
+        if (c.isMesh && !c.userData.isPatchMesh && !c.userData.isPinSphere && !c.userData.isAttachMarker)
+          candidates.push(c)
       })
     }
     return candidates

@@ -7,27 +7,27 @@
 // call, tutorial step and data-tour anchor keeps working.
 
 export const NAV = [
-  { id: 'cad', label: 'Design', icon: 'cube', trix: { glyph: 'cube', color: 'purple' }, tabs: [
-    // Mechanical parts are a section of the Library. Edit + Joints have no tab:
-    // they live in the selection card next to the part (SelectionInspector).
-    { id: 'library',    label: 'Library',  panels: ['library', 'mechanical'] },
+  { id: 'cad', label: 'CAD', icon: 'cube', tabs: [
+    { id: 'library',    label: 'Library',  panels: ['library'] },
+    { id: 'properties', label: 'Design',   panels: ['properties'] },
+    { id: 'boolean',    label: 'Boolean',  panels: ['boolean'] },
+    { id: 'objects',    label: 'Overview', panels: ['objects'] },
   ] },
-  { id: 'elec', label: 'Electronics', icon: 'cpu', trix: { glyph: 'cpu', color: 'cyan' }, tabs: [
-    { id: 'electronics', label: 'Electronics', panels: ['electronics'] },
-    { id: 'wiring',      label: 'Wiring', panels: ['workbench', 'wiring'] },
+  { id: 'elec', label: 'ELEC', icon: 'cpu', tabs: [
+    { id: 'electronics', label: 'Elec',   panels: ['electronics'] },
+    { id: 'mechanical',  label: 'Mech',   panels: ['mechanical', 'joints'] },
+    { id: 'wiring',      label: 'Wiring', panels: ['wiring', 'workbench'] },
   ] },
-  { id: 'code', label: 'Code', icon: 'code', trix: { glyph: 'code', color: 'orange' }, tabs: [
-    { id: 'blocks', label: 'Blocks', panels: ['blocks'] },
-    { id: 'code',   label: 'C++',    panels: ['code'] },
+  { id: 'code', label: 'CODE', icon: 'code', tabs: [
+    { id: 'blocks', label: 'Block Coding', panels: ['blocks'] },
+    { id: 'code',   label: 'C++ Coding',   panels: ['code'] },
   ] },
-  // Not on the rail: its settings open from the ▾ next to the header's Simulate button.
-  { id: 'simulate', label: 'Simulate', icon: 'play', trix: { name: 'run' }, home: 'simhome', hidden: true, tabs: [
-    // Controls and Physics are one tab (both panels, stacked).
-    { id: 'sim',     label: 'Controls',  panels: ['sim', 'physics'] },
+  { id: 'simulate', label: 'SIMULATE', icon: 'play', home: 'simhome', tabs: [
+    { id: 'sim',     label: 'Simulator', panels: ['sim'] },
     { id: 'robot',   label: 'Robot',     panels: ['robot'] },
+    { id: 'physics', label: 'Physics',   panels: ['physics'] },
   ] },
-  // Not on the rail: opened from File → Settings.
-  { id: 'settings', label: 'Settings', icon: 'gear', trix: { name: 'settings' }, hidden: true, tabs: [
+  { id: 'settings', label: 'SETTINGS', icon: 'gear', tabs: [
     { id: 'settings', label: 'Settings', panels: ['settings'] },
   ] },
 ]
@@ -40,7 +40,7 @@ for (const p of NAV) {
 
 /** { parent, tab } for a panel id (tab is null for a parent's placeholder home). */
 export function locatePanel(panelId) {
-  return PANEL_TO.get(panelId) ?? PANEL_TO.get('library')
+  return PANEL_TO.get(panelId) ?? PANEL_TO.get('properties')
 }
 
 /** The panel a parent opens on first visit. */
