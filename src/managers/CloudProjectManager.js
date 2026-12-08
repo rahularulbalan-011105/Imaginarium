@@ -50,6 +50,21 @@ const S = {
   ready: false,   // true once the loaded project is in the stores + baseline taken
 }
 
+// Read once at load: the session fragment is wiped from the URL soon after.
+const OPENED_SIGNED_IN = (() => {
+  if (typeof window === 'undefined') return false
+  const p = new URLSearchParams(window.location.search)
+  return p.has('project') || /[#&]cs=/.test(window.location.hash || '')
+})()
+
+/**
+ * Did a logged-in user open the editor? (a dashboard project or a session handoff)
+ * For what the UI shows only, never for access.
+ */
+export function openedSignedIn() {
+  return OPENED_SIGNED_IN
+}
+
 /** Is the editor currently in dashboard/cloud mode? (project or share in the URL) */
 export function isCloudMode() {
   if (typeof window === 'undefined') return false

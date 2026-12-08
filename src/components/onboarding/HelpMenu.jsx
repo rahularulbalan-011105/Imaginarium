@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useOnboardingStore } from '../../onboarding/onboardingStore.js'
+import { openedSignedIn } from '../../managers/CloudProjectManager.js'
 import { useOverlay } from '../ui/overlay.js'
 import Icon from '../ui/Icon.jsx'
 import CxIcon from '../ui/CxIcon.jsx'
@@ -59,7 +60,10 @@ export default function HelpMenu() {
           <div className="learn-title">Learn</div>
           {/* Hands-on first: learning by doing in the real workspace beats a tour. */}
           <Item glyph="wheelAttach" label="Build your first robot" sub="A step-by-step lesson" onClick={startCoach} />
-          <Item glyph="cad" label="Run a robot" sub="Simulate, then open a starter robot" dataTour="menu-robot-tutorial" onClick={() => startRobotTutorial()} />
+          {/* For people trying Constructa; logged-in users have their own robots. */}
+          {!openedSignedIn() && (
+            <Item glyph="cad" label="Run a robot" sub="Simulate, then open a starter robot" dataTour="menu-robot-tutorial" onClick={() => startRobotTutorial()} />
+          )}
           <Item glyph="eye" label="Take the tour" sub="What each part of the screen does" dataTour="menu-tour" onClick={startTour} />
           <Item glyph="sliders" label="Shortcuts" sub="Keys and mouse" onClick={openShortcuts} />
           <button className="learn-discord" onClick={() => window.open('https://discord.gg/QzEJ4Vrgn', '_blank', 'noopener,noreferrer')}>
