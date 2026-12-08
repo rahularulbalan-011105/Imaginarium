@@ -15,6 +15,7 @@ import { buildProjectSnapshot } from '../utils/helpers.js'
 import { setLoginEmail } from '../utils/utmTracking.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
+import { storageManager } from './StorageManager.js'
 
 const DASHBOARD_URL =
   import.meta.env.VITE_DASHBOARD_URL || 'https://constructa-page.atumx.in/dashboard'
@@ -47,6 +48,21 @@ const S = {
   unsub: [],
   started: false,
   ready: false,   // true once the loaded project is in the stores + baseline taken
+}
+
+// Read once at load: the session fragment is wiped from the URL soon after.
+const OPENED_SIGNED_IN = (() => {
+  if (typeof window === 'undefined') return false
+  const p = new URLSearchParams(window.location.search)
+  return p.has('project') || /[#&]cs=/.test(window.location.hash || '')
+})()
+
+/**
+ * Did a logged-in user open the editor? (a dashboard project or a session handoff)
+ * For what the UI shows only, never for access.
+ */
+export function openedSignedIn() {
+  return OPENED_SIGNED_IN
 }
 
 /** Is the editor currently in dashboard/cloud mode? (project or share in the URL) */
@@ -391,8 +407,20 @@ function flushKeepalive() {
 
 // ── Navigation ────────────────────────────────────────────────────────────────
 
-export function backToDashboard() {
-  flushKeepalive()
+/** Save, then go to the dashboard (the logo and the "Dashboard" button). */
+let leaving = false
+export async function backToDashboard() {
+  if (leaving) return
+  leaving = true
+  clearTimeout(S.timer)
+  // A normal save first: the keepalive one on page unload is limited to 64 KB,
+  // too small for most robots. Never hold the user up for more than 4 s.
+  const save = async () => {
+    while (S.saving) await new Promise((r) => setTimeout(r, 100))
+    await Promise.allSettled([runSave(), storageManager.flush()])
+  }
+  await Promise.race([save(), new Promise((r) => setTimeout(r, 4000))])
+  leaving = false   // the page may be restored by the Back button
   window.location.href = DASHBOARD_URL
 }
 

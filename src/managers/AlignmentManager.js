@@ -1,12 +1,16 @@
 import * as THREE from 'three'
+import { Line2 } from 'three/examples/jsm/lines/Line2.js'
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { sceneManager } from './SceneManager.js'
+import { lineResolution } from '../utils/selectionOutline.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AlignmentManager — the Smart Alignment & Dynamic Guideline system (Phase 5).
 //
 // While an object is dragged with the Move gizmo it magnetically snaps into
-// alignment with nearby objects (centers, edges, faces / stacking) and draws
-// thin, semi-transparent, fading guide lines — like Canva / Figma / Fusion.
+// alignment with nearby objects (centers, edges, faces / stacking) and draws a
+// dotted magenta line for every edge / middle it lines up with — like Canva.
 //
 // Design principles:
 //   • PRESENTATION + PLACEMENT ONLY. It nudges the dragged mesh's position
@@ -23,15 +27,39 @@ import { sceneManager } from './SceneManager.js'
 const AXES = ['x', 'y', 'z']
 
 const PIXEL_THRESHOLD = 7        // magnetic radius in screen pixels
-const NEAR_RADIUS     = 16       // broad-phase: only consider objects this close
+const NEAR_RADIUS     = 40       // broad-phase: only consider objects this close
 const MAX_OBJECTS     = 48       // hard cap on compared objects (perf)
-const GUIDE_OPACITY   = 0.85
-const FADE_LERP       = 0.30     // opacity easing per frame (fade in / out)
-const SPAN_MARGIN     = 0.6      // guide-line overhang past the objects
-const MM_PER_UNIT     = 50       // 1 scene unit = 50 mm (matches print bed)
+const GUIDE_OPACITY   = 1
+const FADE_LERP       = 0.45     // opacity easing per frame (fade in / out)
+const SPAN_MARGIN     = 1.2      // guide-line overhang past the objects
+const MM_PER_UNIT     = 10       // 1 scene unit = 1 cm, as the size labels show it
+const MAX_GUIDES      = 6        // at most this many alignment lines at once
 
-const COLOR_LIGHT = 0x3b82f6
-const COLOR_DARK  = 0x60a5fa
+// Alignment lines are dotted magenta (Canva's guide colour): it stands out on
+// the dark sky, the green grid and every shape colour. Line widths in px.
+const GUIDE_COLOR = 0xff1aa8
+const CENTER_COLOR = GUIDE_COLOR
+const GUIDE_WIDTH = 3, REF_WIDTH = 2
+const DASH_PX = 7, GAP_PX = 5
+const REF_COLOR = 0xdc2626       // reference (distance) lines to the nearest part
+const REF_RADIUS = 15            // reference lines only to a part this close (scene units)
+const REF_MIN_GAP = 0.05         // closer than this they touch: nothing to measure
+
+/** World box of what you can SEE of a part (hidden pins and labels don't count). */
+export function visibleMeshBox(root) {
+  const box = new THREE.Box3(), part = new THREE.Box3()
+  const walk = (n) => {
+    if (!n.visible || n.userData?.pinId != null) return
+    if (n.isMesh && n.geometry) {
+      n.geometry.boundingBox || n.geometry.computeBoundingBox()
+      box.union(part.copy(n.geometry.boundingBox).applyMatrix4(n.matrixWorld))
+    }
+    n.children.forEach(walk)
+  }
+  root.updateMatrixWorld(true)
+  walk(root)
+  return box
+}
 
 class AlignmentManager {
   constructor() {
@@ -43,7 +71,7 @@ class AlignmentManager {
     this._others = []           // cached { id, min, max, center, half } for other objects
     this._lines = new Map()     // key → { line, mat, target, current, label, labelMat }
     this._raf = null
-    this._color = COLOR_DARK
+    this._color = GUIDE_COLOR
   }
 
   init(scene, camera, renderer) {
@@ -60,21 +88,20 @@ class AlignmentManager {
     if (this._group.parent !== scene) scene.add(this._group)
   }
 
+  /** The parts a drag can line up with: [{ id (mesh uuid), center, half }]. Empty when idle. */
+  targets() { return this._others }
+
   // ── Drag lifecycle ─────────────────────────────────────────────────────────
 
   // otherMeshes = every scene object EXCEPT the dragged one (caller filters out
   // wires / helpers / the ground plane).
   beginDrag(draggedMesh, otherMeshes) {
     if (!this.scene || !draggedMesh) return
-    // Theme-aware guide colour (default dark).
-    const theme = (typeof document !== 'undefined') ? document.documentElement.getAttribute('data-theme') : null
-    this._color = theme === 'light' ? COLOR_LIGHT : COLOR_DARK
-
+    this._placing = false
     this._others = []
     for (const m of otherMeshes) {
       if (!m) continue
-      m.updateMatrixWorld(true)
-      const box = new THREE.Box3().setFromObject(m)
+      const box = visibleMeshBox(m)
       if (box.isEmpty()) continue
       const center = box.getCenter(new THREE.Vector3())
       const size = box.getSize(new THREE.Vector3())
@@ -96,7 +123,8 @@ class AlignmentManager {
   }
 
   // ── Per-frame snap + guide computation (called from onTransformChange) ──────
-  // opts: { object, surface, axis }. `axis` is transformControls.axis (e.g.
+  // opts: { object, surface, axis, flat }; flat = sliding on the grid (level guides).
+  // `axis` is transformControls.axis (e.g.
   // 'X' | 'XY' | 'XYZ') so snapping is limited to the dragged axes. Mutates
   // draggedMesh.position in place.
   update(draggedMesh, opts = {}) {
@@ -113,8 +141,7 @@ class AlignmentManager {
       : AXES)
     if (allowed.size === 0) AXES.forEach(a => allowed.add(a))
 
-    draggedMesh.updateMatrixWorld(true)
-    let box = new THREE.Box3().setFromObject(draggedMesh)
+    let box = visibleMeshBox(draggedMesh)
     if (box.isEmpty()) { this._deactivateAll(); return }
     let dc = box.getCenter(new THREE.Vector3())
     const dsize = box.getSize(new THREE.Vector3())
@@ -151,80 +178,190 @@ class AlignmentManager {
     }
 
     // Apply the winning snaps (magnetic).
-    let snapped = false
-    for (const a of AXES) {
-      if (best[a]) { draggedMesh.position[a] += best[a].delta; snapped = true }
-    }
-
-    if (!snapped) { this._deactivateAll(); return }
+    for (const a of AXES) if (best[a]) draggedMesh.position[a] += best[a].delta
 
     // Recompute the dragged box AFTER snapping so guides sit on the final edges.
-    draggedMesh.updateMatrixWorld(true)
-    box = new THREE.Box3().setFromObject(draggedMesh)
+    box = visibleMeshBox(draggedMesh)
     dc = box.getCenter(new THREE.Vector3())
     const dmin = box.min, dmax = box.max
 
-    // Build the active guide set from the winning snaps.
-    const activeKeys = new Set()
-    for (const a of AXES) {
-      const b = best[a]
-      if (!b) continue
-      const o = b.ref
-      const others = AXES.filter(x => x !== a)
-      // Separation axis = the perpendicular axis with the biggest gap between
-      // the two objects → the guide runs parallel to it (Figma-style).
-      const sepA = Math.abs(dc[others[0]] - o.center[others[0]]) >= Math.abs(dc[others[1]] - o.center[others[1]])
-        ? others[0] : others[1]
-      const third = others[0] === sepA ? others[1] : others[0]
-
-      const lo = Math.min(dmin[sepA], o.min[sepA]) - SPAN_MARGIN
-      const hi = Math.max(dmax[sepA], o.max[sepA]) + SPAN_MARGIN
-      const p1 = new THREE.Vector3(), p2 = new THREE.Vector3()
-      p1[a] = b.value; p2[a] = b.value
-      p1[third] = dc[third]; p2[third] = dc[third]
-      p1[sepA] = lo; p2[sepA] = hi
-
-      const key = `${a}:${b.type}:${o.id}`
-      activeKeys.add(key)
-
-      // Spacing label: edge-to-edge gap along the separation axis (Feature 7).
-      const gap = Math.abs(dc[sepA] - o.center[sepA]) - (dhalf[sepA] + o.half[sepA])
-      const labelText = gap > 0.05 ? `${Math.round(gap * MM_PER_UNIT)} mm` : null
-      const labelPos = gap > 0.05
-        ? new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5)
-        : null
-
-      this._upsertGuide(key, p1, p2, labelText, labelPos)
+    // Canva-style guides: every place where one of the moving part's edges or
+    // its middle lines up exactly with an edge or the middle of another part
+    // gets one dotted line, drawn through all the parts that share it. (Not
+    // only the one snap that won: a part can line up with several at once.)
+    const eps = Math.max(1e-3, thr * 0.02)
+    const found = new Map()   // `${axis}:${value}` → { a, value, objs, near }
+    for (const o of this._others) {
+      const dist = dc.distanceTo(o.center)
+      if (dist > NEAR_RADIUS) continue
+      for (const a of AXES) {
+        if (!allowed.has(a)) continue
+        const mine = [dmin[a], dc[a], dmax[a]], theirs = [o.min[a], o.center[a], o.max[a]]
+        for (const v of mine) for (const w of theirs) {
+          if (Math.abs(v - w) > eps) continue
+          const key = `${a}:${Math.round(v / eps)}`
+          let g = found.get(key)
+          if (!g) found.set(key, g = { a, value: v, objs: [], near: Infinity, center: false })
+          if (!g.objs.includes(o)) g.objs.push(o)
+          g.near = Math.min(g.near, dist)
+          if (v === dc[a] && w === o.center[a]) g.center = true
+        }
+      }
     }
 
-    // Fade out any guide that's no longer active.
-    for (const [key, g] of this._lines) if (!activeKeys.has(key)) g.target = 0
+    const activeKeys = new Set()
+    // The closest line-ups first; a handful is plenty to read.
+    for (const g of [...found.values()].sort((p, q) => p.near - q.near).slice(0, MAX_GUIDES)) {
+      const { a, value, objs } = g
+      const others = AXES.filter(x => x !== a)
+      // The line runs along the axis the parts are spread out on (on the grid:
+      // the other floor axis), past both ends of all of them.
+      const o0 = objs[0]
+      const sepA = opts.flat && a !== 'y' ? (a === 'x' ? 'z' : 'x')
+        : Math.abs(dc[others[0]] - o0.center[others[0]]) >= Math.abs(dc[others[1]] - o0.center[others[1]])
+          ? others[0] : others[1]
+      const third = others[0] === sepA ? others[1] : others[0]
+      let lo = dmin[sepA], hi = dmax[sepA], floor = dmin.y
+      for (const o of objs) { lo = Math.min(lo, o.min[sepA]); hi = Math.max(hi, o.max[sepA]); floor = Math.min(floor, o.min.y) }
+      const p1 = new THREE.Vector3(), p2 = new THREE.Vector3()
+      p1[a] = p2[a] = value
+      p1[sepA] = lo - SPAN_MARGIN; p2[sepA] = hi + SPAN_MARGIN
+      // Sliding on the grid: draw it on the floor the parts stand on (a floor
+      // plan, like Canva's page); otherwise through the moving part's middle.
+      p1[third] = p2[third] = third === 'y' && opts.flat ? floor + 0.02 : dc[third]
+      const key = `align:${a}:${Math.round(value / eps)}`
+      activeKeys.add(key)
+      this._upsertGuide(key, p1, p2, null, null, g.center ? CENTER_COLOR : this._color, true)
+    }
+
+    // Fade out any guide that's no longer active (the reference lines are kept by _references).
+    for (const [key, g] of this._lines) if (key.startsWith('align:') && !activeKeys.has(key)) g.target = 0
+    this._references(box)
+  }
+
+  // ── Reference lines: how far the moving part is from its nearest neighbour ──
+  // Red measuring lines from the moving part's sides to the nearest part's
+  // facing sides (left/right, front/back, and above/below when stacked), each
+  // with its distance in cm. A short leader runs along the neighbour's face when
+  // the two are offset, so it's clear which side is measured. They follow the
+  // part every frame and fade out when the drag (or placement) ends.
+  _references(box) {
+    const keys = ['ref:x', 'ref:y', 'ref:z', 'ref:x:lead', 'ref:y:lead', 'ref:z:lead']
+    const hide = () => { for (const k of keys) { const g = this._lines.get(k); if (g) g.target = 0 } }
+    if (!box || box.isEmpty()) return hide()
+    const dmin = box.min, dmax = box.max
+    const dc = box.getCenter(new THREE.Vector3())
+    const gapOn = (a, o) => dmax[a] < o.min[a] ? o.min[a] - dmax[a] : dmin[a] > o.max[a] ? dmin[a] - o.max[a] : 0
+    // The nearest part, by the empty space between the two boxes.
+    let near = null, nearD = Infinity
+    for (const o of this._others) {
+      const d = Math.hypot(gapOn('x', o), gapOn('y', o), gapOn('z', o))
+      if (d < REF_MIN_GAP || d > REF_RADIUS || d >= nearD) continue
+      near = o; nearD = d
+    }
+    if (!near) return hide()
+    const o = near
+    const overlaps = (a) => dmax[a] >= o.min[a] && dmin[a] <= o.max[a]
+    const shown = new Set()
+    for (const a of AXES) {
+      const gap = gapOn(a, o)
+      if (gap < REF_MIN_GAP) continue
+      // Up/down only when one is right above the other.
+      if (a === 'y' && !(overlaps('x') && overlaps('z'))) continue
+      const from = dmax[a] < o.min[a] ? dmax[a] : dmin[a]
+      const to = dmax[a] < o.min[a] ? o.min[a] : o.max[a]
+      const p1 = dc.clone(), p2 = dc.clone()
+      // Side-by-side lines run just above the lower of the two bottoms (on the grid for parts standing on it).
+      if (a !== 'y') { p1.y = p2.y = Math.max(dmin.y, o.min.y) + 0.02 }
+      p1[a] = from; p2[a] = to
+      this._upsertGuide(`ref:${a}`, p1, p2, `${(gap * MM_PER_UNIT / 10).toFixed(2)} cm`,
+        p1.clone().add(p2).multiplyScalar(0.5), REF_COLOR)
+      shown.add(`ref:${a}`)
+      // Leader along the neighbour's face, from the line's end to the face itself.
+      const end = p2.clone()
+      for (const c of AXES) if (c !== a) end[c] = THREE.MathUtils.clamp(end[c], o.min[c], o.max[c])
+      if (end.distanceTo(p2) > REF_MIN_GAP) {
+        this._upsertGuide(`ref:${a}:lead`, p2, end, null, null, REF_COLOR)
+        shown.add(`ref:${a}:lead`)
+      }
+    }
+    for (const k of keys) if (!shown.has(k)) { const g = this._lines.get(k); if (g) g.target = 0 }
+  }
+
+  /**
+   * Reference lines while a part from the library is being placed (no mesh yet):
+   * the placement marker stands in for it — `pt` {x, z}, about 2 units across.
+   * `meshes` = the parts in the scene. Call with pt = null to fade them out.
+   */
+  placementPreview(pt, meshes = []) {
+    if (!this.scene) return
+    if (!pt) { this._placing = false; if (!this._active) { this._others = []; this._deactivateAll() } return }
+    if (this._active) return                     // a drag owns the guides
+    // (Re)read the scene when placing starts, or after Shift-placing added a part.
+    if (!this._placing || this._placingCount !== meshes.length) {
+      this._placing = true
+      this._placingCount = meshes.length
+      this._others = []
+      for (const m of meshes) {
+        if (!m) continue
+        const b = visibleMeshBox(m)
+        if (b.isEmpty()) continue
+        const size = b.getSize(new THREE.Vector3())
+        this._others.push({ id: m.uuid, min: b.min.clone(), max: b.max.clone(), center: b.getCenter(new THREE.Vector3()), half: { x: size.x / 2, y: size.y / 2, z: size.z / 2 } })
+      }
+    }
+    const R = 1.1   // the marker ring's radius
+    this._references(new THREE.Box3(new THREE.Vector3(pt.x - R, 0, pt.z - R), new THREE.Vector3(pt.x + R, 2, pt.z + R)))
+    this._startLoop()
   }
 
   // ── Guide line pool ─────────────────────────────────────────────────────────
 
-  _upsertGuide(key, p1, p2, labelText, labelPos) {
+  // A guide is a screen-space "fat" line (a plain WebGL line is always 1 px
+  // and too faint to see). `dashed` = an alignment line; solid = a measurement.
+  _upsertGuide(key, p1, p2, labelText, labelPos, color, dashed = false) {
     let g = this._lines.get(key)
     if (!g) {
-      const geo = new THREE.BufferGeometry().setFromPoints([p1, p2])
-      const mat = new THREE.LineBasicMaterial({
-        color: this._color, transparent: true, opacity: 0, depthTest: false, fog: false,
+      const geo = new LineGeometry()
+      geo.setPositions([p1.x, p1.y, p1.z, p2.x, p2.y, p2.z])
+      const mat = new LineMaterial({
+        color, linewidth: dashed ? GUIDE_WIDTH : REF_WIDTH, dashed,
+        transparent: true, opacity: 0, depthTest: false, depthWrite: false,
       })
-      const line = new THREE.Line(geo, mat)
+      mat.uniforms.resolution.value = lineResolution()
+      const line = new Line2(geo, mat)
+      line.computeLineDistances()
       line.renderOrder = 1000
+      line.frustumCulled = false
       line.raycast = () => {}
       this._group.add(line)
       g = { line, mat, target: GUIDE_OPACITY, current: 0, label: null, labelMat: null }
       this._lines.set(key, g)
     } else {
-      const pos = g.line.geometry.attributes.position
-      pos.setXYZ(0, p1.x, p1.y, p1.z)
-      pos.setXYZ(1, p2.x, p2.y, p2.z)
-      pos.needsUpdate = true
-      g.mat.color.setHex(this._color)
+      // Move the ends in place: setPositions() / computeLineDistances() would
+      // allocate new GPU buffers on every frame of the drag.
+      const geo = g.line.geometry
+      const buf = geo.attributes.instanceStart.data
+      buf.array.set([p1.x, p1.y, p1.z, p2.x, p2.y, p2.z]); buf.needsUpdate = true
+      const dist = geo.attributes.instanceDistanceStart.data
+      dist.array[0] = 0; dist.array[1] = p1.distanceTo(p2); dist.needsUpdate = true
+      geo.computeBoundingSphere()
+      g.mat.color.setHex(color)
       g.target = GUIDE_OPACITY
     }
+    if (dashed) {
+      // Dots the same size on screen at any zoom.
+      const per = this._worldPerPx(p1.clone().add(p2).multiplyScalar(0.5))
+      g.mat.dashSize = DASH_PX * per; g.mat.gapSize = GAP_PX * per
+    }
     this._updateLabel(g, labelText, labelPos)
+  }
+
+  _worldPerPx(at) {
+    const cam = this.camera
+    if (!cam) return 0.02
+    const v = new THREE.Vector2(); this.renderer?.getSize(v)
+    return (2 * Math.tan((cam.fov * Math.PI / 180) / 2) * cam.position.distanceTo(at)) / (v.y || 800)
   }
 
   _updateLabel(g, text, pos) {
@@ -242,12 +379,17 @@ class AlignmentManager {
       g.label.material.map?.dispose()
       const s = this._makeLabelSprite(text)
       g.label.material.map = s.material.map
-      g.label.scale.copy(s.scale)
       g.labelText = text
       s.material.dispose()
     }
     g.label.visible = true
     g.label.position.copy(pos)
+    // Same size on screen at any zoom.
+    if (this.camera) {
+      const v = new THREE.Vector2(); this.renderer?.getSize(v)
+      const perPx = (2 * Math.tan((this.camera.fov * Math.PI / 180) / 2) * this.camera.position.distanceTo(pos)) / (v.y || 800)
+      g.label.scale.set(96 * perPx, 30 * perPx, 1)
+    }
   }
 
   _makeLabelSprite(text) {
@@ -262,15 +404,14 @@ class AlignmentManager {
     ctx.lineTo(w, h - r); ctx.arcTo(w, h, w - r, h, r)
     ctx.lineTo(r, h); ctx.arcTo(0, h, 0, h - r, r)
     ctx.lineTo(0, r); ctx.arcTo(0, 0, r, 0, r); ctx.closePath(); ctx.fill()
-    ctx.fillStyle = '#' + new THREE.Color(this._color).getHexString()
-    ctx.font = `bold ${13 * S}px 'Courier New', monospace`
+    ctx.fillStyle = '#ffffff'
+    ctx.font = `bold ${15 * S}px Arial, sans-serif`
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     ctx.fillText(text, w / 2, h / 2)
     const tex = new THREE.CanvasTexture(canvas)
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: tex, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false,
+      map: tex, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, toneMapped: false,
     }))
-    sprite.scale.set(1.6, 0.5, 1)
     sprite.renderOrder = 1001
     return sprite
   }

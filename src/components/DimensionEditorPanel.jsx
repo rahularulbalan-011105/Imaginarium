@@ -1,6 +1,8 @@
+import { beginBondResize, refitBondResize } from '../managers/bondCarry.js'
 import { useState, useEffect, useCallback } from 'react'
 import * as THREE from 'three'
 import { objectManager } from '../managers/ObjectManager.js'
+import { keepAboveFloor } from '../managers/floor.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 
@@ -80,12 +82,16 @@ export default function DimensionEditorPanel({ obj }) {
       }
     }
 
+    const bondSnap = beginBondResize(obj.id)   // parts stuck to it stay flush against it
     updateObject(obj.id, { scale: newScale, position: newPosition })
     const mesh = objectManager.getMesh(obj.id)
     if (mesh) {
       mesh.scale.set(newScale.x, newScale.y, newScale.z)
       mesh.position.set(newPosition.x, newPosition.y, newPosition.z)
+      mesh.updateMatrixWorld(true)
     }
+    refitBondResize(bondSnap)
+    keepAboveFloor(obj.id)
     snapshot()
     setEditing(e => ({ ...e, [axis]: undefined }))
     // Refresh dims after a tick

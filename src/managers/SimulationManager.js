@@ -1,10 +1,10 @@
+import { irLineReading } from './testField.js'
 import { buildPinToComponentMap, buildSensorInputMap, isSensorPowered, isDriverGrounded, SENSOR_TYPES, useElectronicsStore, pinNameToNumber, isSupplyPinName, isGroundPinName } from '../stores/electronicsStore.js'
 import { buildDriverOutputMap, l298nOutputs } from '../utils/l298n.js'
 import { crMotorSpeed } from '../utils/continuousServo.js'
 import { encoderWiring, outputRpm, stepRpm, quadCount, UNO_INTERRUPT_PINS } from '../utils/encoderMotor.js'
 import { ratioOf } from '../utils/gearMotor.js'
 import { pcaWiring, pulseToAngle, hex, SERVO_MAX_HZ } from '../utils/pca9685.js'
-import { BLACK_BELOW, SENSE_MAX_HEIGHT, colorSeen, ldrSeen, LDR_DARK_BELOW } from '../utils/fields.js'
 
 // Parts that take a servo signal: servos, continuous servos, and the gripper's servo.
 const SERVO_LIKE = new Set(['servo', 'servo_cr', 'gripper'])
@@ -13,11 +13,15 @@ import { roboticsHardware } from './physics/robotics/telemetry.js'
 import { objectManager } from './ObjectManager.js'
 import { parseAndTranspile } from '../utils/arduinoParser.js'
 import { createSensorLibraries } from '../arduino/sensorLibs.js'
+import { ultrasonicCm, ultrasonicEchoUs, irDetects, gasDigital, MODULE_SENSOR_TYPES, moduleLevel, moduleAnalogRaw, moduleDigital, moduleTriggered, readBMP280, readMPU6050 } from '../arduino/sensorSim.js'
+import { createMotionTracker } from '../arduino/motionSim.js'
+import { i2cSensorWiring, I2C_SENSOR_TYPES } from '../utils/i2cSensors.js'
 import { runSketchSandboxed } from './sketchSandbox.js'
 import { ESP32_PINS } from '../utils/esp32Board.js'
 import { parseControlAnnotations, controlDefaults } from '../utils/esp32Controls.js'
 import { servoWiring, attachIssue, makeIssue } from './physics/robotics/diagnosis.js'
-import { reportIssue, clearIssues, setSerialSink } from './simIssues.js'
+import { reportIssue, clearIssues, setSerialSink, resolveIssue } from './simIssues.js'
+import { CircuitBridge, partSandboxRuntime, partSandboxConsts } from '../circuit/simBridge.js'
 
 const MOTOR_TYPES = new Set(['motor', 'motor_bo', 'motor_dc', 'motor_enc'])
 
@@ -43,6 +47,8 @@ const BUILTIN_NAMES = new Set([
   'abs','min','max','sq','sqrt','pow','floor','ceil','round','log','exp',
   'sin','cos','tan','random','randomSeed','Serial','onRuntimeError',
   'Servo','Stepper','Adafruit_PWMServoDriver',
+  // Print bases (sketchSandbox defines them; a sketch's own #define is skipped)
+  'HEX','DEC','OCT','BIN',
   // Interrupts (encoder sketches)
   'attachInterrupt','detachInterrupt','digitalPinToInterrupt','interrupts','noInterrupts','RISING','FALLING','CHANGE',
   // SUBO library API + constants
@@ -61,6 +67,8 @@ const BUILTIN_NAMES = new Set([
   'SSD1306_SWITCHCAPVCC','SSD1306_EXTERNALVCC','SCREEN_WIDTH','SCREEN_HEIGHT',
   // New sensor libraries (LDR / DHT11 / ColorSensor) + their pin macros
   'LDR','DHT11','ColorSensor','RGB','S0','S1','S2','S3','OUT',
+  // I²C sensor libraries (Adafruit_BMP280 · MPU6050_light) — sketchSandbox.js
+  'Adafruit_BMP280','MPU6050',
   // Physics-simulated hardware (articulated robots): IMU / joint encoders / battery
   'IMU','Encoder','Battery',
   // ESP32: LEDC PWM / DAC / touch, simulated Wi-Fi + Bluetooth, sim controls
@@ -109,9 +117,6 @@ class SimulationManager {
     this._onServoAngle    = null
     this._onRuntimeError  = null
     this._onSerialOut     = null
-    // Simulated time (ms) while a robot is simulated — DriveManager advances it
-    // each frame; null otherwise. The sketch's delay()/millis() run on it.
-    this.simTimeMs        = null
     this._onOled          = null
     this._onBuzzer        = null
     this._audio           = null
@@ -164,7 +169,26 @@ class SimulationManager {
     // Which board is this sketch for? ESP32 differs from an AVR in ways the
     // runtime must honour — chiefly a 12-bit ADC (0…4095, not 0…1023).
     this._board = this._objects.some(o => o.type === 'esp32') ? 'esp32'
-      : this._objects.some(o => o.type === 'subo') ? 'subo' : 'arduino'
+      : this._objects.some(o => o.type === 'subo') ? 'subo'
+      : (!this._objects.some(o => o.type === 'arduino') && this._objects.some(o => o.type === 'attiny85')) ? 'attiny85'
+      : (!this._objects.some(o => o.type === 'arduino') && this._objects.some(o => o.type === 'microbit')) ? 'microbit' : 'arduino'
+
+    // ── circuit bridge: the MNA solver + catalogue parts (src/circuit, src/parts).
+    // Inactive (no-op) unless the scene holds a catalogue part.
+    this._circuitT = null
+    this._circuit = new CircuitBridge({
+      objects: this._objects, connections: this._connections, pinMap, board: this._board,
+      control: (id, key) => useElectronicsStore.getState().sensorValues[`${id}:${key}`],
+      hooks: {
+        meshOf: (id) => objectManager.objects.get(id),
+        led: (id, b) => { self.ledBrightness[id] = b; self._onLedBrightness?.(id, b) },
+        motor: (id, v) => { self.motorSpeeds[id] = v; self._onMotorSpeed?.(id, v) },
+        beep: (id, on) => { self._onBuzzer?.(id, on ? 2000 : 0) },
+        issue: (key, i) => reportIssue(makeIssue('elec', key, i.title, i.detail, '', i.severity)),
+        resolve: (key) => resolveIssue(key),
+        serial: (t) => self._onSerialOut?.(t),
+      },
+    })
 
     // Program-declared Simulation-tab controls. Parsed from `// @control` lines —
     // never guessed from arbitrary C++.
@@ -289,9 +313,46 @@ class SimulationManager {
     this._pcaWire = pcaWiring(this._connections, this._objects, { isSupply: isSupplyPinName, isGround: isGroundPinName })
     this._reportPcaIssues(code)
 
+    // ── I²C sensors: BMP280 + MPU6050 (utils/i2cSensors.js) ───────────────────
+    // Each frame the sandbox gets every sensor that answers on the bus (wired
+    // to SDA/SCL and powered) with its address and reading; Adafruit_BMP280 /
+    // MPU6050 in the sketch talk to the one at their address. Auto mode reads
+    // the part itself: its height for the BMP280's altitude, its tilt and
+    // movement for the MPU6050 (arduino/motionSim.js).
+    this._i2cWire = i2cSensorWiring(this._connections, this._objects, { isSupply: isSupplyPinName, isGround: isGroundPinName })
+    this._reportI2cIssues()
+    this.i2cReadings = {}
+    const _motion = createMotionTracker()
+    this._i2cInput = () => {
+      const st = useElectronicsStore.getState(), now = performance.now(), out = []
+      for (const [id, w] of Object.entries(this._i2cWire)) {
+        if (!(w.powered && w.sda && w.scl)) continue
+        const obj3d = objectManager.objects.get(id)
+        let r
+        if (w.kind === 'bmp280') {
+          let extra = 0
+          if (st.autoSense && obj3d) { obj3d.updateMatrixWorld(true); extra = Math.max(0, obj3d.matrixWorld.elements[13]) * 0.05 }   // 1 unit = 5 cm
+          r = readBMP280(st, id, extra)
+        } else {
+          r = readMPU6050(st, id, w.type, st.autoSense ? _motion(id, obj3d, now) : null)
+        }
+        if (!r) continue
+        this.i2cReadings[id] = r
+        out.push({ kind: w.kind, addr: w.addr, ...r })
+      }
+      return out
+    }
+    // On-board LEDs of the module / I²C sensors: PWR when powered, the signal
+    // LED when the module's output is triggered. Updated only on change.
+    this._sensorLedState = new Map()
+    this._sensorPowered = new Map(this._objects.filter(o => MODULE_SENSOR_TYPES.has(o.type) || I2C_SENSOR_TYPES.has(o.type))
+      .map(o => [o.id, isSensorPowered(this._connections, this._objects, o.id)]))
+
     const _write = (pin, val, isDigital, skipUln = false) => {
       if (!self._running) return
+      self._circuit?.writePin(pin, val, isDigital)          // circuit bridge
       const comps = pinMap[pin]
+      if (self._circuit?.sim.hasPin(pin) && (!comps || comps.length === 0)) return
       if (!comps || comps.length === 0) {
         console.warn(`[Sim] pin ${pin} written but no component connected — check wire connections`)
         return
@@ -362,68 +423,62 @@ class SimulationManager {
     // which Run button launched the sim (Code tab or Simulate bar).
     const _store  = () => useElectronicsStore.getState()
     const _report = (id, v) => { const st = _store(); if (st.sensorValues[id] !== v) st.setSensorValue(id, v) }
-    // Reading in display units: ultrasonic → cm, ir → 0|1 (1 = sees something:
-    // an object in front, or a black line under it), gas → 0-1023.
-    //
-    // An IR module is one of two sensors depending on how it's MOUNTED:
-    //   facing the floor → a line sensor (TCRT5000): it reads the floor under it
-    //     — a test field's printed mat (utils/fields.js) or the plain floor.
-    //     Black (or mounted too high to get light back) = no reflection.
-    //   facing forward   → an obstacle sensor (FC-51): anything within ~30 cm.
-    const IR_MAX_HEIGHT = SENSE_MAX_HEIGHT   // scene units: higher than this a line sensor gets no reflection back
-    const _irFloor = (s) => objectManager.senseFloor(s.id)
+    // Reading in display units: ultrasonic → cm, ir → 0|1, gas → 0-1023.
     const _read = (s) => {
       const st = _store()
       if (s.type === 'gas_sensor') return st.sensorValues[s.id] ?? 0   // gas: always manual
-      // LDR: the floor's brightness when mounted low, else room light (utils/fields.js).
-      if (s.type === 'ldr_sensor') {
-        if (st.autoSense) { const v = ldrSeen(objectManager.floorUnder(s.id)); _report(s.id, v); return v }
-        return st.sensorValues[s.id] ?? 512
-      }
-      // Colour sensor: the colour printed on the floor under it (read through the
-      // ColorSensor library, which takes <id>:rgb from the store). As an analog
-      // value it gives its overall brightness.
-      if (s.type === 'color_sensor') {
-        const key = `${s.id}:rgb`
-        if (st.autoSense) {
-          const c = colorSeen(objectManager.floorUnder(s.id)), old = st.sensorValues[key]
-          if (!old || old.r !== c.r || old.g !== c.g || old.b !== c.b) st.setSensorValue(key, c)
-        }
-        const c = _store().sensorValues[key] ?? { r: 120, g: 90, b: 60 }
-        return Math.round(((c.r + c.g + c.b) / 3) * (1023 / 255))
-      }
-      if (s.type === 'ir_sensor') {
-        const floor = _irFloor(s), mode = floor ? 'line' : 'obstacle'
-        if (st.sensorValues[`${s.id}:mode`] !== mode) st.setSensorValue(`${s.id}:mode`, mode)
-        if (st.autoSense) {
-          if (floor) { const v = (floor.height > IR_MAX_HEIGHT || floor.reflectance < BLACK_BELOW) ? 1 : 0; _report(s.id, v); return v }
-          const d = objectManager.senseDistance(s.id)
-          const v = (d != null && d * 5 <= 30) ? 1 : 0; _report(s.id, v); return v
-        }
-        return st.sensorValues[s.id] ?? 0
-      }
       if (st.autoSense) {
+        const line = s.type === 'ir_sensor' ? irLineReading(s.id) : null   // facing down onto a test field
+        if (line != null) { _report(s.id, line); return line }
         const d  = objectManager.senseDistance(s.id)        // scene units, or null
-        const cm = d == null ? null : Math.round(d * 5)     // 1 scene unit = 5 cm
-        if (s.type === 'ultrasonic') { const v = cm == null ? 400 : Math.min(400, cm); _report(s.id, v); return v }
+        if (s.type === 'ultrasonic') { const v = ultrasonicCm(d); _report(s.id, v); return v }
+        if (s.type === 'ir_sensor')  { const v = irDetects(d);    _report(s.id, v); return v }
       }
       return st.sensorValues[s.id] ?? (s.type === 'ultrasonic' ? 100 : 0)
     }
-    // The module's OUT pin, like the real boards: a line sensor is HIGH over
-    // black (no reflection), LOW over white; an obstacle sensor is active LOW —
-    // LOW when something is in front, HIGH when clear.
-    const _irOut = (s) => {
-      const seen = _read(s) ? 1 : 0
-      return _store().sensorValues[`${s.id}:mode`] === 'line' ? seen : 1 - seen
+    // Module sensors (PIR / flame / soil / rain / sound / touch / Hall): the
+    // panel value is the physical quantity; sensorSim turns it into what the
+    // module's DO/OUT and AO pins really output. In Auto mode the PIR watches
+    // the scene in front of its dome and holds OUT HIGH ~3 s after motion.
+    const _pir = new Map()          // id → { ref: distance at last trigger, until: hold-end ms }
+    const _modLevel = (s) => {
+      const st = _store()
+      if (s.type === 'pir_sensor' && st.autoSense) {
+        const now = performance.now()
+        const d = objectManager.senseAlong(s.id, [0, 1, 0], 55, 140)     // 110° cone, 140 units = 7 m
+        const p = _pir.get(s.id)
+        if (!p) _pir.set(s.id, { ref: d, until: 0 })                     // first look: warm-up, no trigger
+        else if ((d == null) !== (p.ref == null) || (d != null && Math.abs(d - p.ref) > 0.5)) { p.ref = d; p.until = now + 3000 }
+        const v = now < _pir.get(s.id).until ? 1 : 0
+        _report(s.id, v)
+        return v
+      }
+      return moduleLevel(st, s.type, s.id)
     }
+    const _modDigital = (s) => {
+      const level = _modLevel(s)
+      if (s.pin === 'AO') return moduleAnalogRaw(s.type, level, performance.now()) > 512 ? 1 : 0
+      return moduleDigital(s.type, level)
+    }
+    const _modAnalog10 = (s) => {
+      const level = _modLevel(s)
+      if (s.pin === 'AO') return moduleAnalogRaw(s.type, level, performance.now())
+      return moduleDigital(s.type, level) ? 1023 : 0
+    }
+    this._modLevelOf = (o) => (o.type === 'pir_sensor' && _store().autoSense)
+      ? (performance.now() < (_pir.get(o.id)?.until ?? 0) ? 1 : 0)
+      : moduleLevel(_store(), o.type, o.id)
     const digitalRead = (pin) => {
       const s = sensorMap[pin]
+      if (s && MODULE_SENSOR_TYPES.has(s.type)) return _modDigital(s)
       if (s) {
-        if (s.type === 'ir_sensor')  return _irOut(s)
-        if (s.type === 'gas_sensor') return (_read(s) > 512) ? 1 : 0    // DO threshold
-        if (s.type === 'ldr_sensor') return (_read(s) < LDR_DARK_BELOW) ? 1 : 0   // DO: HIGH in the dark
+        if (s.type === 'ir_sensor')  return _read(s) ? 1 : 0
+        if (s.type === 'gas_sensor') return gasDigital(_read(s))       // DO threshold
         return 0
       }
+      // circuit bridge: a pin wired into the solved circuit reads its real voltage.
+      const cv = self._circuit?.readDigital(pin)
+      if (cv != null) return cv
       // SUBO on-board push buttons (GPIO 47 = right, 1 = left). Real hardware
       // uses internal pull-ups → idle HIGH (1), pressed LOW (0). State comes from
       // the sim's SUBO panel; only active when a SUBO board is in the scene.
@@ -440,10 +495,14 @@ class SimulationManager {
     const adcFull = () => (this._board === 'esp32' ? 4095 : 1023)
     const analogRead = (pin) => {
       const s = sensorMap[pin]
-      if (!s) return 0
+      if (!s) return self._circuit?.readAnalog(pin, adcFull()) ?? 0   // circuit bridge
       const full = adcFull()
-      if (s.type === 'ir_sensor') return _irOut(s) ? full : 0     // its OUT pin is digital
+      if (MODULE_SENSOR_TYPES.has(s.type)) {
+        const raw = _modAnalog10(s)
+        return Math.max(0, Math.min(full, Math.round(this._board === 'esp32' ? raw * (4095 / 1023) : raw)))
+      }
       const v = _read(s)
+      if (s.type === 'ir_sensor') return v ? full : 0
       const scaled = this._board === 'esp32' ? v * (4095 / 1023) : v
       return Math.max(0, Math.min(full, Math.round(scaled)))   // gas / generic analog
     }
@@ -451,7 +510,7 @@ class SimulationManager {
     const pulseIn = (pin) => {
       const s = sensorMap[pin]
       if (!s || s.type !== 'ultrasonic') return 0
-      return Math.round(_read(s) * 58)
+      return ultrasonicEchoUs(_read(s))
     }
 
     // ── Buzzer (Web Audio) ────────────────────────────────────────────────────
@@ -618,6 +677,14 @@ class SimulationManager {
     // aliases and LED_BUILTIN follow the Arduino-ESP32 core for a DevKit V1.
     const ESP32_CONSTS = `const A0=36,A3=39,A4=32,A5=33,A6=34,A7=35,A10=4,A12=2,A13=15,A14=13,A15=12,A16=14,A17=27,A18=25,A19=26,INPUT_PULLUP=5,INPUT_PULLDOWN=9,LED_BUILTIN=2,WHITE=1,BLACK=0,SSD1306_WHITE=1,SSD1306_BLACK=0,SSD1306_INVERSE=2,SSD1306_SWITCHCAPVCC=2,SSD1306_EXTERNALVCC=1,SCREEN_WIDTH=128,SCREEN_HEIGHT=64;`
 
+    // ATtiny85 (ATTinyCore / damellis core): pins 0–5 are PB0–PB5; the analog
+    // aliases name ADC channels by the pin they sit on (A1 = PB2, A2 = PB4, A3 = PB3,
+    // A0 = PB5/RESET). Used INSTEAD of the SUBO set, like the ESP32's.
+    const ATTINY_CONSTS = 'const A0=5,A1=2,A2=4,A3=3,PB0=0,PB1=1,PB2=2,PB3=3,PB4=4,PB5=5,INPUT_PULLUP=2,LED_BUILTIN=1,WHITE=1,BLACK=0,SSD1306_WHITE=1,SSD1306_BLACK=0,SSD1306_INVERSE=2,SSD1306_SWITCHCAPVCC=2,SSD1306_EXTERNALVCC=1,SCREEN_WIDTH=128,SCREEN_HEIGHT=64;'
+
+    // micro:bit (Arduino-nRF5 core, micro:bit variant): buttons A/B on P5/P11.
+    const MICROBIT_CONSTS = 'const PIN_BUTTON_A=5,PIN_BUTTON_B=11,LED_ON=1,LED_OFF=0,INPUT_PULLUP=2,A0=0,A1=1,A2=2,WHITE=1,BLACK=0,SSD1306_WHITE=1,SSD1306_BLACK=0,SSD1306_INVERSE=2,SSD1306_SWITCHCAPVCC=2,SSD1306_EXTERNALVCC=1,SCREEN_WIDTH=128,SCREEN_HEIGHT=64;'
+
     // Default TCS3200 colour-sensor control-pin macros, so `ColorSensor color(S0,
     // S1,S2,S3,OUT);` runs even when a copied sketch omits its own #defines.
     // A sketch that DOES #define them has those skipped (see BUILTIN_NAMES) and
@@ -667,6 +734,9 @@ class SimulationManager {
       switch (fn) {
         case 'analogWrite':  _write(a[0], a[1], false); break
         case 'digitalWrite': _write(a[0], a[1], true); break
+        case 'pinMode':      self._circuit?.pinMode(a[0], a[1]); break                 // circuit bridge
+        case 'part':         self._circuit?.partCall(String(a[0]), String(a[1]), a[2] ?? []); break
+        case 'shiftOut':     self._circuit?.shiftOut(a[0], a[1], a[2], a[3]); break
         case 'tone':         tone(a[0], a[1], a[2]); break
         case 'noTone':       noTone(a[0]); break
         case 'serial':       if (self._onSerialOut) self._onSerialOut(a[0]); break
@@ -717,7 +787,10 @@ class SimulationManager {
     try {
       this._sandbox = runSketchSandboxed({
         userJs: jsCode,
-        consts: `${this._board === 'esp32' ? ESP32_CONSTS : SUBO_CONSTS}\n${SENSOR_CONSTS}\n${SUBO_NOTE_DEFS}`,
+        // The I²C bus is seeded up front: setup() runs before the first per-frame
+        // snapshot arrives, and bmp.begin() / mpu.begin() must see the boards.
+        extraRuntime: partSandboxRuntime(),        // catalogue parts' libraries (LiquidCrystal, Keypad …)
+        consts: `${this._board === 'esp32' ? ESP32_CONSTS : this._board === 'attiny85' ? ATTINY_CONSTS : this._board === 'microbit' ? MICROBIT_CONSTS : SUBO_CONSTS}\n${SENSOR_CONSTS}\n${SUBO_NOTE_DEFS}\n${partSandboxConsts()}\nIN.parts = ${JSON.stringify(this._circuit?.input() ?? {})};\nIN.i2cBus = ${JSON.stringify(this._circuit?.i2cBus() ?? {})};\nIN.i2c =${JSON.stringify(this._i2cInput ? this._i2cInput() : [])};`,
         onOut: dispatch,
         onError: (msg) => onRuntimeError(msg),
         getInput: () => self._buildInput(sensorMap, pinMap, digitalRead, analogRead, pulseIn, libReaders),
@@ -846,6 +919,18 @@ class SimulationManager {
       pulse[p] = pulseIn(p)
       lib[p] = libReaders(p)
     }
+    // circuit bridge: step the solver one frame, then every circuit pin's level.
+    if (this._circuit?.active) {
+      const tNow = performance.now()
+      const fdt = this._circuitT == null ? 1 / 60 : Math.min(0.1, (tNow - this._circuitT) / 1000)
+      this._circuitT = tNow
+      this._circuit.frame(fdt)
+      for (const p of this._circuit.circuitPins()) {
+        if (dread[p] == null) dread[p] = digitalRead(p)
+        if (aread[p] == null) aread[p] = analogRead(p)
+      }
+      Object.assign(pulse, this._circuit.pulses())            // pulseIn() from catalogue parts
+    }
     // SUBO on-board buttons are not in sensorMap but are read with digitalRead.
     for (const p of [47, 1]) if (dread[p] == null) dread[p] = digitalRead(p)
     // Encoders read the servo wired to a pin.
@@ -877,10 +962,13 @@ class SimulationManager {
       if (!w?.powered || (w.pinA == null && w.pinB == null)) continue   // unpowered encoder: no pulses
       quad[id] = { a: w.pinA ?? -1, b: w.pinB ?? -1, count: quadCount(st.revs) }
     }
+    this._tickSensorLeds()
     return {
-      clock: this.simTimeMs,
       quad, uno: this._board === 'arduino',
       aread, dread, pulse, lib, enc, touch,
+      parts: this._circuit?.input() ?? {},
+      i2cBus: this._circuit?.i2cBus() ?? {},
+      i2c: this._i2cInput ? this._i2cInput() : [],
       imu: roboticsHardware.imu() ?? null,
       battery: roboticsHardware.battery() ?? null,
       hwActive: !!roboticsHardware.active,
@@ -910,13 +998,13 @@ class SimulationManager {
         reportIssue(makeIssue('electronics', `elec:l298n-gnd:${o.id}`,
           `${name}: GND is not connected to the board`,
           'The driver and the board must share a ground. Without it the IN/EN signals have no reference, so the motors will not move.',
-          `ELEC → Wiring: connect ${name} GND → the board's GND.`))
+          `Electronics → Wiring: connect ${name} GND → the board's GND.`))
       }
       if (drivesMotors && !controlled.has(o.id)) {
         reportIssue(makeIssue('electronics', `elec:l298n-in:${o.id}`,
           `${name}: no control wires from the board`,
           'Motors are wired to its OUT pins, but none of IN1–IN4 is connected to a board pin, so nothing tells it which way to turn them.',
-          `ELEC → Wiring: connect ${name} IN1/IN2 (motor A) and IN3/IN4 (motor B) to board pins, e.g. D7/D8 and D9/D10.`))
+          `Electronics → Wiring: connect ${name} IN1/IN2 (motor A) and IN3/IN4 (motor B) to board pins, e.g. D7/D8 and D9/D10.`))
       }
     }
   }
@@ -938,15 +1026,15 @@ class SimulationManager {
       if (!ulns[o.id].grounded) reportIssue(makeIssue('electronics', `elec:uln2003-gnd:${o.id}`,
         `${name}: GND (−) is not connected to the board`,
         'The driver and the board must share a ground, or the IN signals have no reference and no coil switches on.',
-        `ELEC → Wiring: connect ${name} GND → the board's GND.`))
+        `Electronics → Wiring: connect ${name} GND → the board's GND.`))
       if (!ulns[o.id].powered) reportIssue(makeIssue('electronics', `elec:uln2003-vcc:${o.id}`,
         `${name}: VCC (+) has no supply`,
         'The motor coils are powered through the driver’s + pin. With nothing on it, no current flows.',
-        `ELEC → Wiring: connect ${name} VCC → the board's 5V.`))
+        `Electronics → Wiring: connect ${name} VCC → the board's 5V.`))
       if (!controlled.has(o.id)) reportIssue(makeIssue('electronics', `elec:uln2003-in:${o.id}`,
         `${name}: no control wires from the board`,
         'None of IN1–IN4 is connected to a board pin, so nothing switches the coils.',
-        `ELEC → Wiring: connect ${name} IN1–IN4 to board pins, e.g. D8, D9, D10, D11.`))
+        `Electronics → Wiring: connect ${name} IN1–IN4 to board pins, e.g. D8, D9, D10, D11.`))
     }
     for (const o of this._objects) {
       if (o.type !== 'stepper') continue
@@ -959,11 +1047,61 @@ class SimulationManager {
       else if (!stepWire.common.has(o.id)) reportIssue(makeIssue('electronics', `elec:stepper-com:${o.id}`,
         `${name}: the red common wire is not connected`,
         'Every coil returns through the red wire. Without it no coil current flows, so the motor cannot move.',
-        `ELEC → Wiring: connect ${name} RED → the ULN2003's COM pin.`))
+        `Electronics → Wiring: connect ${name} RED → the ULN2003's COM pin.`))
     }
   }
 
   /** PCA9685 boards the sketch can't reach, or whose servos have no power. */
+  /** Light each module sensor's PWR / signal LED to match the simulation. */
+  _tickSensorLeds() {
+    if (!this._sensorPowered) return
+    for (const [id, powered] of this._sensorPowered) {
+      const o = this._objects.find(x => x.id === id)
+      if (!o) continue
+      const sig = powered && MODULE_SENSOR_TYPES.has(o.type) && moduleTriggered(o.type, this._modLevelOf?.(o) ?? null)
+      const key = `${powered ? 1 : 0}${sig ? 1 : 0}`
+      if (this._sensorLedState.get(id) === key) continue
+      this._sensorLedState.set(id, key)
+      objectManager.setModuleSensorLeds?.(id, { pwr: powered, sig })
+    }
+  }
+
+  /**
+   * "Why does my BMP280 / MPU6050 read nothing?" — the I²C wiring mistakes: no
+   * power, SDA/SCL not on the board's I²C pins, the two lines swapped, or two
+   * boards fighting over one address.
+   */
+  _reportI2cIssues() {
+    clearIssues('elec:i2c')
+    const NAME = { bmp280: 'BMP280', mpu6050: 'MPU6050' }
+    const seen = new Map()
+    for (const [id, w] of Object.entries(this._i2cWire ?? {})) {
+      const o = this._objects.find(x => x.id === id)
+      const name = o?.name || NAME[w.kind]
+      const pins = this._board === 'esp32' ? 'GPIO21 (SDA) / GPIO22 (SCL)' : this._board === 'subo' ? 'the IO pins you pass to Wire.begin(sda, scl)' : 'SDA (A4) / SCL (A5)'
+      if (w.swapped) reportIssue(makeIssue('electronics', `elec:i2c-swap:${id}`,
+        `${name}: SDA and SCL are swapped`,
+        'The data line went to the board’s clock pin (or the other way round), so nothing answers on the bus.',
+        `ELEC → Wiring: connect ${name} SDA → the board’s SDA and SCL → SCL.`))
+      else if (w.powered && !(w.sda && w.scl)) reportIssue(makeIssue('electronics', `elec:i2c-bus:${id}`,
+        `${name} is not on the I²C bus`,
+        `It is powered, but its ${!w.sda && !w.scl ? 'SDA and SCL lines are' : !w.sda ? 'SDA line is' : 'SCL line is'} not connected to the board’s I²C pins, so the sketch cannot reach it.`,
+        `ELEC → Wiring: ${name} SDA/SCL → ${pins}.`, 'warning'))
+      else if (!w.powered && w.sda && w.scl) reportIssue(makeIssue('electronics', `elec:i2c-pwr:${id}`,
+        `${name} has no power`,
+        'SDA and SCL are wired, but VCC/GND are not connected to the board, so the chip is off and never answers.',
+        `ELEC → Wiring: ${name} VCC → 5V (or 3V3) and GND → GND.`))
+      if (w.powered && w.sda && w.scl) {
+        const k = `${w.kind}@${w.addr}`
+        if (seen.has(k)) reportIssue(makeIssue('electronics', `elec:i2c-addr:${id}`,
+          `${name} and ${seen.get(k)} share address 0x${w.addr.toString(16)}`,
+          'Two boards of the same kind on one bus answer at the same address, so the sketch reads only one of them.',
+          w.kind === 'bmp280' ? 'Wire one board’s SDO to VCC to move it to 0x77.' : 'Wire one board’s AD0 to VCC to move it to 0x69.', 'warning'))
+        else seen.set(k, name)
+      }
+    }
+  }
+
   _reportPcaIssues(code) {
     clearIssues('elec:pca'); clearIssues('code:pca')
     if (!/PWMServoDriver/.test(code)) return
@@ -981,20 +1119,20 @@ class SimulationManager {
       if (w.swapped) reportIssue(makeIssue('electronics', `elec:pca-swap:${o.id}`,
         `${name}: SDA and SCL are swapped`,
         'SDA is the data line and SCL the clock. Crossed over, the chip never sees a valid start condition, so it ignores every command.',
-        `ELEC → Wiring: ${bus}.`))
+        `Electronics → Wiring: ${bus}.`))
       else if (!(w.sda && w.scl)) reportIssue(makeIssue('electronics', `elec:pca-i2c:${o.id}`,
         `${name} is not on the I2C bus`,
         `The board gets its commands over two wires, SDA and SCL. ${!w.sda && !w.scl ? 'Neither is' : (!w.sda ? 'SDA is' : 'SCL is')} wired to the board's I2C pins, so no command reaches it.`,
-        `ELEC → Wiring: ${bus}.`))
+        `Electronics → Wiring: ${bus}.`))
       if (!w.logic) reportIssue(makeIssue('electronics', `elec:pca-vcc:${o.id}`,
         `${name}: the chip has no power`,
         'VCC (3–5 V) runs the PCA9685 chip itself. Without VCC and GND it cannot answer on the bus.',
-        `ELEC → Wiring: connect ${name} VCC → 5V and GND → GND.`))
+        `Electronics → Wiring: connect ${name} VCC → 5V and GND → GND.`))
       const used = Object.keys(w.channels).length
       if (used && !w.rail) reportIssue(makeIssue('electronics', `elec:pca-vplus:${o.id}`,
         `${name}: the servo headers have no power (V+)`,
         'V+ feeds only the servo headers, separately from the chip’s VCC. Without it the pulses arrive but the servos have no power to move.',
-        `ELEC → Wiring: connect ${name} V+ → 5V (fine for a few small servos; a robot with many servos uses a separate 5–6 V supply on the screw terminal).`))
+        `Electronics → Wiring: connect ${name} V+ → 5V (fine for a few small servos; a robot with many servos uses a separate 5–6 V supply on the screw terminal).`))
       if (!used) reportIssue(makeIssue('electronics', `elec:pca-empty:${o.id}`,
         `${name}: no servo is plugged into a channel`,
         'The chip makes pulses on its 16 channels, but no servo SIGNAL is connected to any PWM pin.',
@@ -1013,16 +1151,17 @@ class SimulationManager {
       if (wiredOut && !w.powered) reportIssue(makeIssue('electronics', `elec:enc-power:${o.id}`,
         `${name}: the encoder has no power`,
         'The Hall sensors need their own supply. Without VCC and GND the A/B outputs never change, so the count stays at 0 even while the motor turns.',
-        `ELEC → Wiring: connect ${name} VCC → 5V and GND → GND.`))
+        `Electronics → Wiring: connect ${name} VCC → 5V and GND → GND.`))
       if (usesEncoder && !wiredOut) reportIssue(makeIssue('electronics', `elec:enc-pins:${o.id}`,
         `${name}: encoder A/B are not wired to the board`,
         'The sketch reads an encoder, but this motor’s ENC_A / ENC_B outputs go nowhere.',
-        `ELEC → Wiring: connect ${name} ENC_A → pin 2 and ENC_B → pin 4 (as in the template).`, 'warning'))
+        `Electronics → Wiring: connect ${name} ENC_A → pin 2 and ENC_B → pin 4 (as in the template).`, 'warning'))
     }
   }
 
   stop() {
     this._running = false
+    this._circuit?.stop(); this._circuit = null           // circuit bridge
     clearIssues('elec:enc'); clearIssues('code:irq')
     clearIssues('elec:pca'); clearIssues('code:pca')
     this.encoders = {}
@@ -1033,7 +1172,10 @@ class SimulationManager {
     for (const o of this._objects) {
       if (o.type === 'stepper') objectManager.setStepperAngle?.(o.id, 0)
       if (o.type === 'uln2003') objectManager.setUlnLeds?.(o.id, '0000')
+      if (MODULE_SENSOR_TYPES.has(o.type) || I2C_SENSOR_TYPES.has(o.type)) objectManager.setModuleSensorLeds?.(o.id, { pwr: false, sig: false })
     }
+    clearIssues('elec:i2c')
+    this._sensorPowered = null; this._i2cInput = null; this._modLevelOf = null
     this.stepperRotors = {}
     if (this._stopOsc) this._stopOsc()        // silence the buzzer
     for (const o of this._objects) if (o.type === 'oled') objectManager.setOledScreen(o.id, '')   // blank OLED screens

@@ -1,14 +1,67 @@
 import { create } from 'zustand'
+import { Matrix4, Vector3, Quaternion, Euler } from 'three'
+import { useUiStore } from './uiStore.js'
+import { SHAPE_COLORS } from '../utils/shapeColors.js'
 import { v4 as uuidv4 } from 'uuid'
 import { runBoolean, buildUnionMembers, unionWorldGeoJSONs } from '../utils/csg.js'
 import { trackEvent } from '../utils/utmTracking.js'
+import { useRigidStore } from './rigidStore.js'
 import { WHEEL_DEFAULTS, CASTER_DEFAULTS, WHEEL_RIM_COLOR, WHEEL_TYRE_COLOR, CASTER_BODY_COLOR, CASTER_BALL_COLOR } from '../utils/wheels.js'
+import { ELECTRONICS_TYPES, LEGACY_SENSOR_TYPES } from '../utils/elecTypes.js'
+import { getPart, partDefaults } from '../parts/registry.js'
+import { shapeDefaults } from '../utils/shapes3d.js'
+import { useToolsStore } from './toolsStore.js'
+import { placeOnWorkplane } from '../utils/workplane.js'
 
 // Default object names for parts whose type id isn't their real name.
-const PART_NAMES = { l298n: 'L298N', uln2003: 'ULN2003', esp32: 'ESP32', servo_cr: 'ContServo', motor_enc: 'EncMotor', pca9685: 'PCA9685', gripper: 'Gripper' }
+// Names match what the library calls the part (a Cube is Cube_1, not Box_1).
+const PART_NAMES = { box: 'Cube', rectprism: 'LongBox', prism: 'TrianglePrism', hexagon: 'HexPrism', pentpyramid: 'Pyramid5', motor_bo: 'WheelMotor', motor_dc: 'DCMotor', ultrasonic: 'DistanceSensor', ir_sensor: 'IRSensor', ldr_sensor: 'LightSensor', color_sensor: 'ColourSensor', gas_sensor: 'GasSensor', dht11: 'DHT11', oled: 'OLED', led: 'LED', l298n: 'L298N', uln2003: 'ULN2003', esp32: 'ESP32', servo_cr: 'ContServo', motor_enc: 'EncMotor', pca9685: 'PCA9685', gripper: 'Gripper', tft28: 'TFT28' }
 
-const PALETTE = ['#ef4444','#f97316','#eab308','#22c55e','#3b82f6','#8b5cf6','#ec4899','#06b6d4']
+const PALETTE = ['#8726F6','#FF2191','#19BCCF','#FF7104','#1ECE21','#2926DC','#FFC21A','#0E9AAA']
 let paletteIdx = 0
+
+// First x at or after `position.x` (along the row) where no part already stands,
+// so a new shape never appears inside an existing one and hides it (or is hidden).
+export function freeSpot(objects, position) {
+  const taken = (x) => objects.some((o) => Math.abs(o.position.x - x) < 2.4 && Math.abs(o.position.z - position.z) < 2.4)
+  let { x } = position
+  while (taken(x)) x += 2.5
+  return { ...position, x }
+}
+
+// Pending holes (Hole tool, `holeFor`) travel with their model: apply the model's
+// change of pose to each of them.
+const POSE = ['position', 'rotation', 'scale']
+const poseMatrix = (o) => new Matrix4().compose(
+  new Vector3(o.position.x, o.position.y, o.position.z),
+  new Quaternion().setFromEuler(new Euler(o.rotation.x, o.rotation.y, o.rotation.z)),
+  new Vector3(o.scale.x, o.scale.y, o.scale.z))
+function carryHoles(objects, before, after) {
+  if (!objects.some((o) => o.isHole && o.holeFor === before.id)) return objects
+  if (POSE.every((k) => ['x', 'y', 'z'].every((a) => before[k]?.[a] === after[k]?.[a]))) return objects
+  if (['x', 'y', 'z'].some((a) => !before.scale?.[a])) return objects
+  const delta = poseMatrix(after).multiply(poseMatrix(before).invert())
+  return objects.map((o) => {
+    if (!o.isHole || o.holeFor !== before.id) return o
+    const p = new Vector3(), q = new Quaternion(), s = new Vector3()
+    delta.clone().multiply(poseMatrix(o)).decompose(p, q, s)
+    const e = new Euler().setFromQuaternion(q)
+    return { ...o, position: { x: p.x, y: p.y, z: p.z }, rotation: { x: e.x, y: e.y, z: e.z }, scale: { x: s.x, y: s.y, z: s.z } }
+  })
+}
+
+// ── Multi-selection ──────────────────────────────────────────────────────────
+// selectedId (primary) and secondaryId (2nd) stay the source of truth for every
+// existing one/two-object feature. Parts selected beyond those two live in
+// extraIds, which only count while the primary they were made with is still the
+// primary (extraFor) — so any code that simply sets selectedId (add, duplicate,
+// group…) drops the stale extras without having to know they exist.
+export function selectedIdsOf(s) {
+  const ids = [s.selectedId, s.secondaryId]
+  if (s.extraFor && s.extraFor === s.selectedId) ids.push(...(s.extraIds ?? []))
+  const live = new Set(s.objects.map((o) => o.id))
+  return [...new Set(ids.filter((id) => id && live.has(id)))]
+}
 
 export const useSceneStore = create((set, get) => ({
   objects: [],
@@ -29,8 +82,9 @@ export const useSceneStore = create((set, get) => ({
     // Sensors/peripherals are electronics too — they must be on this list so they
     // get an electronics spawn offset (NOT the {0,1,0} default, which buries every
     // one inside the object already at the origin) + the electronics grey colour.
-    const SENSOR_TYPES = ['ultrasonic', 'ir_sensor', 'gas_sensor', 'color_sensor', 'ldr_sensor', 'dht11', 'oled', 'buzzer']
-    const isElectronics = ['arduino', 'subo', 'esp32', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'servo_cr', 'motor_enc', 'l298n', 'stepper', 'uln2003', 'pca9685', 'gripper', ...SENSOR_TYPES].includes(type)
+    const SENSOR_TYPES = LEGACY_SENSOR_TYPES.concat(['oled', 'tft28', 'buzzer'])
+    const isElectronics = ELECTRONICS_TYPES.has(type)
+    const part = getPart(type)
     const mechTypes = ['gear', 'bolt', 'screw', 'wheel', 'caster']
     const isMech = mechTypes.includes(type)
     const isWeapon = typeof type === 'string' && type.startsWith('weapon_')
@@ -54,36 +108,47 @@ export const useSceneStore = create((set, get) => ({
       : type === 'uln2003'                ? { x: -12 - count * 5, y: 0.1, z: -10 }
       : type === 'pca9685'                ? { x: 4 + count * 8, y: 0.1, z: -10 }
       : type === 'stepper'                ? { x: -12 - count * 5, y: 0,   z: -3 }
+      // Touch LCD: the model rests on its standoffs at y = 0, left of the sensor row.
+      : type === 'tft28'                  ? { x: -16 - count * 7, y: 0, z: -9 }
       : SENSOR_TYPES.includes(type)       ? { x: count * 4 - 6, y: 1.2,  z: -9 }
+      // Catalogue parts (src/parts): their own spawn spot, else a row in front of the board.
+      : part                             ? { x: (part.spawn?.x ?? -6) + count * (part.spawn?.dx ?? 3), y: part.spawn?.y ?? 0.2, z: part.spawn?.z ?? 1 }
       // Wheel / caster: resting ON the grid (y = half their height), side by side.
-      : type === 'field'                  ? { x: 0, y: 0, z: 0 }   // a test field lies on the floor, centred
       : type === 'wheel'                  ? { x: count * 2 + 6, y: WHEEL_DEFAULTS.wheelDiameter / 2, z: 4 }
       : type === 'caster'                 ? { x: count * 3 + 6, y: CASTER_DEFAULTS.casterHeight / 2, z: 8 }
       // Primitives: step each new same-type shape along X so two of a kind (e.g.
       // the tutorial's two wheels) don't spawn stacked on the exact same spot
       // (which buried them inside the chassis at the origin).
-      : { x: count * 2.5, y: 1, z: 0 }
-    const pos = position ?? defaultPos
+      // Text "Text" at size 1 is ~1.04 tall and centred on its origin: rest it on the grid.
+      : type === 'text'                   ? freeSpot(get().objects, { x: count * 2.5, y: 0.52, z: 0 })
+      : freeSpot(get().objects, { x: count * 2.5, y: 1, z: 0 })
+    // An explicit position wins; otherwise the default spot is laid onto the
+    // active workplane (Tinkercad: new shapes land on the face you picked).
+    const wp = position ? null : useToolsStore.getState().workplane
+    const placed = placeOnWorkplane(wp, defaultPos)
+    const pos = position ?? placed.position
     const color = isElectronics ? '#556677'
       : isWeapon                ? '#8a94a3'
       : type === 'wheel'        ? WHEEL_RIM_COLOR   // yellow rim; the tyre has its own tyreColor
       : type === 'caster'       ? CASTER_BODY_COLOR // silver body; the ball stays steel
       : isMech                  ? '#9ca3af'
-      : PALETTE[paletteIdx++ % PALETTE.length]
+      : SHAPE_COLORS[type] ?? PALETTE[paletteIdx++ % PALETTE.length]
     const displayCount = count + 1
     const gearDefaults = type === 'gear' ? { teeth: 12, module: 0.25, faceWidth: 0.5, bore: 0 } : {}
     const textDefaults = type === 'text' ? { textContent: 'Text', textSize: 1, textHeight: 0.4 } : {}
+    const partProps = part ? partDefaults(type) : type === 'note' ? { noteText: 'Note' } : shapeDefaults(type)
     const roundDefaults = type === 'wheel' ? { ...WHEEL_DEFAULTS, tyreColor: WHEEL_TYRE_COLOR } : type === 'caster' ? { ...CASTER_DEFAULTS, ballColor: CASTER_BALL_COLOR } : {}
     const obj = {
       id: uuidv4(),
       // Part numbers keep their real spelling (L298N_1, not L298n_1).
-      name: `${PART_NAMES[type] ?? type.charAt(0).toUpperCase() + type.slice(1)}_${displayCount}`,
+      name: `${PART_NAMES[type] ?? part?.shortName ?? type.charAt(0).toUpperCase() + type.slice(1)}_${displayCount}`,
       type,
+      ...partProps,
       ...gearDefaults,
       ...textDefaults,
       ...roundDefaults,
       position: { ...pos },
-      rotation: { x: 0, y: 0, z: 0 },
+      rotation: placed.rotation,
       scale: { x: 1, y: 1, z: 1 },
       color,
       // Wheel rim/tyre and caster body use 'standard': fully metallic parts
@@ -102,6 +167,7 @@ export const useSceneStore = create((set, get) => ({
       obj.name = `Mecanum${obj.rollerHand ?? 'A'}_${n}`
     }
     set((state) => ({ objects: [...state.objects, obj] }))
+    useUiStore.getState().resetTransformMode()
     // Analytics: user added a shape/part — carry the running scene count so the
     // dashboard can show "shapes in the pane" (peak per user).
     try { trackEvent('shape_added', { type, count: get().objects.length }) } catch (e) { /* ignore */ }
@@ -116,19 +182,35 @@ export const useSceneStore = create((set, get) => ({
     })),
 
   updateObject: (id, updates) =>
-    set((state) => ({
-      objects: state.objects.map((o) =>
-        o.id === id
-          ? { ...o, ...updates, metadata: { ...o.metadata, updatedAt: new Date().toISOString() } }
-          : o
-      ),
-    })),
+    set((state) => {
+      let before = null, after = null
+      let objects = state.objects.map((o) => {
+        if (o.id !== id) return o
+        before = o
+        after = { ...o, ...updates, metadata: { ...o.metadata, updatedAt: new Date().toISOString() } }
+        return after
+      })
+      if (before && POSE.some((k) => k in updates)) objects = carryHoles(objects, before, after)
+      return { objects }
+    }),
 
   // Secondary selection (for boolean ops)
   secondaryId: null,
 
-  selectObject: (id) => set({ selectedId: id, secondaryId: null }),
-  clearSelection: () => set({ selectedId: null, secondaryId: null }),
+  extraIds: [],
+  extraFor: null,
+  selectObject: (id) => set({ selectedId: id, secondaryId: null, extraIds: [], extraFor: null }),
+  clearSelection: () => set({ selectedId: null, secondaryId: null, extraIds: [], extraFor: null }),
+  /** Replace the whole selection (first id = primary). */
+  setSelectionList: (ids) => {
+    const list = [...new Set(ids.filter(Boolean))]
+    set({ selectedId: list[0] ?? null, secondaryId: list[1] ?? null, extraIds: list.slice(2), extraFor: list[0] ?? null })
+  },
+  /** Shift+click: add a part to the selection, or take it out if it is already in. */
+  toggleSelect: (id) => {
+    const cur = selectedIdsOf(get())
+    get().setSelectionList(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id])
+  },
   setSecondaryId: (id) => set({ secondaryId: id }),
   clearSecondaryId: () => set({ secondaryId: null }),
 
@@ -179,25 +261,32 @@ export const useSceneStore = create((set, get) => ({
 
   // Toggle a shape between solid and "hole" (Tinkercad-style). Holes subtract from
   // solids when grouped, and render translucent so you can see through them.
-  toggleHole: (id) =>
+  toggleHole: (id) => {
+    // A new hole lets go of anything it was stuck to (or that was stuck to it),
+    // so it can be slid into a solid without dragging that solid along.
+    if (get().objects.some((o) => o.id === id && !o.isHole)) {
+      const rig = useRigidStore.getState()
+      for (const b of rig.getBonds()) if (b.childId === id || b.parentId === id) rig.removeBond(b.id)
+    }
     set((state) => ({
       objects: state.objects.map((o) =>
         o.id === id ? { ...o, isHole: !o.isHole, metadata: { ...o.metadata, updatedAt: new Date().toISOString() } } : o
       ),
-    })),
+    }))
+  },
 
   // Group the two selected objects into one solid (Tinkercad "Group"):
   //  • two solids        → union
   //  • solid + hole       → solid minus the hole
   //  • two holes          → union, result stays a hole
   // The originals are stored on the result so Ungroup can restore them.
-  groupSelected: () => {
+  groupSelected: (forceOp) => {
     const { selectedId, secondaryId, objects } = get()
     const a = objects.find((o) => o.id === selectedId)
     const b = objects.find((o) => o.id === secondaryId)
     if (!a || !b || a.id === b.id) return null
     const aHole = !!a.isHole, bHole = !!b.isHole
-    const op = aHole === bHole ? 'union' : (!aHole && bHole ? 'subtract' : 'subtractB')
+    const op = forceOp ? forceOp : aHole === bHole ? 'union' : (!aHole && bHole ? 'subtract' : 'subtractB')
     // Capture flat union members (def + world geometry) BEFORE running the CSG,
     // while both operands are still live meshes — only for a true union.
     const unionMembers = op === 'union' ? buildUnionMembers(a, b) : null
@@ -239,6 +328,9 @@ export const useSceneStore = create((set, get) => ({
       id: uuidv4(),
       metadata: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
     }))
+    // Holes come back linked to the restored copy of their model.
+    const newIds = new Map(o.groupMembers.map((m, i) => [m.id, restored[i].id]))
+    for (const r of restored) if (newIds.has(r.holeFor)) r.holeFor = newIds.get(r.holeFor)
     set((state) => ({
       objects: [...state.objects.filter((x) => x.id !== o.id), ...restored],
       selectedId: restored[0]?.id ?? null,

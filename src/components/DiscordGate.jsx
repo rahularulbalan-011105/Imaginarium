@@ -16,7 +16,7 @@ import { useOnboardingStore } from '../onboarding/onboardingStore.js'
 
 const KEY = 'discord_joined_v2'         // set once they join
 const SHOWN_KEY = 'discord_prompt_shown_v2'   // set the first time we show it
-const DISCORD_INVITE = 'https://discord.gg/QzEJ4Vrgn'
+const DISCORD_INVITE = 'https://discord.gg/DN3TVdf3V'
 const DISCORD_BLURPLE = '#5865F2'
 
 const PERKS = [

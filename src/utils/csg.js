@@ -7,42 +7,81 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 // useGroups defaults to true — required for correct SUBTRACTION results in
 // three-bvh-csg@0.0.18.
 let _evaluator = null
-const evaluatorOf = (L) => (_evaluator ??= new L.Evaluator())
+const evaluatorOf = (L) => {
+  if (!_evaluator) {
+    _evaluator = new L.Evaluator()
+    // Nothing here is textured. Asking for 'uv' too made every operation fail as
+    // soon as one operand had none (groups, imported meshes, earlier results).
+    _evaluator.attributes = ['position', 'normal']
+  }
+  return _evaluator
+}
+
+// One mesh's triangles in world space, position + normal only (a form both the
+// evaluator and mergeGeometries accept). A mirrored mesh (negative scale) has
+// its winding turned back, or the solid is inside-out and a hole cuts the wrong
+// volume.
+function bakeMesh(mesh) {
+  const src = mesh.geometry
+  if (!src.attributes.position) return null
+  const g = src.clone()
+  if (!g.attributes.normal) g.computeVertexNormals()
+  const out = new THREE.BufferGeometry()
+  if (g.index) out.setIndex(g.index.clone())
+  for (const name of ['position', 'normal']) {
+    const a = g.attributes[name]
+    // getX/Y/Z also unpacks interleaved and quantised (meshopt GLB) attributes.
+    const arr = new Float32Array(a.count * 3)
+    for (let i = 0; i < a.count; i++) { arr[i * 3] = a.getX(i); arr[i * 3 + 1] = a.getY(i); arr[i * 3 + 2] = a.getZ(i) }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, 3))
+  }
+  g.dispose()
+  out.applyMatrix4(mesh.matrixWorld)
+  if (mesh.matrixWorld.determinant() < 0) {
+    // Swap the 2nd and 3rd corner of every triangle (in the index, if any).
+    const lists = out.index ? [[out.index.array, 1]] : Object.values(out.attributes).map((a) => [a.array, 3])
+    for (const [v, w] of lists) {
+      for (let t = 0; t + 3 * w <= v.length; t += 3 * w) {
+        for (let k = 0; k < w; k++) { const tmp = v[t + w + k]; v[t + w + k] = v[t + 2 * w + k]; v[t + 2 * w + k] = tmp }
+      }
+    }
+  }
+  return out
+}
 
 /**
- * Extract a merged BufferGeometry from a THREE.Object3D (Mesh or Group).
- * Works for both simple meshes and complex electronics groups.
+ * World-space BufferGeometry of a scene object — a Mesh or a whole Group
+ * (electronics, bolts, imported models). Hidden helpers (pins, labels) and other
+ * parts riding on it are not part of its solid.
  */
-function extractGeometry(object3d) {
-  if (!object3d) return null
-
-  if (object3d.isMesh && object3d.geometry) {
-    // Simple mesh — just return its world-space geometry
-    const geo = object3d.geometry.clone()
-    object3d.updateMatrixWorld(true)
-    geo.applyMatrix4(object3d.matrixWorld)
-    return geo
-  }
-
-  // Group — collect + merge all child mesh geometries in world space
-  const geos = []
-  object3d.updateMatrixWorld(true)
-  object3d.traverse(child => {
-    if (!child.isMesh || !child.geometry) return
-    child.updateMatrixWorld(true)
-    const g = child.geometry.clone()
-    g.applyMatrix4(child.matrixWorld)
-    // Normalize to position + normal only for merge compatibility
-    const out = new THREE.BufferGeometry()
-    if (g.attributes.position) out.setAttribute('position', g.attributes.position)
-    if (g.attributes.normal)   out.setAttribute('normal', g.attributes.normal)
-    out.morphAttributes = {}
-    geos.push(out)
-  })
+export function extractGeometry(object3d) {
+  const geos = meshGeometries(object3d)
   if (geos.length === 0) return null
   if (geos.length === 1) return geos[0]
-  const merged = mergeGeometries(geos, false)
-  return merged
+  // Merging needs every piece in the same (non-indexed) form.
+  return mergeGeometries(geos.map((g) => (g.index ? g.toNonIndexed() : g)), false)
+}
+
+/** The same triangles, one world-space geometry per mesh of the object. */
+export function meshGeometries(object3d) {
+  if (!object3d) return []
+  object3d.updateMatrixWorld(true)
+  const geos = []
+  const walk = (node) => {
+    if (node !== object3d) {
+      if (!node.visible) return
+      const ud = node.userData
+      if (ud.id && ud.id !== object3d.userData.id) return
+      if (ud.isPin || ud.isPinSphere || ud.isPinLabel || ud.isAttachMarker) return
+    }
+    if (node.isMesh && node.geometry) {
+      const g = bakeMesh(node)
+      if (g) geos.push(g)
+    }
+    for (const c of node.children) walk(c)
+  }
+  walk(object3d)
+  return geos
 }
 
 /**
@@ -67,10 +106,9 @@ export function runBoolean(idA, idB, operation) {
 
     // Clone a representative material (use first mesh material for groups)
     const getMat = (obj) => {
-      if (obj.isMesh && obj.material) return obj.material.clone()
       let mat = null
-      obj.traverse(c => { if (c.isMesh && c.material && !mat) mat = c.material.clone() })
-      return mat ?? new THREE.MeshStandardMaterial({ color: '#888' })
+      obj.traverse(c => { if (c.isMesh && c.material && !mat) mat = [].concat(c.material)[0] })
+      return mat ? mat.clone() : new THREE.MeshStandardMaterial({ color: '#888' })
     }
     const matA = getMat(meshA)
     const matB = getMat(meshB)
@@ -81,24 +119,32 @@ export function runBoolean(idA, idB, operation) {
     const brushB = new Brush(geoB, matB)
     brushB.updateMatrixWorld(true)
 
+    const colorOf = (m) => (m.color ? '#' + m.color.getHexString() : '#888888')
     let source, cutter, op, resultColor
     if (operation === 'subtractB') {
       source = brushB; cutter = brushA; op = SUBTRACTION
-      resultColor = '#' + meshB.material.color.getHexString()
+      resultColor = colorOf(matB)
     } else if (operation === 'union') {
       source = brushA; cutter = brushB; op = ADDITION
-      resultColor = '#' + meshA.material.color.getHexString()
+      resultColor = colorOf(matA)
     } else if (operation === 'subtract') {
       source = brushA; cutter = brushB; op = SUBTRACTION
-      resultColor = '#' + meshA.material.color.getHexString()
+      resultColor = colorOf(matA)
     } else if (operation === 'intersect') {
       source = brushA; cutter = brushB; op = INTERSECTION
-      resultColor = '#' + meshA.material.color.getHexString()
+      resultColor = colorOf(matA)
     } else {
       return null
     }
 
     const result = evaluator.evaluate(source, cutter, op)
+    // Nothing left (a hole covering the whole solid, or an intersect of parts
+    // that don't touch): fail, so the originals are never swapped for an
+    // invisible, empty object.
+    if (!result.geometry.attributes.position?.count) {
+      result.geometry.dispose()
+      return null
+    }
     result.geometry.computeBoundingBox()
 
     // Center the geometry at its bounding-box midpoint and record that center as the

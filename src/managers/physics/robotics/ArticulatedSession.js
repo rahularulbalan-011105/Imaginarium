@@ -7,8 +7,8 @@
 //   frame: choose the controller (firmware Servo.write, walk()/arrow-key gait,
 //          or standing balance) → runtime.advance(dt) → sync render → debug.
 //   exit:  remove bodies, put every mesh back EXACTLY where it was authored.
+import { fieldWallBoxes } from '../../testField.js'
 import * as THREE from 'three'
-import { obstacleBoxesOf } from '../../../utils/fieldMesh.js'
 import { RoboticsRuntime } from './RoboticsRuntime.js'
 import { buildGraphFromScene } from './sceneGraph.js'
 import { validateGraph } from './PhysicsGraph.js'
@@ -21,6 +21,13 @@ import { walkabilityIssue, stuckIssue, idleCodeIssue, fallenIssue, tiltDeg, Moti
 import { L as SU_TO_M } from './units.js'
 
 const PUBLISH_INTERVAL = 0.1   // s — telemetry snapshots for the UI (10 Hz)
+
+// Contact stiffness for the app's robots. They are drawn at real size (1 unit =
+// 1 cm), so a humanoid's 37 g foot carries a 1.7 kg body through six joints;
+// with Rapier's 30 Hz default the iterative solver creeps and the robot slowly
+// rotates on its feet and falls although every joint holds. 60 Hz keeps it
+// standing at the same cost per step. (The engine's tests use the default.)
+const APP_CONTACT_HZ = 60
 
 export class ArticulatedSession {
   constructor({ scene, objectMgr, physicsManager, simulation }) {
@@ -75,7 +82,11 @@ export class ArticulatedSession {
     // sideways against its own hinges until it fell.
     if (!allObjects.some(o => o.physics?.robot?.forward)) {
       const acts = new Set(graph.actuators.map(a => a.jointId))
-      const hinges = graph.joints.filter(j => acts.has(j.id) && j.type === 'revolute')
+      let hinges = graph.joints.filter(j => acts.has(j.id) && j.type === 'revolute')
+      // A wheeled robot has no servo hinges: its wheel axles run side to side the
+      // same way, so they give the axis, and the eyes pick the front. (Without
+      // this a car always drove toward world −Z, backwards when turned around.)
+      if (!hinges.length) hinges = graph.joints.filter(j => acts.has(j.id) && j.type === 'continuous')
       if (hinges.length) {
         const center = { x: 0, z: 0 }
         for (const j of hinges) { center.x += j.anchor.x / hinges.length; center.z += j.anchor.z / hinges.length }
@@ -95,7 +106,7 @@ export class ArticulatedSession {
     const errs = validateGraph(graph)
     if (errs.length || graph.actuators.length === 0) {
       if (errs.length) console.warn('[Articulated] graph rejected:', errs)
-      this.failReason = errs.length ? errs.join('; ') : 'no servo-driven joints found'
+      this.failReason = errs.length ? errs.join('; ') : 'no motor or servo joints found'
       this._restorePivots()
       return false
     }
@@ -104,13 +115,15 @@ export class ArticulatedSession {
     this._publishInterval = worldConfig.telemetryHz ? 1 / worldConfig.telemetryHz : PUBLISH_INTERVAL
     const R = this.pm.R, world = this.pm.world, ground = this.pm.groundCollider
     this._groundSaved = ground ? { friction: ground.friction(), restitution: ground.restitution() } : null
+    try { this._contactHzSaved = world.integrationParameters.contact_natural_frequency } catch { this._contactHzSaved = null }
     this.runtime = new RoboticsRuntime({
       R, world, groundCollider: ground,
-      config: { timestep: worldConfig.timestep, solverIterations: worldConfig.solverIterations, gravity: gravityOf(worldConfig) },
+      config: { timestep: worldConfig.timestep, solverIterations: worldConfig.solverIterations, gravity: gravityOf(worldConfig), contactHz: APP_CONTACT_HZ },
     })
     this.runtime.setTerrain(worldConfig.terrain)
     try {
       this.robot = this.runtime.addRobot(graph, { blueprint })
+      this.walks = blueprint?.locomotion?.type !== 'wheels'   // a wheeled robot's servos are arms, not legs
     } catch (e) {
       console.error('[Articulated] build failed:', e)
       this.failReason = String(e?.message ?? e)
@@ -124,8 +137,11 @@ export class ArticulatedSession {
     // the robot stays on the real engine anyway — walk()/arrows then can't
     // fake a walk, Servo.write() still moves the joints for real, and the user
     // is told why (a CAD issue) instead of being handed a scripted walk.
-    this.walk = this.robot.legs.length ? this.robot.walkability() : { ok: true }
-    if (!this.walk.ok) {
+    // A robot with drive motors moves on its wheels: its servos just follow
+    // their angles (a claw, a turning sensor) — no walking gait.
+    const drives = (this.robot.motors?.size ?? 0) > 0
+    this.walk = drives ? { ok: false, wheeled: true } : this.robot.legs.length ? this.robot.walkability() : { ok: true }
+    if (!this.walk.ok && !this.walk.wheeled) {
       console.warn(`[Articulated] ${this.walk.reason} — the gait can't step this robot (strict physics: it won't walk)`)
       this.onIssue?.(walkabilityIssue(this.walk))
     }
@@ -136,9 +152,12 @@ export class ArticulatedSession {
       if (o.loose) continue                         // a loose part is a gripper target, not an obstacle
       const m = this.objectMgr.getMesh(o.id)
       if (!m) continue
-      // one box per part — or per wall of a test field (utils/fieldMesh.js)
-      for (const { center, half } of obstacleBoxesOf(m)) this._obstacles.push(this.runtime.addStaticBox(center, half, o.physics?.material ?? 'wood'))
+      const box = new THREE.Box3().setFromObject(m)
+      const c = box.getCenter(new THREE.Vector3()), h = box.getSize(new THREE.Vector3()).multiplyScalar(0.5)
+      this._obstacles.push(this.runtime.addStaticBox(c, h, o.physics?.material ?? 'wood'))
     }
+
+    for (const { center, half } of fieldWallBoxes()) this._obstacles.push(this.runtime.addStaticBox(center, half, 'wood'))
 
     // Render: one group per link, posed from its body; meshes keep their offset.
     for (const nodes of linkNodes.values()) for (const n of nodes) {
@@ -190,7 +209,8 @@ export class ArticulatedSession {
         return gj && { anchor: gj.anchor, axis: gj.axis, servo: A ? { name: nameOf(A.componentId), maxTorque: A.servo.spec.maxTorque } : null }
       }).filter(Boolean),
     }))
-    this.loads = servoLoads({ massKg, legs }, SU_TO_M)
+    // Wheels carry a wheeled robot: its servos hold arms, not the body's weight.
+    this.loads = this.walks ? servoLoads({ massKg, legs }, SU_TO_M) : []
     for (const i of weightIssues(massKg, this.loads)) this.onIssue?.(i)
   }
 
@@ -220,6 +240,12 @@ export class ArticulatedSession {
       r.setCommand({ forward: 0, turn: 0, strafe: 0 })
     } else {
       r.setMode('hold')                        // the gait can't work these legs: servos just hold
+    }
+
+    // DC motors: the sketch's signed speed per motor (stopped code → motors off).
+    if (r.motors?.size) {
+      const speeds = sim?.motorSpeeds ?? {}
+      for (const id of r.motors.keys()) r.setMotorCommand(id, codeOn ? (speeds[id] ?? 0) : 0)
     }
 
     const alpha = this.runtime.advance(dt)
@@ -271,7 +297,9 @@ export class ArticulatedSession {
     const directCmd = r.mode === 'direct' && this._directT > 0
 
     // A sketch that never commands anything.
-    if (codeOn && !this.sim._leggedCmd && !this.sim.actuatorCalls) {
+    // (Driving motors counts: a wheeled robot moves on its motors, not servos.)
+    const motorsOn = !!r.motors?.size && [...r.motorCmd.values()].some(v => v !== 0)
+    if (codeOn && !this.sim._leggedCmd && !this.sim.actuatorCalls && !motorsOn) {
       this._idleT += dt
       if (this._idleT > 3 && !this._idleSent) { this._idleSent = true; this.onIssue?.(idleCodeIssue()) }
     } else if (this._idleSent) { this._idleSent = false; this._idleT = 0; this.onResolve?.('code:idle') }
@@ -343,6 +371,7 @@ export class ArticulatedSession {
     if (this.runtime) {
       for (const b of this._obstacles) { try { this.pm.world.removeRigidBody(b) } catch { /* gone */ } }
       this.runtime.dispose()
+      if (this._contactHzSaved) { try { this.pm.world.integrationParameters.contact_natural_frequency = this._contactHzSaved } catch { /* read-only */ } }
     }
     this._obstacles = []
     // Put every mesh back under its original parent with its authored local pose.
