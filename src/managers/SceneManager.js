@@ -19,7 +19,7 @@ import { useGearStore } from '../stores/gearStore.js'
 // Workspace colours per theme (theme/theme.js sets <html data-theme>).
 // light = the original white studio with the green work mat — unchanged.
 // dark  = the SAME green work mat, grid, shadows, axes and lighting; only the
-//         empty space around it (background + distance fog) is charcoal.
+//         empty space around it (background) is charcoal.
 const LIGHT_WORKSPACE = {
   background: 0xffffff, mat: 0xe3fbe7, centerLine: 0x4cc96a, line: 0x95e3a6,
   hemiGround: 0xd9dde6, shadow: 0x1b2a4a, shadowOpacity: 0.34,
@@ -63,7 +63,7 @@ class SceneManager {
   init(canvas, width, height) {
     this.scene = new THREE.Scene()
     this.scene.background = new THREE.Color(0xffffff)
-    this.scene.fog = new THREE.FogExp2(0xffffff, 0.008)
+    // No fog: parts keep their colour however far you zoom out.
 
     // Quality profile. Antialiasing is a context attribute, so it's decided before
     // the renderer exists from cheap signals (no probe context); everything else
@@ -222,7 +222,7 @@ class SceneManager {
   }
 
   /**
-   * Colour the workspace for the light or dark theme: background, fog, work mat,
+   * Colour the workspace for the light or dark theme: background, work mat,
    * grid lines, floor shadows and axes. Only colours change — nothing is added,
    * removed or moved — so objects, picking, snapping, the camera and simulation
    * are untouched.
@@ -232,7 +232,6 @@ class SceneManager {
     if (!this.scene || this._workspaceTheme === t) return
     this._workspaceTheme = t
     this.scene.background = new THREE.Color(t.background)
-    this.scene.fog?.color.set(t.background)   // far grid fades into the background
     this.hemi?.groundColor.set(t.hemiGround)
     if (this.shadowCatcher) {
       this.shadowCatcher.material.color.set(t.shadow)

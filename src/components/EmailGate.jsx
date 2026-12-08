@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import ConstructaLogo from './ConstructaLogo.jsx'
 import { getKnownEmail, onEmailChange, setGateEmail, isValidEmail, trackEvent } from '../utils/utmTracking.js'
 import { isCloudMode } from '../managers/CloudProjectManager.js'
+import { useOnboardingStore } from '../onboarding/onboardingStore.js'
+import { useUiStore } from '../stores/uiStore.js'
 import { useOverlay } from './ui/overlay.js'
 import { loginUrlReturningHere } from '../utils/workshopLogin.js'
 
@@ -37,7 +39,11 @@ export default function EmailGate() {
     return () => clearTimeout(t)
   }, [armed])
 
-  const open = !isLocal() && armed && !email && !skipped
+  // Trying a robot from the landing page: no pop-up in the way. The trial ends on the sign-up page.
+  const trialBoot = useUiStore((s) => s.presetBoot !== null)
+  const trial = useOnboardingStore((s) => s.robotTutorialActive)
+
+  const open = !isLocal() && armed && !email && !skipped && !trialBoot && !trial
   useOverlay('email-gate', open)
   if (!open) return null
 

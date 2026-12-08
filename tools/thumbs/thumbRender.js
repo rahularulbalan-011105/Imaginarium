@@ -44,11 +44,17 @@ for (const variant of Object.keys(COMPONENT_VARIANTS)) {
 for (const type of ['pir_sensor', 'flame_sensor', 'soil_moisture', 'rain_sensor', 'sound_sensor', 'touch_sensor', 'bmp280', 'accelerometer', 'gyroscope', 'hall_sensor']) {
   BUILDERS[type] = () => F.createModuleSensorGroup(type)
 }
-const SHAPES = ['box', 'cylinder', 'sphere', 'cone', 'rectprism', 'torus', 'capsule', 'tetrahedron', 'octahedron', 'dodecahedron', 'prism', 'hexagon', 'pyramid', 'pentpyramid', 'plane']
+const SHAPES = ['box', 'cylinder', 'sphere', 'cone', 'rectprism', 'torus', 'capsule', 'tetrahedron', 'octahedron', 'dodecahedron', 'prism', 'hexagon', 'pyramid', 'pentpyramid', 'plane',
+  'icosahedron', 'half_sphere', 'round_roof', 'wedge', 'tube', 'polygon', 'paraboloid', 'star_shape', 'heart']
 for (const t of SHAPES) BUILDERS['shape_' + t] = () => {
   const m = new THREE.Mesh(createGeometry(t), createMaterial(SHAPE_COLORS[t]))
   if (t === 'plane') m.rotation.x = -Math.PI / 2
   return m
+}
+// Scribble: a freehand loop drawn as a thick stroke.
+BUILDERS.shape_scribble = () => {
+  const pts = Array.from({ length: 60 }, (_, i) => { const t = (i / 59) * Math.PI * 3.2; return new THREE.Vector3(Math.cos(t) * (0.6 + t * 0.12), Math.sin(t * 1.3) * 0.15, Math.sin(t) * (0.6 + t * 0.12) - 0.3) })
+  return new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 160, 0.12, 10), createMaterial(SHAPE_COLORS.scribble ?? '#f97316'))
 }
 // Mechanical parts (Build → Mechanical), with the same defaults sceneStore gives them.
 const MECH_GREY = '#9ca3af'

@@ -100,7 +100,44 @@ export function senseFloorSensors() {
   }
 }
 
-/** Slide the robot so it sits on the field's START mark (heading unchanged). */
+const MOTOR_TYPES = new Set(['motor', 'motor_bo', 'motor_dc', 'motor_enc'])
+const EYE_TYPES = new Set(['ir_sensor', 'ultrasonic'])
+
+/**
+ * Which way the robot faces, on the floor: across its two wheel motors, toward
+ * the side its sensors (IR / ultrasonic) are on. Null when that can't be told.
+ */
+function robotForward(robot) {
+  const at = (o) => { const m = objectManager.getMesh(o.id); if (!m) return null; m.updateMatrixWorld(true); return m.getWorldPosition(new THREE.Vector3()) }
+  const motors = robot.filter((o) => MOTOR_TYPES.has(o.type)).map(at).filter(Boolean)
+  const eyes = robot.filter((o) => EYE_TYPES.has(o.type)).map(at).filter(Boolean)
+  if (motors.length < 2 || !eyes.length) return null
+  let a = motors[0], b = motors[1], best = -1     // the two motors furthest apart = the axle
+  for (const p of motors) for (const q of motors) { const d = p.distanceToSquared(q); if (d > best) { best = d; a = p; b = q } }
+  const axle = new THREE.Vector3(b.x - a.x, 0, b.z - a.z)
+  if (axle.lengthSq() < 1e-6) return null
+  const f = new THREE.Vector3(-axle.z, 0, axle.x).normalize()
+  const mid = a.clone().add(b).multiplyScalar(0.5)
+  const eye = eyes.reduce((s, p) => s.add(p), new THREE.Vector3()).multiplyScalar(1 / eyes.length)
+  if (f.dot(eye.sub(mid)) < 0) f.negate()
+  return f
+}
+
+/** The way a line track runs at its START mark (along the drawn line). */
+function trackDirection(field) {
+  const line = field.paints?.find((p) => p.kind === 'line')
+  if (!line) return null
+  let best = null, bestD = Infinity
+  for (let i = 0; i + 1 < line.pts.length; i++) {
+    const [x0, z0] = line.pts[i], [x1, z1] = line.pts[i + 1]
+    const mx = (x0 + x1) / 2 - field.start.x, mz = (z0 + z1) / 2 - field.start.z
+    const d = mx * mx + mz * mz
+    if (d < bestD && (x1 - x0 || z1 - z0)) { bestD = d; best = new THREE.Vector3(x1 - x0, 0, z1 - z0).normalize() }
+  }
+  return best
+}
+
+/** Put the robot on the field's START mark; on a line track, also turn it to run along the line. */
 export function robotToStart() {
   const field = FIELDS[useFieldStore.getState().kind]
   const st = useSceneStore.getState()
@@ -111,11 +148,22 @@ export function robotToStart() {
   for (const o of robot) { const m = objectManager.getMesh(o.id); if (m) { m.updateMatrixWorld(true); box.expandByObject(m) } }
   if (box.isEmpty()) return false
   const c = box.getCenter(new THREE.Vector3())
-  const dx = field.start.x - c.x, dz = field.start.z - c.z
+  // Turn about the vertical through the robot's middle (attached parts ride along).
+  const fwd = robotForward(robot), dir = trackDirection(field)
+  const yaw = fwd && dir ? Math.atan2(fwd.z, fwd.x) - Math.atan2(dir.z, dir.x) : 0
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)
+  const e = new THREE.Euler(), p = new THREE.Vector3()
   for (const o of robot) {
     if (attached[o.id]) continue   // rides its motor / servo
-    st.updateObject(o.id, { position: { ...o.position, x: o.position.x + dx, z: o.position.z + dz } })
+    p.set(o.position.x - c.x, o.position.y, o.position.z - c.z).applyQuaternion(q)
+    const patch = { position: { x: field.start.x + p.x, y: o.position.y, z: field.start.z + p.z } }
+    if (Math.abs(yaw) > 1e-4) {
+      e.setFromQuaternion(q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rotation.x, o.rotation.y, o.rotation.z))))
+      patch.rotation = { x: e.x, y: e.y, z: e.z }
+    }
+    st.updateObject(o.id, patch)
   }
   recordSnapshot('Robot to start')
+  useFieldStore.setState({ startedAt: Date.now() })
   return true
 }

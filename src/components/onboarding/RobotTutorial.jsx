@@ -1,22 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useOnboardingStore } from '../../onboarding/onboardingStore.js'
 import { useUiStore } from '../../stores/uiStore.js'
 import { useOverlayOpen } from '../ui/overlay.js'
 import { Z } from '../ui/zIndex.js'
 import { ROBOT_TUTORIAL_STEPS as STEPS, WATCH_SECONDS } from '../../onboarding/robotTutorialSteps.js'
-import { goToWorkshopLogin } from '../../utils/workshopLogin.js'
+import { goToWorkshopSignup } from '../../utils/workshopLogin.js'
+import { isCloudMode } from '../../managers/CloudProjectManager.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RobotTutorial — the hands-on tour a visitor gets after opening a robot from
 // the landing page: run it, watch it, stop it, find Starter projects, open
-// another robot, then log in to Workshop Access.
+// another robot, then make an account (which opens the dashboard).
 //
 // It drives nothing itself. Every step waits for the real thing to happen:
 //   simulate / watch / stop  →  uiStore.simActive (the real simulation)
 //   design                   →  the Design panel scrolled to Starter projects
-//   pick                     →  constructa:starter-pick + constructa:project-applied
-//                               (the normal starter-project path, confirm included)
-//   login                    →  the existing /login page, in this same tab
+//   pick                     →  constructa:starter-pick (a starter robot is clicked)
+//                               → the site's /signup page, in this same tab
 // All it shows is an arrow at the control to use next (none while the robot
 // runs): nothing is dimmed or blocked, the whole app stays usable. It hides
 // while a blocking popup is open.
@@ -86,8 +86,6 @@ export default function RobotTutorial() {
 
   const step = STEPS[stepIx] ?? STEPS[0]
   const [hole, setHole] = useState(null)
-  const [picking, setPicking] = useState(false)      // a starter robot is being opened
-  const leaving = useRef(false)
 
   const go = useCallback((id) => {
     const i = STEPS.findIndex((s) => s.id === id)
@@ -132,40 +130,26 @@ export default function RobotTutorial() {
     return () => clearInterval(t)
   }, [active, step.id, go])
 
-  // ── Pick: the real starter-project flow (confirm → load → applied) ────────
+  // ── A starter robot is clicked (at any step) ──────────────────────────────
+  // On trial (no account): the click opens the sign-up page instead of the robot.
+  // Opened from the dashboard (Learn → Run a robot): it opens as usual, tour over.
   useEffect(() => {
-    if (!active || step.id !== 'pick') return
-    let waitApplied = null
-    const onApplied = () => { cleanupApplied(); setPicking(false); go('login') }
-    const cleanupApplied = () => { window.removeEventListener('constructa:project-applied', onApplied); clearTimeout(waitApplied) }
+    if (!active) return
     const onPick = (e) => {
-      const { phase, label } = e.detail || {}
-      if (phase === 'start') setPicking(true)
-      else if (phase === 'cancel' || phase === 'error') setPicking(false)
-      else if (phase === 'done') {
-        setPicking(true)
-        if (label) useOnboardingStore.getState().setRobotTutorialRobot(label)
-        window.addEventListener('constructa:project-applied', onApplied)
-        waitApplied = setTimeout(onApplied, 30000)   // never strand the user
+      const { phase } = e.detail || {}
+      if (isCloudMode()) {
+        if (phase === 'done') useOnboardingStore.getState().endRobotTutorial()
+        return
       }
+      if (phase !== 'start') return
+      e.preventDefault()
+      goToWorkshopSignup()
     }
     window.addEventListener('constructa:starter-pick', onPick)
-    return () => { window.removeEventListener('constructa:starter-pick', onPick); cleanupApplied() }
-  }, [active, step.id, go])
+    return () => window.removeEventListener('constructa:starter-pick', onPick)
+  }, [active])
 
-  // ── Login: the tour ends and this tab goes to the Workshop Access page ────
-  useEffect(() => {
-    if (!active || step.id !== 'login' || leaving.current) return
-    leaving.current = true
-    useOnboardingStore.getState().endRobotTutorial()
-    goToWorkshopLogin().finally(() => { leaving.current = false })
-  }, [active, step.id])
-
-  // A fresh start from the store (robot card / Learn menu) resets local state.
-  useEffect(() => { if (active) setPicking(false) }, [active])
-
-  if (!active || paused || !step.hint || !hole || picking) return null
-  if (step.id === 'watch' || step.id === 'login') return null
+  if (!active || paused || !step.hint || !hole) return null
 
   const ptr = placePointer(hole, step.arrow === 'scroll')
   const label = step.hint.replaceAll('{robot}', robot || 'robot')

@@ -8,7 +8,10 @@ import { useUiStore } from '../../stores/uiStore.js'
 import { sceneManager } from '../../managers/SceneManager.js'
 import { objectManager } from '../../managers/ObjectManager.js'
 import * as THREE from 'three'
-import { COACH_STEPS, wiringReport } from '../../onboarding/coachSteps.js'
+import { COACH_STEPS } from '../../onboarding/coachSteps.js'
+import { eyesPlaced, eyeWiring, hasLineFollowerCode, snapNewEyes, showEyeRings, loadLessonCar, putLineFollowerCode } from '../../onboarding/lineFollower.js'
+import { useFieldStore } from '../../managers/testField.js'
+import { useWiringHint } from '../../onboarding/wiringHint.js'
 import { DEBUG_STEPS } from '../../onboarding/debugSteps.js'
 import { analyzeArduino } from '../../utils/arduinoDiagnostics.js'
 import { trackEvent } from '../../utils/utmTracking.js'
@@ -80,8 +83,12 @@ const PREF_BUF = 40      // preferred gap between card and target
 const MIN_BUF = 24       // minimum acceptable gap
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi))
 
-function choosePlacement(t, cw, ch) {
+function choosePlacement(t, cw, ch, avoid = []) {
   const vw = window.innerWidth, vh = window.innerHeight
+  // Never cover the other things the arrows point at (e.g. the Arduino pin of a wire).
+  const PAD = 14
+  const clear = (c) => avoid.every((r) =>
+    c.left > r.right + PAD || c.left + cw < r.left - PAD || c.top > r.bottom + PAD || c.top + ch < r.top - PAD)
   const aTop  = clamp(t.top, EDGE, vh - ch - EDGE)                       // align card top to target
   const aLeft = clamp(t.left + t.width / 2 - cw / 2, EDGE, vw - cw - EDGE) // center card on target
 
@@ -95,11 +102,24 @@ function choosePlacement(t, cw, ch) {
     // On-screen check; each candidate is separated from the target by `buf`
     // on its own axis by construction, so on-screen ⇒ no overlap.
     return cands.find((c) =>
-      c.left >= EDGE && c.top >= EDGE && c.left + cw <= vw - EDGE && c.top + ch <= vh - EDGE)
+      c.left >= EDGE && c.top >= EDGE && c.left + cw <= vw - EDGE && c.top + ch <= vh - EDGE && clear(c))
   }
 
   const good = tryBuf(PREF_BUF) || tryBuf(MIN_BUF)
   if (good) return { ...good, overlap: false }
+
+  // Targets close together: a screen corner that covers neither of them.
+  if (avoid.length) {
+    const all = [t, ...avoid]
+    const free = (c) => all.every((r) =>
+      c.left > r.right + PAD || c.left + cw < r.left - PAD || c.top > r.bottom + PAD || c.top + ch < r.top - PAD)
+    const corners = [
+      { left: EDGE, top: vh - ch - 40 }, { left: EDGE, top: 60 },
+      { left: vw - cw - EDGE, top: vh - ch - 40 }, { left: vw - cw - EDGE, top: 60 },
+    ].map((c) => ({ ...c, side: 'none' }))
+    const ok = corners.find(free)
+    if (ok) return { ...ok, overlap: false }
+  }
 
   // Fallback (huge or corner targets): the side with the most free space, hugged
   // to that edge. May graze a very large target, but keeps the card on-screen.
@@ -138,46 +158,19 @@ function Demo({ kind }) {
   )
 }
 
-// Per-step tutorial videos — ONLY the steps you filmed. Drop the files in
-// `public/tutorial/`. Every OTHER step keeps its text + the pointing arrow.
-// If a file is missing, the step falls back to text automatically (onError).
+// Per-step clips (public/tutorial/), recorded from the current screen. Only the
+// open step's clip is ever loaded; a missing file just hides the video.
 const STEP_VIDEOS = {
-  'flatten-chassis': 'resize-chassis.mp4',        // resizing the chassis
-  'bond-motor':      'surface-attach-motors.mp4', // surface-attaching the BO motors
-  'add-wheels':      'resize-wheels.mp4',         // resizing the cylindrical wheels
-  'attach-both':     'pick-attach.mp4',           // picking the attachment points
-  'attach-wheels':   'attach-wheels.mp4',         // attaching the wheels to the motors
-  'wire-all':        'wiring.mp4',                // wiring
+  'lf-start':     'lf-hero.webm',
+  'lf-eyes':      'lf-eye.webm',
+  'lf-wire-left': 'lf-wire.webm',
+  'lf-track':     'lf-track.webm',
 }
 
-// Mission chapters — give the long tutorial a sense of place and a near goal.
-const CHAPTERS = [
-  { label: 'Build', ids: ['mission-start', 'add-chassis', 'flatten-chassis', 'add-motors', 'bond-motor', 'add-wheels', 'attach-both', 'attach-wheels'] },
-  { label: 'Wire',  ids: ['add-brain', 'wire-all'] },
-  { label: 'Code',  ids: ['open-code', 'run-code'] },
-  { label: 'Drive', ids: ['drive-it', 'mission-done'] },
-]
-const chapterOf = (id) => CHAPTERS.find((c) => c.ids.includes(id))?.label
-
-
-// Tiny completion chime (WebAudio, no assets). `big` = end-of-mission fanfare.
-function ding(big = false) {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)()
-    const notes = big ? [523, 659, 784, 1047] : [880, 1320]
-    notes.forEach((f, i) => {
-      const o = ctx.createOscillator(), g = ctx.createGain()
-      o.connect(g); g.connect(ctx.destination)
-      o.type = 'sine'
-      const t = ctx.currentTime + i * (big ? 0.12 : 0.09)
-      o.frequency.setValueAtTime(f, t)
-      g.gain.setValueAtTime(0.0001, t)
-      g.gain.exponentialRampToValueAtTime(0.09, t + 0.02)
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35)
-      o.start(t); o.stop(t + 0.4)
-    })
-    setTimeout(() => { try { ctx.close() } catch { /* ignore */ } }, big ? 1200 : 700)
-  } catch { /* audio blocked — fine */ }
+// Card buttons that do a step's set-up.
+const ACTIONS = {
+  loadCar: () => loadLessonCar(),
+  putCode: () => { putLineFollowerCode(); useUiStore.getState().setActivePanel?.('code') },
 }
 
 // Gate: the coach's detection hooks subscribe to the whole scene; mount them only
@@ -208,6 +201,8 @@ function GuidedCoachActive() {
   const activePanel = useUiStore((s) => s.activePanel)
   const simActive   = useUiStore((s) => s.simActive)
   const transformMode = useUiStore((s) => s.transformMode)
+  const fieldKind   = useFieldStore((s) => s.kind)
+  const startedAt   = useFieldStore((s) => s.startedAt)
 
   const [rect, setRect]   = useState(null)
   const [stuck, setStuck] = useState(false)
@@ -216,6 +211,7 @@ function GuidedCoachActive() {
   const [videoBroken, setVideoBroken] = useState(false)   // missing/failed video → show text
   const [prog, setProg] = useState(null)                  // live [n, need] for counted steps
   const progRef = useRef('')
+  const [wrongNote, setWrongNote] = useState(0)          // when a wrong eye wire was last taken off
   const [extraRects, setExtraRects] = useState([])        // rects for step.arrows (multi-tool steps)
   const [drag, setDrag] = useState(null)                  // {x,y} manual card position (draggable box)
   const [needsScroll, setNeedsScroll] = useState(false)   // target is off-screen → show a scroll hint
@@ -233,7 +229,6 @@ function GuidedCoachActive() {
   // the next instruction with no green "✓ …" success flash / confetti between
   // steps. The build tutorial keeps its celebratory flash (markSuccess).
   const finishStep = () => {
-    if (mission !== 'debug') { markSuccess(); return }
     trackEvent('tutorial_step', { step: stepIdx + 1, step_id: step?.id })
     if (isLast) { trackEvent('tutorial_completed', { steps: total }); endCoach() }
     else nextStep()
@@ -272,6 +267,8 @@ function GuidedCoachActive() {
     }
     // Steps flagged exitSim leave the physics simulation on entry (the final
     // "find Learn" beat returns to the editor before pointing at the button).
+    // Steps flagged closeWorkspace bring the 3D view back (the Code or Wiring screen covers it).
+    if (step.closeWorkspace && ['code', 'blocks', 'workbench'].includes(useUiStore.getState().activePanel)) useUiStore.getState().setActivePanel('electronics')
     if (step.exitSim) window.dispatchEvent(new Event('constructa:exit-sim'))
     // Steps flagged openLearn pop the Learn menu open so the arrow can point at
     // an item inside it (e.g. Show Product Tour).
@@ -290,6 +287,7 @@ function GuidedCoachActive() {
     const cam = sceneManager.camera
     const oc  = sceneManager.orbitControls
     baseline.current = {
+      at:    Date.now(),
       pos:   Object.fromEntries(objs.map((o) => [o.id, { ...o.position }])),
       rot:   Object.fromEntries(objs.map((o) => [o.id, { ...o.rotation }])),
       scale: Object.fromEntries(objs.map((o) => [o.id, { ...o.scale }])),
@@ -330,8 +328,13 @@ function GuidedCoachActive() {
       if (el || !sel.startsWith('tab-')) return el
       return document.querySelector(`[data-tour="nav-${locatePanel(sel.slice(4)).parent.id}"]`)
     }
+    // Wiring steps: the next missing wire's eye pin, with its Arduino pin as a 2nd arrow.
+    const nextWire = () => step.wire
+      ? eyeWiring(step.wire, useSceneStore.getState().objects, useElectronicsStore.getState().connections).missing[0] ?? null
+      : null
     const find = () => {
-      const primary = resolveSel(step.selector)
+      const w = nextWire()
+      const primary = step.wire ? (w ? `pin-${w.from}` : 'tab-workbench') : resolveSel(step.selector)
       return document.querySelector(`[data-tour="${primary}"]`)
         || (step.fallback ? q(resolveSel(step.fallback)) : null)
         || q(primary)
@@ -341,7 +344,7 @@ function GuidedCoachActive() {
       if (el) {
         const r0 = el.getBoundingClientRect()
         // Off-screen (needs scrolling to reach)? — the arrow can't sit on it yet.
-        const off = r0.bottom < 40 || r0.top > window.innerHeight - 20 || r0.right < 40 || r0.left > window.innerWidth - 20
+        const off = r0.bottom < 4 || r0.top > window.innerHeight - 4 || r0.right < 4 || r0.left > window.innerWidth - 4
         setNeedsScroll(off)
         if (doScroll || off) {
           try { el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: off && !doScroll ? 'smooth' : 'auto' }) } catch { /* older browsers */ }
@@ -351,7 +354,8 @@ function GuidedCoachActive() {
       }
       setRect(el ? el.getBoundingClientRect() : null)
       // Extra arrow targets (multi-tool steps) — skip any that aren't on screen.
-      const extras = (step.arrows || [])
+      const w2 = nextWire()
+      const extras = (step.wire ? (w2 ? [`pin-${w2.to}`] : []) : (step.arrows || []))
         .map((sel) => document.querySelector(`[data-tour="${sel}"]`))
         .filter(Boolean)
         .map((e) => e.getBoundingClientRect())
@@ -471,13 +475,6 @@ function GuidedCoachActive() {
         liveProg = [Math.min(made, need), need]
         break
       }
-      case 'wiredCorrectly': {   // all 4 CORRECT wires present AND no wrong ones
-        const rep = wiringReport({ objects }, { connections })
-        done = rep.ready && rep.allDone
-        current = rep.ready ? `correct=${4 - rep.missing.length}/4 wrong=${rep.wrong.length}` : 'not ready'
-        liveProg = rep.ready ? [4 - rep.missing.length, 4] : [0, 4]
-        break
-      }
       case 'attach':      // a wheel/part mounted on a motor shaft
         done = Object.keys(attachments || {}).length > baseline.current.attach
         current = `attachments=${Object.keys(attachments || {}).length} (baseline ${baseline.current.attach})`
@@ -527,6 +524,11 @@ function GuidedCoachActive() {
         done = simRunning || simActive
         current = `simRunning=${simRunning}, simActive=${simActive}`
         break
+      case 'simRun':                   // simulated, then stopped
+        if (simActive) baseline.current.ran = true
+        done = !!baseline.current.ran && !simActive
+        current = `simActive=${simActive} ran=${!!baseline.current.ran}`
+        break
       case 'simStopped':               // Stop Simulation (physics mode off)
         done = !simActive
         current = `simActive=${simActive}`
@@ -561,6 +563,28 @@ function GuidedCoachActive() {
         liveProg = [n, motors.length || 1]
         break
       }
+      case 'eyes': {
+        const n = eyesPlaced(objects)
+        done = n >= (d.count || 1)
+        current = `eyes ${n}/${d.count || 1}`
+        liveProg = [n, d.count || 1]
+        break
+      }
+      case 'eyeWired': {
+        const r = eyeWiring(d.eye, objects, connections)
+        done = r.done
+        current = r.ready ? `${3 - r.missing.length}/3 wires, ${r.wrong.length} wrong` : 'no eye or Arduino'
+        liveProg = r.ready ? [3 - r.missing.length, 3] : null
+        break
+      }
+      case 'lfCode':
+        done = hasLineFollowerCode(code)
+        current = done ? 'line follower program in' : 'other program'
+        break
+      case 'trackReady':
+        done = fieldKind === 'line-oval' && (startedAt || 0) > (baseline.current.at || 0)
+        current = `field=${fieldKind} startedAt=${startedAt || 0}`
+        break
       default:
         done = false
     }
@@ -577,7 +601,7 @@ function GuidedCoachActive() {
     } else {
       dbg(`… "${step.title}" waiting — expected ${describe(d)} · current ${current}${needManual ? ' · (Continue available)' : ''}`)
     }
-  }, [active, step, success, objects, selectedId, connections, simRunning, simActive, activePanel, transformMode, code, runTick, creditTick, markSuccess])
+  }, [active, step, success, objects, selectedId, connections, simRunning, simActive, activePanel, transformMode, code, runTick, creditTick, fieldKind, startedAt])
 
   // ── Auto-dismiss beats (step.auto = ms) — no button; complete themselves ─────
   useEffect(() => {
@@ -616,19 +640,41 @@ function GuidedCoachActive() {
     return () => clearTimeout(t)
   }, [active, stepIdx, success])
 
-  // ── Auto-advance shortly after success (still skippable via button) ─────────
+  // ── Eye steps: show the orange rings and snap a new IR sensor onto one ──────
   useEffect(() => {
-    if (!success) return
-    ding()   // short completion tick (no fanfare)
-    // Analytics: one event per completed step → the dashboard's Tutorial funnel
-    // (per-user sid, so we can see exactly how far each user gets).
-    trackEvent('tutorial_step', { step: stepIdx + 1, step_id: step?.id })
-    if (isLast) trackEvent('tutorial_completed', { steps: total })
-    const nextTitle = isLast ? '(finish)' : STEPS[stepIdx + 1]?.title
-    dbg(`→ "${step?.title}" done. Advancing to: ${nextTitle}`)
-    const t = setTimeout(() => { isLast ? endCoach() : nextStep() }, 1700)
+    if (!active) return
+    // Click-to-place can finish after the step already moved on: keep putting
+    // the eyes back on their spots until the wiring is done.
+    if (step?.helper === 'eyes' || step?.keepEyes) snapNewEyes()
+    if (step?.helper === 'eyes') showEyeRings(true)
+  }, [active, step, objects])
+  useEffect(() => {
+    if (step?.helper !== 'eyes') return
+    return () => showEyeRings(false)
+  }, [step])
+
+  // Wire steps: the Wiring view zooms on this eye + the Arduino, and a click near
+  // the next wire's pins snaps onto them.
+  useEffect(() => {
+    if (!active || !step?.wire) { useWiringHint.getState().clear(); return }
+    const r = eyeWiring(step.wire, objects, connections)
+    // A wire from the eye to a wrong pin is taken off at once, with a short note.
+    if (r.wrong.length) {
+      const es = useElectronicsStore.getState()
+      for (const id of r.wrong) es.removeWireConnection(id)
+      setWrongNote(Date.now())
+      return
+    }
+    const w = r.missing[0]
+    const eyeId = w?.from.split(':')[0], ardId = w?.to.split(':')[0]
+    useWiringHint.getState().setHint(w ? [w.from, w.to] : null, w ? [eyeId, ardId] : null)
+  }, [active, step, objects, connections])
+  useEffect(() => () => useWiringHint.getState().clear(), [])
+  useEffect(() => {
+    if (!wrongNote) return
+    const t = setTimeout(() => setWrongNote(0), 4000)
     return () => clearTimeout(t)
-  }, [success, isLast, endCoach, nextStep, step, stepIdx])
+  }, [wrongNote])
 
   // Analytics: record the tutorial being opened (or resumed) once per activation.
   useEffect(() => {
@@ -642,14 +688,7 @@ function GuidedCoachActive() {
     endCoach()
   }
 
-  // ── Esc exits the whole coach ──────────────────────────────────────────────
-  useEffect(() => {
-    if (!active) return
-    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); exitEarly() } }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, endCoach, stepIdx])
+  // Esc is left alone: it closes menus, and a child pressing it must not lose the lesson (Exit does that).
 
   // ── Measure the card so placement uses its real height (avoids guesswork) ────
   useLayoutEffect(() => {
@@ -665,9 +704,9 @@ function GuidedCoachActive() {
   // ── Card + arrow placement (collision-avoiding) ─────────────────────────────
   let cardStyle, arrow = null
   if (rect) {
-    const p = choosePlacement(rect, cardSize.w, cardSize.h)
+    const p = choosePlacement(rect, cardSize.w, cardSize.h, extraRects)
     cardStyle = { top: p.top, left: p.left, width: CARD_W }
-    arrow = arrowFor(p.side, rect, p, cardSize.w, cardSize.h)
+    arrow = p.side === 'none' ? null : arrowFor(p.side, rect, p, cardSize.w, cardSize.h)
   } else {
     // Anchor not on screen → tuck the card in the bottom-left corner (clear of the
     // right panel + any centre prompt) instead of covering the middle of the app.
@@ -690,9 +729,12 @@ function GuidedCoachActive() {
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
   }
 
-  // Wrong-wiring warning for Step 9 (the arrow already points at the wire to cut).
-  const wireRep = step?.id === 'wire-all' ? wiringReport({ objects }, { connections }) : null
-  const wireWrong = !!wireRep && wireRep.wrong.length > 0
+  // A wire on an eye that goes somewhere else.
+  const wireWrong = !!(step?.wire && wrongNote && Date.now() - wrongNote < 4000)
+  const runAction = async () => {
+    try { await ACTIONS[step.action.run]?.() } catch (e) { dbg('action failed', e) }
+    if (step.detect.type === 'ack') finishStep()
+  }
 
   return (
     <div className="fixed inset-0 z-[120] pointer-events-none">
@@ -757,14 +799,8 @@ function GuidedCoachActive() {
       >
         {/* Header doubles as the drag handle — move the card anywhere on screen */}
         <div onMouseDown={onDragStart} className="flex items-center justify-between mb-1.5 cursor-move select-none">
-          <span className="text-[11px] font-semibold flex items-center gap-1.5" style={{ color: '#EA580C' }}>
-            Lesson · {stepIdx + 1} of {total}
-            {chapterOf(step.id) && (
-              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold tracking-wide"
-                style={{ background: 'rgb(var(--a-500) / 0.18)', border: '1px solid rgb(var(--a-500) / 0.35)', color: '#EA580C' }}>
-                {chapterOf(step.id)}
-              </span>
-            )}
+          <span className="text-[11px] font-semibold" style={{ color: '#EA580C' }}>
+            Step {stepIdx + 1} of {total}
           </span>
           <div className="flex items-center gap-2">
             {stepIdx > 0 && (
@@ -774,129 +810,56 @@ function GuidedCoachActive() {
           </div>
         </div>
 
+        <h3 className="text-sm font-semibold text-gray-50 mb-2">{step.title}</h3>
 
-        {success ? (
-          // ── Success state ──
-          <div className="py-1">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-green-600 font-bold" aria-hidden="true">✓</span>
-              <h3 className="text-sm font-semibold text-green-600">{step.success}</h3>
-            </div>
-            {/* No Continue button — steps auto-advance after the success flash. */}
-            <div className="mt-3 h-1 rounded-full overflow-hidden" style={{ background: 'rgb(var(--g-700))' }}>
-              <div className="h-full bg-green-500 animate-pulse" style={{ width: '100%' }} />
-            </div>
-          </div>
-        ) : (
-          // ── Teaching state ──
-          <>
-            <div className="flex items-center gap-2 mb-2">
-              <h3 className="text-sm font-semibold text-gray-50">{step.title}</h3>
-            </div>
-
-            {videoName ? (
-              videoBroken ? (
-                // Filmed step whose clip isn't uploaded yet → video-slot placeholder
-                // (NOT the text). Plays the real clip the moment the file is added.
-                <div
-                  className="w-full rounded-lg mb-1 flex flex-col items-center justify-center text-center px-3"
-                  style={{ minHeight: 150, background: '#000', border: '1px dashed rgb(var(--a-500) / 0.45)' }}
-                >
-                  
-                  <div className="text-[11px] text-gray-200 font-semibold">Tutorial video</div>
-                  <div className="text-[10px] text-gray-500 mt-0.5">
-                    plays here once <code className="text-gray-400">{videoName}</code> is added
-                  </div>
-                </div>
-              ) : (
-                <video
-                  key={videoSrc}
-                  src={videoSrc}
-                  autoPlay loop muted playsInline controls
-                  onError={() => setVideoBroken(true)}
-                  className="w-full rounded-lg mb-1 bg-black"
-                  style={{ maxHeight: 240 }}
-                />
-              )
-            ) : (
-              <>
-                {/* why this step matters — one plain line */}
-                <p className="text-[12px] text-gray-200 leading-snug mb-2">{step.why}</p>
-                <p className="text-[11px] text-gray-300 leading-snug">
-                  <span className="text-orange-600 font-semibold">Do this: </span>{step.how}
-                </p>
-                <Demo kind={step.demo} />
-              </>
-            )}
-
-            {/* Small "what this tool does" note — shown even on video steps */}
-            {step.toolTip && (
-              <div className="mt-2 px-2.5 py-1.5 rounded-lg text-[10px] leading-snug"
-                style={{ background: 'rgb(var(--g-800))', border: '1px solid rgb(var(--g-700))', color: 'rgb(var(--g-400))' }}>
-                <span className="font-semibold" style={{ color: '#EA580C' }}>{step.toolTip.tool} tool: </span>{step.toolTip.text}
-              </div>
-            )}
-
-            {/* Scroll hint — the target is below the fold; we auto-scroll to it */}
-            {needsScroll && (
-              <div className="mt-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium flex items-center gap-1.5"
-                style={{ background: 'rgb(var(--a-500) / 0.14)', border: '1px solid rgb(var(--a-500) / 0.3)', color: '#C2410C' }}>
-                <span className="animate-bounce">↓</span>
-                <span>Scrolling the panel to it — watch for the arrow.</span>
-              </div>
-            )}
-
-            {/* CTA (hidden on the intro — there the single button below IS the CTA) */}
-            {step.detect.type !== 'ack' && (
-              <div className="mt-3 px-2.5 py-2 rounded-lg text-[11px] font-medium flex items-center gap-2"
-                style={{ background: 'rgb(var(--a-500) / 0.14)', border: '1px solid rgb(var(--a-500) / 0.3)', color: '#C2410C' }}>
-                <span className="flex-1">{step.cta}</span>
-                {prog && prog[1] > 1 && (
-                  <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-bold"
-                    style={{ background: prog[0] > 0 ? 'rgba(34,197,94,0.22)' : 'rgb(var(--g-700))', color: prog[0] > 0 ? '#15803D' : '#C2410C' }}>
-                    {prog[0]}/{prog[1]} ✓
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* Wrong-wiring alert (Step 9) — the arrow points at the wire to cut */}
-            {wireWrong && (
-              <div className="mt-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium flex items-start gap-1.5"
-                style={{ background: 'rgba(239,68,68,0.16)', border: '1px solid rgba(239,68,68,0.45)', color: '#B91C1C' }}>
-                <span>⚠</span>
-                <span>This wire goes to the wrong pin. Click the wire the arrow points at and press Delete, then wire TERM_A → D3 and TERM_B → GND.</span>
-              </div>
-            )}
-
-
-            {/* Manual continue — for understanding beats and already-satisfied states */}
-            {manualReady && (
-              <>
-                {step.detect.type !== 'ack' && (
-                  <div className="mt-2 text-[10px] text-green-600">
-                    ✓ {step.detect.type === 'activate'
-                      ? 'This tool is already active (it’s the default).'
-                      : 'This panel is already open.'} Continue when ready.
-                  </div>
-                )}
-                <button
-                  onClick={finishStep}
-                  className="mt-2 w-full py-2 rounded-lg text-xs font-semibold text-white hover:brightness-110 transition-all"
-                  style={{ background: '#F97316' }}
-                >
-                  {step.detect.type === 'ack' ? step.cta : 'Continue'}
-                </button>
-              </>
-            )}
-
-            {/* Slim progress bar (no shape row) */}
-            <div className="mt-3 h-1 rounded-full overflow-hidden" style={{ background: 'rgb(var(--g-700))' }}>
-              <div className="h-full rounded-full transition-all"
-                style={{ width: `${Math.round((stepIdx / Math.max(1, total - 1)) * 100)}%`, background: 'rgb(var(--a-500))' }} />
-            </div>
-          </>
+        {videoSrc && !videoBroken && (
+          <video
+            key={videoSrc}
+            src={videoSrc}
+            autoPlay loop muted playsInline
+            onError={() => setVideoBroken(true)}
+            className="w-full rounded-lg mb-2 bg-black"
+            style={{ maxHeight: 200 }}
+          />
         )}
+
+        <p className="text-[12px] text-gray-200 leading-snug">{step.how}</p>
+
+        {/* Scroll hint — the target is below the fold; we auto-scroll to it */}
+        {needsScroll && (
+          <div className="mt-2 text-[11px] font-medium" style={{ color: '#C2410C' }}>Scrolling the panel to it. Watch for the arrow.</div>
+        )}
+
+        {prog && prog[1] > 1 && (
+          <div className="mt-2 text-[11px] font-medium" style={{ color: 'rgb(var(--g-400))' }}>{prog[0]} of {prog[1]} done</div>
+        )}
+
+        {wireWrong && (
+          <div className="mt-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium"
+            style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: '#B91C1C' }}>
+            Oops, that was the wrong pin, so the wire was taken off. Try again: follow the arrow.
+          </div>
+        )}
+
+        {step.action ? (
+          <button onClick={runAction}
+            className="mt-3 w-full py-2 rounded-lg text-xs font-semibold text-white hover:brightness-110 transition-all"
+            style={{ background: '#F97316' }}>
+            {step.action.label}
+          </button>
+        ) : manualReady && (
+          <button onClick={finishStep}
+            className="mt-3 w-full py-2 rounded-lg text-xs font-semibold text-white hover:brightness-110 transition-all"
+            style={{ background: '#F97316' }}>
+            Continue
+          </button>
+        )}
+
+        {/* Slim progress bar */}
+        <div className="mt-3 h-1 rounded-full overflow-hidden" style={{ background: 'rgb(var(--g-700))' }}>
+          <div className="h-full rounded-full transition-all"
+            style={{ width: `${Math.round(((stepIdx + 1) / total) * 100)}%`, background: 'rgb(var(--a-500))' }} />
+        </div>
       </div>
     </div>
   )

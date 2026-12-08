@@ -115,6 +115,11 @@ function CenterWorkspace() {
                 </button>
               ))}
             </nav>
+            <button type="button" className="ml-auto self-center w-8 h-8 flex items-center justify-center rounded-full ui-icon-btn"
+              title="Close code" aria-label="Close code"
+              onClick={() => { setActivePanel('library'); useUiStore.getState().setPanelOpen(false) }}>
+              <Icon name="close" size={16} />
+            </button>
           </div>
         )}
         {/* Kept MOUNTED while collapsed: the serial log + editor state live inside. */}
