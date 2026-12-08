@@ -97,6 +97,9 @@ export const useUiStore = create((set, get) => ({
   // Picking the spot that goes on a servo shaft: { motorId, partId, hit } or null.
   shaftPick: null,
   setShaftPick: (v) => set({ shaftPick: v }),
+  // Id of a text whose words should open for editing (double-click in the 3D view).
+  textEditId: null,
+  setTextEditId: (id) => set({ textEditId: id }),
   setCardOpen: (v) => set({ cardOpen: v }),
   simMenuOpen: false,
   simMenuTab: 'controls',

@@ -8,6 +8,7 @@ import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { useToolsStore } from '../stores/toolsStore.js'
 import { patchManager } from '../managers/PatchManager.js'
 import * as edit from '../managers/editActions.js'
+import { reshapeKeepingBase } from '../managers/floor.js'
 import { recordSnapshot } from '../managers/history/editorDispatch.js'
 import {
   showAttachToast, hideAttachToast, unstick,
@@ -70,6 +71,33 @@ function ColourMenu({ parts }) {
           className="w-6 h-6 rounded border-0 p-0 bg-transparent cursor-pointer" />
         Pick any color
       </label>
+    </ToolPopover>
+  )
+}
+
+// The words of a 3D text, changed live as you type; one undo step per edit.
+function TextField({ obj, close }) {
+  const ref = useRef(null)
+  const changed = useRef(false)
+  useEffect(() => {
+    ref.current?.focus(); ref.current?.select()
+    // On unmount, not on blur: a click in the 3D view closes the popover first.
+    return () => { if (changed.current) { changed.current = false; recordSnapshot('Text') } }
+  }, [])
+  return (
+    <input ref={ref} type="text" className="shape-input" aria-label="Words" placeholder="Type here…" value={obj.textContent ?? ''}
+      onChange={(e) => { changed.current = true; reshapeKeepingBase(obj.id, { textContent: e.target.value }) }}
+      onKeyDown={(e) => { if (e.key === 'Enter') close(); if (e.key !== 'Escape') e.stopPropagation() }} />
+  )
+}
+function TextMenu({ obj }) {
+  const asked = useUiStore((s) => s.textEditId === obj.id)
+  useEffect(() => { if (asked) useUiStore.getState().setTextEditId(null) }, [asked])
+  return (
+    <ToolPopover id="text-menu" width={228} openSignal={asked} button={(open, toggle) => (
+      <Btn glyph="edit" label="Edit text" title="Change the words (or double-click the text)" active={open} onClick={toggle} />
+    )}>
+      {(close) => <TextField obj={obj} close={close} />}
     </ToolPopover>
   )
 }
@@ -312,6 +340,7 @@ function TopBar() {
     ]
   } else if (compact) {
     selection = [
+      one.type === 'text' && <TextMenu key={`text-${one.id}`} obj={one} />,
       paintable.length > 0 && <ColourMenu key="colour" parts={paintable} />,
       <Btn key="cut" glyph="cutShapes" label="Cut shapes" dataTour="tool-cut" title="Use this shape to cut a hole in another shape" onClick={() => startCut(one.id)} />,
       holeable && holeBtn,
@@ -324,6 +353,7 @@ function TopBar() {
     ].filter(Boolean)
   } else if (n) {
     selection = [
+      one?.type === 'text' && <TextMenu key={`text-${one.id}`} obj={one} />,
       paintable.length > 0 && <ColourMenu key="colour" parts={paintable} />,
       !onShaft && <Btn key="copy" glyph="copy" label="Duplicate" onClick={edit.duplicateSelection} />,
       holeable && holeBtn,

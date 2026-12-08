@@ -980,6 +980,15 @@ export default function Viewport() {
     return () => clearTimeout(t)
   }, [selectedId, inspectorMore, uncover])
 
+  // Double-click a 3D text to change its words (the first click selected it).
+  const handleDoubleClick = useCallback(() => {
+    const ui = useUiStore.getState()
+    if (ui.simActive || ui.surfaceToolActive || ui.sliceToolActive || ui.extrudeToolActive || ui.holeToolActive || ui.shaftPick) return
+    const s = useSceneStore.getState()
+    const obj = s.objects.find((o) => o.id === s.selectedId)
+    if (obj?.type === 'text' && !s.secondaryId && !obj.isHole) ui.setTextEditId(obj.id)
+  }, [])
+
   const handleClick = useCallback(
     (e) => {
       if (suppressClick.current) { suppressClick.current = false; return }
@@ -1203,6 +1212,7 @@ export default function Viewport() {
         onMouseLeave={handleMouseLeave}
         onContextMenu={handleContextMenu}
         onClick={handleClick}
+        onDoubleClick={handleDoubleClick}
       />
 
       {/* Slice tool — editable cut-line overlay */}
