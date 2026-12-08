@@ -30,7 +30,10 @@ export function flattenToGeometry(object3d) {
   })
   if (!geos.length) return null
   if (geos.length === 1) return geos[0]
-  const merged = mergeGeometries(geos, false)
+  // Indexed and non-indexed pieces can't be merged as they are (that used to
+  // keep only the first piece of the model).
+  const mixed = geos.some((g) => g.index) && geos.some((g) => !g.index)
+  const merged = mergeGeometries(mixed ? geos.map((g) => (g.index ? g.toNonIndexed() : g)) : geos, false)
   return merged || geos[0]
 }
 
@@ -45,26 +48,26 @@ export const MODEL_SCALE_TARGET = {
   // ESP32 DevKit V1 is ~5.1 cm long vs the Uno's 6.8 cm — the same ratio keeps
   // the two boards correctly sized relative to each other in the workspace.
   esp32:    5.1,
-  // NOTE: 'subo' intentionally has NO entry here. The SUBO board GLB (subo.glb) is
-  // authored to its correct final size in Blender (a real 6.45 × 6.8 PCB, longest side
-  // 6.8 = Arduino Uno), so the loader renders it at native GLB size with no rescale /
-  // normalisation / compensation. Do not add a subo scale target.
+  // NOTE: 'subo' has NO entry — subo.glb is generated from
+  // tools/models/subo.model.js in scene units (8.2 cm board, same frame as
+  // SUBO_PINS).
   // NOTE: 'l298n' has NO entry either — l298n.glb is generated from
   // tools/models/l298n.model.js in scene units (4.3 cm board, same frame as
   // L298N_PINS), so it is used as authored and the pins line up exactly.
-  motor_bo: 5.0,
-  motor_dc: 5.0,
+  // Real-life sizes (longest side, cm = scene units for electronics):
+  motor_bo: 7.0,      // TT / BO gear motor: 70 × 22.5 × 18.8 mm
+  motor_dc: 3.5,      // 130-size DC motor: 25 mm can + 10 mm shaft
   led:      1.2,
-  servo:    4.0,
-  free_wheels: 8.0,
-  ir_sensor:  3.0,
-  ultrasonic: 3.5,
+  servo:    3.2,      // SG90: 23 × 12.2 mm body, 32 mm across the mounting tabs
+  free_wheels: 6.5,   // TT robot wheel: 65 mm across
+  ir_sensor:  3.1,    // FC-51 IR obstacle module: 31 × 14 mm
+  ultrasonic: 4.5,    // HC-SR04: 45 × 20 mm
   buzzer:     2.2,
-  oled:       3.2,
-  gas_sensor: 3.2,
-  color_sensor: 3.2,
-  ldr_sensor:   2.2,
-  dht11:        2.6,
+  oled:       2.7,    // 0.96" I2C OLED module: 27 × 27 mm
+  gas_sensor: 3.2,    // MQ-2 module: 32 × 22 mm
+  color_sensor: 2.8,  // TCS3200 colour module: 28 × 28 mm
+  ldr_sensor:   3.0,  // LDR light-sensor module: 30 × 14 mm
+  dht11:        2.8,  // DHT11 module: 28 × 12 mm
 }
 
 const BASE = import.meta.env.BASE_URL
@@ -91,6 +94,7 @@ const MODEL_PATHS = {
   stepper:      `${BASE}models/stepper.glb`, // tools/models/stepper.model.js (28BYJ-48)
   uln2003:      `${BASE}models/uln2003.glb`, // tools/models/uln2003.model.js
   pca9685:      `${BASE}models/pca9685.glb`, // tools/models/pca9685.model.js
+  tft28:        `${BASE}models/tft28.glb`,   // tools/models/tft28.model.js (Waveshare 2.8" touch LCD, scene units)
 }
 
 // module-level cache: name → THREE.Group (scaled & centered) | null (not found)
@@ -117,7 +121,38 @@ export function loadWeaponModel(key) { return loadModel(key) }
 // that create a component first `await ensureModels([...])`.
 const _pending = {}   // key → Promise (dedupes concurrent requests: one fetch/parse per GLB)
 
+// Turn rigged (skinned) meshes into plain meshes frozen in their loaded pose.
+// A part never animates its skeleton, and keeping one breaks it: clone(true)
+// leaves the copy bound to the cached model's bones, so it is drawn tiny at the
+// workspace origin and can't be clicked (the Rocket pod).
+export function bakeSkinnedMeshes(root) {
+  root.updateMatrixWorld(true)
+  const skinned = []
+  root.traverse(c => { if (c.isSkinnedMesh) skinned.push(c) })
+  const v = new THREE.Vector3()
+  for (const m of skinned) {
+    m.skeleton.update()
+    const geo = m.geometry.clone()
+    const xyz = new Float32Array(geo.attributes.position.count * 3)   // floats: the source may be quantised
+    for (let i = 0; i < geo.attributes.position.count; i++) m.getVertexPosition(i, v).toArray(xyz, i * 3)
+    geo.setAttribute('position', new THREE.BufferAttribute(xyz, 3))
+    for (const name of ['skinIndex', 'skinWeight', 'tangent']) geo.deleteAttribute(name)
+    geo.morphAttributes = {}
+    geo.computeVertexNormals()
+    geo.boundingBox = geo.boundingSphere = null
+    const mesh = new THREE.Mesh(geo, m.material)
+    mesh.name = m.name
+    mesh.userData = { ...m.userData }
+    mesh.position.copy(m.position); mesh.quaternion.copy(m.quaternion); mesh.scale.copy(m.scale)
+    if (m.children.length) mesh.add(...m.children)
+    m.parent.add(mesh)
+    m.removeFromParent()
+  }
+  return root
+}
+
 function _prepare(key, root) {
+  bakeSkinnedMeshes(root)
   // Geometry of cached models is SHARED by every clone (cloneModel copies the
   // hierarchy, not the buffers) — flag it so deleting one instance never
   // disposes the GPU buffers the cache and other instances still use.
@@ -347,7 +382,7 @@ function normalizeGeometry(geo) {
 export async function loadGLTFFromFile(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
-    new GLTFLoader().load(url, (gltf) => {
+    loader.load(url, (gltf) => {   // the shared loader also reads meshopt-compressed files
       URL.revokeObjectURL(url)
       const root = gltf.scene
 
@@ -373,6 +408,14 @@ export async function loadGLTFFromFile(file) {
       // local transform set to identity.  The Group itself stays at origin/scale-1.
       const group = new THREE.Group()
       for (const { worldMatrix, geometry } of pairs) {
+        // Compressed files store positions as small integers: writing scaled
+        // values back into those would crush the shape, so work in floats.
+        const src = geometry.attributes.position
+        const xyz = new Float32Array(src.count * 3)
+        for (let i = 0; i < src.count; i++) xyz.set([src.getX(i), src.getY(i), src.getZ(i)], i * 3)
+        geometry.setAttribute('position', new THREE.BufferAttribute(xyz, 3))
+        geometry.deleteAttribute('normal')          // rebuilt below
+        geometry.deleteAttribute('tangent')
         geometry.applyMatrix4(worldMatrix)          // local → world
         geometry.translate(-center.x, -center.y, -center.z)  // center
         geometry.scale(s, s, s)                     // normalize to ~10 units

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useOnboardingStore } from '../../onboarding/onboardingStore.js'
+import { openedSignedIn } from '../../managers/CloudProjectManager.js'
 import { useOverlay } from '../ui/overlay.js'
+import Icon from '../ui/Icon.jsx'
+import CxIcon from '../ui/CxIcon.jsx'
 
 // The "?" Help button + dropdown menu in the header.
 export default function HelpMenu() {
@@ -13,6 +16,8 @@ export default function HelpMenu() {
 
   const startTour      = useOnboardingStore((s) => s.startTour)
   const openShortcuts  = useOnboardingStore((s) => s.openShortcuts)
+  const startCoach     = useOnboardingStore((s) => s.startCoach)
+  const startRobotTutorial = useOnboardingStore((s) => s.startRobotTutorial)
 
   useEffect(() => {
     if (!open) return
@@ -28,16 +33,12 @@ export default function HelpMenu() {
     return () => window.removeEventListener('constructa:open-learn', onOpen)
   }, [])
 
-  const Item = ({ icon, label, sub, onClick, dataTour }) => (
-    <button
-      data-tour={dataTour}
-      onClick={() => { onClick(); setOpen(false) }}
-      className="w-full flex items-start gap-2.5 px-3 py-2 text-left hover:bg-indigo-500/10 transition-colors"
-    >
-      <span className="text-sm mt-0.5 w-4 text-center shrink-0">{icon}</span>
+  const Item = ({ glyph, label, sub, onClick, dataTour }) => (
+    <button data-tour={dataTour} onClick={() => { onClick(); setOpen(false) }} className="learn-item">
+      <CxIcon glyph={glyph} size={34} />
       <span className="min-w-0">
-        <span className="block text-xs text-gray-200">{label}</span>
-        {sub && <span className="block text-[10px] text-gray-500 leading-tight">{sub}</span>}
+        <span className="learn-label">{label}</span>
+        <span className="learn-sub">{sub}</span>
       </span>
     </button>
   )
@@ -47,26 +48,27 @@ export default function HelpMenu() {
       <button
         onClick={() => setOpen((v) => !v)}
         title="Tutorials, guides & shortcuts"
-        className="h-7 px-2.5 flex items-center gap-1 text-xs font-semibold text-indigo-300/90 hover:text-slate-900 rounded-full transition-colors"
-        style={{ background: 'rgb(var(--a-500) / 0.1)', border: '1px solid rgb(var(--a-500) / 0.25)' }}
+        aria-expanded={open}
+        className="ui-btn ui-btn-quiet"
       >
-        <span className="text-sm leading-none">🎓</span>
+        <Icon name="help" size={15} />
         Learn
       </button>
 
       {open && (
-        <div
-          className="absolute right-0 top-full mt-1 w-60 rounded-lg shadow-2xl z-30 py-1 overflow-hidden"
-          style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--a-500) / 0.25)' }}
-        >
-          <div className="px-3 py-1.5 text-[9px] uppercase tracking-wider text-gray-500">Learn</div>
-          <Item icon="🧭" label="Show Product Tour" sub="Quick highlight of every panel" dataTour="menu-tour" onClick={startTour} />
-          <Item icon="⌨" label="Keyboard Shortcuts" sub="Every shortcut, at a glance"             onClick={openShortcuts} />
-
-          <div className="my-1 border-t border-indigo-500/10" />
-
-          <div className="px-3 py-1.5 text-[9px] uppercase tracking-wider text-gray-500">Community</div>
-          <Item icon="💬" label="Join our Discord" sub="Connect with makers & team" onClick={() => window.open('https://discord.gg/QzEJ4Vrgn', '_blank', 'noopener,noreferrer')} />
+        <div className="learn-menu">
+          <div className="learn-title">Learn</div>
+          {/* Hands-on first: learning by doing in the real workspace beats a tour. */}
+          <Item glyph="wheelAttach" label="Build your first robot" sub="A step-by-step lesson" onClick={startCoach} />
+          {/* For people trying Constructa; logged-in users have their own robots. */}
+          {!openedSignedIn() && (
+            <Item glyph="cad" label="Run a robot" sub="Simulate, then open a starter robot" dataTour="menu-robot-tutorial" onClick={() => startRobotTutorial()} />
+          )}
+          <Item glyph="eye" label="Take the tour" sub="What each part of the screen does" dataTour="menu-tour" onClick={startTour} />
+          <Item glyph="sliders" label="Shortcuts" sub="Keys and mouse" onClick={openShortcuts} />
+          <button className="learn-discord" onClick={() => window.open('https://discord.gg/DN3TVdf3V', '_blank', 'noopener,noreferrer')}>
+            Join our Discord
+          </button>
         </div>
       )}
     </div>

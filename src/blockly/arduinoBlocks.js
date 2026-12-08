@@ -1,4 +1,8 @@
 import * as Blockly from 'blockly'
+import { allParts } from '../parts/registry.js'
+import { PART_CATEGORIES } from '../parts/definePart.js'
+import { BLOCK_COLOURS, trixCategory, trixPartCategory } from './trixTheme.js'
+import { PART_BLOCKS, MOTOR_CATEGORY, SERVO_EXTRAS, SENSOR_EXTRAS, LIGHTS_CATEGORY, SCREEN_CATEGORY, ROBOT_CATEGORY, TIMING_EXTRAS, LOGIC_EXTRAS, LOOP_EXTRAS, MATH_EXTRAS } from './partBlocks.js'
 
 // ──────────────────────────────────────────────────────────────────────────
 // Custom Arduino blocks for the visual coding workspace.
@@ -6,15 +10,16 @@ import * as Blockly from 'blockly'
 // built-in set; here we add the Arduino-specific hardware blocks and a toolbox.
 // ──────────────────────────────────────────────────────────────────────────
 
-const C_IO     = '#e67e22'   // pins / IO
-const C_TIME   = '#16a085'   // timing
-const C_SERIAL = '#2c98f0'   // serial
-const C_SERVO  = '#9b59b6'   // servo
-const C_SENSOR = '#27ae60'   // sensors
-const C_SUBO   = '#8e44ad'   // SUBO board
+// Trix palette (blockly/trixTheme.js) — one colour per category, shared with the toolbox.
+const C_IO     = BLOCK_COLOURS.io
+const C_TIME   = BLOCK_COLOURS.timing
+const C_SERIAL = BLOCK_COLOURS.serial
+const C_SERVO  = BLOCK_COLOURS.servo
+const C_SENSOR = BLOCK_COLOURS.sensor
+const C_SUBO   = BLOCK_COLOURS.subo
 
 const pinField = (name = 'PIN', def = 13) => ({
-  type: 'field_number', name, value: def, min: 0, max: 19, precision: 1,
+  type: 'field_number', name, value: def, min: 0, max: 48, precision: 1,
 })
 
 const CUSTOM_BLOCKS = [
@@ -27,7 +32,7 @@ const CUSTOM_BLOCKS = [
       { type: 'input_statement', name: 'SETUP' },
       { type: 'input_statement', name: 'LOOP' },
     ],
-    colour: '#34495e',
+    colour: BLOCK_COLOURS.setup,
     tooltip: 'Runs setup once, then loop repeatedly — the program entry point.',
   },
   {
@@ -137,6 +142,103 @@ const CUSTOM_BLOCKS = [
     tooltip: 'color.readColor() — detected colour name (e.g. "Red").',
   },
 
+  // ── Module + I²C sensor blocks (PIR / flame / soil / rain / sound / touch /
+  //    Hall read their pins; BMP280 + MPU6050 use their Arduino libraries) ───
+  {
+    type: 'sensor_pir_motion',
+    message0: 'PIR motion detected on pin %1',
+    args0: [pinField('PIN', 2)],
+    output: 'Boolean', colour: C_SENSOR,
+    tooltip: 'HC-SR501: OUT is HIGH while motion is seen (digitalRead(pin) == HIGH).',
+  },
+  {
+    type: 'sensor_flame_detected',
+    message0: 'flame detected on DO pin %1',
+    args0: [pinField('PIN', 3)],
+    output: 'Boolean', colour: C_SENSOR,
+    tooltip: 'Flame module: DO goes LOW when a flame is seen (digitalRead(pin) == LOW).',
+  },
+  {
+    type: 'sensor_soil_moisture',
+    message0: 'soil moisture %% on AO pin %1',
+    args0: [pinField('PIN', 4)],
+    output: 'Number', colour: C_SENSOR,
+    tooltip: 'YL-69: map(analogRead(pin), 1023, 0, 0, 100) — 0 % dry … 100 % wet.',
+  },
+  {
+    type: 'sensor_rain_detected',
+    message0: 'rain detected on DO pin %1',
+    args0: [pinField('PIN', 5)],
+    output: 'Boolean', colour: C_SENSOR,
+    tooltip: 'FC-37: DO goes LOW when the plate is wet (digitalRead(pin) == LOW).',
+  },
+  {
+    type: 'sensor_sound_detected',
+    message0: 'loud sound on DO pin %1',
+    args0: [pinField('PIN', 6)],
+    output: 'Boolean', colour: C_SENSOR,
+    tooltip: 'KY-038: DO goes HIGH on a sound louder than the trim-pot threshold.',
+  },
+  {
+    type: 'sensor_sound_level',
+    message0: 'sound level on AO pin %1',
+    args0: [pinField('PIN', 6)],
+    output: 'Number', colour: C_SENSOR,
+    tooltip: 'KY-038: analogRead(pin) — about 512 when quiet, swings further with louder sound.',
+  },
+  {
+    type: 'sensor_touch',
+    message0: 'touch pad touched on pin %1',
+    args0: [pinField('PIN', 7)],
+    output: 'Boolean', colour: C_SENSOR,
+    tooltip: 'TTP223: OUT is HIGH while a finger touches the pad.',
+  },
+  {
+    type: 'sensor_hall_magnet',
+    message0: 'magnet detected on pin %1',
+    args0: [pinField('PIN', 8)],
+    output: 'Boolean', colour: C_SENSOR,
+    tooltip: 'A3144: OUT goes LOW when a magnet (south pole) is near (digitalRead(pin) == LOW).',
+  },
+  {
+    type: 'sensor_bmp280_begin',
+    message0: 'start BMP280 pressure sensor at %1',
+    args0: [{ type: 'field_dropdown', name: 'ADDR', options: [['0x76 (SDO open)', '0x76'], ['0x77 (SDO → VCC)', '0x77']] }],
+    previousStatement: null, nextStatement: null, colour: C_SENSOR,
+    tooltip: 'bmp.begin(address) — put this in setup. Uses the Adafruit_BMP280 library.',
+  },
+  {
+    type: 'sensor_bmp280_read',
+    message0: 'BMP280 %1',
+    args0: [{ type: 'field_dropdown', name: 'WHAT', options: [['pressure (hPa)', 'P'], ['temperature (°C)', 'T'], ['altitude (m)', 'A']] }],
+    output: 'Number', colour: C_SENSOR,
+    tooltip: 'Read the BMP280: pressure in hPa, temperature in °C or altitude in metres.',
+  },
+  {
+    type: 'sensor_mpu6050_begin',
+    message0: 'start MPU6050 (accelerometer + gyroscope)',
+    previousStatement: null, nextStatement: null, colour: C_SENSOR,
+    tooltip: 'Wire.begin(); mpu.begin(); mpu.calcOffsets(); — put this in setup (keep the board still). MPU6050_light library.',
+  },
+  {
+    type: 'sensor_mpu6050_update',
+    message0: 'update MPU6050 readings',
+    previousStatement: null, nextStatement: null, colour: C_SENSOR,
+    tooltip: 'mpu.update() — call once at the start of every loop.',
+  },
+  {
+    type: 'sensor_mpu6050_read',
+    message0: 'MPU6050 %1',
+    args0: [{ type: 'field_dropdown', name: 'WHAT', options: [
+      ['acceleration X (g)', 'getAccX'], ['acceleration Y (g)', 'getAccY'], ['acceleration Z (g)', 'getAccZ'],
+      ['rotation X (°/s)', 'getGyroX'], ['rotation Y (°/s)', 'getGyroY'], ['rotation Z (°/s)', 'getGyroZ'],
+      ['tilt angle X (°)', 'getAngleX'], ['tilt angle Y (°)', 'getAngleY'], ['turn angle Z (°)', 'getAngleZ'],
+      ['temperature (°C)', 'getTemp'],
+    ] }],
+    output: 'Number', colour: C_SENSOR,
+    tooltip: 'Read the MPU6050 (MPU6050_light): acceleration in g, rotation rate in °/s, angles in degrees.',
+  },
+
   // ── SUBO board blocks (official Subo library API) ─────────────────────────
   {
     type: 'subo_matrix_init',
@@ -180,7 +282,10 @@ const CUSTOM_BLOCKS = [
 let _registered = false
 export function defineArduinoBlocks() {
   if (_registered) return
-  Blockly.defineBlocksWithJsonArray(CUSTOM_BLOCKS)
+  Blockly.defineBlocksWithJsonArray([...CUSTOM_BLOCKS, ...PART_BLOCKS])
+  // Catalogue parts' blocks (src/parts/catalog/**: part.blockly.blocks).
+  const partBlocks = allParts().flatMap(p => p.blockly?.blocks ?? [])
+  if (partBlocks.length) Blockly.defineBlocksWithJsonArray(partBlocks)
   _registered = true
 }
 
@@ -189,7 +294,16 @@ export const ARDUINO_TOOLBOX = {
   kind: 'categoryToolbox',
   contents: [
     {
-      kind: 'category', name: 'Pins / IO', colour: C_IO,
+      // The everyday blocks, first: the program shape, waiting, printing.
+      kind: 'category', name: 'Basic', ...trixCategory('basic'),
+      contents: [
+        { kind: 'block', type: 'arduino_setup_loop' },
+        { kind: 'block', type: 'arduino_delay', inputs: { MS: { shadow: { type: 'math_number', fields: { NUM: 1000 } } } } },
+        { kind: 'block', type: 'arduino_serial_print', inputs: { VALUE: { shadow: { type: 'text', fields: { TEXT: 'Hello' } } } } },
+      ],
+    },
+    {
+      kind: 'category', name: 'Pins / IO', ...trixCategory('io'),
       contents: [
         { kind: 'block', type: 'arduino_pinmode' },
         { kind: 'block', type: 'arduino_digitalwrite' },
@@ -201,27 +315,46 @@ export const ARDUINO_TOOLBOX = {
         { kind: 'block', type: 'arduino_analogread' },
       ],
     },
+    MOTOR_CATEGORY,
     {
-      kind: 'category', name: 'Servo', colour: C_SERVO,
+      kind: 'category', name: 'Servo', ...trixCategory('servo'),
       contents: [
         { kind: 'block', type: 'arduino_servo_attach' },
         {
           kind: 'block', type: 'arduino_servo_write',
           inputs: { ANGLE: { shadow: { type: 'math_number', fields: { NUM: 90 } } } },
         },
+        ...SERVO_EXTRAS,
       ],
     },
     {
-      kind: 'category', name: 'Sensors', colour: C_SENSOR,
+      kind: 'category', name: 'Sensors', ...trixCategory('sensor'),
       contents: [
         { kind: 'block', type: 'arduino_read_ldr' },
         { kind: 'block', type: 'arduino_dht_temperature' },
         { kind: 'block', type: 'arduino_dht_humidity' },
         { kind: 'block', type: 'arduino_read_color' },
+        { kind: 'block', type: 'sensor_pir_motion' },
+        { kind: 'block', type: 'sensor_flame_detected' },
+        { kind: 'block', type: 'sensor_soil_moisture' },
+        { kind: 'block', type: 'sensor_rain_detected' },
+        { kind: 'block', type: 'sensor_sound_detected' },
+        { kind: 'block', type: 'sensor_sound_level' },
+        { kind: 'block', type: 'sensor_touch' },
+        { kind: 'block', type: 'sensor_hall_magnet' },
+        { kind: 'block', type: 'sensor_bmp280_begin' },
+        { kind: 'block', type: 'sensor_bmp280_read' },
+        { kind: 'block', type: 'sensor_mpu6050_begin' },
+        { kind: 'block', type: 'sensor_mpu6050_update' },
+        { kind: 'block', type: 'sensor_mpu6050_read' },
+        ...SENSOR_EXTRAS,
       ],
     },
+    LIGHTS_CATEGORY,
+    SCREEN_CATEGORY,
+    ROBOT_CATEGORY,
     {
-      kind: 'category', name: 'SUBO', colour: C_SUBO,
+      kind: 'category', name: 'SUBO', ...trixCategory('subo'),
       contents: [
         { kind: 'block', type: 'subo_matrix_init' },
         {
@@ -246,31 +379,32 @@ export const ARDUINO_TOOLBOX = {
       ],
     },
     {
-      kind: 'category', name: 'Timing', colour: C_TIME,
+      kind: 'category', name: 'Timing', ...trixCategory('timing'),
       contents: [{
         kind: 'block', type: 'arduino_delay',
         inputs: { MS: { shadow: { type: 'math_number', fields: { NUM: 500 } } } },
-      }],
+      }, ...TIMING_EXTRAS],
     },
     {
-      kind: 'category', name: 'Serial', colour: C_SERIAL,
+      kind: 'category', name: 'Serial', ...trixCategory('serial'),
       contents: [
         { kind: 'block', type: 'arduino_serial_begin' },
         { kind: 'block', type: 'arduino_serial_print' },
       ],
     },
     {
-      kind: 'category', name: 'Logic', colour: '210',
+      kind: 'category', name: 'Logic', ...trixCategory('logic'),
       contents: [
         { kind: 'block', type: 'controls_if' },
         { kind: 'block', type: 'logic_compare' },
         { kind: 'block', type: 'logic_operation' },
         { kind: 'block', type: 'logic_negate' },
         { kind: 'block', type: 'logic_boolean' },
+        ...LOGIC_EXTRAS,
       ],
     },
     {
-      kind: 'category', name: 'Loops', colour: '120',
+      kind: 'category', name: 'Loops', ...trixCategory('loops'),
       contents: [
         {
           kind: 'block', type: 'controls_repeat_ext',
@@ -278,24 +412,45 @@ export const ARDUINO_TOOLBOX = {
         },
         { kind: 'block', type: 'controls_whileUntil' },
         { kind: 'block', type: 'controls_for' },
+        ...LOOP_EXTRAS,
       ],
     },
     {
-      kind: 'category', name: 'Math', colour: '230',
+      kind: 'category', name: 'Math', ...trixCategory('math'),
       contents: [
         { kind: 'block', type: 'math_number' },
         { kind: 'block', type: 'math_arithmetic' },
+        ...MATH_EXTRAS,
       ],
     },
     {
-      kind: 'category', name: 'Text', colour: '160',
+      kind: 'category', name: 'Text', ...trixCategory('text'),
       contents: [
         { kind: 'block', type: 'text' },
         { kind: 'block', type: 'text_print' },
       ],
     },
     {
-      kind: 'category', name: 'Variables', colour: '330', custom: 'VARIABLE',
+      kind: 'category', name: 'Variables', ...trixCategory('variables'), custom: 'VARIABLE',
     },
   ],
+}
+
+// The toolbox plus one category per catalogue section that has blocks, placed
+// after Sensors. Call once the catalogue is loaded (BlocksPanel awaits loadParts).
+export function toolboxWithParts() {
+  const toolbox = { ...ARDUINO_TOOLBOX, contents: [...ARDUINO_TOOLBOX.contents] }
+  const groups = new Map()
+  for (const p of allParts()) {
+    const items = p.blockly?.toolbox ?? (p.blockly?.blocks ?? []).map(b => ({ kind: 'block', type: b.type }))
+    if (!items.length) continue
+    if (!groups.has(p.category)) groups.set(p.category, [])
+    groups.get(p.category).push(...items)
+  }
+  const at = toolbox.contents.findIndex(c => c.name === 'Sensors') + 1
+  const cats = PART_CATEGORIES.filter(c => groups.has(c.key)).map(c => ({
+    kind: 'category', name: c.label, colour: c.color, ...trixPartCategory(c.key), contents: groups.get(c.key),
+  }))
+  toolbox.contents.splice(at, 0, ...cats)
+  return toolbox
 }

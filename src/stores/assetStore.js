@@ -9,18 +9,20 @@ function load() {
 }
 
 function persist(assets) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(assets)) }
-  catch (e) { console.warn('AssetStore: localStorage full', e) }
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(assets)); return true }
+  catch (e) { console.warn('AssetStore: localStorage full', e); return false }
 }
 
 export const useAssetStore = create((set, get) => ({
   assets: load(),
 
-  saveAsset: (obj) => {
-    const asset = { ...JSON.parse(JSON.stringify(obj)), _savedId: uuidv4() }
+  // Returns false when the browser had no room to keep it (big imported files).
+  saveAsset: (obj, extra = {}) => {
+    const asset = { ...JSON.parse(JSON.stringify(obj)), ...extra, _savedId: uuidv4() }
     const updated = [...get().assets, asset]
-    persist(updated)
+    if (!persist(updated)) return false
     set({ assets: updated })
+    return true
   },
 
   deleteAsset: (savedId) => {
