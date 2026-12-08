@@ -2,6 +2,7 @@
 // edit toolbar, the selection inspector and the keyboard shortcuts, so a button
 // and its shortcut can never behave differently. Every action records exactly
 // one undo step.
+import { moveAssemblyTo, bondRoot, carryBonded } from './bondCarry.js'
 import * as THREE from 'three'
 import { create } from 'zustand'
 import { useSceneStore, selectedIdsOf } from '../stores/sceneStore.js'
@@ -209,9 +210,20 @@ export function alignSelection(axis, where) {
   const hi = Math.max(...boxes.map(([, b]) => b.max[axis]))
   const target = where === 'min' ? lo : where === 'max' ? hi : (lo + hi) / 2
   const s = scene()
+  // Attached parts move as one welded assembly (once per assembly), so lining
+  // one up never pulls it off what it is attached to.
+  const movedRoots = new Set()
   for (const [o, b] of boxes) {
     const cur = where === 'min' ? b.min[axis] : where === 'max' ? b.max[axis] : (b.min[axis] + b.max[axis]) / 2
-    s.updateObject(o.id, { position: { ...o.position, [axis]: o.position[axis] + (target - cur) } })
+    const root = bondRoot(o.id)
+    if (movedRoots.has(root)) continue
+    movedRoots.add(root)
+    const m = objectManager.getMesh(o.id)
+    const pos = { ...o.position, [axis]: o.position[axis] + (target - cur) }
+    if (m && moveAssemblyTo(o.id, pos, m.getWorldQuaternion(new THREE.Quaternion()))) continue
+    s.updateObject(o.id, { position: pos })
+    if (m) { m.position.set(pos.x, pos.y, pos.z); m.updateMatrixWorld(true) }
+    carryBonded(o.id)
   }
   recordSnapshot('Align')
 }

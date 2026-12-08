@@ -36,6 +36,7 @@ import { useCombatStore } from './stores/combatStore.js'
 import { sceneManager } from './managers/SceneManager.js'
 import { objectManager } from './managers/ObjectManager.js'
 import { keepAboveFloor } from './managers/floor.js'
+import { carryBonded, bondRoot } from './managers/bondCarry.js'
 import { storageManager } from './managers/StorageManager.js'
 import { simulationManager } from './managers/SimulationManager.js'
 import { driveManager } from './managers/DriveManager.js'
@@ -403,7 +404,12 @@ function AppEditor() {
           // Skipped during simulation so arrows still drive legged robots.
           if (useUiStore.getState().simActive || !selectedId) break
           const st = useSceneStore.getState()
-          const sel = st.objects.find(o => o.id === selectedId)
+          // A stuck part moves its whole assembly (like dragging it): nudge the
+          // bottom of the stack, and everything on it follows.
+          const root = bondRoot(selectedId)
+          const onShaft = (id) => !!useElectronicsStore.getState().attachments[id]
+          const moveId = root !== selectedId && !onShaft(root) && !st.objects.find(o => o.id === root)?.locked ? root : selectedId
+          const sel = st.objects.find(o => o.id === moveId)
           if (!sel) break
           e.preventDefault()
           const step = (useUiStore.getState().snapTranslate || 1)
@@ -415,10 +421,11 @@ function AppEditor() {
             if (e.key === 'ArrowUp')    p.z -= step
             if (e.key === 'ArrowDown')  p.z += step
           }
-          st.updateObject(selectedId, { position: p })
-          const mesh = objectManager.getMesh(selectedId)
-          if (mesh) mesh.position.set(p.x, p.y, p.z)
-          keepAboveFloor(selectedId)   // Shift+Down stops at the grid
+          st.updateObject(moveId, { position: p })
+          const mesh = objectManager.getMesh(moveId)
+          if (mesh) { mesh.position.set(p.x, p.y, p.z); mesh.updateMatrixWorld(true) }
+          carryBonded(moveId)
+          keepAboveFloor(moveId)   // Shift+Down stops at the grid
           snapshot()
           break
         }

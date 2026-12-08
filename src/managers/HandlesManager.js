@@ -3,11 +3,12 @@
 //   white squares  — 4 bottom corners resize width + depth (Shift = keep
 //                    proportions); the 4 smaller ones half-way along the bottom
 //                    edges stretch the length one way only (width or depth);
-//                    the orange one on top sets the height (Shift = evenly).
-//   blue diamond   — off the top corner: resizes the whole part EVENLY (keeps
-//                    its shape). The base stays put for all of them.
-//   Shift + drag   — on the selected part itself (any mode): the same even
-//                    resize; away from the part's middle = bigger (beginEqualDrag).
+//                    the orange one on top sets the height (Shift = evenly); the
+//                    base stays put for all of these.
+//   bottom square  — orange, in the middle of the base: moves the base up or
+//                    down while the top stays put (Shift = evenly, about the top).
+//   Shift + drag   — on the selected part itself (any mode): an even resize;
+//                    away from the part's middle = bigger (beginEqualDrag).
 //   black cone     — lift the part up / down.
 //   one flat ring  — turn it; the small dot beside it adds the two tilt rings
 //   on a shaft     — only slide (arrow) and spin (ring), see shaftAdjust.js
@@ -30,13 +31,14 @@ import { objectManager } from './ObjectManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
 import { isNonPhysical } from './physics/robotics/sceneGraph.js'
 import { keepAboveFloor } from './floor.js'
+import { carryBonded, beginBondResize, refitBondResize, moveAssemblyTo, isBondChild } from './bondCarry.js'
 import { PIN_DEFS } from '../utils/electronicsFactory.js'
 
 /** Live read-out while a part is resized / lifted / turned: text + position in the
  *  3D view (px), drawn next to the pointer by DragReadout. */
 export const useHandleDrag = create(() => ({ label: null, x: 0, y: 0 }))
 
-const WHITE = 0xffffff, ORANGE = 0xf97316, INK = 0x1f2937, BLUE = 0x2563eb
+const WHITE = 0xffffff, ORANGE = 0xf97316, INK = 0x1f2937
 const AXIS_COLOR = { x: 0xef4444, y: 0x22c55e, z: 0x3b82f6 }
 export const noResize = (o) => !!PIN_DEFS[o.type] || ['subo', 'esp32', 'wheel', 'caster'].includes(o.type) || o.type.startsWith('weapon_')
 
@@ -122,9 +124,9 @@ class HandlesManager {
         const h = add(square(), WHITE, { kind: 'corner', sx, sz, side: true })
         h.add(new THREE.LineSegments(new THREE.EdgesGeometry(h.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
       }
-      // Equal: the whole part grows or shrinks evenly.
-      const eq = add(new THREE.OctahedronGeometry(0.75), BLUE, { kind: 'equal' })
-      eq.add(new THREE.LineSegments(new THREE.EdgesGeometry(eq.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
+      // Bottom: the base moves, the top stays.
+      const bottom = add(square(), ORANGE, { kind: 'bottom' })
+      bottom.add(new THREE.LineSegments(new THREE.EdgesGeometry(bottom.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
       if (!dragged) {
         const top = add(square(), ORANGE, { kind: 'top' })
         top.add(new THREE.LineSegments(new THREE.EdgesGeometry(top.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
@@ -191,22 +193,9 @@ class HandlesManager {
           const b = a.clone().add(new THREE.Vector3(ax === 'x' ? size.x : 0, 0, ax === 'z' ? size.z : 0).applyQuaternion(f.quat))
           h.visible = a.distanceTo(b) > px(p) * 3.5
         }
-      } else if (k.kind === 'equal') {
-        // Just outside the top corner that is furthest right on screen (on the
-        // outline, clear of the top square), out along the diagonal so it is
-        // also clear of the bottom corner below it in a top view.
-        let c = null, best = -Infinity, cx = 0, cz = 0
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-          const q = W(sx > 0 ? hi.x : lo.x, hi.y, sz > 0 ? hi.z : lo.z)
-          const sxp = q.clone().project(cam).x
-          if (sxp > best + 1e-6) { best = sxp; c = q; cx = sx > 0 ? hi.x : lo.x; cz = sz > 0 ? hi.z : lo.z }
-        }
-        const s = px(c)
-        const out = W(cx, hi.y, cz).sub(W(mid.x, hi.y, mid.z))
-        if (out.lengthSq() > 1e-9) out.normalize()
-        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(f.quat)
-        h.position.copy(c).addScaledVector(out, s * 2.2).addScaledVector(up, s * 2.2)
-        h.quaternion.copy(f.quat); h.scale.setScalar(s * 1.3)
+      } else if (k.kind === 'bottom') {
+        const p = W(mid.x, lo.y, mid.z)
+        h.position.copy(p); h.quaternion.copy(f.quat); h.scale.setScalar(px(p) * 1.25)
       } else if (k.kind === 'top') {
         const p = W(mid.x, hi.y, mid.z)
         h.position.copy(p); h.quaternion.copy(f.quat); h.scale.setScalar(px(p) * 1.25)
@@ -326,26 +315,14 @@ class HandlesManager {
       return true
     }
     const yAxis = new THREE.Vector3(0, 1, 0).applyQuaternion(f.quat)
-    if (k.kind === 'equal') {
-      // Pulled along the line from the middle of the base out through the handle.
-      const baseMid = f.box.getCenter(new THREE.Vector3()).setY(f.box.min.y).applyMatrix4(f.R)
-      const diag = h.position.clone().sub(baseMid).normalize()
-      this.drag = {
-        k, f, yAxis, screen: this._screenAxis(e, bounds, h.position, diag),
-        reach: h.position.distanceTo(baseMid),
-        obj: JSON.parse(JSON.stringify({ position: obj.position, rotation: obj.rotation, scale: obj.scale })),
-        shift: e.shiftKey,
-      }
-      if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = false
-      this._setHover(h)
-      return true
-    }
-    if (k.kind === 'top') {
+    if (k.kind === 'top' || k.kind === 'bottom') {
       // Measured on screen, not on a 3D plane: the plane through the part's up
       // axis is seen edge-on from above (Top view), where it made the handle
-      // dead or wildly over-sensitive.
+      // dead or wildly over-sensitive. Pulling the handle away from the part
+      // (up for the top, down for the bottom) makes it taller.
+      const out = k.kind === 'top' ? yAxis : yAxis.clone().negate()
       this.drag = {
-        k, f, yAxis, screen: this._screenAxis(e, bounds, h.position, yAxis),
+        k, f, yAxis, screen: this._screenAxis(e, bounds, h.position, out),
         obj: JSON.parse(JSON.stringify({ position: obj.position, rotation: obj.rotation, scale: obj.scale })),
         shift: e.shiftKey,
       }
@@ -432,7 +409,9 @@ class HandlesManager {
     const q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(d.obj.rotation.x, d.obj.rotation.y, d.obj.rotation.z))
     let next = null
 
-    if (k.kind === 'corner' || k.kind === 'top' || k.kind === 'equal') {
+    if (k.kind === 'corner' || k.kind === 'top' || k.kind === 'bottom' || k.kind === 'equal') {
+      // Before anything moves: where the parts stuck to this one sit.
+      if (d.bondSnap === undefined) d.bondSnap = beginBondResize(this.targetId)
       const equal = e.shiftKey   // keep proportions
       // Work in the part's rotated frame, coordinates relative to its origin.
       const lo = f.box.min, hi = f.box.max
@@ -470,6 +449,17 @@ class HandlesManager {
         const u = h0 > 1e-6 ? h / h0 : 1
         if (equal) { fac.x = fac.y = fac.z = u; anchor.x = (lo.x + hi.x) / 2; anchor.z = (lo.z + hi.z) / 2 }
         else fac.y = u
+      } else if (k.kind === 'bottom') {
+        // The mirror of the top handle: the base follows the mouse, the top
+        // stays where it is. With Shift the whole part changes evenly about
+        // the middle of its top.
+        const pulled = this._pulled(e, d.screen)
+        const h0 = hi.y - lo.y
+        const h = snapLen(Math.max(h0 + pulled, 0))
+        const u = h0 > 1e-6 ? h / h0 : 1
+        anchor.y = hi.y
+        if (equal) { fac.x = fac.y = fac.z = u; anchor.x = (lo.x + hi.x) / 2; anchor.z = (lo.z + hi.z) / 2 }
+        else fac.y = u
       } else {
         if (k.sx) fac.x = axisFac('x', k.sx)
         if (k.sz) fac.z = axisFac('z', k.sz)
@@ -501,6 +491,16 @@ class HandlesManager {
     }
     if (next) {
       useHandleDrag.setState({ x: e.clientX - bounds.left, y: e.clientY - bounds.top })
+      // Lifting or turning a part that is attached to another: the whole welded
+      // assembly goes with it, so the joint never opens (only Split parts them).
+      if (!next.scale && isBondChild(this.targetId)) {
+        const P = next.position ?? d.obj.position, r = next.rotation ?? d.obj.rotation
+        if (moveAssemblyTo(this.targetId, P, new THREE.Quaternion().setFromEuler(new THREE.Euler(r.x, r.y, r.z)))) {
+          keepAboveFloor(this.targetId)
+          this._layout()
+          return true
+        }
+      }
       useSceneStore.getState().updateObject(this.targetId, next)
       const mesh = objectManager.getMesh(this.targetId)
       if (mesh) {
@@ -509,6 +509,10 @@ class HandlesManager {
         if (next.scale) mesh.scale.set(next.scale.x, next.scale.y, next.scale.z)
         mesh.updateMatrixWorld(true)
       }
+      // Parts stuck to it stay against the face they sit on (not stretched apart).
+      if (d.bondSnap) refitBondResize(d.bondSnap)
+      // Whatever is stuck to it (and to that) follows, store included.
+      carryBonded(this.targetId)
       // A turned part grows about its own base, which can reach under the grid.
       keepAboveFloor(this.targetId)
       this._layout()
@@ -517,7 +521,7 @@ class HandlesManager {
   }
 
   /**
-   * Shift + drag on the selected part: resize it evenly, like the blue diamond.
+   * Shift + drag on the selected part: resize it evenly (like Shift on the top square).
    * `from` = the press ({ clientX, clientY }). Works in any mode (the part need
    * not show handles). Returns false when the part can't be resized.
    */

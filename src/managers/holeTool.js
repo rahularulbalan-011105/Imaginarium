@@ -16,7 +16,7 @@ import { extractGeometry, meshGeometries } from '../utils/csg.js'
 import { cutHoles } from '../utils/holeCut.js'
 import { watertightOf } from '../utils/sealSeams.js'
 import { makeHole, shapeFields, holeSpan, holeMargin } from '../utils/holeShapes.js'
-import { SHAPE_COLORS } from '../utils/shapeColors.js'
+import { isShapeType } from '../components/selectionKinds.js'
 
 const scene = () => useSceneStore.getState()
 const ui = () => useUiStore.getState()
@@ -26,7 +26,7 @@ const byId = (id) => scene().objects.find((o) => o.id === id)
 export function holeTargetProblem(o) {
   if (!o) return 'Select a model first, then choose Hole.'
   if (o.isHole) return 'That is a hole itself. Select the solid model you want to cut.'
-  const solid = o.type !== 'plane' && (o.type in SHAPE_COLORS || ['model', 'csg', 'text', 'gear', 'bolt', 'screw'].includes(o.type))
+  const solid = o.type !== 'plane' && (isShapeType(o.type) || ['bolt', 'screw'].includes(o.type))
   if (!solid) return `Holes can be cut into shapes and models, not into ${o.name}.`
   if (o.locked) return `${o.name} is locked. Unlock it to cut a hole.`
   if (useElectronicsStore.getState().attachments[o.id]) return `${o.name} is on a shaft. Detach it first.`

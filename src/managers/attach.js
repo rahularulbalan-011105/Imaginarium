@@ -268,6 +268,10 @@ export function stickAfterDrop(id, { quiet = false } = {}) {
   const s = useSceneStore.getState()
   let o = s.objects.find((x) => x.id === id)
   if (!o || o.locked || o.isHole || useElectronicsStore.getState().attachments[id]) return null
+  // Already attached to another part: it stays attached, where it is (it moved
+  // with its whole assembly). Only Split / Detach parts it — a drop never
+  // re-sticks it elsewhere, unsticks it, pushes it out or puts it on a shaft.
+  if (useRigidStore.getState().getBonds().some((b) => b.childId === id)) { keepBond(o); return null }
   // Electronics never sit INSIDE a shape: push the part out to the nearest face first.
   if (!altHeld && isElectronicPart(o) && separateFromShapes(id)) {
     o = useSceneStore.getState().objects.find((x) => x.id === id)

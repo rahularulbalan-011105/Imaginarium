@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { stickAfterDrop, useAttachToast, hideAttachToast, carriedBy } from '../managers/attach.js'
 import { keepAboveFloor, bondGroup } from '../managers/floor.js'
+import { carryBonded, beginBondResize, refitBondResize } from '../managers/bondCarry.js'
 import { closestEuler } from '../managers/rotateRing.js'
 import * as THREE from 'three'
 import { sceneManager } from '../managers/SceneManager.js'
@@ -66,6 +67,7 @@ export default function Viewport() {
   const initialized = useRef(false)
   const dragging = useRef(false)
   const gizmoStartY = useRef(null)   // height of the part when a gizmo drag began
+  const gizmoBondSnap = useRef(null) // bonds of the part when a gizmo SCALE drag began (keeps stuck parts flush)
   const prevObjects = useRef([])
   const prevSelected = useRef(null)
   const pendingMeshes = useRef(new Set())   // object ids waiting for their GLB
@@ -267,19 +269,24 @@ export default function Viewport() {
       // Rigid bonds move as ONE welded unit — grabbing either part moves both.
       const allBonds = useRigidStore.getState().getBonds()
 
-      // Forward: dragging a parent drags its children (and their children).
-      for (const bond of allBonds) {
-        if (bond.parentId !== id) continue
-        const result = objectManager.propagateBond(id, bond.relativeMatrix, true, bond.childId)
-        if (result) updateObject(bond.childId, result)
+      // Forward: dragging a parent drags its children AND their children, all
+      // the way down (store included — only one level used to be stored, so a
+      // part on top of a stack jumped back to where it was on the next undo /
+      // save / reload).
+      mesh.updateMatrixWorld(true)
+      // Scaling: parts stuck to it stay against the face they sit on, and a
+      // scaled bond-child must not drag its parent (its bond is re-recorded).
+      if (ui.transformMode === 'scale' && gizmoBondSnap.current) {
+        refitBondResize(gizmoBondSnap.current)
+        if (!ui.simActive) keepAboveFloor(id)
+        return
       }
+      const seen = carryBonded(id)
 
       // Reverse: dragging a child drags its parent up the chain, so the whole
       // bonded group follows. parentWorld = childWorld · relativeMatrix⁻¹.
-      mesh.updateMatrixWorld(true)
       let curId = id
       let curWorld = mesh.matrixWorld.clone()
-      const seen = new Set([id])
       for (let i = 0; i < 32; i++) {
         const cb = allBonds.find(b => b.childId === curId && !seen.has(b.parentId))
         if (!cb) break
@@ -297,13 +304,8 @@ export default function Viewport() {
         updateObject(cb.parentId, { position: { x: pPos.x, y: pPos.y, z: pPos.z }, rotation: { x: pe.x, y: pe.y, z: pe.z } })
         parentMesh.position.copy(pPos); parentMesh.quaternion.copy(pQuat); parentMesh.updateMatrixWorld(true)
         // Forward-propagate from this parent to ITS other children (the dragged
-        // child's siblings) so they move too, this same frame.
-        for (const sib of allBonds) {
-          if (sib.parentId !== cb.parentId || sib.childId === curId) continue
-          const r = objectManager.propagateBond(cb.parentId, sib.relativeMatrix, true, sib.childId)
-          if (r) updateObject(sib.childId, r)
-        }
-        seen.add(cb.parentId)
+        // child's siblings) and everything on them, this same frame.
+        carryBonded(cb.parentId, seen)
         curId = cb.parentId
         curWorld = parentWorld
       }
@@ -320,6 +322,7 @@ export default function Viewport() {
         const ui = useUiStore.getState()
         const startMesh = sceneManager.transformControls?.object
         gizmoStartY.current = startMesh ? startMesh.position.y : null
+        gizmoBondSnap.current = startMesh && ui.transformMode === 'scale' ? beginBondResize(objectManager.resolveId(startMesh)) : null
         if (startMesh && ui.transformMode === 'translate' && ui.smartGuides && !ui.simActive) {
           // Everything that moves WITH the dragged part (its welded assembly and
           // the parts on its shafts) is not something to line up with: it would
@@ -336,6 +339,7 @@ export default function Viewport() {
         return    // drag just started — preview only, no history yet
       }
       gizmoStartY.current = null
+      gizmoBondSnap.current = null
 
       // Drag released — fade the guides out and hide the angle.
       alignmentManager.endDrag()

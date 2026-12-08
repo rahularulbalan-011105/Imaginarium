@@ -88,22 +88,20 @@ export const CATEGORIES = [
       { type: 'uln2003', label: 'Stepper driver', icon: '🟩', desc: 'ULN2003 · 4 coils', purpose: 'Drives a 28BYJ-48 stepper: IN1–IN4 from the board switch the four coils, and the LEDs A–D show which coils are on. Plug the stepper into its socket, then wire VCC → 5V and GND → GND. Program it with the Stepper library.', usage: 'stepper motors · precise rotation' },
     ],
   },
-  {
-    key: 'weapons', label: 'Weapons', color: '#ef4444', icon: '⚔', blurb: 'Attach to a robot, then fight in the Physics Arena.',
-    items: [
-      { type: 'weapon_autocannon', label: 'Auto cannon',  icon: '🔫', desc: 'Sustained DPS',  purpose: 'Continuous fire, armor break, crit on exposed core.', usage: 'main gun · sustained damage' },
-      { type: 'weapon_shotgun',    label: 'Shotgun',       icon: '💥', desc: 'Burst + knockback', purpose: 'Pellet spread, short range, heavy knockback.', usage: 'close-range brawling' },
-      { type: 'weapon_rocket',     label: 'Rocket pod',    icon: '🚀', desc: 'Splash damage',   purpose: 'Explosive rockets with area damage + knockback.', usage: 'area denial · groups' },
-      { type: 'weapon_flame',      label: 'Flamethrower',  icon: '🔥', desc: 'Burn / area',     purpose: 'Close cone that sets targets burning.', usage: 'area denial · zoning' },
-    ],
-  },
 ]
+// Weapon parts (weapon_*) are no longer offered here. Their code stays, so
+// projects that already have them still open.
+
+// Sections not offered in the library. The parts themselves still exist, so
+// projects that already use them open and simulate as before.
+const HIDDEN_CATEGORIES = new Set(['basic', 'input', 'ics'])
 
 // Catalogue parts (src/parts) join the built-in sections by key; new keys get
 // their own section, in PART_CATEGORIES order.
 function mergedCategories() {
   const cats = CATEGORIES.map(c => ({ ...c, items: [...c.items] }))
   for (const p of allParts()) {
+    if (HIDDEN_CATEGORIES.has(p.category)) continue
     let cat = cats.find(c => c.key === p.category)
     if (!cat) {
       const meta = PART_CATEGORIES.find(c => c.key === p.category)
@@ -112,7 +110,7 @@ function mergedCategories() {
     }
     cat.items.push({ type: p.type, label: p.label, icon: p.icon ?? '◆', desc: p.desc, purpose: p.purpose, usage: p.usage ?? '', tinkercad: p.tinkercad })
   }
-  const order = [...PART_CATEGORIES.map(c => c.key), 'weapons']
+  const order = PART_CATEGORIES.map(c => c.key)
   return cats.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
 }
 const matches = (item, q) => !q || [item.label, item.desc, item.type, item.tinkercad, item.usage].some(t => t && t.toLowerCase().includes(q))
@@ -121,6 +119,7 @@ const SOON = [
   { key: 'power', label: 'Power',         note: 'Batteries, supplies and regulators are coming soon.' },
   { key: 'comms', label: 'Communication', note: 'Wi-Fi, Bluetooth and radio modules are coming soon.' },
 ]
+
 
 const THUMB = (type) => `${import.meta.env.BASE_URL}thumbs/${type}.webp`
 

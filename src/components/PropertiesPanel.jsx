@@ -1,3 +1,4 @@
+import { moveAssemblyTo, isBondChild, beginBondResize, refitBondResize } from '../managers/bondCarry.js'
 import { useCallback, useEffect, useState } from 'react'
 import * as THREE from 'three'
 import { keepAboveFloor, reshapeKeepingBase } from '../managers/floor.js'
@@ -743,9 +744,34 @@ export default function PropertiesPanel() {
         reshapeKeepingBase(selectedId, updates)
         return
       }
+      // A part attached to another: a typed position / turn moves the whole
+      // welded assembly (the joint never opens — only Split parts them).
+      if ((updates.position || updates.rotation) && !updates.scale && isBondChild(selectedId)) {
+        const cur = objects.find(o => o.id === selectedId)
+        const { position, rotation, ...rest } = updates
+        const pos = position ?? cur?.position, rot = rotation ?? cur?.rotation
+        if (pos && rot && moveAssemblyTo(selectedId, pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(rot.x, rot.y, rot.z)))) {
+          if (Object.keys(rest).length) updateObject(selectedId, rest)
+          keepAboveFloor(selectedId)
+          return
+        }
+      }
+      // A typed size: parts attached to it stay touching it.
+      const bondSnap = updates.scale ? beginBondResize(selectedId) : null
       updateObject(selectedId, updates)
+      if (bondSnap) {
+        const m = objectManager.getMesh(selectedId)
+        const o = useSceneStore.getState().objects.find(x => x.id === selectedId)
+        if (m && o) {
+          m.position.set(o.position.x, o.position.y, o.position.z)
+          m.rotation.set(o.rotation.x, o.rotation.y, o.rotation.z)
+          m.scale.set(o.scale.x, o.scale.y, o.scale.z)
+          m.updateMatrixWorld(true)
+        }
+        refitBondResize(bondSnap)
+      }
       // Keep bond relativeMatrix in sync when the bonded child is repositioned
-      if (updates.position || updates.rotation) {
+      if ((updates.position || updates.rotation) && !bondSnap) {
         const childBond = Object.values(bonds).find(b => b.childId === selectedId)
         if (childBond) {
           const cur  = objects.find(o => o.id === selectedId)

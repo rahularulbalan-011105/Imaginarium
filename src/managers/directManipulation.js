@@ -5,13 +5,13 @@
 import * as THREE from 'three'
 import { useSceneStore, selectedIdsOf } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
-import { useRigidStore } from '../stores/rigidStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { sceneManager } from './SceneManager.js'
 import { objectManager } from './ObjectManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
 import { alignmentManager } from './AlignmentManager.js'
 import { keepAboveFloor } from './floor.js'
+import { carryBonded, bondRoot } from './bondCarry.js'
 import { restEnabled, carriedBy, otherBoxes, restOnSurface, stickAfterDrop, isElectronicPart, penetrates, visibleBox } from './attach.js'
 
 export const DRAG_THRESHOLD_PX = 4
@@ -37,37 +37,12 @@ function planeHit(e, bounds, plane) {
   return ray.ray.intersectPlane(plane, p) ? p : null
 }
 
-// A bonded part moves its whole welded assembly: drag the root of its bond chain
-// (children follow through the per-frame bond pass).
-function bondRoot(id) {
-  const bonds = useRigidStore.getState().getBonds()
-  let cur = id
-  for (let i = 0; i < 32; i++) {
-    const b = bonds.find((x) => x.childId === cur)
-    if (!b) break
-    cur = b.parentId
-  }
-  return cur
-}
 
 const movable = (o) => o && !o.locked && !useElectronicsStore.getState().attachments[o.id]
 
 // Write the new pose of every part welded under `rootId` into the store (the
 // per-frame bond pass only moves meshes) — so a slid assembly saves where it is.
-function propagateFrom(rootId) {
-  const bonds = useRigidStore.getState().getBonds()
-  const s = useSceneStore.getState()
-  const queue = [rootId], seen = new Set(queue)
-  while (queue.length) {
-    const id = queue.shift()
-    for (const b of bonds) {
-      if (b.parentId !== id || seen.has(b.childId)) continue
-      const r = objectManager.propagateBond(id, b.relativeMatrix, true, b.childId)
-      if (r) s.updateObject(b.childId, r)
-      seen.add(b.childId); queue.push(b.childId)
-    }
-  }
-}
+const propagateFrom = (rootId) => { carryBonded(rootId) }
 
 // Below this |view·up| the workplane is seen nearly edge-on: a pixel of mouse
 // travel would throw a part far out of sight.

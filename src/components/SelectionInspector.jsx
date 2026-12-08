@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useUiStore } from '../stores/uiStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 import { useAnyOverlay } from './ui/overlay.js'
-import { SHAPE_COLORS } from '../utils/shapeColors.js'
+import { isShapeType } from './selectionKinds.js'
 import Icon from './ui/Icon.jsx'
 import * as edit from '../managers/editActions.js'
 import { locatePanel } from './shell/nav.js'
@@ -34,8 +34,6 @@ const COLOURED_PARTS = new Set(['wheel', 'caster'])
 const MATERIALS = [['standard', 'Plastic'], ['metallic', 'Metal'], ['transparent', 'Glass']]
 const SWATCHES = ['#8726F6', '#FF2191', '#FF2C11', '#FF7104', '#FFC21A', '#1ECE21', '#0E9AAA', '#19BCCF', '#2FADE7', '#2926DC', '#f4f4f5', '#27272a']
 
-// Types that are plain geometry (colour + solid/hole make sense for them).
-const isShapeType = (t) => t in SHAPE_COLORS || t === 'csg' || t === 'text' || t === 'gear' || t === 'model'
 
 const cardStyle = (labels, hidden) => ({
   maxHeight: `calc(100% - ${labels ? 152 : 136}px)`,

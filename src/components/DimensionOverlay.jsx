@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { sceneManager } from '../managers/SceneManager.js'
 import { objectManager } from '../managers/ObjectManager.js'
 import { keepAboveFloor } from '../managers/floor.js'
+import { beginBondResize, refitBondResize } from '../managers/bondCarry.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useGameStore } from '../stores/gameStore.js'
@@ -215,16 +216,28 @@ export default function DimensionOverlay() {
     if (currentSize <= 0.001) { setEditAxis(null); return }
 
     const scaleFactor = newSize / currentSize
-    const newScale = {
-      x: axis === 'x' ? obj.scale.x * scaleFactor : obj.scale.x,
-      y: axis === 'y' ? obj.scale.y * scaleFactor : obj.scale.y,
-      z: axis === 'z' ? obj.scale.z * scaleFactor : obj.scale.z,
-    }
-
-    updateObject(obj.id, { scale: newScale })
-    keepAboveFloor(obj.id)
     const mesh = objectManager.getMesh(obj.id)
-    if (mesh) mesh.scale.set(newScale.x, newScale.y, newScale.z)
+    // The labels measure along the WORLD axes; a turned part (every attached
+    // part is turned to face its partner) must be stretched along its own
+    // axis that points that way, not its own axis of the same name.
+    let own = axis
+    if (mesh) {
+      const q = mesh.getWorldQuaternion(new THREE.Quaternion())
+      const w = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) }[axis]
+      let best = -1
+      for (const [k, v] of [['x', new THREE.Vector3(1, 0, 0)], ['y', new THREE.Vector3(0, 1, 0)], ['z', new THREE.Vector3(0, 0, 1)]]) {
+        const dot = Math.abs(v.applyQuaternion(q).dot(w))
+        if (dot > best) { best = dot; own = k }
+      }
+    }
+    const newScale = { ...obj.scale, [own]: obj.scale[own] * scaleFactor }
+
+    // Parts attached to it stay touching it (not pushed apart or sunk in).
+    const bondSnap = beginBondResize(obj.id)
+    updateObject(obj.id, { scale: newScale })
+    if (mesh) { mesh.scale.set(newScale.x, newScale.y, newScale.z); mesh.updateMatrixWorld(true) }
+    refitBondResize(bondSnap)
+    keepAboveFloor(obj.id)
     snapshot()
     setEditAxis(null)
   }, [selectedId, d, updateObject, snapshot])
