@@ -19,7 +19,9 @@ import { storeImportedGeometry } from '../managers/ObjectManager.js'
 import { svgTextToGeometry } from '../utils/svgImport.js'
 import { trackEvent } from '../utils/utmTracking.js'
 import ScribblePad from './ScribblePad.jsx'
-import { PRESETS, WEAPON_PRESETS, presetThumb, openPreset as loadPreset } from '../utils/presets.js'
+import { PRESETS, WEAPON_PRESETS, trialPresets, presetThumb, openPreset as loadPreset } from '../utils/presets.js'
+import { useOnboardingStore } from '../onboarding/onboardingStore.js'
+import { isCloudMode } from '../managers/CloudProjectManager.js'
 import { usePlacement, placeCardProps } from '../managers/placement.js'
 import { askConfirm } from './ui/dialog.jsx'
 
@@ -178,16 +180,20 @@ export default function AssetLibrary() {
   }
 
   const [presetBusy, setPresetBusy] = useState(null)
+  // A visitor on trial sees just four other robots; everyone else sees them all.
+  const trialRobot = useOnboardingStore((s) => (s.robotTutorialActive && !isCloudMode() ? s.robotTutorialRobot : null))
+  const starters = trialRobot !== null ? trialPresets(trialRobot) : PRESETS
 
   // `constructa:starter-pick` reports each step of opening a starter project
   // (start → cancel | done | error) for listeners such as the robot tutorial.
+  // `start` can be cancelled with preventDefault (the trial asks for an account instead).
   // `done` means the project was handed to the loader; `constructa:project-applied`
   // follows once it is in the scene.
   const pickEvent = (phase, file, label) =>
-    window.dispatchEvent(new CustomEvent('constructa:starter-pick', { detail: { phase, file, label } }))
+    window.dispatchEvent(new CustomEvent('constructa:starter-pick', { cancelable: true, detail: { phase, file, label } }))
 
   const openPreset = async ({ file, label }) => {
-    pickEvent('start', file, label)
+    if (!pickEvent('start', file, label)) return
     if (useSceneStore.getState().objects.length > 0 &&
         !(await askConfirm({ title: `Open "${label}"?`, message: 'It replaces what is on screen now.', ok: 'Open' }))) {
       pickEvent('cancel', file, label)
@@ -262,7 +268,7 @@ export default function AssetLibrary() {
       <section data-tour="starter-projects">
         <div className="ui-lib-head">Starter projects</div>
         <div className="grid grid-cols-2 gap-2">
-          {PRESETS.map((p) => (
+          {starters.map((p) => (
             <button
               key={p.file}
               onClick={() => openPreset(p)}
@@ -376,5 +382,5 @@ export default function AssetLibrary() {
 function ShapeThumb({ type }) {
   const [failed, setFailed] = useState(false)
   if (failed || type === 'text') return <Icon name={ICON_NAMES.includes(GLYPH[type] ?? type) ? (GLYPH[type] ?? type) : 'cube'} size={34} />
-  return <img src={`${import.meta.env.BASE_URL}thumbs/shape_${type}.webp?v=trix2`} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />
+  return <img src={`${import.meta.env.BASE_URL}thumbs/shape_${type}.webp?v=trix3`} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />
 }

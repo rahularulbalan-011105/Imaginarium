@@ -36,7 +36,7 @@ export default function FieldMenu() {
       <div className="field-menu-title">Test field</div>
       <div className="field-grid">
         {[null, ...FIELD_KINDS].map((k) => (
-          <button key={k ?? 'none'} className="field-tile" aria-pressed={kind === k} data-field={k ?? 'none'}
+          <button key={k ?? 'none'} className="field-tile" aria-pressed={kind === k} data-field={k ?? 'none'} data-tour={`field-${k ?? 'none'}`}
             onClick={() => { setNote(''); pickField(k) }}>
             {k ? <Preview kind={k} /> : <span className="field-empty" />}
             <span>{k ? FIELD_NAMES[k] : 'Empty floor'}</span>
@@ -46,7 +46,7 @@ export default function FieldMenu() {
       {kind && (
         <div className="field-foot">
           <p>{FIELDS[kind].hint}</p>
-          <button onClick={() => setNote(robotToStart() ? 'Your robot is at the start.' : 'Build a robot first.')}>Robot to start</button>
+          <button data-tour="field-start" onClick={() => setNote(robotToStart() ? 'Your robot is at the start.' : 'Build a robot first.')}>Robot to start</button>
         </div>
       )}
       {note && <div className="field-note" role="status">{note}</div>}

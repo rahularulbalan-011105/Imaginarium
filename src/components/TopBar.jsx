@@ -330,7 +330,7 @@ function TopBar() {
       stuck && <Btn key="unstick" glyph="unstick" label="Split" title="Let go of the other part" onClick={() => unstick([one.id])} />,
       <RulerButton key="ruler" />,
       <Btn key="dup" glyph="copy" label="Duplicate" onClick={edit.duplicateSelection} />,
-      <Btn key="settings" glyph="sliders" label="Settings" active={cardOpen} onClick={toggleCard} />,
+      <Btn key="settings" glyph="sliders" label="Advanced" title="Size, colour and more" active={cardOpen} onClick={toggleCard} />,
     ].filter(Boolean)
   } else if (n) {
     selection = [
@@ -368,7 +368,7 @@ function TopBar() {
         onClick={() => { const ui = useUiStore.getState(); if (appSettings) ui.setPanelOpen(false); else ui.setActivePanel('settings') }} />}
       {!n && anyParts && !surfaceOn && <Btn glyph="trash" label="Clear all" title="Remove every part from the project" onClick={confirmClearAll} />}
       {anyHidden && <Btn glyph="eye" label="Show all" onClick={edit.showAll} />}
-      {hasCard && !cutting && !compact && !holeOn && <Btn glyph="sliders" label="Settings" title="More settings" active={cardOpen} onClick={toggleCard} />}
+      {hasCard && !cutting && !compact && !holeOn && <Btn glyph="sliders" label="Advanced" title="Size, colour and more" active={cardOpen} onClick={toggleCard} />}
     </div>
     </div>
     </>

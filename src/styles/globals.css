@@ -788,3 +788,4 @@ body:has(.rail-pill) .sim-pane { right: 78px; border-right: 1px solid rgb(var(--
 .cx-step p { margin-top: 3px; font-size: 12px; line-height: 1.5; color: rgb(var(--g-500)); }
 .cx-kbd { flex-shrink: 0; padding: 2px 8px; border-radius: 7px; font-size: 10.5px; font-weight: 600; color: rgb(var(--g-200)); background: rgb(var(--g-800)); border: 1px solid rgb(var(--g-700)); }
 
+/* Electronics → Wiring help, above the pin list. */
