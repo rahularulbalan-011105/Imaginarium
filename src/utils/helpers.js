@@ -61,6 +61,8 @@ export function buildProjectSnapshot(sceneState, electronicsState) {
       code: electronicsState.code,
       // Arena-only parts (stock / file opponent) ride motors too — never saved.
       attachments: transientIds.size ? Object.fromEntries(Object.entries(electronicsState.attachments || {}).filter(([o, m]) => !transientIds.has(o) && !transientIds.has(m))) : electronicsState.attachments,
+      blocksJson: electronicsState.blocksJson ?? null,
+      blocksCode: electronicsState.blocksCode ?? null,
     } : undefined,
     surface: { patches: surfaceState.patches },
     rigid:   { bonds:   transientIds.size ? Object.fromEntries(Object.entries(rigidState.bonds).filter(([, b]) => !transientIds.has(b.parentId) && !transientIds.has(b.childId))) : rigidState.bonds },

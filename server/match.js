@@ -186,7 +186,7 @@ export class Match {
 
   _robot(id, i) {
     const m = this.measured.get(id), half = m.body?.half || m.extent
-    const radius = Math.max(half.x, half.z), mass = Math.max(0.5, m.stats.mass)
+    const radius = Math.max(half.x, half.z), mass = Math.max(0.05, m.stats.mass)
     const { x } = this.plan.spawns[i]
     const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(x, half.y + 0.05, 0)

@@ -1,8 +1,12 @@
 import * as THREE from 'three'
 import { simulationManager } from './SimulationManager.js'
 import { physicsManager } from './physics/PhysicsManager.js'
-import { DifferentialDrive } from './robot/DifferentialDrive.js'
+import { fieldWallBoxes } from './testField.js'
+import { DifferentialDrive, DEFAULT_DRIVE_RADIUS } from './robot/DifferentialDrive.js'
+import { isMecanum, groundRollerAxis, slipFactor, solveTwist, layoutCheck } from '../utils/mecanum.js'
+import { sideDriveRadius, wheelWorldRadius, driveRadiusFor } from '../utils/wheels.js'
 import { LeggedSystem } from './robot/LeggedSystem.js'
+import { stepTraction } from './robot/legTraction.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { usePhysicsStore } from '../stores/physicsStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
@@ -16,12 +20,20 @@ import { aiRuntime } from '../robot/ai/AIRuntime.js'
 import { execPathFor } from '../robot/RobotBlueprint.js'
 import { autoBlueprintForObjects } from '../robot/autoBlueprint.js'
 import { resolveRobotConfig } from './physics/robotics/config.js'
+import { frontFromView, inferForward } from './physics/robotics/forwardAxis.js'
+import { servoWiring, servoWiringIssues, engineIssue, makeIssue } from './physics/robotics/diagnosis.js'
+import { sideSpeedScale, rollingLoadNm, loadFactor, gearSpecs, ratioOf, hasGearbox, DEFAULT_WHEEL_RADIUS_M } from '../utils/gearMotor.js'
+import { reportIssue, clearIssues } from './simIssues.js'
+import { sceneManager } from './SceneManager.js'
 import { getCurrentQuality } from '../utils/devicePerformance.js'
 import { useRigidStore } from '../stores/rigidStore.js'
 import { useJointStore } from '../stores/jointStore.js'
 
 // The articulated engine (robotics runtime, IK, gait, contacts, debug draw) is
 // loaded on demand together with Rapier — not on the startup path.
+const FOOT_PLANTED   = 0.08  // su — a foot this close to the lowest one is on the floor too
+const MAX_FOOT_DRIVE = 12    // su/s — cap on body speed from foot push
+const BURIED_Y = -1     // su — a part whose top is below this is under the floor
 let _ArticulatedSession = null
 let _roboticsPromise = null
 export function loadRobotics() {
@@ -36,7 +48,8 @@ export function loadRobotics() {
 /** Everything a simulation needs: Rapier WASM + the articulated engine. */
 export function preparePhysics() { return Promise.all([physicsManager.init(), loadRobotics()]) }
 
-const MOTOR_TYPES    = new Set(['motor', 'motor_bo', 'motor_dc'])
+// servo_cr = continuous-rotation servo: a drive motor that speaks Servo.write (utils/continuousServo.js)
+const MOTOR_TYPES    = new Set(['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo_cr'])
 const DRIVE_BODY_ID  = 'robot_drive'
 const MAX_V          = 200  // max vertical fall speed (scene units/s) — clamps gravity accumulation
 
@@ -227,13 +240,31 @@ class DriveManager {
     const topLevel = []
     const standaloneObjects = []
     for (const obj of objects) {
-      if (obj.type === 'plane') continue
+      if (obj.type === 'plane' || obj.type === 'note') continue
       const mesh = this.objectMgr.getMesh(obj.id)
       if (!mesh || mesh.parent !== this.scene) continue
-      if (standaloneSet.has(obj.id)) standaloneObjects.push(obj)
+      // obj.loose = a pick-up part (gripper target): not part of the robot either
+      if (standaloneSet.has(obj.id) || obj.loose) standaloneObjects.push(obj)
       else                            topLevel.push(obj)
     }
     if (topLevel.length === 0) return
+
+    // Parts lying ENTIRELY below the floor (a lost/misplaced copy hundreds of
+    // units underground) can't belong to a working robot: they'd drag the
+    // "lowest point" down so no foot is found and the body floats. Flag them
+    // for this run only (sceneGraph + _lowestVisibleY skip them); exit clears it.
+    this._buried = []
+    for (const obj of objects) {
+      const m = this.objectMgr.getMesh(obj.id)
+      if (!m || standaloneSet.has(obj.id) || obj.loose) continue
+      m.updateMatrixWorld(true)
+      const bb = new THREE.Box3().setFromObject(m)
+      if (!bb.isEmpty() && bb.max.y < BURIED_Y) {
+        m.userData.simBuried = true
+        this._buried.push(m)
+        console.warn(`[Drive] "${obj.name}" is buried ${(-bb.max.y).toFixed(0)} units below the floor — ignored by the simulation (delete or move it)`)
+      }
+    }
 
     // ── Metadata-driven path selection ───────────────────────────────────────
     // If these objects belong to a Robot Blueprint, its locomotion type SELECTS
@@ -258,7 +289,42 @@ class DriveManager {
     // link, servo torque actuators, contact physics. Anything it can't model
     // (no actuated joints, Rapier not ready, user chose 'kinematic') falls
     // through to the legacy kinematic path below, unchanged.
-    if (forcedPath === 'legged' && this._startArticulated(topLevel, standaloneObjects)) return
+    clearIssues()
+    usePhysicsStore.getState().setSimMode(null)
+    this._leggedBlocked = false
+    if (forcedPath === 'legged') {
+      if (this._startArticulated(topLevel, standaloneObjects)) {
+        usePhysicsStore.getState().setSimMode('real')
+        return
+      }
+      // STRICT physics: the simplified (kinematic) walk runs only when the user
+      // chose it (Physics → Robot → Physics model). Otherwise a robot the real
+      // engine can't model doesn't walk — and the user is told why.
+      if (this._articulatedFail) {
+        this._leggedBlocked = true
+        // Only a robot with LEGS can fail to be built: servos with nothing on
+        // their horns are a bench test (servo tester, PCA9685 sweep) — their
+        // horns still turn, there is just no robot to walk.
+        const servoIds = new Set(topLevel.filter(o => o.type === 'servo').map(o => o.id))
+        const hasLegs = Object.values(useElectronicsStore.getState().attachments ?? {}).some(host => servoIds.has(host))
+        if (hasLegs) reportIssue(engineIssue(this._articulatedFail))
+      }
+    }
+
+    // ── Wheeled robots on real physics ───────────────────────────────────────
+    // Motors spin their wheel joints and the wheels' grip on the ground moves
+    // the robot (no kinematic "slide the chassis"). Servos keep following their
+    // angles. Mecanum wheels need rollers the engine doesn't model yet, so a
+    // robot with them (or a user who chose 'kinematic') keeps the drive model below.
+    if (forcedPath === 'wheeled') {
+      const all = useSceneStore.getState().objects
+      const mecanum = all.some(o => isMecanum(o))
+      if (!mecanum && this._startArticulated(topLevel, standaloneObjects)) {
+        usePhysicsStore.getState().setSimMode('real')
+        return
+      }
+      if (this._articulatedFail) console.warn('[Drive] real-physics drive unavailable:', this._articulatedFail, '→ drive model')
+    }
 
     // Bonded (surface-welded) parts fall as ONE rigid body — a Rapier COMPOUND
     // body (a collider per part) so the weld tumbles and lands on a real face,
@@ -285,6 +351,21 @@ class DriveManager {
       const zs = motorWorldPos.map(m => m.z)
       const xSpread = Math.max(...xs) - Math.min(...xs)
       const zSpread = Math.max(...zs) - Math.min(...zs)
+
+      // Preferred: the same frame the physics engine uses — wheels roll at right
+      // angles to their motor shafts, the distance sensor marks the front, and
+      // left/right are the robot's own sides. (The wheelbase-shape rule below
+      // put "forward" along the axles of a robot wider than it is long: a
+      // mecanum rover crabbed sideways with its sensor looking at nothing.)
+      const frame = this._wheelFrame(motors, motorWorldPos)
+      if (frame) {
+        this._leftIds = frame.leftIds
+        this._rightIds = frame.rightIds
+        pivotX = frame.pivotX; pivotZ = frame.pivotZ
+        this.wheelbase = frame.wheelbase
+        this._yawOffset = Math.atan2(frame.f.x, frame.f.z)   // heading (sin, cos) = forward
+        this._drive.wheelbase = this.wheelbase
+      } else {
 
       // Split left/right along the SHORTER axis (a vehicle's track is narrower
       // than its wheelbase), so "forward" runs along the LONGER axis — the way
@@ -324,6 +405,7 @@ class DriveManager {
 
         // Tell the motor model the real axle width
         this._drive.wheelbase = this.wheelbase
+      }
       }
     } else {
       this.wheelbase  = 3.0
@@ -373,8 +455,33 @@ class DriveManager {
           }
         }
         if (n > 0) { pivotX /= n; pivotZ /= n }
+
+        // A legged robot turns about its own middle. The lowest-layer rule above
+        // picks whichever foot sits a hair lower — a duck's pivot landed under
+        // ONE foot, so turning toward that side cancelled the forward step
+        // (↑+← spun on the spot) while the other side swept wide (↑+→ arced).
+        if (forcedPath === 'legged') {
+          const all = new THREE.Box3()
+          for (const obj of topLevel) {
+            const mesh = this.objectMgr.getMesh(obj.id)
+            if (mesh) all.union(new THREE.Box3().setFromObject(mesh))
+          }
+          if (!all.isEmpty()) {
+            const c = all.getCenter(new THREE.Vector3())
+            pivotX = c.x; pivotZ = c.z
+          }
+        }
       }
     }
+
+    // ── Step 1a: wheel size → drive speed ────────────────────────────────────
+    // Each side's speed uses the real size of the Wheel parts on its motors
+    // (utils/wheels.js); motors without a Wheel part keep the old default radius.
+    // Measured from the mesh's WORLD scale so a resized motor's wheel counts too.
+    this._setWheelRadii(objects)
+    // Mecanum wheels on the drive motors → the robot can also move sideways
+    // (utils/mecanum.js). Without them nothing changes: the differential model.
+    this._setupMecanum(objects, pivotX, pivotZ)
 
     // ── Step 1b: detect legged robot ─────────────────────────────────────────
     // If there are no drive motors but servos have attached arm objects → legged robot
@@ -384,7 +491,13 @@ class DriveManager {
       if (legSys.build(topLevel, this.objectMgr, attachments)) {
         this._leggedSystem = legSys
         this._isLegged     = true
+        // Walk the way the robot FACES (↑ = its forward, ← = its left), not
+        // world −Z: a duck built facing ±X otherwise walked sideways.
+        this._yawOffset    = this._leggedYawOffset(legSys)
+        this._turnWarned   = null
+        usePhysicsStore.getState().setLeggedCaps(legSys.caps)
         usePhysicsStore.getState().setIsLeggedRobot(true)
+        usePhysicsStore.getState().setSimMode(this._leggedBlocked ? 'blocked' : 'simplified')
       }
     }
 
@@ -400,6 +513,8 @@ class DriveManager {
       momentOfInertia: robotI,
       frontalArea:     robotA,
     })
+    // Gearboxes + load (utils/gearMotor.js): needs the mass, so it runs here.
+    this._setGearScales(objects, robotMass)
     console.log(
       `[Physics] mass=${robotMass.toFixed(3)} kg  I=${robotI.toFixed(4)} kg·m²  A=${robotA.toFixed(4)} m²`
     )
@@ -477,7 +592,7 @@ class DriveManager {
       // Static colliders for standalone obstacles
       for (const obj of standaloneObjects) {
         const mesh = this.objectMgr.getMesh(obj.id)
-        if (!mesh) continue
+        if (!mesh || obj.loose) continue        // loose parts are gripper targets, not walls
         mesh.updateMatrixWorld(true)
         const box  = new THREE.Box3().setFromObject(mesh)
         const ctr2 = new THREE.Vector3(); box.getCenter(ctr2)
@@ -488,6 +603,7 @@ class DriveManager {
         )
         this._obstacleIds.push('obs_' + obj.id)
       }
+      this._addFieldWalls()
 
       this._useRapierFreefall = true
 
@@ -525,11 +641,15 @@ class DriveManager {
     // matrix and displace every mesh by (pivotX, 0, pivotZ).
     this.rootGroup.updateMatrixWorld(true)
 
+    // Every part's pose before the run: Stop puts the robot back where it was
+    // designed (like the articulated and free-fall paths), not where it drove to.
+    this._startPoses = new Map()
     for (const obj of topLevel) {
       const mesh = this.objectMgr.getMesh(obj.id)
       if (!mesh || mesh.parent !== this.scene) continue
       mesh.updateMatrixWorld(true)
       const wm = mesh.matrixWorld.clone()
+      this._startPoses.set(obj.id, wm.clone())
       mesh.removeFromParent()
       this.rootGroup.add(mesh)
       const localMat = new THREE.Matrix4()
@@ -700,7 +820,7 @@ class DriveManager {
     physicsManager.init().then(() => {
       for (const obj of standaloneObjects) {
         const mesh = this.objectMgr.getMesh(obj.id)
-        if (!mesh) continue
+        if (!mesh || obj.loose) continue        // loose parts are gripper targets, not walls
         mesh.updateMatrixWorld(true)
         const box    = new THREE.Box3().setFromObject(mesh)
         const center = new THREE.Vector3(); box.getCenter(center)
@@ -711,17 +831,183 @@ class DriveManager {
         )
         this._obstacleIds.push('obs_' + obj.id)
       }
+      this._addFieldWalls()
     })
 
     this._lastTime = null
+  }
+
+  /** The test field's walls stop the robot too. */
+  _addFieldWalls() {
+    for (const { id, center, half } of fieldWallBoxes()) {
+      physicsManager.createStaticObstacle(id, center, half)
+      this._obstacleIds.push(id)
+    }
+  }
+
+  /**
+   * Heading of a kinematic legged robot as a yaw offset (the legged step moves
+   * along (−sin yaw, −cos yaw), so 0 = world −Z). Sources, in order:
+   *   1. Physics → Robot → Forward axis, when the author set one.
+   *   2. The leg layout: a biped faces perpendicular to the line between its
+   *      feet; 4+ legs face along the longer spread (a body is longer than wide).
+   *      The front is the side carrying a distance sensor (the robot's "eyes");
+   *      with none, the side facing away from the camera (↑ = into the screen).
+   */
+  _leggedYawOffset(legSys) {
+    const all = useSceneStore.getState().objects
+    const rootObj = all.find(o => o.physics?.robot?.forward) ?? null
+    const toOffset = (fx, fz) => Math.atan2(-fx, -fz)
+    if (rootObj) {
+      const f = resolveRobotConfig(rootObj, this._blueprint).forwardVector
+      if (f) return toOffset(f.x, f.z)
+    }
+    const legs = legSys.legs
+    if (legs.length < 2) return 0
+    const cx = legs.reduce((s, l) => s + l.mountX, 0) / legs.length
+    const cz = legs.reduce((s, l) => s + l.mountZ, 0) / legs.length
+
+    // 1st choice — the same rule as the physics engine (forwardAxis.js): legs
+    // swing at right angles to their servo hinges, so the hinge axes give the
+    // walking axis; the eyes then pick the front end, else the camera does.
+    // (A head turned sideways must not make the robot crab-walk.)
+    {
+      const q = new THREE.Quaternion(), hinges = []
+      // HIP hinges only: the hip makes the stride. A knee hinge says which way
+      // the foot LIFTS (a spider's knees), not which way the robot walks.
+      for (const l of legs) for (const sid of [l.servoId]) {
+        const m = sid && this.objectMgr.getMesh(sid)
+        if (!m) continue
+        m.updateMatrixWorld(true); m.getWorldQuaternion(q)
+        const n = m.userData?.rotorAxis ?? 'y'
+        const a = new THREE.Vector3(n === 'x' ? 1 : 0, n === 'y' ? 1 : 0, n === 'z' ? 1 : 0).applyQuaternion(q)
+        hinges.push({ type: 'revolute', axis: { x: a.x, y: a.y, z: a.z } })
+      }
+      const f = inferForward(hinges, { x: cx, z: cz }, this._eyePositions(), this._viewDir())
+      if (f) return toOffset(f.x, f.z)
+    }
+
+    // Fallback (every hinge vertical, e.g. yaw-only hips): the leg layout.
+    // Principal direction of the leg mounts (2×2 covariance, XZ plane).
+    let sxx = 0, szz = 0, sxz = 0
+    for (const l of legs) { const dx = l.mountX - cx, dz = l.mountZ - cz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz }
+    const ang = 0.5 * Math.atan2(2 * sxz, sxx - szz)
+    let ax = Math.cos(ang), az = Math.sin(ang)          // along the spread
+    if (legs.length < 4) { const t = ax; ax = -az; az = t }   // biped: across it
+    // The robot's "eyes" (a distance sensor) mark its front. Offset from the
+    // middle of the legs they give a direction; with 4+ legs that direction
+    // also picks the AXIS — the leg layout alone can't tell a wide robot from
+    // a long one (a guard bot wider than it is long walked sideways).
+    const EYES = new Set(['ultrasonic', 'ir_sensor'])
+    const standalone = new Set(useSceneStore.getState().standaloneIds)
+    const p = new THREE.Vector3()
+    let eye = null
+    for (const o of all) {
+      if (!EYES.has(o.type) || standalone.has(o.id)) continue
+      const m = this.objectMgr.getMesh(o.id)
+      if (!m) continue
+      m.updateMatrixWorld(true); m.getWorldPosition(p)
+      const ex = p.x - cx, ez = p.z - cz
+      if (Math.hypot(ex, ez) > 0.5) { eye = { x: ex, z: ez }; break }
+    }
+    const swap = () => { const t = ax; ax = -az; az = t }
+    if (legs.length >= 4) {
+      if (eye) {
+        if (Math.abs(-az * eye.x + ax * eye.z) > Math.abs(ax * eye.x + az * eye.z)) swap()
+      } else {
+        // No eyes and a square-ish layout (spider legs in a diamond): either
+        // body axis is as good as the other — take the one nearer the camera.
+        const half = (sxx + szz) / 2, rad = Math.hypot((sxx - szz) / 2, sxz)
+        const view = this._viewDir()
+        if (view && half - rad > 0.6 * (half + rad)) {
+          if (Math.abs(-az * view.x + ax * view.z) > Math.abs(ax * view.x + az * view.z)) swap()
+        }
+      }
+    }
+    let sign = 0
+    if (eye) { const d = eye.x * ax + eye.z * az; if (Math.abs(d) > 0.2) sign = Math.sign(d) }
+    if (!sign) sign = frontFromView(ax, az, this._viewDir())   // no eyes → away from the camera
+    return toOffset(ax * sign, az * sign)
+  }
+
+  /**
+   * The drive frame of a wheeled robot, chosen like the physics engine does
+   * (forwardAxis.js / ArticulatedRobot._motorForwardSigns): a wheel rolls at
+   * right angles to its motor shaft, so the shafts give the side axis; the
+   * distance sensor picks the front (else the author's Forward axis, else the
+   * camera). Left = the robot's own left (up × forward), so a faster right
+   * side turns it left, as on the real robot.
+   * @returns {{ f:{x,z}, leftIds, rightIds, pivotX, pivotZ, wheelbase } | null}
+   *          null when the shafts give no clue (then the wheelbase-shape rule).
+   */
+  _wheelFrame(motors, motorWorldPos) {
+    const q = new THREE.Quaternion(), axles = []
+    for (const o of motors) {
+      const m = this.objectMgr.getMesh(o.id)
+      if (!m) return null
+      m.updateMatrixWorld(true); m.getWorldQuaternion(q)
+      const n = m.userData?.rotorAxis ?? 'y'
+      const a = new THREE.Vector3(n === 'x' ? 1 : 0, n === 'y' ? 1 : 0, n === 'z' ? 1 : 0).applyQuaternion(q)
+      if (Math.hypot(a.x, a.z) < 0.7) return null           // a vertical shaft can't drive a wheel along the ground
+      axles.push({ type: 'revolute', axis: { x: a.x, y: a.y, z: a.z } })
+    }
+    const cx = motorWorldPos.reduce((s, m) => s + m.x, 0) / motorWorldPos.length
+    const cz = motorWorldPos.reduce((s, m) => s + m.z, 0) / motorWorldPos.length
+    let f = inferForward(axles, { x: cx, z: cz }, this._eyePositions(), this._viewDir())
+    if (!f) return null
+    // The author's Forward axis wins when the wheels can roll that way.
+    const cfgObj = useSceneStore.getState().objects.find(o => o.physics?.robot?.forward)
+    if (cfgObj) {
+      const v = resolveRobotConfig(cfgObj).forwardVector
+      const d = v.x * f.x + v.z * f.z
+      if (Math.abs(d) > 0.7) f = { x: f.x * Math.sign(d), y: 0, z: f.z * Math.sign(d) }
+    }
+    const lx = f.z, lz = -f.x                                 // up × forward = the robot's left
+    const side = (m) => (m.x - cx) * lx + (m.z - cz) * lz
+    const leftIds = motorWorldPos.filter(m => side(m) > 1e-3).map(m => m.id)
+    const rightIds = motorWorldPos.filter(m => side(m) < -1e-3).map(m => m.id)
+    if (!leftIds.length || !rightIds.length) return null
+    const cen = (ids) => {
+      const ps = motorWorldPos.filter(m => ids.includes(m.id))
+      return { x: ps.reduce((s, m) => s + m.x, 0) / ps.length, z: ps.reduce((s, m) => s + m.z, 0) / ps.length }
+    }
+    const L = cen(leftIds), R = cen(rightIds)
+    return {
+      f, leftIds, rightIds,
+      pivotX: (L.x + R.x) / 2, pivotZ: (L.z + R.z) / 2,
+      wheelbase: Math.max(0.5, Math.abs((L.x - R.x) * lx + (L.z - R.z) * lz)),
+    }
+  }
+
+  /** World XZ positions of the robot's distance sensors ("eyes"). */
+  _eyePositions() {
+    const standalone = new Set(useSceneStore.getState().standaloneIds)
+    const out = [], p = new THREE.Vector3()
+    for (const o of useSceneStore.getState().objects) {
+      if ((o.type !== 'ultrasonic' && o.type !== 'ir_sensor') || standalone.has(o.id)) continue
+      const m = this.objectMgr.getMesh(o.id)
+      if (m) { m.updateMatrixWorld(true); m.getWorldPosition(p); out.push({ x: p.x, z: p.z }) }
+    }
+    return out
+  }
+
+  /** Horizontal direction the editor camera looks (null if unknown). */
+  _viewDir() {
+    const cam = sceneManager?.camera
+    if (!cam) return null
+    const d = cam.getWorldDirection(new THREE.Vector3())
+    return Math.hypot(d.x, d.z) > 1e-3 ? { x: d.x, z: d.z } : null
   }
 
   _startArticulated(topLevel, standaloneObjects) {
     const all = useSceneStore.getState().objects
     const rootObj = all.find(o => o.physics?.robot) ?? all.find(o => o.id === this._blueprint?.rootId) ?? null
     const robotConfig = resolveRobotConfig(rootObj, this._blueprint)
-    if (robotConfig.model === 'kinematic') return false
-    if (!_ArticulatedSession) { loadRobotics(); return false }   // not loaded yet → kinematic this run
+    this._articulatedFail = null
+    if (robotConfig.model === 'kinematic') return false            // user chose the simplified walk
+    if (!_ArticulatedSession) {                                     // not loaded yet → can't simulate this run
+      loadRobotics(); this._articulatedFail = 'the physics engine is still loading — exit and start again'; return false
+    }
     const ps = usePhysicsStore.getState()
     const session = new _ArticulatedSession({ scene: this.scene, objectMgr: this.objectMgr, physicsManager, simulation: simulationManager })
     const ok = session.start({
@@ -739,11 +1025,22 @@ class DriveManager {
         return q ? { ...wc, timestep: Math.max(wc.timestep, q.physicsMinTimestep ?? 0), telemetryHz: q.telemetryHz } : wc
       })(),
       debugLayers: ps.debugLayers,
+      viewDir: this._viewDir(),
+      // Electronics: which servo is wired to which pin, and powered — a running
+      // sketch can only drive servos it is actually connected to.
+      ...(() => {
+        const ids = new Set(topLevel.map(o => o.id))
+        const servos = all.filter(o => o.type === 'servo' && ids.has(o.id))
+        const wiring = servoWiring(servos, useElectronicsStore.getState().connections)
+        return { wiring, wiringIssues: servoWiringIssues(servos, wiring) }
+      })(),
+      onIssue: reportIssue,
+      onResolve: clearIssues,
     })
-    if (!ok) return false
+    if (!ok) { this._articulatedFail = session.failReason || 'unknown reason'; return false }
     this._articulated = session
     this._lastTime = null
-    ps.setIsLeggedRobot(true)
+    ps.setIsLeggedRobot(session.walks && (session.robot?.legs?.length ?? 0) > 0)   // the walk D-pad is for legs only
     return true
   }
 
@@ -751,6 +1048,10 @@ class DriveManager {
   get articulated() { return this._articulated ?? null }
 
   exit(updateObject) {
+    // Un-flag buried parts first (every exit path below returns early somewhere).
+    for (const m of this._buried ?? []) delete m.userData.simBuried
+    this._buried = []
+    this._footPrev = null; this._legWalkSpeed = 0     // planted-foot drive state
     // Tear down the executable module host (Stage 4) regardless of path.
     if (this._moduleHost) { this._moduleHost.exit(); this._moduleHost = null }
     this._hostTried = false
@@ -761,7 +1062,10 @@ class DriveManager {
       this._articulated = null
       this._lastTime = null
       usePhysicsStore.getState().setIsLeggedRobot(false)
+      usePhysicsStore.getState().setLeggedCaps(null)
       usePhysicsStore.getState().setLeggedControl(0, 0)
+      usePhysicsStore.getState().setSimMode(null)
+      clearIssues()
       return
     }
 
@@ -811,7 +1115,8 @@ class DriveManager {
       const p = new THREE.Vector3()
       const q = new THREE.Quaternion()
       const s = new THREE.Vector3()
-      mesh.matrixWorld.decompose(p, q, s)
+      const start = id ? this._startPoses?.get(id) : null
+      ;(start ?? mesh.matrixWorld).decompose(p, q, s)
       this.rootGroup.remove(mesh)
       this.scene.add(mesh)
       mesh.position.copy(p); mesh.quaternion.copy(q); mesh.scale.copy(s)
@@ -825,6 +1130,7 @@ class DriveManager {
     }
     this.scene.remove(this.rootGroup)
     this.rootGroup  = null
+    this._startPoses = null
     this._leftIds   = []
     this._rightIds  = []
     this._lastTime  = null
@@ -834,6 +1140,7 @@ class DriveManager {
     for (const id of this._obstacleIds) physicsManager.removeBody(id)
     this._obstacleIds = []
     this._vy = 0
+    this._legVel = null      // traction state (legTraction.js)
     this._groundY = null     // smoothed resting Y (re-snaps on next sim)
     this._robotMinY = 0
     this._pitch     = 0
@@ -841,15 +1148,141 @@ class DriveManager {
     this._roll      = 0
     this._rollVel   = 0
     if (this._integrator) { this._integrator.reset(); this._integrator = null }
+    this._mecanum = null
+    simulationManager.motorLoad = {}            // encoders: no robot load once out of the simulator
     if (this._leggedSystem) { this._leggedSystem.reset(); this._leggedSystem = null }
     this._isLegged = false
+    this._turnWarned = null
+    this._leggedBlocked = false
+    usePhysicsStore.getState().setSimMode(null)
+    clearIssues()
     usePhysicsStore.getState().setIsLeggedRobot(false)
+    usePhysicsStore.getState().setLeggedCaps(null)
     usePhysicsStore.getState().setLeggedControl(0, 0)
   }
 
   // The left/right drive-motor split, exposed so the AI runtime can command
   // the same motors the wheeled path reads.
   getDriveGroups() { return { leftIds: this._leftIds, rightIds: this._rightIds } }
+
+  /** Per-side drive radius from the Wheel parts on each side's motors (see utils/wheels.js). */
+  _setWheelRadii(objects) {
+    const byId = new Map(objects.map(o => [o.id, o]))
+    const attachments = useElectronicsStore.getState().attachments
+    const ws = new THREE.Vector3()
+    const radiusOf = (wheel) => {
+      const mesh = this.objectMgr.getMesh(wheel.id)
+      if (!mesh) return wheelWorldRadius(wheel)
+      mesh.updateWorldMatrix(true, false)
+      return wheelWorldRadius(wheel, mesh.getWorldScale(ws))
+    }
+    this._drive.radiusLeft  = sideDriveRadius(this._leftIds,  attachments, byId, radiusOf)
+    this._drive.radiusRight = sideDriveRadius(this._rightIds, attachments, byId, radiusOf)
+  }
+
+  /**
+   * Mecanum drive: each drive motor's wheel, where it sits on the robot (x
+   * forward, y left of the axle midpoint) and which way its ground roller
+   * points — read from the wheel's real orientation, so a wrongly placed A/B
+   * wheel behaves wrongly, as on a real robot. Null when no motor carries a
+   * mecanum wheel (then the differential model drives, unchanged).
+   */
+  _setupMecanum(objects, pivotX, pivotZ) {
+    this._mecanum = null
+    clearIssues('cad:mecanum')
+    const ids = [...new Set([...this._leftIds, ...this._rightIds])]
+    if (ids.length < 2) return
+    const byId = new Map(objects.map(o => [o.id, o]))
+    const wheelOf = new Map()
+    for (const [partId, motorId] of Object.entries(useElectronicsStore.getState().attachments)) {
+      const part = byId.get(partId)
+      if (part?.type === 'wheel' && ids.includes(motorId)) wheelOf.set(motorId, part)
+    }
+    if (![...wheelOf.values()].some(isMecanum)) return
+    // the robot's frame as it starts (body yaw 0 → heading = _yawOffset)
+    const yaw0 = this._yawOffset
+    const f = [Math.sin(yaw0), 0, Math.cos(yaw0)], l = [Math.cos(yaw0), 0, -Math.sin(yaw0)]
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), ws = new THREE.Vector3(), ax = new THREE.Vector3()
+    const wheels = ids.map((id) => {
+      const wheel = wheelOf.get(id)
+      const mesh = this.objectMgr.getMesh(wheel?.id ?? id)
+      mesh?.updateMatrixWorld(true)
+      mesh?.getWorldPosition(p)
+      const rx = p.x - pivotX, rz = p.z - pivotZ
+      let s = null, radius = DEFAULT_DRIVE_RADIUS
+      if (wheel && mesh) {
+        radius = driveRadiusFor(wheelWorldRadius(wheel, mesh.getWorldScale(ws)))
+        if (isMecanum(wheel)) {
+          // the ground roller's slant from the axle's world direction (the wheel's
+          // local X) — independent of how far the shaft has turned it
+          mesh.getWorldQuaternion(q)
+          ax.set(1, 0, 0).applyQuaternion(q)
+          s = slipFactor(groundRollerAxis([ax.x, ax.y, ax.z], wheel.rollerHand ?? 'A'), f, l)
+        }
+      }
+      return { id, x: rx * f[0] + rz * f[2], y: rx * l[0] + rz * l[2], s, radius, left: this._leftIds.includes(id) }
+    })
+    this._mecanum = { wheels, vy: 0 }
+    const chk = layoutCheck(wheels)
+    console.log('[Drive] mecanum', chk.pattern, wheels.map(w => `${byId.get(wheelOf.get(w.id)?.id)?.name ?? '-'} x${w.x.toFixed(1)} y${w.y.toFixed(1)} s${w.s == null ? '—' : w.s.toFixed(2)}`).join(' | '))
+    const plain = wheels.filter(w => w.s == null).length
+    if (plain) reportIssue(makeIssue('cad', 'cad:mecanum-mixed',
+      `${plain} drive motor${plain > 1 ? 's have' : ' has'} a plain wheel among the mecanum wheels`,
+      'A plain tyre grips sideways, so it stops the robot sliding across: it can drive and turn but barely strafe.',
+      'Put a mecanum wheel on every drive motor (Mechanical → Mecanum Wheel A / B).', 'warning'))
+    else if (chk.pattern === 'O') reportIssue(makeIssue('cad', 'cad:mecanum-o',
+      'The mecanum wheels are in an O pattern — swap A and B',
+      'Every wheel has the other hand from the standard X layout. The robot still moves, but sideways and turning come out reversed compared with normal mecanum code, and it barely holds its heading.',
+      'Swap each wheel’s rollers (select it → Properties → Rollers A/B): A on front-left and rear-right, B on front-right and rear-left.', 'warning'))
+    else if (!chk.canStrafe) reportIssue(makeIssue('cad', 'cad:mecanum-pattern',
+      'These mecanum wheels can’t drive sideways',
+      'The rollers have to form an X (two A and two B, diagonally opposite). With this mix the sideways pushes of the wheels cancel out.',
+      'A on front-left and rear-right, B on front-right and rear-left (select a wheel → Properties → Rollers).', 'warning'))
+  }
+
+  // Per-side speed scale from each BO motor's gearbox and its share of the robot's
+  // rolling load (utils/gearMotor.js). A motor whose load reaches its stall
+  // torque can't turn — reported so the user knows to pick a stronger gearbox.
+  _setGearScales(objects, massKg) {
+    const byId = new Map(objects.map(o => [o.id, o]))
+    const attachments = useElectronicsStore.getState().attachments
+    const { gravity, rollingFriction } = usePhysicsStore.getState()
+    const driveMotors = new Set([...this._leftIds, ...this._rightIds]).size || 1
+    const ws = new THREE.Vector3()
+    const wheelRadiusM = (motor) => {      // the motor's wheel (cm-scale scene units → m)
+      let r = null
+      for (const [partId, motorId] of Object.entries(attachments)) {
+        const part = motorId === motor.id ? byId.get(partId) : null
+        if (part?.type !== 'wheel') continue
+        const mesh = this.objectMgr.getMesh(part.id)
+        if (mesh) mesh.updateWorldMatrix(true, false)
+        r = Math.max(r ?? 0, wheelWorldRadius(part, mesh ? mesh.getWorldScale(ws) : part.scale) / 100)
+      }
+      return r ?? DEFAULT_WHEEL_RADIUS_M
+    }
+    const loadOf = (motor) => rollingLoadNm({ massKg, gravity, rollingFriction, wheelRadiusM: wheelRadiusM(motor), driveMotors })
+    const L = sideSpeedScale(this._leftIds, byId, loadOf)
+    const R = sideSpeedScale(this._rightIds, byId, loadOf)
+    // Each motor's own load factor, for encoders: they count the REAL (loaded) speed.
+    simulationManager.motorLoad = {}
+    for (const id of new Set([...this._leftIds, ...this._rightIds])) {
+      const m = byId.get(id)
+      if (hasGearbox(m)) simulationManager.motorLoad[id] = loadFactor(gearSpecs(ratioOf(m)).stallNm, loadOf(m))
+    }
+    this._drive.speedScaleLeft  = L.scale
+    this._drive.speedScaleRight = R.scale
+    const worst = Math.min(L.worst, R.worst)
+    clearIssues('cad:gear')
+    if (worst <= 0) {
+      reportIssue(makeIssue('cad', 'cad:gear-stall', 'The BO motors are too weak for this robot — they stall',
+        `The robot weighs ${massKg.toFixed(2)} kg. Its rolling load needs more torque than these gearboxes give, so the wheels can't turn.`,
+        'Select a BO motor → Properties → Gearbox: pick a stronger ratio (1:120 or 1:220), or make the robot lighter.'))
+    } else if (worst < 0.5) {
+      reportIssue(makeIssue('cad', 'cad:gear-slow', 'The BO motors are struggling with this robot’s weight',
+        `Under a ${massKg.toFixed(2)} kg robot they run at only ${Math.round(worst * 100)} % of their no-load speed.`,
+        'Select a BO motor → Properties → Gearbox: a higher ratio (1:120 / 1:220) trades speed for torque.', 'warning'))
+    }
+  }
 
   // Called every animation frame.
   // Real-time honesty: per ~1 s window, simulated seconds ÷ wall seconds. Below 1
@@ -1137,19 +1570,32 @@ class DriveManager {
     // executable ModuleHost (the DifferentialDrivePhysics module). It uses the
     // same control law, so motion is unchanged — the difference is the decision
     // now lives in a module. No blueprint → the built-in model, byte-identical.
-    if (!this._moduleHost && !this._hostTried && this._blueprint && this._forcedPath === 'wheeled') {
+    if (!this._mecanum && !this._moduleHost && !this._hostTried && this._blueprint && this._forcedPath === 'wheeled') {
       this._hostTried = true
       const host = new ModuleHost()
-      host.enter(this._blueprint, { wheelbase: this.wheelbase })
+      host.enter(this._blueprint, { wheelbase: this.wheelbase, radiusLeft: this._drive.radiusLeft, radiusRight: this._drive.radiusRight, speedScaleLeft: this._drive.speedScaleLeft, speedScaleRight: this._drive.speedScaleRight })
       // Use the host for drive if ANY of its modules produce a drive velocity
       // (wheels → DifferentialDrivePhysics, tracks → TrackPhysics, …). Probe with
       // zero input so a sensor-only blueprint cleanly falls back to the legacy model.
       if (host.computeDrive(0, 0, 0) != null) this._moduleHost = host
       else host.exit()
     }
-    let v, omega
+    let v, omega, vy = 0
     const driveOut = this._moduleHost ? this._moduleHost.computeDrive(leftPWM, rightPWM, dt) : null
-    if (driveOut) { v = driveOut.v; omega = driveOut.omega }
+    if (this._mecanum) {
+      // every wheel on its own (not a side average): the four speeds set
+      // forward, sideways and turning together (utils/mecanum.js)
+      const d = this._drive
+      const t = solveTwist(this._mecanum.wheels.map(w => ({
+        ...w, v: d.pwmToVelocity(mSpeeds[w.id] ?? 0, w.radius) * ((w.left ? d.speedScaleLeft : d.speedScaleRight) ?? 1),
+      })))
+      v = t.vx; omega = t.omega
+      // sideways: the same mass lag as forward (PhysicsIntegrator: τ = 0.12 s/kg)
+      const m = this._mecanum
+      m.vy += (t.vy - m.vy) * (1 - Math.exp(-dt / Math.max(0.001, (this._totalMass ?? 1) * 0.12)))
+      vy = m.vy
+    }
+    else if (driveOut) { v = driveOut.v; omega = driveOut.omega }
     else { const r = this._drive.compute(leftPWM, rightPWM); v = r.v; omega = r.omega }
 
     // ── Physics path — Rapier kinematic body ─────────────────────────────────
@@ -1185,7 +1631,8 @@ class DriveManager {
       // Y linvel is 0 in the Rapier body — vertical movement is handled manually
       // above so the kinematic body stays at a fixed Y for correct XZ collision.
       // Body moves the SAME way the wheels roll (positive PWM → drive forward).
-      body.setLinvel({ x: pV * Math.sin(yaw), y: 0, z: pV * Math.cos(yaw) }, true)
+      // + sideways (mecanum only; 0 otherwise): robot-left = (cos yaw, −sin yaw)
+      body.setLinvel({ x: pV * Math.sin(yaw) + vy * Math.cos(yaw), y: 0, z: pV * Math.cos(yaw) - vy * Math.sin(yaw) }, true)
       body.setAngvel({ x: 0, y: pOmega, z: 0 }, true)
 
       physicsManager.step(dt)
@@ -1205,8 +1652,8 @@ class DriveManager {
       const { v: pV, omega: pOmega } = integrator
         ? integrator.step(v, omega, dt, yaw, physEnv)
         : { v, omega }
-      this.rootGroup.position.x += pV * Math.sin(yaw) * dt
-      this.rootGroup.position.z += pV * Math.cos(yaw) * dt
+      this.rootGroup.position.x += (pV * Math.sin(yaw) + vy * Math.cos(yaw)) * dt
+      this.rootGroup.position.z += (pV * Math.cos(yaw) - vy * Math.sin(yaw)) * dt
       this.rootGroup.rotation.y += pOmega * dt
     }
   }
@@ -1226,12 +1673,18 @@ class DriveManager {
       const ud = o.userData || {}
       if (ud.isSelectionOutline || ud.isPin || ud.isPinLabel) return
       if (!isVisible(o)) return
+      for (let n = o; n; n = n.parent) if (n.userData?.simBuried) return
       const g = o.geometry
       if (!g.boundingBox) g.computeBoundingBox()
       const bb = g.boundingBox
       if (!bb || !isFinite(bb.min.y)) return
       let mnY = Infinity, mxY = -Infinity
-      for (let i = 0; i < 8; i++) {
+      // A part spinning on a motor shaft (a wheel): its box corners swing as it
+      // turns and poke ~40 % of the radius below the tyre at 45°, so the robot
+      // bounced up and down while driving. Use the spin-proof bound instead.
+      const sb = this._spinBound(o)
+      if (sb) { mnY = sb.min; mxY = sb.max }
+      else for (let i = 0; i < 8; i++) {
         v.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(o.matrixWorld)
         if (v.y < mnY) mnY = v.y
         if (v.y > mxY) mxY = v.y
@@ -1252,6 +1705,43 @@ class DriveManager {
       if (m.mnY < minY) minY = m.mnY
     }
     return isFinite(minY) ? minY : gMin   // all filtered → fall back to raw min
+  }
+
+  /**
+   * World-Y extent of a mesh that spins on a motor shaft, the same at every
+   * shaft angle: the shaft line ± the mesh's largest distance from it
+   * (measured once from its vertices, in the shaft's frame — which the spin
+   * doesn't change). Null when the mesh isn't on a spinning shaft.
+   */
+  _spinBound(o) {
+    let G = null
+    for (let n = o.parent; n && n !== this.rootGroup; n = n.parent) {
+      if (n.parent?.userData?.rotorGroup === n) { G = n; break }
+    }
+    if (!G) return null
+    const axisName = G.parent.userData.rotorAxis ?? 'y'
+    const k = new THREE.Vector3(axisName === 'x' ? 1 : 0, axisName === 'y' ? 1 : 0, axisName === 'z' ? 1 : 0)
+    let c = o.userData.__spinBound
+    if (!c || c.g !== G || c.geo !== o.geometry || c.m !== o.matrix.elements.join()) {
+      const pos = o.geometry.attributes?.position
+      if (!pos) return null
+      const M = new THREE.Matrix4().copy(G.matrixWorld).invert().multiply(o.matrixWorld)   // mesh → shaft frame
+      const p = new THREE.Vector3()
+      let tMin = Infinity, tMax = -Infinity, rMax = 0
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(M)
+        const t = p.dot(k)
+        tMin = Math.min(tMin, t); tMax = Math.max(tMax, t)
+        rMax = Math.max(rMax, Math.sqrt(Math.max(0, p.lengthSq() - t * t)))
+      }
+      c = o.userData.__spinBound = { g: G, geo: o.geometry, m: o.matrix.elements.join(), tMin, tMax, rMax }
+    }
+    const a = G.localToWorld(k.clone().multiplyScalar(c.tMin))
+    const b = G.localToWorld(k.clone().multiplyScalar(c.tMax))
+    const ky = k.clone().transformDirection(G.matrixWorld).y      // shaft direction in the world (spin-invariant)
+    const s = G.getWorldScale(new THREE.Vector3()).x
+    const reach = c.rMax * s * Math.sqrt(Math.max(0, 1 - ky * ky))
+    return { min: Math.min(a.y, b.y) - reach, max: Math.max(a.y, b.y) + reach }
   }
 
   // DEBUG: dump every visible mesh in the drive group sorted by world lowest-Y,
@@ -1303,62 +1793,63 @@ class DriveManager {
   // WALK whose SPEED tracks the leg cadence (so it steps with the code instead of
   // gliding) in the model's forward direction.
   _footDriveForward(dt) {
+    // Raw Servo.write() walking: the body moves the way the PLANTED foot pushes.
+    // A foot on the floor doesn't slip, so the body travels forward exactly as
+    // fast as the lowest foot sweeps backward beneath it (measured in the
+    // robot's own frame). Real stepping → its true stride speed and direction;
+    // legs that wiggle in sync or never lift a foot → the body rocks in place.
+    // (The old rule — "legs are moving, so walk forward at 3% of servo speed" —
+    // made any wiggle walk and hid gaits that couldn't work.)
     if (!(dt > 0)) return 0
     const legs = this._leggedSystem?.legs || []
-
-    // ── Leg cadence: how fast the code is cycling the servos (deg/s) ───────────
-    const angles = simulationManager.servoAngles || {}
-    if (!this._prevAngles) this._prevAngles = {}
-    let rateSum = 0, nAng = 0
-    for (const id in angles) {
-      const prev = this._prevAngles[id]
-      if (prev != null) { rateSum += Math.abs(angles[id] - prev) / dt; nAng++ }
-      this._prevAngles[id] = angles[id]
+    if (legs.length < 2) return 0
+    this.rootGroup.updateMatrixWorld(true)
+    const rootInv = this.rootGroup.matrixWorld.clone().invert()
+    const bx = Math.sin(this._yawOffset), bz = Math.cos(this._yawOffset)   // robot's backward axis (local)
+    if (!this._footPrev) this._footPrev = {}
+    const feet = []
+    for (const leg of legs) {
+      const mesh = this.objectMgr.getMesh(leg.kneeServoId || leg.armId || leg.id)
+      const c = mesh && this._footContact(mesh, rootInv)
+      if (!c) continue
+      const back = c.x * bx + c.z * bz
+      const prev = this._footPrev[leg.id]
+      this._footPrev[leg.id] = back
+      feet.push({ y: c.y, vel: prev == null ? null : (back - prev) / dt })
     }
-    const rate = nAng ? rateSum / nAng : 0
-    // Smooth so a delay-based gait (servos briefly static between steps) keeps walking.
-    this._legCadence = (this._legCadence || 0) + (rate - (this._legCadence || 0)) * (1 - Math.exp(-dt / 0.5))
-
-    // ── Propulsion DIRECTION from real foot motion (works when the legs lift) ──
-    let fd = 0
-    if (legs.length >= 2) {
-      this.rootGroup.updateMatrixWorld(true)
-      const rootInv = this.rootGroup.matrixWorld.clone().invert()
-      if (!this._footState) this._footState = {}
-      if (!this._footBox) this._footBox = new THREE.Box3()
-      const box = this._footBox
-      let sumZ = 0, wsum = 0
-      for (const leg of legs) {
-        const mesh = this.objectMgr.getMesh(leg.kneeServoId || leg.armId || leg.id)
-        if (!mesh) continue
-        box.setFromObject(mesh)
-        if (box.isEmpty()) continue
-        const p = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2)
-        p.applyMatrix4(rootInv)
-        const st = this._footState[leg.id] || (this._footState[leg.id] = { midY: p.y, z: p.z })
-        st.midY += (p.y - st.midY) * (1 - Math.exp(-dt / 0.6))     // this foot's own stance midline
-        const stance = Math.max(0, Math.min(1, (st.midY - p.y) / 0.5 + 0.5))  // below midline → planted
-        sumZ += stance * (p.z - st.z) / dt
-        wsum += stance
-        st.z = p.z
-      }
-      if (wsum > 1e-4) fd = sumZ / wsum
+    let target = 0
+    if (feet.length) {
+      const low = Math.min(...feet.map(f => f.y))
+      const planted = feet.filter(f => f.y <= low + FOOT_PLANTED && f.vel != null)
+      if (planted.length) target = planted.reduce((s, f) => s + f.vel, 0) / planted.length
     }
-    // Direction bias averaged over a LONG window (~2.5s ≈ several strides). A
-    // swing-only leg's foot just oscillates fwd/back, so its signal cancels toward
-    // 0 here (no false direction → no rocking in place). A genuine lift-based gait
-    // drags the planted feet consistently ONE way, so its bias survives.
-    this._fdBias = (this._fdBias || 0) + (fd - (this._fdBias || 0)) * (1 - Math.exp(-dt / 2.5))
-    // Only a strong, SUSTAINED propulsion signal picks the direction; otherwise walk
-    // the model's forward (−1 → toward local +Z, the way this GLB duck faces). One
-    // sign to flip per model if a robot walks the wrong way.
-    const dir = Math.abs(this._fdBias) > 0.5 ? Math.sign(this._fdBias) : -1
-
-    // ── Speed tracks leg cadence so it STEPS with the code (not a constant slide) ──
-    const walking = this._legCadence > 2                 // legs meaningfully cycling
-    const target  = walking ? dir * Math.min(6, this._legCadence * 0.03) : 0
-    this._legWalkSpeed = (this._legWalkSpeed || 0) + (target - (this._legWalkSpeed || 0)) * (1 - Math.exp(-dt / 0.15))
+    target = Math.max(-MAX_FOOT_DRIVE, Math.min(MAX_FOOT_DRIVE, target))
+    // Light smoothing: a servo that jumps (delay()-style gaits) slams the foot in
+    // one frame; spread that shove over ~0.1 s instead of a single-frame teleport.
+    this._legWalkSpeed = (this._legWalkSpeed || 0) + (target - (this._legWalkSpeed || 0)) * (1 - Math.exp(-dt / 0.1))
     return Math.abs(this._legWalkSpeed) < 0.05 ? 0 : this._legWalkSpeed
+  }
+
+  /** Contact point of a leg (its lowest part) in rootGroup space: { x, y, z }. */
+  _footContact(mesh, rootInv) {
+    const boxes = this._footBoxes ?? (this._footBoxes = [])
+    let n = 0, low = Infinity
+    mesh.updateMatrixWorld(true)
+    mesh.traverse((o) => {
+      if (!o.isMesh || !o.geometry || o.visible === false) return
+      const ud = o.userData || {}
+      if (ud.isSelectionOutline || ud.isPin || ud.isPinLabel || ud.simBuried) return
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox()
+      const bb = boxes[n] ?? (boxes[n] = new THREE.Box3())
+      bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)
+      if (bb.isEmpty()) return
+      low = Math.min(low, bb.min.y); n++
+    })
+    if (!n) return null
+    // The foot = the part(s) at the bottom; its centre is where it meets the floor.
+    let x = 0, z = 0, k = 0
+    for (let i = 0; i < n; i++) if (boxes[i].min.y <= low + 0.15) { x += (boxes[i].min.x + boxes[i].max.x) / 2; z += (boxes[i].min.z + boxes[i].max.z) / 2; k++ }
+    return new THREE.Vector3(x / k, low, z / k).applyMatrix4(rootInv)
   }
 
   _stepLegged(dt) {
@@ -1388,6 +1879,21 @@ class DriveManager {
       speed = simulationManager.leggedDrive.speed
       turn  = simulationManager.leggedDrive.turn
     }
+    // Strict physics: the real engine couldn't model this robot (issue already
+    // reported) and the user didn't choose the simplified walk → it stays put.
+    if (this._leggedBlocked) { speed = 0; turn = 0 }
+    // A robot whose joints can't turn it doesn't turn — whoever asks (D-pad,
+    // arrow keys or turn() in code). Tell the sketch once instead of silently
+    // ignoring it.
+    const caps = this._leggedSystem.caps
+    if (caps && !caps.canTurn && turn !== 0) {
+      // Once per sketch run (each run gets a fresh leggedDrive object).
+      if (codeDriving && this._turnWarned !== simulationManager.leggedDrive) {
+        this._turnWarned = simulationManager.leggedDrive
+        simulationManager._onSerialOut?.(`[sim] turn() ignored — ${caps.reason}\n`)
+      }
+      turn = 0
+    }
     // Keep the gait engine off whenever the code is animating legs itself (so we
     // never fight the sketch's Servo.write), but still let the body translate.
     const skipGait = rawCodeWalk || (speed === 0 && turn === 0)
@@ -1406,7 +1912,7 @@ class DriveManager {
     // goes the way the legs push (correct direction + real stepping) instead of a
     // faked constant slide. Planted feet dragging backward → body moves forward.
     if (rawCodeWalk) {
-      targetV     = this._footDriveForward(dt)
+      targetV     = this._leggedBlocked ? 0 : this._footDriveForward(dt)
       targetOmega = 0
     }
 
@@ -1457,7 +1963,12 @@ class DriveManager {
     this._vy = Math.max(this._vy + gravAccel * dt, -MAX_V)
     this.rootGroup.position.y += this._vy * dt
     const minY = this._lowestVisibleY()
-    if (isFinite(minY)) {
+    // Airborne = moving away from the floor (zero-G push-off) or clearly above
+    // it. Gravity — not a clamp — is what brings it back, so in zero-G a robot
+    // that kicked off keeps floating. Under gravity _vy is never > 0, so the
+    // grounded branch below is exactly the old behaviour.
+    const airborne = isFinite(minY) && minY > -0.02 && (this._vy > 0 || minY > 0.3)
+    if (isFinite(minY) && !airborne) {
       // Smoothed grounding (same as the wheeled path): snap a big jump, ignore
       // small wobble (swing feet lifting), ease moderate changes — so the body
       // doesn't bounce as the gait cycles.
@@ -1467,18 +1978,25 @@ class DriveManager {
       else if (gap > 0.15)                          this._groundY += (target - this._groundY) * 0.2
       this.rootGroup.position.y = this._groundY
       if (this._vy < 0) this._vy = 0
+    } else if (airborne) {
+      this._groundY = null
     }
     if (window.__DRIVE_DEBUG && ((this._dbgN = (this._dbgN || 0) + 1) % 60 === 0)) console.log('[Drive] legged minY', +minY.toFixed(3), 'posY', +this.rootGroup.position.y.toFixed(3))
 
-    if (body) {
-      const rq = body.rotation()
-      this._q.set(rq.x, rq.y, rq.z, rq.w)
-      this._euler.setFromQuaternion(this._q, 'YXZ')
-      const yaw = this._euler.y + this._yawOffset
-      this._leggedSystem.setBodyYaw(yaw)
+    // Feet can only push as hard as gravity presses them down (legTraction.js):
+    // grip limits acceleration/turning, √g limits walking speed, zero-G gives
+    // no grip at all (momentum is kept, kicking legs push off the floor).
+    const yawNow = (body ? (() => { const rq = body.rotation(); this._q.set(rq.x, rq.y, rq.z, rq.w); return this._euler.setFromQuaternion(this._q, 'YXZ').y })() : this.rootGroup.rotation.y) + this._yawOffset
+    if (!this._legVel) this._legVel = { vx: 0, vz: 0, omega: 0 }
+    const tr = stepTraction(this._legVel,
+      { vx: -targetV * Math.sin(yawNow), vz: -targetV * Math.cos(yawNow), omega: targetOmega },
+      { gravity: physEnv.gravity, grounded: !airborne, dt, walking: targetV !== 0 || targetOmega !== 0 })
+    if (tr.pushOff) this._vy = Math.max(this._vy, tr.pushOff)
 
-      body.setLinvel({ x: -targetV * Math.sin(yaw), y: 0, z: -targetV * Math.cos(yaw) }, true)
-      body.setAngvel({ x: 0, y: targetOmega, z: 0 }, true)
+    if (body) {
+      this._leggedSystem.setBodyYaw(yawNow)
+      body.setLinvel({ x: tr.vx, y: 0, z: tr.vz }, true)
+      body.setAngvel({ x: 0, y: tr.omega, z: 0 }, true)
       physicsManager.step(dt)
 
       const pos = body.translation()
@@ -1488,11 +2006,10 @@ class DriveManager {
       this.rootGroup.position.set(pos.x, this.rootGroup.position.y, pos.z)
       this.rootGroup.rotation.y = this._euler.y
     } else {
-      const yaw = this.rootGroup.rotation.y + this._yawOffset
-      this._leggedSystem.setBodyYaw(yaw)
-      this.rootGroup.position.x -= targetV * Math.sin(yaw) * dt
-      this.rootGroup.position.z -= targetV * Math.cos(yaw) * dt
-      this.rootGroup.rotation.y += targetOmega * dt
+      this._leggedSystem.setBodyYaw(yawNow)
+      this.rootGroup.position.x += tr.vx * dt
+      this.rootGroup.position.z += tr.vz * dt
+      this.rootGroup.rotation.y += tr.omega * dt
     }
   }
 }

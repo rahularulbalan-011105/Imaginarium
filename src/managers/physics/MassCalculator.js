@@ -3,6 +3,7 @@ import { SCENE_TO_M } from './EnvironmentConfig.js'
 import { MATERIALS } from './robotics/materials.js'
 import { objectManager } from '../ObjectManager.js'
 import { createGeometry } from '../../utils/geometryFactory.js'
+import { onPartsRegistered } from '../../parts/registry.js'
 
 // kg/m³
 const DENSITY = { plastic: 1200, metal: 7800, rubber: 1200, default: 1000 }
@@ -26,6 +27,22 @@ const ELEC_MASS = {
   servo: 0.021, led: 0.003,
   ultrasonic: 0.0085, ir_sensor: 0.003, gas_sensor: 0.010, color_sensor: 0.005,
   ldr_sensor: 0.003, dht11: 0.004, oled: 0.006, buzzer: 0.003,
+  tft28: 0.042,   // Waveshare 2.8" touch LCD (42 g, product page)
+  l298n: 0.030,   // L298N module incl. heatsink
+  motor_enc: 0.032, // TT motor + encoder board
+  servo_cr: 0.011, // FS90R continuous servo
+  stepper: 0.037, // 28BYJ-48 incl. gearbox + cable
+  uln2003: 0.008, // ULN2003 driver board
+  pca9685: 0.009, // PCA9685 16-channel servo driver
+  gripper: 0.045, // acrylic parallel claw incl. its SG90-class servo
+  // Module sensors (typical module weights)
+  pir_sensor: 0.0065,    // HC-SR501 incl. Fresnel lens
+  flame_sensor: 0.003, sound_sensor: 0.004, touch_sensor: 0.001, hall_sensor: 0.002,
+  soil_moisture: 0.008,  // YL-69 probe + YL-38 board + lead
+  rain_sensor: 0.010,    // FC-37 plate + comparator + lead
+  bmp280: 0.001, accelerometer: 0.002, gyroscope: 0.002,   // GY-BMP280 · GY-521
+  wheel: 0.040,   // a robot wheel with rubber tyre (hollow hub — not a solid disc)
+  caster: 0.015,  // ball caster
 }
 
 // Returns geometry volume in m³, using scene-unit scale (scale.x etc. = dimensionless
@@ -147,6 +164,9 @@ function baseVolumeSU3(type) {
 // ── Public API ────────────────────────────────────────────────────────────────
 
 /** Mass in kg for a single scene object (type/scale only — no real-geometry lookup). */
+// Catalogue parts (src/parts) carry their real mass in spec.mass_kg.
+onPartsRegistered((p) => { if (!(p.type in ELEC_MASS)) ELEC_MASS[p.type] = p.spec.mass_kg })
+
 export function getMass(type, scale, material) {
   if (type in ELEC_MASS) return ELEC_MASS[type]
   const density = (MATERIALS[material]?.density > 0 ? MATERIALS[material].density : null) ?? DENSITY[material] ?? DENSITY.default
@@ -164,6 +184,7 @@ export function getMass(type, scale, material) {
  */
 export function getMassForObject(o) {
   if (!o) return 0.001
+  if (o.type === 'note') return 0          // an annotation, not a body
   if (o.type in ELEC_MASS) return ELEC_MASS[o.type]
   const density = densityOf(o)
   // Weapons keep their tuned block estimate (combat classes are balanced on it).

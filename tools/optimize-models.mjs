@@ -23,7 +23,7 @@
 //   buzzer 26k→10k. Off by default because it changes how the models look (slightly);
 //   check the result visually (pins / LED matrix on SUBO, rotor on wheels) before shipping.
 import { execFileSync } from 'node:child_process'
-import { readdirSync, statSync, mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs'
+import { readdirSync, statSync, mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, basename } from 'node:path'
 import { tmpdir } from 'node:os'
 
@@ -40,6 +40,25 @@ const run = (...args) => execFileSync(npx, [...CLI, ...args], { stdio: ['ignore'
 mkdirSync(OUT, { recursive: true })
 const tmp = join(tmpdir(), 'constructa-models')
 mkdirSync(tmp, { recursive: true })
+
+// Textures whose print must stay readable up close: { model: image index }. That
+// one image keeps up to 2048² (higher WebP quality); the others are capped as usual.
+const SHARP = { arduino_uno: 4 }   // the Uno's silkscreen + header labels
+
+// Copy a GLB, naming every image except `keep` 'small' (resize --pattern needs names).
+function tagImages(file, out, keep) {
+  const buf = readFileSync(file)
+  const len = buf.readUInt32LE(12)
+  const json = JSON.parse(buf.slice(20, 20 + len))
+  json.images.forEach((img, i) => { img.name = i === keep ? 'print' : 'small' })
+  let text = Buffer.from(JSON.stringify(json))
+  text = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)])
+  const head = Buffer.from(buf.slice(0, 20))
+  const rest = buf.slice(20 + len)
+  head.writeUInt32LE(20 + text.length + rest.length, 8)
+  head.writeUInt32LE(text.length, 12)
+  writeFileSync(out, Buffer.concat([head, text, rest]))
+}
 
 // True when a GLB's JSON chunk declares the dead spec/gloss extension.
 function usesSpecGloss(file) {
@@ -62,6 +81,13 @@ for (const f of files) {
     console.log(`${f.padEnd(24)} spec/gloss → metal/rough (three.js no longer reads KHR_materials_pbrSpecularGlossiness)`)
     src = mr
   }
+  const sharp = SHARP[name]
+  let tagged = null
+  if (sharp !== undefined) {
+    tagged = join(tmp, `${name}.t.glb`)
+    tagImages(src, tagged, sharp)
+    src = tagged
+  }
   if (simplifyError) {
     const w = join(tmp, `${name}.w.glb`), s = join(tmp, `${name}.s.glb`)
     run('weld', src, w)
@@ -69,13 +95,13 @@ for (const f of files) {
     run('prune', s, a, '--keep-attributes', 'false')
     for (const t of [w, s]) if (existsSync(t)) rmSync(t)
   } else run('prune', src, a, '--keep-attributes', 'false')
-  run('resize', a, b, '--width', '1024', '--height', '1024')
-  run('webp', b, c)
+  run('resize', a, b, '--width', '1024', '--height', '1024', ...(tagged ? ['--pattern', 'small'] : []))
+  run('webp', b, c, ...(tagged ? ['--quality', '92'] : []))
   run('meshopt', c, join(OUT, f), '--level', 'medium',
     '--quantize-position', '16', '--quantize-normal', '10', '--quantize-texcoord', '12')
   const s0 = statSync(join(SRC, f)).size, s1 = statSync(join(OUT, f)).size
   before += s0; after += s1
   console.log(`${f.padEnd(24)} ${(s0 / 1024).toFixed(0).padStart(6)} KB → ${(s1 / 1024).toFixed(0).padStart(6)} KB  (${(100 * s1 / s0).toFixed(0)}%)`)
-  for (const t of [a, b, c, mr]) if (t && existsSync(t)) rmSync(t)
+  for (const t of [a, b, c, mr, tagged]) if (t && existsSync(t)) rmSync(t)
 }
 console.log(`TOTAL ${(before / 1048576).toFixed(1)} MB → ${(after / 1048576).toFixed(1)} MB`)

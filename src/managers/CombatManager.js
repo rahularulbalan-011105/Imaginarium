@@ -64,7 +64,7 @@ const UP = new THREE.Vector3(0, 1, 0)
 import { contactWeapons, weaponFrames } from './ContactWeaponManager.js'
 import { actionsForKey, battleKeys, modeFor, normKey } from '../combat/battleControls.js'
 import { CONTACT_WEAPONS } from '../combat/contactWeapons.js'
-import { GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, drive, ramDamage, stepRecover, traction, upright } from '../combat/robotDynamics.js'
+import { GRAVITY as ARENA_GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, drive, ramDamage, stepRecover, traction, upright } from '../combat/robotDynamics.js'
 import { predict, yawOf } from '../net/predict.js'
 import { physicsDebug } from './physics/CombatPhysicsDebug.js'
 
@@ -72,7 +72,9 @@ import { physicsDebug } from './physics/CombatPhysicsDebug.js'
 const INTRO_MS = 2200
 const COUNT_MS = 3000
 const AI_SKILL = { easy: 0.3, normal: 0.6, hard: 0.95 }
-
+// The editor draws 1 unit = 1 cm and its physics world uses that gravity
+// (981 units/s²). The arena was tuned at 1 unit = 5 cm, so a match sets the
+// gravity it was tuned for (robotDynamics.GRAVITY) and hands the world back after.
 const MAX_SPEED  = 16      // su/s top speed
 const ACCEL_GAIN = 0.62    // fraction of velocity error corrected per frame (responsive, weighty)
 const TURN_RATE  = 5.0     // rad/s target yaw rate at full turn (fallback; per-robot stat overrides)
@@ -202,6 +204,7 @@ class CombatManager {
     const token = this._startToken = (this._startToken || 0) + 1
     Promise.resolve()
       .then(() => physicsManager.init())
+      .then(() => { try { this._gravityWas = physicsManager.world.gravity; physicsManager.world.gravity = { x: 0, y: -ARENA_GRAVITY, z: 0 } } catch { /* read-only build */ } })
       .then(async () => {
         if (this._practice) {
           const so = await spawnStockOpponent(dummySpec(this._practice))
@@ -2188,6 +2191,8 @@ class CombatManager {
   // ── Teardown ────────────────────────────────────────────────────────────────
   stop() {
     this._active = false
+    // Give the editor its own gravity back.
+    if (this._gravityWas) { try { physicsManager.world.gravity = this._gravityWas } catch { /* read-only build */ } this._gravityWas = null }
     this._noseMark(false)
     sceneManager.setShadowArea()
     this._over = false
@@ -2223,6 +2228,7 @@ class CombatManager {
     projectileManager.clear()
     explosionSystem.clear()
     for (const r of this._robots) physicsManager.removeBody(r.bodyId)
+    physicsManager.setGravity(-9.80665)        // back to the editor's (cm) gravity
     this._clearArena()
     if (this._hidden) { this._hidden.forEach(m => { m.visible = true }); this._hidden = null }
     // Restore original transforms.

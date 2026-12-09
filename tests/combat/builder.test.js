@@ -178,14 +178,16 @@ describe('wedge chassis geometry', () => {
     g.dispose()
   })
 
+  // The editor's wedge (utils/shapes3d.js) slopes along X; the Wedge chassis
+  // button sets its front to +X so the low end leads.
   it('slopes from a full-height rear to a floor-level nose', () => {
     const g = createGeometry('wedge')
     const pos = g.attributes.position
     let rearTop = -Infinity, frontTop = -Infinity
     for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i), z = pos.getZ(i)
-      if (z < 0) rearTop = Math.max(rearTop, y)
-      if (z > 0) frontTop = Math.max(frontTop, y)
+      const y = pos.getY(i), x = pos.getX(i)
+      if (x < -0.5) rearTop = Math.max(rearTop, y)
+      if (x > 0.5) frontTop = Math.max(frontTop, y)
     }
     expect(rearTop).toBeCloseTo(1, 6)
     expect(frontTop).toBeCloseTo(-1, 6)   // the nose is on the floor

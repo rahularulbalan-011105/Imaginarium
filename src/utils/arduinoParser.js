@@ -1,3 +1,4 @@
+import { onPartsRegistered } from '../parts/registry.js'
 // Lexer + recursive-descent parser + JS code-generator for Arduino C++ subset.
 // Replaces the regex-based transpiler in SimulationManager.
 
@@ -7,7 +8,7 @@ const TT = { NUM:'NUM', STR:'STR', CHAR:'CHAR', IDENT:'IDENT', KW:'KW', OP:'OP',
 
 const KEYWORDS = new Set([
   'void','int','float','double','bool','boolean','char','byte',
-  'long','short','unsigned','signed','const','static','String','auto',
+  'long','short','unsigned','signed','const','static','volatile','String','auto',
   'if','else','while','for','do','return','break','continue',
   'switch','case','default','true','false','null','NULL',
   'struct','typedef','sizeof','new','delete',
@@ -148,7 +149,7 @@ class TS {
 
 function isTypeTok(ts, n = 0) {
   const tk = ts.peek(n)
-  if (tk.t === TT.KW) return C_TYPES.has(tk.v) || tk.v === 'const' || tk.v === 'static' || tk.v === 'unsigned' || tk.v === 'signed'
+  if (tk.t === TT.KW) return C_TYPES.has(tk.v) || tk.v === 'const' || tk.v === 'static' || tk.v === 'volatile' || tk.v === 'unsigned' || tk.v === 'signed'
   return false
 }
 
@@ -164,8 +165,11 @@ function isTypeStart(ts) {
 
 function parseTypeSpec(ts) {
   const parts = []
-  ts.matchKw('static')
+  // Storage/qualifier words that change nothing in the simulator, in any order:
+  // `static`, and `volatile` (every interrupt sketch: volatile long ticks = 0;).
+  while (ts.isKw('static') || ts.isKw('volatile')) ts.next()
   if (ts.isKw('const')) { parts.push('const'); ts.next() }
+  while (ts.isKw('static') || ts.isKw('volatile')) ts.next()
   while (ts.isKw('unsigned') || ts.isKw('signed')) parts.push(ts.next().v)
   const bt = ts.peek()
   if ((bt.t === TT.KW && (C_TYPES.has(bt.v) || bt.v === 'void')) || bt.t === TT.IDENT)
@@ -183,6 +187,12 @@ function isClassType(typeStr) {
   const base = typeStr.replace(/\b(const|static|unsigned|signed)\b/g, '').trim()
   return /^[A-Z][A-Za-z0-9_]*$/.test(base) && !C_TYPES.has(base) && !CTRL_UPPER.has(base)
 }
+
+// Library classes with lowercase names (IRremote's `decode_results`), constructed
+// with `new` like the PascalCase ones. Catalogue parts declare theirs in
+// part.code.classes (registered below).
+const LOWER_CLASSES = new Set(['decode_results'])
+onPartsRegistered((p) => { for (const c of p.code?.classes ?? []) if (/^[a-z]/.test(c)) LOWER_CLASSES.add(c) })
 
 // ── Parser ────────────────────────────────────────────────────────────────────
 
@@ -223,8 +233,9 @@ class Parser {
 
   parsePP() {
     const { v } = this.ts.next()
+    if (/^#\s*define\s+\w+\(/.test(v)) return null          // function-like macro: not supported
     const m = v.match(/^#\s*define\s+(\w+)(?:\s+(.+))?$/)
-    if (m && !m[1].includes('(')) return { type:'Define', name:m[1], value:(m[2]||'').trim() }
+    if (m) return { type:'Define', name:m[1], value:stripLineComment(m[2]||'').trim() }
     const ifdef = v.match(/^#\s*(ifdef|ifndef|if|else|elif|endif|pragma)\b/)
     if (ifdef) return { type:'PP', dir:ifdef[1], raw:v }
     return null
@@ -525,6 +536,12 @@ class Parser {
   }
 
   parseUnary() {
+    // `&x` (address-of) and `*p` (dereference): objects are references in JS, so
+    // `irrecv.decode(&results)` passes the object itself — drop the operator.
+    if (this.ts.peek().t === TT.OP && (this.ts.peek().v === '&' || this.ts.peek().v === '*')) {
+      this.ts.next()
+      return this.parseUnary()
+    }
     if (this.ts.peek().t === TT.OP && ['!','~','-','+','++','--'].includes(this.ts.peek().v)) {
       const op = this.ts.next().v
       return { type:'Unary', op, pre: true, arg: this.parseUnary() }
@@ -597,7 +614,9 @@ class Parser {
 
 // ── Code generator ────────────────────────────────────────────────────────────
 
-const ASYNC_BUILTINS = new Set(['delay','delayMicroseconds'])
+// `step` = Stepper.step(), which blocks until the move is done (sketchSandbox).
+// waitForKey = Keypad.waitForKey(), which blocks until a key is pressed.
+const ASYNC_BUILTINS = new Set(['delay','delayMicroseconds','step','waitForKey'])
 
 const CASTS = {
   'int':'Math.trunc', 'long':'Math.trunc', 'short':'Math.trunc',
@@ -607,7 +626,28 @@ const CASTS = {
 }
 
 class Gen {
-  constructor(userFuncs, skipDefines) { this.uf = userFuncs; this.skip = skipDefines || new Set(); this.ind = 0; this.out = [] }
+  constructor(userFuncs, skipDefines) {
+    this.uf = userFuncs; this.skip = skipDefines || new Set(); this.ind = 0; this.out = []
+    // Variables declared char / float (scope-insensitive): Arduino's Print shows a
+    // char as its character and a float with 2 decimals, which JS numbers lose.
+    this.charVars = new Set(); this.floatVars = new Set()
+  }
+  _noteType(vt, name) {
+    const t = ` ${vt} `
+    if (/\bchar\b/.test(t) && !/\*/.test(t)) this.charVars.add(name)
+    if (/\b(float|double)\b/.test(t)) this.floatVars.add(name)
+  }
+  _baseName(n) { while (n && (n.type === 'Index' || n.type === 'Member')) n = n.obj; return n?.type === 'Ident' ? n.name : null }
+  _isChar(n) { return n?.type === 'Char' || (n && (n.type === 'Ident' || n.type === 'Index') && this.charVars.has(this._baseName(n))) }
+  _isFloat(n) {
+    if (!n) return false
+    if (n.type === 'Num') return /[.eE]/.test(String(n.v)) && !/^0[xX]/.test(String(n.v))
+    if (n.type === 'Ident' || n.type === 'Index') return this.floatVars.has(this._baseName(n))
+    if (n.type === 'Cast') return /float|double/.test(n.ct)
+    if (n.type === 'Binary' && ['+', '-', '*', '/'].includes(n.op)) return this._isFloat(n.l) || this._isFloat(n.r)
+    if (n.type === 'Unary' && n.op === '-') return this._isFloat(n.arg)
+    return false
+  }
   I()   { return '  '.repeat(this.ind) }
   w(s)  { this.out.push(s) }
   get() { return this.out.join('') }
@@ -637,8 +677,16 @@ class Gen {
   gDefine(n) {
     if (this.skip.has(n.name)) return
     const v = n.value
-    if (!v || v.includes('(')) return
-    const jv = /^-?[0-9.]+$/.test(v) ? v : /^"/.test(v) ? v : JSON.stringify(v)
+    if (!v) return
+    let jv
+    if (/^-?[0-9.]+$/.test(v) || /^"/.test(v)) jv = v
+    // 0x41 · 0b101 · 100000UL · 1.5f · 2e3 → the plain JS number
+    else if (/^-?(0x[0-9a-f]+|0b[01]+|[0-9]*\.?[0-9]+(e-?[0-9]+)?)(u|l|ul|lu|ull|ll|f)?$/i.test(v))
+      jv = /^-?0x/i.test(v) ? v.replace(/(u|l)+$/i, '') : v.replace(/(u|l|ul|lu|ull|ll|f)$/i, '')
+    // an expression of names / numbers / operators: `#define PIN A0`, `#define MID (LO + HI) / 2`
+    else if (/^[\w\s+\-*/%().<>&|^~!]+$/.test(v) && /[\w)]$/.test(v) && !/\s\w+\s+\w/.test(` ${v} `.replace(/[^\w\s]/g, ' + ')))
+      jv = `(${v.replace(/\b(0x[0-9a-f]+|[0-9]+)(ul|lu|u|l)\b/gi, '$1')})`
+    else jv = JSON.stringify(v)
     this.w(`${this.I()}const ${n.name} = ${jv};\n`)
   }
 
@@ -652,6 +700,7 @@ class Gen {
   }
 
   gFn(n) {
+    for (const p of n.params) if (p.pn) this._noteType(p.pt ?? '', p.pn)
     const ps = n.params.map(p => p.pn || '_p').join(', ')
     this.w(`${this.I()}async function ${n.name}(${ps}) {\n`)
     this.ind++
@@ -661,6 +710,7 @@ class Gen {
   }
 
   gVar(d) {
+    this._noteType(d.vt ?? '', d.name)
     const kw = (d.isConst && !d.isArr) ? 'const' : 'let'
     if (d.isArr) {
       let iv
@@ -690,7 +740,7 @@ class Gen {
     // PascalCase types are Arduino library classes (Servo, Wire, LiquidCrystal, etc.)
     // — construct with new so `Servo myServo;` → `let myServo = new Servo()`
     const base = vt.trim()
-    if (/^[A-Z]/.test(base) && !['HIGH','LOW','OUTPUT','INPUT'].includes(base))
+    if ((/^[A-Z]/.test(base) && !['HIGH','LOW','OUTPUT','INPUT'].includes(base)) || LOWER_CLASSES.has(base))
       return ` = new ${base}()`
     return ' = 0'
   }
@@ -769,6 +819,17 @@ class Gen {
       }
 
       case 'Call': {
+        // Arduino Print semantics for print()/println() on any object (Serial,
+        // an LCD, a display …): a char shows as its character, a float with 2
+        // decimals (or the given digits), an integer in the given base (HEX/BIN …).
+        if (n.callee.type === 'Member' && (n.callee.prop === 'print' || n.callee.prop === 'println') && n.args.length >= 1 && n.args.length <= 2) {
+          const [a, b] = n.args
+          const av = this.gExpr(a), bv = b ? this.gExpr(b) : null
+          const fmt = this._isChar(a) && !b ? `__chr(${av})`
+            : this._isFloat(a) ? `__flt(${av}${bv != null ? ', ' + bv : ''})`
+            : bv != null ? `__base(${av}, ${bv})` : av
+          return `${this.gExpr(n.callee)}(${fmt})`
+        }
         const args = n.args.map(a => this.gExpr(a)).join(', ')
         // Determine callee name for await injection
         let cname = null
@@ -785,6 +846,22 @@ class Gen {
 }
 
 // ── Public API ─────────────────────────────────────────────────────────────────
+
+/** `#define X 5   // note` → `5`: drop a trailing // or block comment outside string literals. */
+function stripLineComment(v) {
+  let q = null
+  for (let i = 0; i < v.length; i++) {
+    const c = v[i]
+    if (q) { if (c === '\\') i++; else if (c === q) q = null; continue }
+    if (c === '"' || c === "'") { q = c; continue }
+    if (c === '/' && v[i + 1] === '/') return v.slice(0, i)
+    if (c === '/' && v[i + 1] === '*') {
+      const end = v.indexOf('*/', i + 2)
+      return v.slice(0, i) + (end < 0 ? '' : ' ' + stripLineComment(v.slice(end + 2)))
+    }
+  }
+  return v
+}
 
 export function parseAndTranspile(src, skipDefines) {
   try {

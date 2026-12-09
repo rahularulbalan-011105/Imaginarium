@@ -1,7 +1,8 @@
+import { beginBondResize, refitBondResize } from '../managers/bondCarry.js'
 import { useState, useEffect, useCallback } from 'react'
 import * as THREE from 'three'
 import { objectManager } from '../managers/ObjectManager.js'
-import { surfaceMountManager } from '../managers/SurfaceMountManager.js'
+import { keepAboveFloor } from '../managers/floor.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
 import { useHistory } from '../hooks/useHistory.js'
@@ -43,7 +44,9 @@ export default function DimensionEditorPanel({ obj }) {
     if (d) setDims(d)
   }, [obj.id])
 
-  useEffect(() => { refresh() }, [obj.id, obj.scale, refresh])
+  // `obj` (not just obj.scale): a parametric part (gear teeth, wheel diameter,
+  // text…) changes its geometry without touching scale — re-measure on any edit.
+  useEffect(() => { refresh() }, [obj, refresh])
 
   if (!dims) return null
 
@@ -85,22 +88,16 @@ export default function DimensionEditorPanel({ obj }) {
       }
     }
 
+    const bondSnap = beginBondResize(obj.id)   // parts stuck to it stay flush against it
     updateObject(obj.id, { scale: newScale, position: newPosition })
     const mesh = objectManager.getMesh(obj.id)
     if (mesh) {
       mesh.scale.set(newScale.x, newScale.y, newScale.z)
       mesh.position.set(newPosition.x, newPosition.y, newPosition.z)
-      surfaceMountManager.reseatMountsOn(obj.id)   // keep mounted parts flush
-      // A bonded part that shifted (one-sided resize) keeps its new spot.
-      const rigid = useRigidStore.getState()
-      const own = rigid.getBonds().find(b => b.childId === obj.id)
-      if (own) {
-        const rel = objectManager.computeChildRelativeMatrix(own.parentId, newPosition, { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z })
-        if (rel) rigid.updateBond(own.id, { relativeMatrix: rel })
-      }
-      // Carry everything bonded below it, mesh + store together.
-      for (const [cid, r] of objectManager.cascadeBondDescendants(obj.id, useRigidStore.getState().getBonds())) updateObject(cid, r)
+      mesh.updateMatrixWorld(true)
     }
+    refitBondResize(bondSnap)
+    keepAboveFloor(obj.id)
     snapshot()
     setEditing(e => ({ ...e, [axis]: undefined }))
     // Refresh dims after a tick

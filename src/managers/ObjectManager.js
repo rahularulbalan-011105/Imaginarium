@@ -1,15 +1,29 @@
 import * as THREE from 'three'
 import { BufferGeometryLoader } from 'three'
-import { createGeometry, createMaterial, applyBendDeform, createSpurGearGeometry, createBoltGroup, createScrewGroup, createFilletedBoxGeometry, createPartialFilletedBoxGeometry, createTextGeometry } from '../utils/geometryFactory.js'
-import { createArduinoGroup, createSuboGroup, createEsp32Group, createMotorGroup, createMotorBOGroup, createMotorDCGroup, createLEDGroup, createServoGroup, createIRSensorGroup, createUltrasonicGroup, createBuzzerGroup, createGasSensorGroup, createOLEDGroup, createColorSensorGroup, createLDRGroup, createDHT11Group } from '../utils/electronicsFactory.js'
+import { WHEEL_DEFAULTS, CASTER_DEFAULTS, WHEEL_TYRE_COLOR, CASTER_BALL_COLOR } from '../utils/wheels.js'
+import { SHAPE_TYPES, createGeometry, createMaterial, applyBendDeform, createSpurGearGeometry, createWheelParts, createMecanumParts, createCasterParts, createBoltGroup, createScrewGroup, createFilletedBoxGeometry, createPartialFilletedBoxGeometry, createTextGeometry } from '../utils/geometryFactory.js'
+import { fieldWalls } from './testField.js'
+import { createArduinoGroup, createSuboGroup, createEsp32Group, createMotorGroup, createMotorBOGroup, createMotorDCGroup, createLEDGroup, createServoGroup, createIRSensorGroup, createUltrasonicGroup, createBuzzerGroup, createGasSensorGroup, createOLEDGroup, createTft28Group, createColorSensorGroup, createLDRGroup, createDHT11Group, createL298NGroup, createStepperGroup, createUln2003Group, createContinuousServoGroup, createEncoderMotorGroup, createPca9685Group, createGripperGroup, createModuleSensorGroup, isModuleSensorType, createGearMotorGroup, isGearMotorModel } from '../utils/electronicsFactory.js'
 import { cloneModel, loadWeaponModel } from '../utils/modelLoader.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
 import { wireManager } from './WireManager.js'
 import { createOutline } from '../utils/selectionOutline.js'
+import { ELECTRONICS_TYPES } from '../utils/elecTypes.js'
+import { getPart, partsLoaded, onPartsRegistered } from '../parts/registry.js'
+import { LEGACY_ELEC_TYPES } from '../utils/elecTypes.js'
+import { SHAPE_PARAMS, shapeParamKey } from '../utils/shapes3d.js'
+import { buildPartObject, partModelKey } from '../parts/buildPart.js'
 
 // Live geometry registry — holds imported model geometries by object ID.
 // Bypasses the toJSON/parse round-trip which can silently produce empty geometries.
 const _importedGeoms = new Map()
+
+// Catalogue parts that arrive before the catalogue chunk (see createMesh).
+const _pendingParts = new Map()          // id → latest scene object
+const NON_CATALOG = new Set([...LEGACY_ELEC_TYPES, 'gear', 'wheel', 'caster', 'bolt', 'screw', 'text', 'csg', 'model', 'note'])
+function isMaybeCatalogType(type) {
+  return !!type && !NON_CATALOG.has(type) && !SHAPE_TYPES.has(type) && !type.startsWith('weapon_')
+}
 export function storeImportedGeometry(id, geo) { _importedGeoms.set(id, geo) }
 export function clearImportedGeometry(id) { _importedGeoms.delete(id) }
 
@@ -41,6 +55,35 @@ function stampFilletKey(geo, obj, radius, segs) {
   geo.userData._filletSegs = segs
 }
 
+// A material's own look, captured before the editor first changes it, so that
+// highlighting / un-holing a part gives back exactly what an imported model had.
+// (A WeakMap, not userData: userData is copied when a material is cloned.)
+const _baseLook = new WeakMap()
+function baseLook(m) {
+  let b = _baseLook.get(m)
+  if (!b) {
+    b = { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, color: m.color?.clone(), emissive: m.emissive?.clone() }
+    _baseLook.set(m, b)
+  }
+  return b
+}
+
+// Past this, edge outlines on every mesh pile up (drawn through the model) into
+// a solid cyan blob that hides it — one box around the part is used instead.
+const OUTLINE_MAX_MESHES = 24
+const OUTLINE_MAX_SEGMENTS = 2000
+
+// Box around `meshes` in `root`'s own frame (so it turns and scales with it).
+function meshesBox(root, meshes) {
+  root.updateMatrixWorld(true)
+  const toRoot = root.matrixWorld.clone().invert(), m = new THREE.Matrix4(), box = new THREE.Box3()
+  for (const mesh of meshes) {
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+    box.union(mesh.geometry.boundingBox.clone().applyMatrix4(m.multiplyMatrices(toRoot, mesh.matrixWorld)))
+  }
+  return box
+}
+
 // Render a shape as a translucent "hole" (Tinkercad-style) or as a normal solid.
 // Holes are see-through and don't write depth so overlapping solids stay visible.
 function applyHoleStyle(object3d, obj) {
@@ -48,21 +91,82 @@ function applyHoleStyle(object3d, obj) {
   const wantTransp = obj.material === 'transparent'
   object3d.traverse(child => {
     if (!child.isMesh || !child.material) return
-    const m = child.material
-    const transparent = wantHole || wantTransp
-    // Only flag a material rebuild when its render state really changes — this runs
-    // on every transform update (each frame of a gizmo drag).
-    if (m.transparent !== transparent || m.depthWrite !== !wantHole) m.needsUpdate = true
-    m.transparent = transparent
-    m.opacity     = wantHole ? 0.28 : (wantTransp ? 0.45 : 1)
-    m.depthWrite  = !wantHole
+    for (const m of [].concat(child.material)) {
+      const base = baseLook(m)
+      const transparent = wantHole || wantTransp || base.transparent
+      const depthWrite = wantHole ? false : base.depthWrite
+      // Only flag a material rebuild when its render state really changes — this runs
+      // on every transform update (each frame of a gizmo drag).
+      if (m.transparent !== transparent || m.depthWrite !== depthWrite) m.needsUpdate = true
+      m.transparent = transparent
+      m.opacity     = wantHole ? 0.28 : (wantTransp ? 0.45 : base.opacity)
+      m.depthWrite  = depthWrite
+    }
   })
 }
 
-const ELECTRONICS  = new Set(['arduino', 'subo', 'esp32', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'ir_sensor', 'ultrasonic', 'buzzer', 'oled', 'gas_sensor', 'color_sensor', 'ldr_sensor', 'dht11'])
-const MOTOR_TYPES  = new Set(['motor', 'motor_bo', 'motor_dc'])
-// Types that expose a rotorGroup for prop attachment (motors + servos)
-const SHAFT_TYPES  = new Set(['motor', 'motor_bo', 'motor_dc', 'servo'])
+// Wheel / caster geometry from the object's size fields, stamped with a key so
+// updateMesh rebuilds only when a size actually changes.
+const roundPartKey = (obj) => obj.type === 'wheel'
+  ? `w:${obj.wheelDiameter ?? WHEEL_DEFAULTS.wheelDiameter}:${obj.wheelWidth ?? WHEEL_DEFAULTS.wheelWidth}:${obj.wheelStyle === 'mecanum' ? `m${obj.rollerHand ?? 'A'}` : ''}`
+  : `c:${obj.casterHeight ?? CASTER_DEFAULTS.casterHeight}:${obj.casterBall ?? CASTER_DEFAULTS.casterBall}`
+// mesh → simpler geometry to draw its selection outline from (wheel tyre: the
+// smooth ring, not every tread-block edge). A WeakMap, not userData: three.js
+// JSON-copies userData on clone(), which would serialise the whole geometry.
+const _outlineGeo = new WeakMap()
+
+// Wheel and caster are each a Group of two meshes, so their parts can differ in
+// colour/material. `roundParts` gives the geometries keyed by part name; each
+// mesh carries `userData.roundPart` so a resize swaps in the matching geometry.
+//   wheel : rim  → obj.color / obj.material (the normal pickers)
+//           tyre → obj.tyreColor, always matte rubber
+//   caster: body → obj.color / obj.material
+//           ball → always polished steel
+// userData.colorKey / defaultColor / fixedMaterial tell updateMesh's colour pass
+// to treat a part differently from obj.color / obj.material.
+const roundParts = (obj) => obj.type === 'wheel'
+  ? (obj.wheelStyle === 'mecanum'      // mecanum: rollers instead of a tyre (utils/mecanum.js)
+    ? createMecanumParts({ diameter: obj.wheelDiameter ?? WHEEL_DEFAULTS.wheelDiameter, width: obj.wheelWidth ?? WHEEL_DEFAULTS.wheelWidth, hand: obj.rollerHand ?? 'A' })
+    : createWheelParts({ diameter: obj.wheelDiameter ?? WHEEL_DEFAULTS.wheelDiameter, width: obj.wheelWidth ?? WHEEL_DEFAULTS.wheelWidth }))
+  : createCasterParts({ height: obj.casterHeight ?? CASTER_DEFAULTS.casterHeight, ball: obj.casterBall ?? CASTER_DEFAULTS.casterBall })
+const ROUND_PART_SPECS = {
+  wheel: [
+    { part: 'tyre', colorKey: 'tyreColor', defaultColor: WHEEL_TYRE_COLOR, fixedMaterial: 'standard', outline: 'tyreOutline' },
+    { part: 'rim' },
+    // mecanum only: the grey hub bushing (a plain wheel's hub is part of its rim)
+    { part: 'hub', colorKey: 'hubColor', defaultColor: '#b8bcc3', fixedMaterial: 'standard' },
+  ],
+  caster: [
+    { part: 'body' },
+    { part: 'ball', colorKey: 'ballColor', defaultColor: CASTER_BALL_COLOR, fixedMaterial: 'steel' },
+  ],
+}
+export function buildRoundGroup(obj) {
+  const g = new THREE.Group()
+  fillRoundGroup(g, obj, roundParts(obj))
+  g.userData._roundKey = roundPartKey(obj)
+  g.userData.shapeVersion = 0
+  return g
+}
+// One mesh per part this shape has (a plain wheel has no separate hub).
+function fillRoundGroup(g, obj, geos) {
+  for (const spec of ROUND_PART_SPECS[obj.type]) {
+    if (!geos[spec.part]) continue
+    const color = spec.colorKey ? (obj[spec.colorKey] ?? spec.defaultColor) : obj.color
+    const m = new THREE.Mesh(geos[spec.part], createMaterial(color, spec.fixedMaterial ?? obj.material))
+    m.userData.roundPart = spec.part
+    if (spec.colorKey) Object.assign(m.userData, { colorKey: spec.colorKey, defaultColor: spec.defaultColor })
+    if (spec.fixedMaterial) m.userData.fixedMaterial = spec.fixedMaterial
+    if (spec.outline) _outlineGeo.set(m, geos[spec.outline])
+    m.castShadow = true; m.receiveShadow = true
+    g.add(m)
+  }
+}
+
+const ELECTRONICS  = ELECTRONICS_TYPES   // legacy + catalogue parts (utils/elecTypes.js)
+const MOTOR_TYPES  = new Set(['motor', 'motor_bo', 'motor_dc', 'motor_enc'])
+// Types that expose a rotorGroup for prop attachment (motors + servos + steppers)
+const SHAFT_TYPES  = new Set(['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo', 'servo_cr', 'stepper'])
 
 class ObjectManager {
   constructor() {
@@ -109,7 +213,19 @@ class ObjectManager {
   createMesh(obj) {
     let object3d
 
-    if (obj.type === 'arduino') {
+    const catalogPart = getPart(obj.type)
+    if (catalogPart) {
+      // Catalogue part (src/parts): its own real-size model + pin table.
+      object3d = buildPartObject(catalogPart, obj)
+    } else if (!partsLoaded() && isMaybeCatalogType(obj.type)) {
+      // A saved catalogue part loading before the catalogue chunk: hold a
+      // placeholder, rebuilt as soon as its definition registers.
+      object3d = new THREE.Group()
+      _pendingParts.set(obj.id, obj)
+    } else if (isGearMotorModel(obj)) {
+      // N20 / metal gear motors: a motor_bo / motor_enc variant with its own model.
+      object3d = createGearMotorGroup(obj.variant)
+    } else if (obj.type === 'arduino') {
       object3d = createArduinoGroup()
     } else if (obj.type === 'subo') {
       object3d = createSuboGroup()
@@ -135,18 +251,52 @@ class ObjectManager {
       object3d = createGasSensorGroup()
     } else if (obj.type === 'oled') {
       object3d = createOLEDGroup()
+    } else if (obj.type === 'tft28') {
+      object3d = createTft28Group()   // Waveshare 2.8" capacitive touch LCD (utils/tft28.js)
     } else if (obj.type === 'color_sensor') {
       object3d = createColorSensorGroup()
     } else if (obj.type === 'ldr_sensor') {
       object3d = createLDRGroup()
     } else if (obj.type === 'dht11') {
       object3d = createDHT11Group()
+    } else if (obj.type === 'l298n') {
+      object3d = createL298NGroup()   // motor driver (utils/l298n.js has the logic)
+    } else if (obj.type === 'motor_enc') {
+      object3d = createEncoderMotorGroup()  // BO motor + Hall encoder (utils/encoderMotor.js)
+    } else if (obj.type === 'servo_cr') {
+      object3d = createContinuousServoGroup()  // servo body, spins like a motor (utils/continuousServo.js)
+    } else if (obj.type === 'stepper') {
+      object3d = createStepperGroup()  // 28BYJ-48 (utils/stepper.js has the logic)
+    } else if (obj.type === 'gripper') {
+      object3d = createGripperGroup()  // servo claw (utils/gripper.js, managers/GripperSystem.js)
+    } else if (obj.type === 'pca9685') {
+      object3d = createPca9685Group()  // 16-channel servo driver (utils/pca9685.js)
+    } else if (obj.type === 'uln2003') {
+      object3d = createUln2003Group()  // its driver board
+    } else if (isModuleSensorType(obj.type)) {
+      object3d = createModuleSensorGroup(obj.type)  // PIR / flame / soil / rain / sound / touch / BMP280 / MPU6050 / Hall
+    } else if (obj.type === 'note') {
+      // Note (Tinkercad Notes): a map-pin marker; its text is an HTML overlay (NotesOverlay).
+      object3d = new THREE.Group()
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 }))
+      head.position.y = 0.75
+      const stem = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.6, 12), new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.6 }))
+      stem.rotation.x = Math.PI
+      stem.position.y = 0.3
+      object3d.add(head, stem)
+      object3d.userData.isNote = true
     } else if (obj.type === 'gear') {
       const geo = createSpurGearGeometry({
         teeth: obj.teeth ?? 12, module: obj.module ?? 0.25, faceWidth: obj.faceWidth ?? 0.5,
       })
       const mat = createMaterial(obj.color, obj.material)
       object3d = new THREE.Mesh(geo, mat)
+    } else if (obj.type === 'wheel') {
+      // Tyre + rim group (utils/wheels.js has the defaults + drive rule).
+      object3d = buildRoundGroup(obj)
+    } else if (obj.type === 'caster') {
+      // Housing + steel ball group.
+      object3d = buildRoundGroup(obj)
     } else if (obj.type && obj.type.startsWith('weapon_')) {
       object3d = this._makeWeaponMesh(obj)
     } else if (obj.type === 'bolt') {
@@ -160,6 +310,7 @@ class ObjectManager {
     } else if (obj.type === 'csg' && obj.geometryJSON) {
       const geo = new BufferGeometryLoader().parse(obj.geometryJSON)
       const mat = createMaterial(obj.color, obj.material)
+      if (obj.doubleSided) mat.side = THREE.DoubleSide   // a cut imported model
       object3d = new THREE.Mesh(geo, mat)
     } else if (obj.type === 'model') {
       // Built-in library models (and reloads) resolve from the preloaded cache by
@@ -188,8 +339,9 @@ class ObjectManager {
       const isFillable = obj.type === 'box' || obj.type === 'rectprism'
       const geo = (fillet > 0 && isFillable)
         ? buildFilletedBox(obj, fillet, filletSegs)
-        : createGeometry(obj.type)
+        : createGeometry(obj.type, obj)
       if (fillet > 0 && isFillable) stampFilletKey(geo, obj, fillet, filletSegs)
+      geo.userData.shapeKey = shapeParamKey(obj.type, obj)
       const mat = createMaterial(obj.color, obj.material)
       object3d = new THREE.Mesh(geo, mat)
       if (obj.deform?.bend) applyBendDeform(geo, obj.deform.bend, obj.deform.bendAxis ?? 'y')
@@ -197,6 +349,8 @@ class ObjectManager {
 
     object3d.userData.id = obj.id
     object3d.userData.type = obj.type
+    // An imported model keeps its own colours until the user picks a new one.
+    if (obj.type === 'model' && !object3d.isMesh) object3d.userData.ownColors = { initial: obj.color, applied: obj.color }
     // Mark every descendant so raycasting can walk up to the root
     object3d.traverse(child => { child.userData.rootId = obj.id })
 
@@ -208,7 +362,7 @@ class ObjectManager {
     // Stamp the material type so updateMesh only rebuilds the material when the
     // type actually changes (not on every colour tweak).
     if (!ELECTRONICS.has(obj.type) && obj.material) {
-      object3d.traverse(c => { if (c.isMesh && c.material) c.material.userData.matType = obj.material })
+      object3d.traverse(c => { if (c.isMesh && c.material) c.material.userData.matType = c.userData.fixedMaterial ?? obj.material })
     }
 
     if (!ELECTRONICS.has(obj.type)) applyHoleStyle(object3d, obj)
@@ -282,6 +436,7 @@ class ObjectManager {
   updateMesh(id, obj) {
     const o = this.objects.get(id)
     if (!o) return
+    if (_pendingParts.has(id)) { _pendingParts.set(id, obj); return }   // placeholder: keep the latest data
 
     const attached = this.attachedObjects.has(id)
     // Remember the geometry so the selection outline is rebuilt only when the shape
@@ -301,12 +456,27 @@ class ObjectManager {
     // wheels and CSG/boolean results (these were previously skipped, which is why
     // recolouring them did nothing).
     if (!ELECTRONICS.has(obj.type)) {
+      // Selecting / moving must not repaint a multi-colour model: only a colour
+      // change does, and returning to the first colour restores its own colours.
+      const own = o.userData.ownColors
+      const repaint = !own || own.applied !== obj.color
+      if (own) own.applied = obj.color
       o.traverse(child => {
         if (!child.isMesh || !child.material?.color) return
-        child.material.color.set(obj.color)
-        if (obj.material && child.material.userData.matType !== obj.material) {
-          const newMat = createMaterial(obj.color, obj.material)
-          newMat.userData.matType = obj.material
+        // A sub-part may take its colour from another field (wheel tyre →
+        // obj.tyreColor) and keep a fixed material (rubber stays matte).
+        const ud = child.userData
+        const color = ud.colorKey ? (obj[ud.colorKey] ?? ud.defaultColor) : obj.color
+        const matType = ud.fixedMaterial ?? obj.material
+        if (repaint) {
+          const base = baseLook(child.material)
+          if (own && color === own.initial) child.material.color.copy(base.color)
+          else child.material.color.set(color)
+        }
+        if (matType && child.material.userData.matType !== matType) {
+          const newMat = createMaterial(color, matType)
+          newMat.userData.matType = matType
+          newMat.side = child.material.side
           child.material.dispose()
           child.material = newMat
         }
@@ -315,8 +485,32 @@ class ObjectManager {
       applyHoleStyle(o, obj)
     }
 
+    // Catalogue part whose model depends on a property (resistor bands, LED
+    // colour, NeoPixel count …): rebuild the model in place, keep the root
+    // (its transform, attachments and id) and re-register its pins.
+    const part = getPart(obj.type)
+    if (part && o.userData.partKey !== partModelKey(part, obj)) {
+      const fresh = buildPartObject(part, obj)
+      for (const c of [...o.children]) { o.remove(c); c.traverse(n => { n.geometry?.dispose?.() }) }
+      for (const c of [...fresh.children]) o.add(c)
+      o.userData.partKey = fresh.userData.partKey
+      o.userData.dynamicPins = fresh.userData.dynamicPins
+      o.userData.partHandles = fresh.userData.partHandles
+      o.traverse(child => { child.userData.rootId = obj.id })
+      if (wireManager.scene) { wireManager.unregisterComponent(obj.id); wireManager.registerComponent(o, obj.id, obj.type) }
+    }
+
     // Geometry rebuilds (gear params / fillet / bend) — shapes only, not CSG.
     if (!ELECTRONICS.has(obj.type) && obj.type !== 'csg') {
+      // Parametric Tinkercad shapes (polygon sides, tube wall, star points, scribble outline).
+      if (SHAPE_PARAMS[obj.type] && o.geometry && o.geometry.userData.shapeKey !== shapeParamKey(obj.type, obj)) {
+        o.geometry.dispose()
+        o.geometry = createGeometry(obj.type, obj)
+        o.geometry.userData.shapeKey = shapeParamKey(obj.type, obj)
+        if (obj.deform?.bend) applyBendDeform(o.geometry, obj.deform.bend, obj.deform.bendAxis ?? 'y')
+        o.userData.shapeVersion = (o.userData.shapeVersion ?? 0) + 1   // DimensionOverlay watches this
+        this.refreshOutline(id)
+      }
       // Gear: rebuild geometry when parameters change
       if (obj.type === 'gear' && o.geometry) {
         const t = obj.teeth ?? 12, m = obj.module ?? 0.25, fw = obj.faceWidth ?? 0.5, b = obj.bore ?? 0
@@ -327,6 +521,29 @@ class ObjectManager {
           Object.assign(o.geometry.userData, { _gt: t, _gm: m, _gfw: fw, _gb: b })
         }
       }
+      // Wheel / caster: rebuild when a size parameter changes (not on recolour).
+      if ((obj.type === 'wheel' || obj.type === 'caster') && o.isGroup && o.userData._roundKey !== roundPartKey(obj)) {
+        const parts = roundParts(obj)
+        const specs = ROUND_PART_SPECS[obj.type]
+        // a different set of parts (plain ↔ mecanum): rebuild the meshes, not just their shapes
+        const have = o.children.map((c) => c.userData.roundPart).filter(Boolean).sort().join()
+        const want = specs.map((sp) => sp.part).filter((k) => parts[k]).sort().join()
+        if (have !== want) {
+          for (const c of [...o.children]) if (c.userData.roundPart) { o.remove(c); c.geometry.dispose() }
+          fillRoundGroup(o, obj, parts)
+        }
+        else for (const c of o.children) {
+          const g = parts[c.userData.roundPart]
+          if (!g) continue
+          c.geometry.dispose()
+          c.geometry = g
+          const outlineKey = specs.find((s) => s.part === c.userData.roundPart)?.outline
+          if (outlineKey) { _outlineGeo.get(c)?.dispose(); _outlineGeo.set(c, parts[outlineKey]) }
+        }
+        o.userData._roundKey = roundPartKey(obj)
+        o.userData.shapeVersion = (o.userData.shapeVersion ?? 0) + 1   // DimensionOverlay watches this
+        this.refreshOutline(id)   // a Group has no single .geometry for the check below
+      }
       // Box/rectprism: rebuild geometry when fillet radius / type / edge selection changes
       if ((obj.type === 'box' || obj.type === 'rectprism') && o.geometry) {
         const newFillet = obj.fillet ?? 0
@@ -336,7 +553,7 @@ class ObjectManager {
           o.geometry.dispose()
           o.geometry = (newFillet > 0)
             ? buildFilletedBox(obj, newFillet, obj.filletSegments ?? 3)
-            : createGeometry(obj.type)
+            : createGeometry(obj.type, obj)
           stampFilletKey(o.geometry, obj, newFillet, obj.filletSegments ?? 3)
           // Re-apply bend on the new geometry if one was set
           if (obj.deform?.bend) applyBendDeform(o.geometry, obj.deform.bend, obj.deform.bendAxis ?? 'y')
@@ -354,6 +571,9 @@ class ObjectManager {
         if (ud._txt !== str || ud._tsz !== sz || ud._th !== th) {
           o.geometry.dispose()
           o.geometry = createTextGeometry(str, sz, th)
+          // The bend above ran on the old letters: bend the new ones too.
+          if (obj.deform?.bend) applyBendDeform(o.geometry, obj.deform.bend, obj.deform.bendAxis ?? 'y')
+          o.userData.shapeVersion = (o.userData.shapeVersion ?? 0) + 1   // DimensionOverlay watches this
         }
       }
     }
@@ -641,11 +861,17 @@ class ObjectManager {
     mesh.updateMatrixWorld(true)
     const worldPos = new THREE.Vector3(); mesh.getWorldPosition(worldPos)
     const worldQuat = new THREE.Quaternion(); mesh.getWorldQuaternion(worldQuat)
+    const worldScale = new THREE.Vector3(); mesh.getWorldScale(worldScale)
     const rotorQuat = new THREE.Quaternion(); rotorGroup.getWorldQuaternion(rotorQuat)
+    const rotorScale = new THREE.Vector3(); rotorGroup.getWorldScale(rotorScale)
     if (mesh.parent) mesh.parent.remove(mesh)
     rotorGroup.add(mesh)
     mesh.position.copy(rotorGroup.worldToLocal(worldPos.clone()))
     mesh.quaternion.copy(rotorQuat.invert().multiply(worldQuat))
+    // Keep the WORLD size too: a scaled servo (an SG90 is drawn at 0.6) would
+    // otherwise shrink whatever is attached to its horn by the same factor.
+    mesh.scale.set(worldScale.x / (rotorScale.x || 1), worldScale.y / (rotorScale.y || 1), worldScale.z / (rotorScale.z || 1))
+    mesh.updateMatrixWorld(true)
     this.attachedObjects.set(objectId, motorId)
     return true
   }
@@ -671,6 +897,35 @@ class ObjectManager {
   // are ignored, like a real IR / ultrasonic beam. Aim the sensor with the blue (Z)
   // gizmo arrow. Only physical SHAPES count (electronics / arena / the sensor's own
   // bonded assembly are excluded). Returns null if nothing is in the beam.
+  // Like senseDistance, but along any local axis with any cone half-angle — the
+  // PIR's dome looks up (+Y) over a ~110° field.
+  senseAlong(sensorId, localAxis = [0, 1, 0], halfAngleDeg = 55, maxUnits = 140) {
+    const mesh = this.objects.get(sensorId)
+    if (!mesh || !this.scene) return null
+    mesh.updateMatrixWorld(true)
+    const origin = mesh.getWorldPosition(new THREE.Vector3())
+    const quat   = mesh.getWorldQuaternion(new THREE.Quaternion())
+    const fwd    = new THREE.Vector3(...localAxis).applyQuaternion(quat).normalize()
+    const coneCos = Math.cos(THREE.MathUtils.degToRad(halfAngleDeg))
+    const exclude = new Set(assemblyMembers(sensorId))
+    const box = new THREE.Box3(), center = new THREE.Vector3(), dir = new THREE.Vector3()
+    let best = Infinity
+    for (const [id, m] of this.objects) {
+      if (exclude.has(id) || m.userData?.isArena || m.userData?.isBattleProxy) continue
+      if (ELECTRONICS.has(m.userData?.type)) continue
+      box.setFromObject(m)
+      if (box.isEmpty()) continue
+      const d = box.distanceToPoint(origin)
+      if (d >= best) continue
+      if (d > 0.001) {
+        dir.copy(box.getCenter(center)).sub(origin).normalize()
+        if (dir.dot(fwd) < coneCos) continue
+      }
+      best = d
+    }
+    return (best === Infinity || best > maxUnits) ? null : best
+  }
+
   senseDistance(sensorId, maxUnits = 200) {
     const mesh = this.objects.get(sensorId)
     if (!mesh || !this.scene) return null
@@ -693,10 +948,19 @@ class ObjectManager {
       const d = box.distanceToPoint(origin)   // 0 if origin is inside the box
       if (d >= best) continue
       if (d > 0.001) {
-        // Reject objects outside the forward cone (direction to the object's centre).
-        dir.copy(box.getCenter(center)).sub(origin).normalize()
+        // Reject objects outside the forward cone. Aim at the object's NEAREST
+        // point (where a real echo returns from), not its centre — a wide wall
+        // whose centre is off to one side must still echo straight ahead.
+        dir.copy(box.clampPoint(origin, center)).sub(origin).normalize()
         if (dir.dot(fwd) < CONE_COS) continue
       }
+      best = d
+    }
+    for (const wall of fieldWalls()) {   // test-field walls stand up too
+      box.setFromObject(wall)
+      const d = box.distanceToPoint(origin)
+      if (d >= best) continue
+      if (d > 0.001 && dir.copy(box.clampPoint(origin, center)).sub(origin).normalize().dot(fwd) < CONE_COS) continue
       best = d
     }
     return (best === Infinity || best > maxUnits) ? null : best
@@ -862,6 +1126,18 @@ class ObjectManager {
     return parentMesh.matrixWorld.clone().invert().multiply(childMat).toArray()
   }
 
+  // Bond matrix that keeps `childId` exactly where it is now, fixed to
+  // `parentId` (servo mounts). Uses the live meshes, so it is right even when
+  // the parent rides a servo horn. Returns a flat Matrix4 array or null.
+  computeMountMatrix(parentId, childId) {
+    const parentMesh = this.objects.get(parentId)
+    const childMesh  = this.objects.get(childId)
+    if (!parentMesh || !childMesh) return null
+    parentMesh.updateWorldMatrix(true, false)
+    childMesh.updateWorldMatrix(true, false)
+    return parentMesh.matrixWorld.clone().invert().multiply(childMesh.matrixWorld).toArray()
+  }
+
   // ── Motor animation ───────────────────────────────────────────────────────
 
   // Called every frame. speed is signed: −255…+255.
@@ -869,6 +1145,9 @@ class ObjectManager {
   animateMotor(id, speed) {
     const o = this.objects.get(id)
     if (!o) return
+    // Real physics turns the wheel itself (its rotor is a physics joint) — adding
+    // a visual spin on top would double it.
+    if (this._servoRouter) return
     const clamped = Math.max(-255, Math.min(255, speed))
     const radsPerFrame = (clamped / 255) * (Math.PI * 2 * 4) / 60
     const axis = o.userData.rotorAxis ?? 'y'
@@ -890,6 +1169,37 @@ class ObjectManager {
     const axis = o.userData.rotorAxis ?? 'y'
     if (o.userData.rotorMesh)  o.userData.rotorMesh.rotation[axis]  = rad
     if (o.userData.rotorGroup) o.userData.rotorGroup.rotation[axis] = rad
+  }
+
+  // 28BYJ-48: put the output shaft at an absolute angle (rad, + = clockwise seen
+  // from the shaft end). Parts attached to it turn with it.
+  setStepperAngle(id, rad) {
+    const g = this.objects.get(id)?.userData.rotorGroup
+    if (g) g.rotation.y = -rad
+  }
+
+  // ULN2003 indicator LEDs A–D: bits '1010' = A and C lit.
+  setUlnLeds(id, bits) {
+    const leds = this.objects.get(id)?.userData.ulnLeds
+    if (!leds) return
+    leds.forEach((m, i) => {
+      if (!m?.material) return
+      const on = bits[i] === '1'
+      m.material.emissive.setHex(on ? 0xff2a1a : 0x000000)
+      m.material.emissiveIntensity = on ? 2.4 : 0
+    })
+  }
+
+  // Module sensors' on-board LEDs (electronicsFactory msLed): pwr = powered,
+  // sig = the comparator / output LED. Either may be absent on a module.
+  setModuleSensorLeds(id, { pwr = false, sig = false } = {}) {
+    const leds = this.objects.get(id)?.userData.moduleLeds
+    if (!leds) return
+    for (const [m, on] of [[leds.pwr, pwr], [leds.sig, sig]]) {
+      if (!m?.material) continue
+      m.material.emissive.setHex(on ? (m.userData.ledColor ?? 0xff2a1a) : 0x000000)
+      m.material.emissiveIntensity = on ? 2.2 : 0
+    }
   }
 
   /** Route Servo.write() to a physics engine: fn(id, deg) → true if it took it. */
@@ -1050,23 +1360,30 @@ class ObjectManager {
 
   // ── Selection highlights ──────────────────────────────────────────────────
 
-  setSelectionHighlights(primaryId, secondaryId) {
+  setSelectionHighlights(primaryId, secondaryId, extraIds = []) {
+    const extras = new Set(extraIds)
     this.objects.forEach((o, id) => {
-      const emissive = id === primaryId
+      const tint = id === primaryId || extras.has(id)
         ? new THREE.Color(0x1a2a66)
         : id === secondaryId
           ? new THREE.Color(0x662a00)
-          : new THREE.Color(0x000000)
+          : null
 
       o.traverse(child => {
-        if (child.isMesh && child.material?.emissive !== undefined) {
-          child.material.emissive.copy(emissive)
+        if (!child.isMesh) return
+        for (const m of [].concat(child.material ?? [])) {
+          if (!m.emissive) continue
+          const base = baseLook(m)   // glowing parts of a model get their glow back
+          m.emissive.copy(tint ?? base.emissive)
         }
       })
 
       // Tinkercad-style edge outline: cyan on the primary selection, amber on the
       // secondary. Drawn over the shape's actual edges so it hugs the geometry.
-      const outline = id === primaryId ? 0x22d3ee : id === secondaryId ? 0xff8c1a : null
+      // With 3+ parts selected every one is a plain selection (cyan); the amber
+      // "2nd" only matters for two-part actions (Combine, Align with a reference).
+      const outline = id === primaryId || extras.has(id) ? 0x22d3ee
+        : id === secondaryId ? (extras.size ? 0x22d3ee : 0xff8c1a) : null
       this._setOutline(o, outline)
     })
   }
@@ -1085,24 +1402,45 @@ class ObjectManager {
       // selecting the motor outlines the motor, not everything mounted on it.
       if (node !== obj && node.userData.id && this.objects.get(node.userData.id) === node) return
       if (node.isMesh && node.geometry?.isBufferGeometry &&
-          !node.userData.isPin && !node.userData.isPinLabel && !node.userData.isSelectionOutline) {
+          !node.userData.isPin && !node.userData.isPinLabel && !node.userData.isSelectionOutline &&
+          !node.userData.noOutline) {   // small detail parts of a dense model (L298N SMDs, legs…)
         meshes.push(node)
       }
       for (const c of node.children) walk(c)
     }
     walk(obj)
-    const outlines = []
-    for (const m of meshes) {
-      const ls = createOutline(m.geometry, color, 20)   // 20° crease threshold, 3 px wide
-      if (!ls) continue             // too dense to outline legibly
+    let outlines = []
+    const add = (ls, source) => {
       ls.userData.isSelectionOutline = true
       ls.renderOrder = 999          // draw over the surface
       ls.raycast = () => {}         // never intercept clicks
       ls.matrixAutoUpdate = false   // placed on its source mesh by _syncOutlines
       ls.frustumCulled = false
-      ls.userData.source = m
+      ls.userData.source = source
       this._outlineLayer.add(ls)
       outlines.push(ls)
+    }
+    let crowded = meshes.length > OUTLINE_MAX_MESHES, segments = 0
+    for (const m of crowded ? [] : meshes) {
+      // A mesh may offer a simpler outline shape (wheel tyre: the smooth ring,
+      // without hundreds of tread-block edges that would turn into a wireframe).
+      const ls = createOutline(_outlineGeo.get(m) ?? m.geometry, color, 20)   // 20° crease threshold, 3 px wide
+      if (!ls) continue             // too dense to outline legibly
+      add(ls, m)
+      segments += ls.geometry.attributes.instanceStart.count
+      if (meshes.length > 1 && segments > OUTLINE_MAX_SEGMENTS) { crowded = true; break }
+    }
+    // Crowded, or nothing legible at all: one box so the selection still shows.
+    if (crowded || (!outlines.length && meshes.length)) {
+      for (const ls of outlines) { ls.removeFromParent(); ls.geometry.dispose(); ls.material.dispose() }
+      outlines = []
+      const box = meshesBox(obj, meshes)
+      if (!box.isEmpty()) {
+        const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3())
+        const geo = new THREE.BoxGeometry(size.x, size.y, size.z).translate(mid.x, mid.y, mid.z)
+        add(createOutline(geo, color), obj)
+        geo.dispose()
+      }
     }
     obj.userData._outlines = outlines
   }
@@ -1200,7 +1538,8 @@ class ObjectManager {
     // removeFromParent works whether parent is the scene or a rotorGroup
     o.removeFromParent()
     o.traverse(disposeNode)
-    _importedGeoms.delete(id)
+    // The imported source stays registered: undoing a delete rebuilds this id and
+    // must get the real model back, not a stand-in.
     this.objects.delete(id)
   }
 
@@ -1534,3 +1873,14 @@ function sameMat(a, b) {
 }
 
 export const objectManager = new ObjectManager()
+
+// Rebuild placeholders once their catalogue definition registers.
+onPartsRegistered((part) => {
+  for (const [id, obj] of _pendingParts) {
+    if (obj.type !== part.type) continue
+    _pendingParts.delete(id)
+    if (!objectManager.objects.has(id)) continue
+    objectManager.removeMesh(id)
+    objectManager.createMesh(obj)
+  }
+})

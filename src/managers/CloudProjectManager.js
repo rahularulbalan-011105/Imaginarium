@@ -15,6 +15,7 @@ import { buildProjectSnapshot } from '../utils/helpers.js'
 import { setLoginEmail } from '../utils/utmTracking.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
+import { storageManager } from './StorageManager.js'
 
 const DASHBOARD_URL =
   import.meta.env.VITE_DASHBOARD_URL || 'https://constructa-page.atumx.in/dashboard'
@@ -46,6 +47,22 @@ const S = {
   timer: null,
   unsub: [],
   started: false,
+  ready: false,   // true once the loaded project is in the stores + baseline taken
+}
+
+// Read once at load: the session fragment is wiped from the URL soon after.
+const OPENED_SIGNED_IN = (() => {
+  if (typeof window === 'undefined') return false
+  const p = new URLSearchParams(window.location.search)
+  return p.has('project') || /[#&]cs=/.test(window.location.hash || '')
+})()
+
+/**
+ * Did a logged-in user open the editor? (a dashboard project or a session handoff)
+ * For what the UI shows only, never for access.
+ */
+export function openedSignedIn() {
+  return OPENED_SIGNED_IN
 }
 
 /** Is the editor currently in dashboard/cloud mode? (project or share in the URL) */
@@ -134,16 +151,34 @@ async function consumeSessionHandoff(supabase) {
 
 // ── Loading ─────────────────────────────────────────────────────────────────
 
-function applyContent(content) {
-  const snap = content && typeof content === 'object' ? content : null
-  // Remember what we loaded so the first auto-save doesn't rewrite an identical body.
-  S.lastSerialized = safeSerialize(snap ?? { version: '1.1', objects: [] })
+// Load the stored snapshot into the editor and resolve once the stores hold it.
+// The save baseline is then taken from the EDITOR'S OWN re-serialisation, not the
+// raw row: loading normalises a project (default physics/robots/settings keys,
+// name, attached-part positions…), so comparing against the raw row made merely
+// opening a robot look like an edit — and bumped "Edited N ago" on the dashboard.
+function applyContent(content, rowId) {
+  const raw = content && typeof content === 'object' ? content : null
   // A valid snapshot has an `objects` array; dispatch even when empty (fresh canvas).
-  window.dispatchEvent(
-    new CustomEvent('constructa:load-project', {
-      detail: snap && Array.isArray(snap.objects) ? snap : { version: '1.1', objects: [] },
-    }),
-  )
+  const snap = raw && Array.isArray(raw.objects) ? raw : { version: '1.1', objects: [] }
+  // Dashboard-created robots have no projectId; without one the editor mints a fresh
+  // random uuid on EVERY open, which the server rightly sees as a content change.
+  // The cloud row id is stable, so use it.
+  const detail = !snap.projectId && rowId ? { ...snap, projectId: rowId } : snap
+  return new Promise((resolve) => {
+    const done = () => {
+      window.removeEventListener('constructa:project-applied', done)
+      // Let the viewport build the meshes (attached parts report world positions
+      // from them) before fingerprinting. setTimeout, not rAF: rAF never fires in
+      // a background tab.
+      setTimeout(() => {
+        S.lastSerialized = fingerprint(currentSnapshot())
+        S.ready = true
+        resolve()
+      }, 50)
+    }
+    window.addEventListener('constructa:project-applied', done)
+    window.dispatchEvent(new CustomEvent('constructa:load-project', { detail }))
+  })
 }
 
 async function loadProject(supabase, id) {
@@ -156,7 +191,9 @@ async function loadProject(supabase, id) {
       return
     }
     S.title = data.title || 'Untitled robot'
-    applyContent(data.content)
+    // Wait for the load to land BEFORE subscribing to the stores — otherwise the
+    // load itself (async, after the GLBs) looks like a structural edit and saves.
+    await applyContent(data.content, id)
     if (S.readOnly) {
       setStatus('readonly')
     } else {
@@ -180,7 +217,7 @@ async function loadShared(supabase, token) {
     }
     S.title = row.title || 'Shared robot'
     S.readOnly = true
-    applyContent(row.content)
+    await applyContent(row.content)
     setStatus('readonly')
   } catch (e) {
     console.warn('[cloud] loadShared failed:', e?.message ?? e)
@@ -250,6 +287,15 @@ function safeSerialize(o) {
   }
 }
 
+// Comparison key for "did anything change?". buildProjectSnapshot stamps fresh
+// `created`/`modified` times on every call, so they must be left out — otherwise
+// two snapshots of an untouched robot never match and every tab-hide writes.
+function fingerprint(snap) {
+  if (!snap || typeof snap !== 'object') return safeSerialize(snap)
+  const { created: _c, modified: _m, ...rest } = snap
+  return safeSerialize(rest)
+}
+
 function snapIsEmpty(snap) {
   return !snap || !Array.isArray(snap.objects) || snap.objects.length === 0
 }
@@ -269,13 +315,13 @@ function prevHadObjects() {
 // if changes arrive while it's running we save again afterwards with the latest
 // snapshot. This makes an out-of-order overwrite impossible — the last write wins.
 async function runSave() {
-  if (S.readOnly || !S.projectId) return
+  if (S.readOnly || !S.projectId || !S.ready) return
   if (S.saving) {
     S.pending = true
     return
   }
   const snap = currentSnapshot()
-  const serialized = safeSerialize(snap)
+  const serialized = fingerprint(snap)
   if (serialized && serialized === S.lastSerialized) {
     setStatus('saved')
     return
@@ -348,9 +394,9 @@ function onHide(e) {
 // Best-effort synchronous save when the tab is closing. Uses fetch keepalive so
 // the request survives page teardown (sendBeacon can't send a PATCH with auth).
 function flushKeepalive() {
-  if (S.readOnly || !S.projectId || !SUPABASE_REST || !S.accessToken) return
+  if (S.readOnly || !S.projectId || !S.ready || !SUPABASE_REST || !S.accessToken) return
   const snap = currentSnapshot()
-  const serialized = safeSerialize(snap)
+  const serialized = fingerprint(snap)
   if (serialized && serialized === S.lastSerialized) return
   // Same safety net as runSave: don't let a teardown flush wipe a real project.
   if (snapIsEmpty(snap) && prevHadObjects()) return
@@ -372,8 +418,20 @@ function flushKeepalive() {
 
 // ── Navigation ────────────────────────────────────────────────────────────────
 
-export function backToDashboard() {
-  flushKeepalive()
+/** Save, then go to the dashboard (the logo and the "Dashboard" button). */
+let leaving = false
+export async function backToDashboard() {
+  if (leaving) return
+  leaving = true
+  clearTimeout(S.timer)
+  // A normal save first: the keepalive one on page unload is limited to 64 KB,
+  // too small for most robots. Never hold the user up for more than 4 s.
+  const save = async () => {
+    while (S.saving) await new Promise((r) => setTimeout(r, 100))
+    await Promise.allSettled([runSave(), storageManager.flush()])
+  }
+  await Promise.race([save(), new Promise((r) => setTimeout(r, 4000))])
+  leaving = false   // the page may be restored by the Back button
   window.location.href = DASHBOARD_URL
 }
 

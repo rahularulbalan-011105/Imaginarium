@@ -9,12 +9,12 @@ import { roboticsTelemetry } from '../managers/physics/robotics/telemetry.js'
 import { MATERIALS } from '../managers/physics/robotics/materials.js'
 import { SERVO_PRESETS } from '../managers/physics/robotics/ServoActuator.js'
 import { GAIT_TYPES, TRAJECTORY_TYPES } from '../managers/physics/robotics/gait.js'
-import { TERRAIN_TYPES } from '../managers/physics/robotics/terrain.js'
 import {
   resolveObjectPhysics, resolveServoConfig, resolveJointConfig, resolveRobotConfig,
   COLLIDER_SHAPES, FORWARD_AXES,
 } from '../managers/physics/robotics/config.js'
 import { getMassForObject } from '../managers/physics/MassCalculator.js'
+import { ELECTRONICS_TYPES } from '../utils/elecTypes.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PhysicsPanel — configuration + live telemetry for the articulated physics
@@ -28,7 +28,7 @@ import { getMassForObject } from '../managers/physics/MassCalculator.js'
 // ─────────────────────────────────────────────────────────────────────────────
 
 const DEG = 180 / Math.PI
-const ELECTRONICS = new Set(['arduino', 'subo', 'servo', 'motor', 'motor_dc', 'motor_bo', 'led', 'ultrasonic', 'ir_sensor', 'gas_sensor', 'oled', 'buzzer', 'ldr_sensor', 'dht11', 'color_sensor'])
+const ELECTRONICS = ELECTRONICS_TYPES
 
 const S = {
   card:  { background: 'rgb(var(--g-800) / 0.5)', color: 'rgb(var(--g-200))' },
@@ -142,37 +142,6 @@ export default function PhysicsPanel() {
 
   return (
     <div className="flex flex-col h-full overflow-y-auto pb-6 text-[11px]">
-      <Section title="World">
-        <Field label="Gravity" hint="m/s² (Earth −9.81)">
-          <Sel value={ps.environment} width={92}
-            options={[{ value: 'earth', label: 'Earth' }, { value: 'moon', label: 'Moon' }, { value: 'mars', label: 'Mars' }, { value: 'zero_g', label: 'Zero-G' }, { value: 'custom', label: 'Custom' }]}
-            onChange={(v) => { v === 'custom' ? ps.setCustomGravity(gravity) : ps.setEnvironment(v); recordSnapshot('Physics: gravity') }} />
-          <Num value={+gravity.toFixed(3)} step={0.1} onCommit={(v) => { ps.setCustomGravity(v ?? -9.81); recordSnapshot('Physics: gravity') }} width={60} />
-        </Field>
-        <Field label="Physics rate" hint="Fixed timestep, independent of the render frame rate. Servos on light links need ≥ 240 Hz.">
-          <Sel value={String(Math.round(1 / world.timestep))} width={92}
-            options={['120', '240', '480', '960'].map(v => ({ value: v, label: `${v} Hz` }))}
-            onChange={(v) => { ps.setWorldPhysics({ timestep: 1 / Number(v) }); recordSnapshot('Physics: rate') }} />
-        </Field>
-        <Field label="Solver iterations" hint="World-wide; robots add their own extra iterations.">
-          <Num value={world.solverIterations} step={1} min={1} max={64} onCommit={(v) => { ps.setWorldPhysics({ solverIterations: v ?? 8 }); recordSnapshot('Physics: solver') }} />
-        </Field>
-        <Field label="Terrain">
-          <Sel value={world.terrain.type} options={TERRAIN_TYPES} onChange={(v) => { ps.setWorldPhysics({ terrain: { type: v } }); recordSnapshot('Physics: terrain') }} />
-        </Field>
-        <Field label="Ground material">
-          <Sel value={world.terrain.material} options={Object.keys(MATERIALS)} onChange={(v) => { ps.setWorldPhysics({ terrain: { material: v } }); recordSnapshot('Physics: ground') }} />
-        </Field>
-        {simActive && <div className="text-[10px]" style={S.muted}>World changes apply on the next simulation start.</div>}
-      </Section>
-
-      <Section title="Debug overlay">
-        {Object.entries(ps.debugLayers).map(([k, v]) => (
-          <Field key={k} label={k}>
-            <Check checked={v} onChange={(c) => { ps.setDebugLayers({ [k]: c }); driveManager.articulated?.setDebugLayers({ [k]: c }) }} />
-          </Field>
-        ))}
-      </Section>
 
       {!sel && <div className="px-3 pt-3 text-[11px]" style={S.muted}>Select a part to edit its body, actuator and robot physics.</div>}
       {sel && <BodySection obj={sel} edit={editSel} />}
@@ -258,9 +227,9 @@ function RobotSections({ obj, edit }) {
     <Section title="Locomotion">
       <Field label="Gait"><Sel value={rc.gait.type} options={['auto', ...GAIT_TYPES]} onChange={(v) => r(['gait', 'type'], v === 'auto' ? null : v, 'Physics: gait')} /></Field>
       <Field label="Cadence (Hz)" hint="Blank = per-gait default"><Num value={rc.gait.frequency} step={0.05} min={0.05} max={4} placeholder="auto" onCommit={(v) => r(['gait', 'frequency'], v, 'Physics: gait speed')} /></Field>
-      <Field label="Step height (su)"><Num value={rc.gait.stepHeight} step={0.1} min={0} onCommit={(v) => r(['gait', 'stepHeight'], v, 'Physics: step height')} /></Field>
-      <Field label="Stride length (su)"><Num value={rc.gait.strideLength} step={0.1} min={0} onCommit={(v) => r(['gait', 'strideLength'], v, 'Physics: stride')} /></Field>
-      <Field label="Max speed (su/s)"><Num value={rc.gait.maxSpeed} step={0.1} min={0} onCommit={(v) => r(['gait', 'maxSpeed'], v, 'Physics: max speed')} /></Field>
+      <Field label="Step height (cm)"><Num value={rc.gait.stepHeight} step={0.1} min={0} placeholder="auto" onCommit={(v) => r(['gait', 'stepHeight'], v, 'Physics: step height')} /></Field>
+      <Field label="Stride length (cm)"><Num value={rc.gait.strideLength} step={0.1} min={0} placeholder="auto" onCommit={(v) => r(['gait', 'strideLength'], v, 'Physics: stride')} /></Field>
+      <Field label="Max speed (cm/s)"><Num value={rc.gait.maxSpeed} step={0.1} min={0} placeholder="auto" onCommit={(v) => r(['gait', 'maxSpeed'], v, 'Physics: max speed')} /></Field>
       <Field label="Foot trajectory"><Sel value={rc.gait.trajectory} options={TRAJECTORY_TYPES} onChange={(v) => r(['gait', 'trajectory'], v, 'Physics: trajectory')} /></Field>
       <Field label="COM sway"><Check checked={rc.gait.comSway} onChange={(c) => r(['gait', 'comSway'], c, 'Physics: COM sway')} /></Field>
     </Section>

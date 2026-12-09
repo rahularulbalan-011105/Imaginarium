@@ -1,11 +1,17 @@
+import { moveAssemblyTo, isBondChild, beginBondResize, refitBondResize } from '../managers/bondCarry.js'
 import { useCallback, useEffect, useState } from 'react'
 import * as THREE from 'three'
+import { keepAboveFloor, reshapeKeepingBase } from '../managers/floor.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { effectiveMass } from '../managers/physics/MassCalculator.js'
+import { usePhysicsStore } from '../stores/physicsStore.js'
+import { GEAR_RATIOS, gearSpecs, ratioOf } from '../utils/gearMotor.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
 import { useGearStore } from '../stores/gearStore.js'
+import { isElectronicPart } from '../managers/attach.js'
+import { connectPatches } from '../managers/surfaceAttach.js'
 import { useAssetStore } from '../stores/assetStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 import { objectManager } from '../managers/ObjectManager.js'
@@ -16,7 +22,7 @@ import ExtrudePanel from './ExtrudePanel.jsx'
 import FilletPanel from './FilletPanel.jsx'
 import { loadCSG } from '../utils/csgLib.js'
 import { useUiStore } from '../stores/uiStore.js'
-import Icon from './ui/Icon.jsx'
+import Icon from './ui/IconClassic.jsx'
 import Placeholder from './ui/Placeholder.jsx'
 import { buildAssemblies } from '../utils/robotAssembly.js'
 import { FRONTS, FRONT_LABEL, resolveFront } from '../combat/robotFront.js'
@@ -31,6 +37,18 @@ import { isWeaponType } from '../combat/weaponRegistry.js'
 import { CRITICAL_KINDS } from '../combat/partRules.js'
 const AUTO_CONTROLLER = /^(arduino|subo|esp32)$/
 const AUTO_MOTOR = /^(motor|motor_bo|motor_dc)$/
+import { WHEEL_DEFAULTS, CASTER_DEFAULTS, WHEEL_TYRE_COLOR, wheelWorldRadius, wheelSpeedFactor } from '../utils/wheels.js'
+import { STEPPER_WIRES, STEPPER_PLUG, MAX_RPM, buildStepperWiring } from '../utils/stepper.js'
+import { ENC_PPR, pulsesPerWheelTurn } from '../utils/encoderMotor.js'
+import { GRIP, GRIPPER_SERVOS, servoOf, padForceN, holdCapacityN, maxPayloadKg, angleForGap, FULL_SQUEEZE_CM } from '../utils/gripper.js'
+import { SERVO_PRESETS } from '../managers/physics/robotics/ServoActuator.js'
+import { PCA_ADDRESSES, PCA_CHANNELS, hex, addrOf, plugWires, boardWires, pcaWiring } from '../utils/pca9685.js'
+import { isSupplyPinName, isGroundPinName } from '../stores/electronicsStore.js'
+import { v4 as uuidv4 } from 'uuid'
+import { PartProperties } from './PartControls.jsx'
+import ShapeParams from './ShapeParams.jsx'
+import { mirrorPatch } from '../utils/mirror.js'
+import { canCarryMounts, mountCandidates, mountedOn, MOUNT_BLOCKER_TEXT } from '../utils/servoMount.js'
 
 function Vec3Input({ label, value, onChange, onBlurSnapshot, step = 0.1 }) {
   const handleChange = (axis) => (e) => {
@@ -161,13 +179,10 @@ function SurfacePatchPanel({ patches, canAttach, onAttach, onRemove, onUpdatePat
 }
 
 // A titled block of the Design panel (ATTACH above EDIT, same panel — no tree).
-function DesignSection({ title, icon, children }) {
+function DesignSection({ title, children }) {
   return (
-    <section className="rounded-2xl p-3" style={{ background: 'rgb(var(--g-950) / 0.6)', border: '1px solid rgb(var(--g-700) / 0.45)' }}>
-      <div className="flex items-center gap-1.5 mb-2.5">
-        <span style={{ color: 'rgb(var(--a-600))' }}><Icon name={icon} size={13} /></span>
-        <span className="ui-section-title">{title}</span>
-      </div>
+    <section className="px-4 py-4" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
+      <h3 className="text-[13px] font-semibold mb-3" style={{ color: 'rgb(var(--g-50))' }}>{title}</h3>
       {children}
     </section>
   )
@@ -199,6 +214,348 @@ function RelationCard({ kind, parent, child, self }) {
   )
 }
 
+// ── Wheel / caster size controls ─────────────────────────────────────────────
+function SizeRow({ label, value, min, max, step, onChange, onCommit, suffix }) {
+  return (
+    <div className="flex items-center gap-2 mb-1.5">
+      <span className="text-[9px] text-gray-400 w-14 shrink-0">{label}</span>
+      <input type="range" min={min} max={max} step={step} value={value}
+        onChange={(e) => onChange(+e.target.value)} onPointerUp={onCommit}
+        className="flex-1 accent-orange-500" />
+      <span className="text-[10px] text-gray-100 w-10 text-right">{value.toFixed(1)}{suffix}</span>
+    </div>
+  )
+}
+
+function RoundPartControls({ obj, objects, attachedTo, update, snapshot }) {
+  if (obj.type === 'wheel') {
+    const d = obj.wheelDiameter ?? WHEEL_DEFAULTS.wheelDiameter
+    const w = obj.wheelWidth ?? WHEEL_DEFAULTS.wheelWidth
+    const factor = wheelSpeedFactor(wheelWorldRadius(obj))
+    const mec = obj.wheelStyle === 'mecanum', hand = obj.rollerHand ?? 'A'
+    return (
+      <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
+        <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">Wheel</div>
+        <SizeRow label="Diameter" value={d} min={1} max={10} step={0.1} onChange={(v) => update({ wheelDiameter: v })} onCommit={snapshot} />
+        <SizeRow label="Width"    value={w} min={0.3} max={4} step={0.1} onChange={(v) => update({ wheelWidth: v })} onCommit={snapshot} />
+        {/* Plain tyre or mecanum rollers (utils/mecanum.js); a mecanum wheel comes in two hands. */}
+        <div className="flex items-center gap-1 mb-1.5">
+          <span className="text-[9px] text-gray-400 w-14 shrink-0">Type</span>
+          {[['plain', 'Plain'], ['mecanum', 'Mecanum']].map(([v, label]) => (
+            <button key={v} onClick={() => { if ((obj.wheelStyle ?? 'plain') !== v) { update(v === 'mecanum' ? { wheelStyle: 'mecanum', rollerHand: obj.rollerHand ?? 'A' } : { wheelStyle: undefined }); snapshot() } }}
+              className={`flex-1 py-0.5 rounded text-[10px] font-semibold ${(obj.wheelStyle ?? 'plain') === v ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>{label}</button>
+          ))}
+        </div>
+        {mec && (
+          <>
+            <div className="flex items-center gap-1 mb-1">
+              <span className="text-[9px] text-gray-400 w-14 shrink-0">Rollers</span>
+              {['A', 'B'].map((h) => (
+                <button key={h} onClick={() => { if (hand !== h) { update({ rollerHand: h }); snapshot() } }}
+                  className={`flex-1 py-0.5 rounded text-[10px] font-semibold ${hand === h ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>{h}</button>
+              ))}
+            </div>
+            <div className="text-[9px] text-gray-400 mb-1.5">
+              A mecanum robot needs two of each, in an X: <span className="text-gray-100 font-semibold">A</span> on front-left + rear-right,
+              <span className="text-gray-100 font-semibold"> B</span> on front-right + rear-left. Mixed up, it can't drive sideways.
+            </div>
+          </>
+        )}
+        {/* The rim uses the normal Colour picker; the tyre has its own. */}
+        <div className="flex items-center gap-2 mb-1.5">
+          <span className="text-[9px] text-gray-400 w-14 shrink-0">{mec ? 'Rollers' : 'Tyre'}</span>
+          <input type="color" value={obj.tyreColor ?? WHEEL_TYRE_COLOR}
+            onChange={(e) => update({ tyreColor: e.target.value })} onBlur={snapshot}
+            className="w-8 h-5 rounded border border-gray-700 bg-transparent cursor-pointer" title="Tyre colour (the rim uses the main Colour)" />
+          <span className="text-[9px] text-gray-500">rim = Colour above</span>
+        </div>
+        <div className="text-[9px] text-gray-400 mt-1">
+          Drive speed <span className="text-gray-100 font-semibold">×{factor.toFixed(2)}</span> vs the default wheel — a bigger wheel covers more ground per turn.
+        </div>
+        <div className={`text-[9px] mt-1 ${attachedTo ? 'text-green-500' : 'text-yellow-500/80'}`}>
+          {attachedTo ? `✓ On ${attachedTo.name} — it sets that side's speed.` : '⚠ Not on a motor yet — use “Attach to …” below so it drives the robot.'}
+        </div>
+      </div>
+    )
+  }
+  // Caster
+  const H = obj.casterHeight ?? CASTER_DEFAULTS.casterHeight
+  const B = obj.casterBall ?? CASTER_DEFAULTS.casterBall
+  const wheels = objects.filter((o) => o.type === 'wheel' || o.modelKey === 'free_wheels')
+  // Make the caster's bottom meet the lowest wheel's bottom, keeping its top
+  // (where it meets the chassis) in place — so the chassis sits level.
+  const levelWithWheels = () => {
+    const me = objectManager.getMesh(obj.id)
+    if (!me) return
+    let bottom = Infinity
+    for (const w of wheels) {
+      const m = objectManager.getMesh(w.id)
+      if (!m) continue
+      m.updateMatrixWorld(true)
+      const b = new THREE.Box3().setFromObject(m)
+      if (!b.isEmpty()) bottom = Math.min(bottom, b.min.y)
+    }
+    me.updateMatrixWorld(true)
+    const top = new THREE.Box3().setFromObject(me).max.y
+    const worldH = top - bottom
+    if (!isFinite(worldH) || worldH < 0.3) return
+    const sy = Math.abs(obj.scale?.y ?? 1) || 1
+    update({ casterHeight: +(worldH / sy).toFixed(3), position: { ...obj.position, y: obj.position.y + (top + bottom) / 2 - me.getWorldPosition(new THREE.Vector3()).y } })
+    snapshot()
+  }
+  return (
+    <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
+      <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">Ball Caster</div>
+      <SizeRow label="Height" value={H} min={0.4} max={6} step={0.1} onChange={(v) => update({ casterHeight: v })} onCommit={snapshot} />
+      <SizeRow label="Ball ⌀"  value={B} min={0.2} max={3} step={0.1} onChange={(v) => update({ casterBall: v })} onCommit={snapshot} />
+      <button
+        onClick={levelWithWheels}
+        disabled={wheels.length === 0}
+        title={wheels.length ? 'Set the height so the ball touches the ground at the same level as the wheels (its top stays where it is)' : 'Add a wheel first'}
+        className="w-full mt-1 py-1.5 rounded text-xs bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600 text-white transition-colors"
+      >
+        Level with wheels
+      </button>
+      <div className="text-[9px] text-gray-500 mt-1">Mount it under the chassis, opposite the wheels. The ball shrinks automatically if it can't fit the height.</div>
+    </div>
+  )
+}
+
+// 28BYJ-48: one click plugs its 5-wire cable into a ULN2003's socket (real wire
+// colours), the way the real plug only fits one way. utils/stepper.js has the logic.
+function StepperControls({ obj, objects, snapshot }) {
+  const connections = useElectronicsStore((s) => s.connections)
+  const addWire     = useElectronicsStore((s) => s.addWireConnection)
+  const removeWire  = useElectronicsStore((s) => s.removeWireConnection)
+  const drivers = objects.filter((o) => o.type === 'uln2003')
+  const mine = Object.entries(connections).filter(([, c]) =>
+    STEPPER_WIRES.some((w) => c.fromPinId === `${obj.id}:${w}` || c.toPinId === `${obj.id}:${w}`))
+  const plugged = buildStepperWiring(connections, objects)
+  const into = drivers.find((d) => Object.values(plugged.outMap[d.id] ?? {}).some((l) => l.some((t) => t.id === obj.id)))
+  const unplug = () => { for (const [id] of mine) removeWire(id) }
+  const plug = (driver) => {
+    unplug()
+    for (const [out, wire, color] of STEPPER_PLUG) addWire(`${driver.id}:${out}`, `${obj.id}:${wire}`, uuidv4(), { color })
+    snapshot()
+  }
+  return (
+    <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
+      <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">Stepper · 28BYJ-48</div>
+      {into ? (
+        <div className="text-[9px] text-green-500 mb-1.5">✓ Plugged into {into.name}{plugged.common.has(obj.id) ? '' : ' — ⚠ red common wire missing'}</div>
+      ) : (
+        <div className="text-[9px] text-yellow-500/80 mb-1.5">⚠ Not connected — it needs a ULN2003 driver.</div>
+      )}
+      {drivers.length === 0 && <div className="text-[9px] text-gray-400 mb-1">Add a ULN2003 from Electronics → Motor Drivers.</div>}
+      {drivers.filter((d) => d !== into).map((d) => (
+        <button key={d.id} onClick={() => plug(d)}
+          className="w-full mb-1 py-1.5 rounded text-xs bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
+          Plug into {d.name}
+        </button>
+      ))}
+      {mine.length > 0 && (
+        <button onClick={() => { unplug(); snapshot() }}
+          className="w-full mb-1 py-1 rounded text-[11px] bg-gray-700 hover:bg-gray-600 text-gray-200 transition-colors">Unplug</button>
+      )}
+      <div className="text-[9px] text-gray-500 mt-1">
+        2048 steps = one turn of the shaft, at most ~{MAX_RPM} RPM. Attach a part to the Stepper Shaft to turn it. In code: <span className="font-mono text-gray-300">Stepper s(2048, 8, 10, 9, 11);</span>
+      </div>
+    </div>
+  )
+}
+
+// Servo gripper: which servo drives it (grip strength + speed), and what it can
+// hold — every LOOSE part in the scene, judged at that part's width.
+function GripperControls({ obj, objects, update, snapshot }) {
+  const gravity = Math.abs(usePhysicsStore((s) => s.gravity) ?? 9.81)
+  const servo = servoOf(obj)
+  const loose = objects.filter((o) => o.loose)
+  // a part's narrowest horizontal size (cm) is how wide the jaws must close on it
+  const widthOf = (o) => {
+    const m = objectManager.getMesh(o.id)
+    if (!m) return null
+    const b = new THREE.Box3().setFromObject(m)
+    return b.isEmpty() ? null : Math.min(b.max.x - b.min.x, b.max.z - b.min.z)
+  }
+  const pick = (v) => { if (v !== servo) { update({ gripServo: v }); snapshot() } }
+  const padN = padForceN(servo, GRIP.maxGap / 2)
+  return (
+    <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
+      <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">Gripper</div>
+      <div className="grid grid-cols-3 gap-1 mb-2">
+        {GRIPPER_SERVOS.map((v) => (
+          <button key={v} onClick={() => pick(v)}
+            className={`py-1 rounded text-[11px] font-semibold transition-colors ${v === servo ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>
+            {v.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-x-2 text-[10px] mb-1.5">
+        <span className="text-gray-400">Servo</span><span className="text-gray-100 font-semibold text-right">{SERVO_PRESETS[servo].label.split('(')[1]?.replace(')', '')}</span>
+        <span className="text-gray-400">Opening</span><span className="text-gray-100 font-semibold text-right">0 – {GRIP.maxGap.toFixed(1)} cm</span>
+        <span className="text-gray-400">Squeeze (each pad)</span><span className="text-gray-100 font-semibold text-right">{padN.toFixed(1)} N</span>
+        <span className="text-gray-400">Holds up to</span><span className="text-gray-100 font-semibold text-right">{(holdCapacityN(padN) / gravity).toFixed(2)} kg</span>
+      </div>
+      <div className="text-[9px] text-gray-400 border-t border-gray-700/60 pt-1.5">
+        {loose.length === 0
+          ? <span className="text-yellow-500/80">⚠ No loose parts. Select the part to pick up and tick “Loose object”.</span>
+          : loose.map((o) => {
+              const w = widthOf(o), kg = effectiveMass(o)
+              const fits = w != null && w <= GRIP.maxGap
+              const ok = fits && maxPayloadKg(servo, w, gravity) >= kg
+              return (
+                <div key={o.id} className="flex justify-between gap-2">
+                  <span className="truncate text-gray-300">{o.name} · {kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(2)} kg`}{w != null ? ` · ${w.toFixed(1)} cm` : ''}</span>
+                  <span className={ok ? 'text-green-500' : 'text-red-400'}>
+                    {!fits ? 'too wide' : ok ? `✓ close to ≥ ${Math.min(180, angleForGap(w) + Math.round(FULL_SQUEEZE_CM * 180 / GRIP.maxGap))}°` : '✕ too heavy'}
+                  </span>
+                </div>
+              )
+            })}
+      </div>
+      <div className="text-[9px] text-gray-500 mt-1.5">
+        In code it is a servo: <span className="font-mono text-gray-300">claw.write(0)</span> opens fully, <span className="font-mono text-gray-300">claw.write(180)</span> closes. Close a little past the part so the servo squeezes. Mount it on an arm servo's horn to lift what it holds.
+      </div>
+    </div>
+  )
+}
+
+// A part a gripper can pick up: not part of the robot (it doesn't ride along or
+// count toward the robot's weight) and not a wall — a loose thing on the table.
+function LooseToggle({ obj, update, snapshot }) {
+  return (
+    <label className="mb-3 flex items-start gap-2 p-2 bg-gray-800/40 rounded border border-gray-700/50 cursor-pointer">
+      <input type="checkbox" className="mt-0.5" checked={!!obj.loose}
+        onChange={(e) => { update({ loose: e.target.checked || undefined }); snapshot() }} />
+      <span className="text-[10px] text-gray-300">
+        <span className="font-semibold text-gray-100">Loose object</span> — not part of the robot. A gripper can pick it up; the robot doesn't collide with it.
+      </span>
+    </label>
+  )
+}
+
+// PCA9685: address jumpers, one-click header wiring to the board, and servo
+// leads plugged onto channels (three wires each, like the real 3-pin header).
+// The bus/power checks are the simulator's own (utils/pca9685.js).
+const PCA_BOARDS = new Set(['arduino', 'esp32', 'subo'])
+function PcaControls({ obj, objects, update, snapshot }) {
+  const connections = useElectronicsStore((s) => s.connections)
+  const addWire     = useElectronicsStore((s) => s.addWireConnection)
+  const removeWire  = useElectronicsStore((s) => s.removeWireConnection)
+  const w = pcaWiring(connections, objects, { isSupply: isSupplyPinName, isGround: isGroundPinName })[obj.id]
+  const boards = objects.filter((o) => PCA_BOARDS.has(o.type))
+  const servos = objects.filter((o) => o.type === 'servo' || o.type === 'servo_cr' || o.type === 'gripper')
+  const onCh = new Map()                                  // servoId → channel on THIS board
+  for (const [ch, ids] of Object.entries(w?.channels ?? {})) for (const id of ids) onCh.set(id, Number(ch))
+  const used = new Set(onCh.values())
+  const free = Array.from({ length: PCA_CHANNELS }, (_, i) => i).filter((i) => !used.has(i))
+  const [pick, setPick] = useState('')
+  const wiresOf = (servoId) => Object.entries(connections).filter(([, c]) =>
+    [c.fromPinId, c.toPinId].some((p) => p.startsWith(`${servoId}:`)) && [c.fromPinId, c.toPinId].some((p) => p.startsWith(`${obj.id}:`)))
+  const unplug = (servoId) => { for (const [id] of wiresOf(servoId)) removeWire(id) }
+  const plug = (servoId, ch) => {
+    // a servo lead fits one header: take it off its old board pin / channel first
+    for (const [id, c] of Object.entries(connections))
+      if ([`${servoId}:SIGNAL`, `${servoId}:VCC`, `${servoId}:GND`].some((p) => c.fromPinId === p || c.toPinId === p)) removeWire(id)
+    for (const [a, b, color] of plugWires(obj.id, ch, servoId)) addWire(a, b, uuidv4(), { color })
+    snapshot()
+  }
+  const connectBoard = (board) => {
+    for (const [a, b, color] of boardWires(obj.id, board))
+      if (!Object.values(connections).some((c) => (c.fromPinId === a && c.toPinId === b) || (c.fromPinId === b && c.toPinId === a)))
+        addWire(a, b, uuidv4(), { color })
+    snapshot()
+  }
+  const ok = w && w.sda && w.scl && w.logic
+  const unplugged = servos.filter((sv) => !onCh.has(sv.id))
+  const nameOf = (id) => objects.find((o) => o.id === id)?.name ?? id
+  return (
+    <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
+      <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">Servo driver · PCA9685</div>
+      <div className="flex items-center gap-2 mb-2">
+        <span className="text-[10px] text-gray-400 w-16">I2C address</span>
+        <select value={addrOf(obj)} onChange={(e) => { update({ i2cAddr: Number(e.target.value) }); snapshot() }}
+          className="flex-1 bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-xs text-gray-100">
+          {PCA_ADDRESSES.map((a) => (
+            <option key={a} value={a}>{hex(a)}{a === 0x40 ? ' (default)' : `  · A${[0, 1, 2].filter((b) => (a - 0x40) & (1 << b)).join('+A')} bridged`}</option>
+          ))}
+        </select>
+      </div>
+      {ok ? (
+        <div className="text-[9px] text-green-500 mb-1.5">✓ On the I2C bus and powered{w.rail ? '' : ' — ⚠ V+ (servo power) not connected'}</div>
+      ) : (
+        <div className="text-[9px] text-yellow-500/80 mb-1.5">
+          ⚠ {w?.swapped ? 'SDA and SCL are swapped' : !(w?.sda && w?.scl) ? 'Not on the I2C bus (SDA / SCL)' : 'Chip has no power (VCC / GND)'}
+        </div>
+      )}
+      {!ok && boards.map((b) => (
+        <button key={b.id} onClick={() => connectBoard(b)}
+          className="w-full mb-1 py-1.5 rounded text-xs bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
+          Connect to {b.name}
+        </button>
+      ))}
+      {!ok && boards.length === 0 && <div className="text-[9px] text-gray-400 mb-1">Add an Arduino (or ESP32) to control it.</div>}
+
+      <div className="text-[10px] text-gray-400 mt-2 mb-1">Channels ({onCh.size}/{PCA_CHANNELS} used)</div>
+      {[...onCh.entries()].sort((a, b) => a[1] - b[1]).map(([id, ch]) => (
+        <div key={id} className="flex items-center gap-2 text-[11px] text-gray-200 py-0.5">
+          <span className="font-mono text-orange-300 w-8">CH{ch}</span>
+          <span className="flex-1 truncate">{nameOf(id)}</span>
+          <button onClick={() => { unplug(id); snapshot() }} className="text-[10px] text-gray-400 hover:text-red-400">unplug</button>
+        </div>
+      ))}
+      {unplugged.length > 0 && free.length > 0 && (
+        <div className="flex items-center gap-1.5 mt-1.5">
+          <select value={pick} onChange={(e) => setPick(e.target.value)}
+            className="flex-1 min-w-0 bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-xs text-gray-100">
+            <option value="">Plug a servo…</option>
+            {unplugged.map((sv) => <option key={sv.id} value={sv.id}>{sv.name}</option>)}
+          </select>
+          <button disabled={!pick} onClick={() => { plug(pick, free[0]); setPick('') }}
+            className="px-2 py-1 rounded text-xs bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white">→ CH{free[0]}</button>
+        </div>
+      )}
+      {servos.length === 0 && <div className="text-[9px] text-gray-400 mt-1">Add servos from Electronics → Actuators, then plug them in here.</div>}
+      <div className="text-[9px] text-gray-500 mt-2">
+        Plugging a servo adds its three wires: SIGNAL → PWM<i>n</i>, VCC → V+, GND → GND. In code:{' '}
+        <span className="font-mono text-gray-300">Adafruit_PWMServoDriver pwm{addrOf(obj) === 0x40 ? '' : `(${hex(addrOf(obj))})`};</span> then{' '}
+        <span className="font-mono text-gray-300">pwm.setPWM(channel, 0, pulse);</span>
+      </div>
+    </div>
+  )
+}
+
+// BO motor gearbox: the same motor behind 1:48 … 1:220 gears. Shows the
+// speed/torque trade-off (utils/gearMotor.js).
+function GearboxControls({ obj, update, snapshot }) {
+  const ratio = ratioOf(obj)
+  const spec = gearSpecs(ratio)
+  const pick = (r) => { if (r !== ratio) { update({ gearRatio: r }); snapshot() } }
+  return (
+    <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
+      <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">Gearbox</div>
+      <div className="grid grid-cols-4 gap-1 mb-2">
+        {GEAR_RATIOS.map(({ ratio: r }) => (
+          <button key={r} onClick={() => pick(r)}
+            className={`py-1 rounded text-[11px] font-semibold transition-colors ${r === ratio ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>
+            1:{r}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-x-2 text-[10px] mb-1.5">
+        <span className="text-gray-400">Speed (no load)</span><span className="text-gray-100 font-semibold text-right">{Math.round(spec.rpm)} RPM</span>
+        <span className="text-gray-400">Stall torque</span><span className="text-gray-100 font-semibold text-right">{spec.stallKgCm.toFixed(1)} kg·cm</span>
+      </div>
+      {obj.type === 'motor_enc' && (
+        <div className="text-[9px] text-gray-400 border-t border-gray-700/60 pt-1.5 mt-1.5">
+          Encoder: {ENC_PPR} pulses per motor turn × 1:{ratio} = <span className="text-gray-100 font-semibold">{pulsesPerWheelTurn(ratio)}</span> per wheel turn
+          (A rising edges; {pulsesPerWheelTurn(ratio) * 4} with 4× counting / the Encoder library).
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function PropertiesPanel() {
   const selectedId      = useSceneStore((s) => s.selectedId)
   const secondaryId     = useSceneStore((s) => s.secondaryId)
@@ -210,7 +567,6 @@ export default function PropertiesPanel() {
   const markStandalone  = useSceneStore((s) => s.markStandalone)
   const toggleHole      = useSceneStore((s) => s.toggleHole)
   const groupSelected   = useSceneStore((s) => s.groupSelected)
-  const ungroupSelected = useSceneStore((s) => s.ungroupSelected)
   const deUnionMember   = useSceneStore((s) => s.deUnionMember)
   const deUnionAll      = useSceneStore((s) => s.deUnionAll)
   const [showDeunion, setShowDeunion] = useState(false)
@@ -226,7 +582,6 @@ export default function PropertiesPanel() {
   const selectedPatchIds    = useSurfaceStore((s) => s.selectedIds)
   const removePatch         = useSurfaceStore((s) => s.removePatch)
   const updatePatch         = useSurfaceStore((s) => s.updatePatch)
-  const clearPatchSelection = useSurfaceStore((s) => s.clearPatchSelection)
 
   // Rigid bond state
   const bonds      = useRigidStore((s) => s.bonds)
@@ -249,27 +604,16 @@ export default function PropertiesPanel() {
   }
 
   const handleRigidAttach = () => {
-    let [pA, pB] = selectedPatches
+    if (connectPatches(...selectedPatches)) snapshot()
+  }
 
-    // Auto-swap: the object that is already a parent (has bonded children) should
-    // stay fixed as pA. If pB is the host and pA is the new piece being placed,
-    // moving pB would drag all its existing children along with it — making them
-    // appear to detach. Swap so the host is always pA (fixed) and the new piece pB.
-    const pBIsParent = Object.values(bonds).some(b => b.parentId === pB.objectId)
-    const pAIsParent = Object.values(bonds).some(b => b.parentId === pA.objectId)
-    if (pBIsParent && !pAIsParent) [pA, pB] = [pB, pA]
-
-    const result = objectManager.attachBySurface(pA, pB)
-    if (result) {
-      updateObject(pB.objectId, { position: result.position, rotation: result.rotation })
-      cascadeBonds(pB.objectId, bonds)
-      addBond(pA.objectId, pB.objectId, result.relativeMatrix, pA.localNormal, pA.localCenter)
-      // Remove both patches so their 3D meshes are destroyed and don't block future selection.
-      removePatch(pA.id)
-      removePatch(pB.id)
-      clearPatchSelection()
-      snapshot()
-    }
+  // Fix a servo/motor onto the selected part where it currently stands.
+  const handleMountServo = (servoId) => {
+    if (!selectedId) return
+    const rel = objectManager.computeMountMatrix(selectedId, servoId)
+    if (!rel) return
+    addBond(selectedId, servoId, rel, undefined, undefined, { kind: 'mount' })
+    snapshot()
   }
 
   const obj = objects.find((o) => o.id === selectedId) ?? null
@@ -278,17 +622,19 @@ export default function PropertiesPanel() {
   const attachedMotorId = obj ? (attachments[obj.id] ?? null) : null
   const attachedMotor   = attachedMotorId ? objects.find(o => o.id === attachedMotorId) : null
 
-  const MOTOR_TYPES  = ['motor', 'motor_bo', 'motor_dc']
-  const SHAFT_TYPES  = ['motor', 'motor_bo', 'motor_dc', 'servo']
+  const MOTOR_TYPES  = ['motor', 'motor_bo', 'motor_dc', 'motor_enc']
+  const SHAFT_TYPES  = ['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo', 'servo_cr', 'stepper']
   const isMotor      = obj && MOTOR_TYPES.includes(obj.type)
-  const isElectronics = obj && (SHAFT_TYPES.includes(obj.type) || obj.type === 'arduino' || obj.type === 'subo' || obj.type === 'led')
+  // Real parts (electronics, wheels, casters) are not shapes: no shape tools for them.
+  const isPart = !!obj && (isElectronicPart(obj) || obj.type === 'wheel' || obj.type === 'caster' || obj.type === 'gripper')
+  const isElectronics = obj && (SHAFT_TYPES.includes(obj.type) || obj.type === 'arduino' || obj.type === 'subo' || obj.type === 'led' || obj.type === 'uln2003' || obj.type === 'pca9685' || obj.type === 'gripper')
 
   // Secondary selection: shift-click on a motor or servo → direct Attach button
   const secondaryObj    = objects.find(o => o.id === secondaryId) ?? null
   const secondaryShaft  = secondaryObj && SHAFT_TYPES.includes(secondaryObj.type) ? secondaryObj : null
 
   // Whether this object can be attached to a motor/servo shaft
-  const isAttachable = obj && !attachedMotor && !isElectronics
+  const isAttachable = obj && !attachedMotor && (!isElectronics || obj.type === 'gripper')   // a claw mounts on an arm servo's horn
 
   // Scene-wide shaft targets (motors + servos that have a valid rotorGroup)
   const shaftTargets = objects.filter(o =>
@@ -297,7 +643,7 @@ export default function PropertiesPanel() {
   const canAttach = isAttachable && !secondaryShaft && shaftTargets.length > 0
 
   // Helper: human-readable label for a shaft target
-  const shaftLabel = (target) => target?.type === 'servo' ? 'Servo Horn' : 'Motor Shaft'
+  const shaftLabel = (target) => (target?.type === 'servo' || target?.type === 'servo_cr') ? 'Servo Horn' : target?.type === 'stepper' ? 'Stepper Shaft' : 'Motor Shaft'
 
   // Rigid bonds involving the currently selected object
   const myBonds = obj
@@ -403,8 +749,38 @@ export default function PropertiesPanel() {
   const update = useCallback(
     (updates) => {
       if (!selectedId) return
+      // Text words / size / thickness: the letters keep standing where they were.
+      if ('textContent' in updates || 'textSize' in updates || 'textHeight' in updates) {
+        reshapeKeepingBase(selectedId, updates)
+        return
+      }
+      // A part attached to another: a typed position / turn moves the whole
+      // welded assembly (the joint never opens — only Split parts them).
+      if ((updates.position || updates.rotation) && !updates.scale && isBondChild(selectedId)) {
+        const cur = objects.find(o => o.id === selectedId)
+        const { position, rotation, ...rest } = updates
+        const pos = position ?? cur?.position, rot = rotation ?? cur?.rotation
+        if (pos && rot && moveAssemblyTo(selectedId, pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(rot.x, rot.y, rot.z)))) {
+          if (Object.keys(rest).length) updateObject(selectedId, rest)
+          keepAboveFloor(selectedId)
+          return
+        }
+      }
+      // A typed size: parts attached to it stay touching it.
+      const bondSnap = updates.scale ? beginBondResize(selectedId) : null
       updateObject(selectedId, updates)
-      if (updates.position || updates.rotation) {
+      if (bondSnap) {
+        const m = objectManager.getMesh(selectedId)
+        const o = useSceneStore.getState().objects.find(x => x.id === selectedId)
+        if (m && o) {
+          m.position.set(o.position.x, o.position.y, o.position.z)
+          m.rotation.set(o.rotation.x, o.rotation.y, o.rotation.z)
+          m.scale.set(o.scale.x, o.scale.y, o.scale.z)
+          m.updateMatrixWorld(true)
+        }
+        refitBondResize(bondSnap)
+      }
+      if ((updates.position || updates.rotation) && !bondSnap) {
         const mesh = objectManager.getMesh(selectedId)
         const live = mesh && !objectManager.attachedObjects.has(selectedId)
         const cur  = objects.find(o => o.id === selectedId)
@@ -426,15 +802,8 @@ export default function PropertiesPanel() {
           for (const [cid, r] of objectManager.cascadeBondDescendants(selectedId, bonds)) updateObject(cid, r)
         }
       }
-      // Rescaling a host: re-seat its surface-mounted parts flush (the mesh is
-      // synced from the store later, so apply the new scale to it first).
-      if (updates.scale) {
-        const mesh = objectManager.getMesh(selectedId)
-        if (mesh) {
-          mesh.scale.set(updates.scale.x, updates.scale.y, updates.scale.z)
-          surfaceMountManager.reseatMountsOn(selectedId)
-        }
-      }
+      // Typed position / turn / size can't put the part under the grid.
+      if (updates.position || updates.rotation || updates.scale) keepAboveFloor(selectedId)
     },
     [selectedId, updateObject, bonds, objects, updateBond]
   )
@@ -489,7 +858,7 @@ export default function PropertiesPanel() {
   // ── Surface patch panel (shown whenever patches are selected, regardless of object) ──
   if (!obj && selectedPatches.length === 0) {
     return (
-      <Placeholder icon="sliders" title="Design">Select an object to modify or attach operations.</Placeholder>
+      <Placeholder title="Nothing selected">Click a shape or part in the scene to change its size, colour and position here.</Placeholder>
     )
   }
 
@@ -506,411 +875,48 @@ export default function PropertiesPanel() {
   }
 
   return (
-    <div className="flex flex-col gap-3 p-3">
-      {/* ════════ ATTACH ════════ */}
-      <DesignSection title="Attach" icon="link">
-        <div className="mb-3 flex flex-col gap-1.5">
-          <button
-            onClick={() => { const ui = useUiStore.getState(); if (!ui.surfaceToolActive) { ui.setExtrudeTool(false); ui.setSliceTool(false) } ui.setSurfaceTool(!ui.surfaceToolActive) }}
-            className={`ui-btn w-full ${surfaceToolActive ? 'ui-btn-primary' : ''}`}
-            title="Surface attach — click a face on each of two objects, then Align & Bond">
-            {surfaceToolActive ? '✓ Surface attach on — click a face on each object' : '⊕ Surface attach'}
-          </button>
-        </div>
-      {/* Surface patch panel — shown when patches are selected */}
-      {selectedPatches.length > 0 && (
-        <div className="mb-2 border border-cyan-700/40 rounded overflow-hidden">
-          <SurfacePatchPanel
-            patches={selectedPatches}
-            canAttach={canRigidAttach}
-            onAttach={handleRigidAttach}
-            onRemove={handleRemovePatch}
-            onUpdatePatch={updatePatch}
-            objects={objects}
-          />
-        </div>
-      )}
-
-      {/* Attachment badge — shown when this object is riding a motor's rotor */}
-      {attachedMotor && (
-        <div className="mb-3 p-2.5 rounded-xl ui-card">
-          <RelationCard kind={shaftLabel(attachedMotor)} parent={attachedMotor.name} child={obj.name} self="child" />
-
-          {/* Shaft position — quick snap presets */}
-          <div className="mb-2">
-            <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1">Snap to shaft</div>
-            <div className="flex gap-1">
-              {[['Tip', 3.0], ['Mid', 2.2], ['Base', 1.5]].map(([label, x]) => (
-                <button
-                  key={label}
-                  onClick={() => handleShaftSnap(x)}
-                  className={`flex-1 py-1 text-[9px] rounded border transition-colors ${
-                    Math.abs(shaftPos.x - x) < 0.01 && shaftPos.y === 0 && shaftPos.z === 0
-                      ? 'bg-green-700/50 border-green-500/60 text-green-700'
-                      : 'bg-gray-800 border-gray-600/50 text-gray-400 hover:text-slate-900 hover:bg-gray-700'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Fine-tune position along shaft and radial axes */}
-          <div className="mb-2">
-            <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1">Fine position</div>
-            <div className="grid grid-cols-3 gap-1">
-              {[['X', 'x'], ['Y', 'y'], ['Z', 'z']].map(([label, axis]) => (
-                <div key={axis} className="relative" data-tour={axis === 'y' ? 'shaft-pos-y' : undefined}>
-                  <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[9px] font-bold text-gray-500 uppercase">
-                    {label}
-                  </span>
-                  <input
-                    type="number"
-                    value={shaftPos[axis]}
-                    step={0.1}
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value)
-                      if (!isNaN(v)) handleShaftPosChange(axis, v)
-                    }}
-                    className="w-full bg-gray-800 border border-gray-600/50 rounded text-xs text-slate-800 pl-4 pr-1 py-1.5 focus:outline-none focus:border-green-500"
-                  />
-                </div>
-              ))}
-            </div>
-            <div className="text-[9px] text-gray-600 mt-1">X = along shaft · Y/Z = radial</div>
-          </div>
-
-          {/* Attachment alignment — corrects an awkward mount without detaching.
-              Rotation is about the part's OWN mount frame, so it stays correct
-              when the servo turns. */}
-          <div className="mb-2">
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] text-gray-400 uppercase tracking-wider">Alignment</span>
-              <button
-                onClick={handleResetAlign}
-                title="Return this part to the mount it was given when attached"
-                className="text-[9px] px-1.5 py-0.5 rounded border border-gray-600/50 text-gray-400 hover:text-slate-900 hover:bg-gray-700"
-              >
-                Reset
-              </button>
-            </div>
-            <div className="grid grid-cols-3 gap-1">
-              {[['X', 'x'], ['Y', 'y'], ['Z', 'z']].map(([label, axis]) => (
-                <div key={axis} className="relative">
-                  <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[9px] font-bold text-gray-500 uppercase">
-                    {label}
-                  </span>
-                  <input
-                    type="number"
-                    value={attachRot[axis]}
-                    step={5}
-                    title={`Rotate about the part's local ${label} axis`}
-                    onChange={(e) => handleAttachRotChange(axis, parseFloat(e.target.value))}
-                    onBlur={snapshot}
-                    className="w-full bg-gray-800 border border-gray-600/50 rounded text-xs text-slate-800 pl-4 pr-1 py-1.5 focus:outline-none focus:border-green-500"
-                  />
-                </div>
-              ))}
-            </div>
-            <div className="flex gap-1 mt-1">
-              {[['+90°', 90], ['180°', 180], ['−90°', -90]].map(([label, deg]) => (
-                <button
-                  key={label}
-                  onClick={() => handleAttachRotPreset(rotorSpinAxis, deg)}
-                  title={`Turn the part ${label} in its mounting plane`}
-                  className="flex-1 py-1 text-[9px] rounded border bg-gray-800 border-gray-600/50 text-gray-400 hover:text-slate-900 hover:bg-gray-700"
-                >
-                  {label}
-                </button>
-              ))}
-              <button
-                onClick={() => handleAttachRotPreset(rotorSpinAxis === 'x' ? 'z' : 'x', 180)}
-                title="Flip the part over on its mount"
-                className="flex-1 py-1 text-[9px] rounded border bg-gray-800 border-gray-600/50 text-gray-400 hover:text-slate-900 hover:bg-gray-700"
-              >
-                Flip
-              </button>
-            </div>
-            <div className="text-[9px] text-gray-600 mt-1">Degrees, about the part’s own mount — survives the servo turning</div>
-          </div>
-
-          <button
-            onClick={handleDetach}
-            className="ui-btn ui-btn-danger w-full"
-          >
-            Detach from {shaftLabel(attachedMotor)}
-          </button>
-        </div>
-      )}
-
-      {/* Rigid bond badges */}
-      {myBonds.map(bond => {
-        const otherId  = bond.parentId === obj.id ? bond.childId : bond.parentId
-        const otherObj = objects.find(o => o.id === otherId)
-        const role     = bond.parentId === obj.id ? 'parent' : 'child'
-        const canRotate = !!(bond.contactLocalNormal && bond.contactLocalCenter)
+    <div className="flex flex-col">
+      {/* Servo mounts — fix any number of servos/motors onto this part */}
+      {!isPart && canCarryMounts(obj) && (() => {
+        const bondList   = Object.values(bonds)
+        const candidates = mountCandidates(obj, objects, bondList, attachments)
+        const mounted    = mountedOn(obj.id, objects, bondList)
         return (
-          <div key={bond.id} className="mb-3 p-2.5 rounded-xl ui-card">
-            <RelationCard kind="Surface bond"
-              parent={role === 'parent' ? obj.name : (otherObj?.name ?? '(deleted)')}
-              child={role === 'child' ? obj.name : (otherObj?.name ?? '(deleted)')}
-              self={role} />
-
-            {/* Fine position — X/Y/Z world-space inputs for the bond child */}
-            {role === 'child' && (
-              <div className="mb-2">
-                <div className="text-[9px] text-gray-400 mb-1">Position (world)</div>
-                <div className="grid grid-cols-3 gap-1">
-                  {['x','y','z'].map(axis => {
-                    const childObj = objects.find(o => o.id === bond.childId)
-                    return (
-                      <div key={axis} className="relative">
-                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[9px] font-bold text-gray-500 uppercase">{axis}</span>
-                        <input
-                          type="number"
-                          step={0.1}
-                          value={r3(childObj?.position?.[axis] ?? 0)}
-                          onBlur={snapshot}
-                          onChange={e => {
-                            const v = parseFloat(e.target.value)
-                            if (!isNaN(v)) update({ position: { ...childObj?.position, [axis]: v } })
-                          }}
-                          className="w-full bg-gray-800 border border-gray-600/50 rounded text-xs text-slate-800 pl-4 pr-1 py-1.5 focus:outline-none focus:border-cyan-500"
-                        />
-                      </div>
-                    )
-                  })}
-                </div>
+          <div className="m-3 ui-card p-2.5" data-tour="servo-mounts">
+            <div className="text-[10px] text-orange-400 uppercase tracking-wider font-semibold mb-1">
+              ⚙ Mount servos here {mounted.length > 0 && <span className="text-gray-400 normal-case">· {mounted.length} mounted</span>}
+            </div>
+            <div className="text-[9px] text-gray-500 mb-1.5">
+              Place a servo where it should sit, then mount it: it stays fixed to {obj.name} and moves with it. A part can carry any number of servos.
+            </div>
+            {candidates.length === 0 ? (
+              <div className="text-[9px] text-gray-500">{mounted.length ? 'Every servo in the scene is placed.' : 'Add a servo from Electronics first.'}</div>
+            ) : (
+              <div className="flex flex-col gap-1 max-h-48 overflow-y-auto">
+                {candidates.map(({ servo, blocker }) => (
+                  <button
+                    key={servo.id}
+                    disabled={!!blocker}
+                    title={blocker ? `${servo.name}: ${MOUNT_BLOCKER_TEXT[blocker] ?? blocker}` : `Fix ${servo.name} to ${obj.name}`}
+                    onClick={() => handleMountServo(servo.id)}
+                    className="ui-btn w-full !justify-start text-left disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <span className="truncate">+ {servo.name}</span>
+                    {blocker && <span className="ml-auto pl-2 shrink-0 text-[9px] text-gray-500">{MOUNT_BLOCKER_TEXT[blocker] ?? ''}</span>}
+                  </button>
+                ))}
               </div>
             )}
-
-            {/* Rotate on surface */}
-            {canRotate && (
-              <div className="mb-2">
-                <div className="text-[9px] text-gray-400 mb-1">Rotate on attached surface</div>
-                <div className="flex gap-1">
-                  {[
-                    { label: '↻ +90°', deg:  90 },
-                    { label: '↺ −90°', deg: -90 },
-                    { label: '180°',   deg: 180 },
-                  ].map(({ label, deg }) => (
-                    <button
-                      key={deg}
-                      onClick={() => handleRotate90OnSurface(bond, deg)}
-                      className="ui-btn flex-1 !px-1"
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <button
-              onClick={() => { removeBond(bond.id); snapshot() }}
-              className="ui-btn ui-btn-danger w-full"
-            >
-              Detach Bond
-            </button>
           </div>
         )
-      })}
-
-      {/* Attachment Point — pick a specific spot on the prop surface */}
-      {isAttachable && !attachedMotor && (
-        <div className="mb-3 ui-card p-2.5">
-          <div className="text-[10px] text-orange-400 uppercase tracking-wider font-semibold mb-1">
-            ◎ Attachment Point
-          </div>
-          {obj.attachmentOffset ? (
-            <>
-              <div className="text-[9px] text-gray-400 mb-1.5">
-                Point set — orange dot shows where the shaft connects.
-              </div>
-              <button
-                onClick={() => {
-                  updateObject(selectedId, { attachmentOffset: null })
-                  objectManager.clearAttachmentMarker(selectedId)
-                }}
-                className="w-full py-1.5 text-[10px] text-orange-700 bg-orange-900/30 hover:bg-orange-700/40 border border-orange-700/40 rounded transition-colors"
-              >
-                ✕ Clear Attachment Point
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="text-[9px] text-gray-500 mb-1.5">
-                Click "Pick" then click the exact spot on the prop that should touch the motor shaft.
-              </div>
-              <button
-                data-tour="pick-attach"
-                onClick={() => attachPointEvents.dispatchEvent(new CustomEvent('startPick', { detail: { id: selectedId } }))}
-                className="ui-btn ui-btn-primary w-full"
-              >
-                ◎ Pick Attachment Point
-              </button>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Direct attach: prop selected + shift-click on a motor/servo → one-click attach */}
-      {isAttachable && secondaryShaft && (
-        <div className="mb-3 p-2.5 rounded bg-indigo-900/20 border border-indigo-700/50">
-          <div className="text-[10px] text-indigo-400 uppercase tracking-wider font-semibold mb-1">
-            ⚙ Attach to {shaftLabel(secondaryShaft)}
-          </div>
-          <div className="text-[9px] text-gray-400 mb-2">
-            Attach <span className="text-gray-100 font-medium">{obj.name}</span> to{' '}
-            <span className="text-indigo-300 font-medium">{secondaryShaft.name}</span>'s rotating {secondaryShaft.type === 'servo' ? 'horn' : 'shaft'}.
-          </div>
-          <button
-            onClick={() => handleAttachToMotor(secondaryShaft.id)}
-            className="ui-btn ui-btn-primary w-full"
-          >
-            ✓ Attach to {secondaryShaft.name}
-          </button>
-          <div className="text-[9px] text-gray-600 mt-1">Shift-click a different motor or servo to change target</div>
-        </div>
-      )}
-
-      {/* Attach to Motor/Servo — shown for any non-electronics object that isn't already attached */}
-      {canAttach && (
-        <div className="mb-3">
-          <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1">Shaft Attachment</div>
-          {/* Snap position picker */}
-          <div className="mb-2">
-            <div className="text-[9px] text-gray-500 mb-1">Snap to shaft/horn position:</div>
-            <div className="flex gap-1">
-              {[['Tip', 'tip'], ['Mid', 'mid'], ['Base', 'base']].map(([label, key]) => (
-                <button
-                  key={key}
-                  onClick={() => setAttachPreset(key)}
-                  className={`flex-1 py-1 text-[9px] rounded border transition-colors ${
-                    attachPreset === key
-                      ? 'bg-indigo-700/60 border-indigo-500 text-white'
-                      : 'bg-gray-800 border-gray-600/50 text-gray-400 hover:text-slate-900 hover:bg-gray-700'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Alignment: which part of the object lands at the snap point */}
-          <div className="mb-2">
-            <div className="text-[9px] text-gray-500 mb-1">Align at snap point:</div>
-            <div className="flex gap-1">
-              {[
-                { key: 'center', label: 'Center',   hint: 'Object center at snap' },
-                { key: 'front',  label: '→ Tip',    hint: 'Pointed/front end at snap (e.g. cone tip)' },
-                { key: 'back',   label: 'Base ←',   hint: 'Flat/back end at snap' },
-              ].map(({ key, label, hint }) => (
-                <button
-                  key={key}
-                  title={hint}
-                  onClick={() => setAlignX(key)}
-                  className={`flex-1 py-1 text-[9px] rounded border transition-colors ${
-                    alignX === key
-                      ? 'bg-orange-700/60 border-orange-500 text-white'
-                      : 'bg-gray-800 border-gray-600/50 text-gray-400 hover:text-slate-900 hover:bg-gray-700'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="text-[9px] text-gray-600 mt-0.5">
-              {alignX === 'front' ? 'Pointed/+X end at snap · body hangs back'
-               : alignX === 'back' ? 'Flat/-X end at snap · body extends forward'
-               : 'Object center placed at snap position'}
-            </div>
-          </div>
-          {shaftTargets.length === 1 ? (
-            <button
-              onClick={() => handleAttachToMotor(shaftTargets[0].id)}
-              data-tour="attach-motor"
-              className="ui-btn ui-btn-primary w-full"
-            >
-              ⚙ Attach to {shaftTargets[0].name} ({shaftLabel(shaftTargets[0])})
-            </button>
-          ) : (
-            <div className="flex flex-col gap-1" data-tour="attach-motor">
-              {shaftTargets.map(m => (
-                <button
-                  key={m.id}
-                  onClick={() => handleAttachToMotor(m.id)}
-                  className="ui-btn ui-btn-primary w-full"
-                >
-                  ⚙ Attach to {m.name} ({shaftLabel(m)})
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Rotating Part picker — only for motor objects */}
-      {isMotor && (
-        <div className="mb-3 border border-gray-700/40 rounded p-2">
-          <div className="text-[10px] text-green-500 uppercase tracking-wider font-semibold mb-1">
-            ↻ Rotating Part
-          </div>
-          <div className="text-[9px] text-gray-500 mb-2">
-            Click a part to set it as the spinning shaft when the simulation runs.
-          </div>
-          <div className="max-h-40 overflow-y-auto space-y-0.5">
-            {objectManager.getMotorMeshNames(selectedId).map(name => (
-              <button
-                key={name}
-                onClick={() => handleSetShaft(name)}
-                className={`w-full text-left px-2 py-1 text-[10px] font-mono rounded transition-colors ${
-                  currentShaftName === name
-                    ? 'bg-green-700/60 text-green-700 border border-green-600/50'
-                    : 'text-gray-400 hover:bg-gray-700/60 hover:text-slate-900'
-                }`}
-              >
-                {currentShaftName === name ? '▶ ' : '   '}{name}
-              </button>
-            ))}
-          </div>
-          {currentShaftName && (
-            <div className="text-[9px] text-green-500 mt-1.5">
-              Shaft: <span className="font-mono">{currentShaftName}</span>
-            </div>
-          )}
-        </div>
-      )}
-
-        {isElectronics && !attachedMotor && myBonds.length === 0 && (
-          <div className="text-[10px] text-gray-500 mb-2">Bond this part to a body with Surface attach. Shaft attachment is for props (wheels, arms) on a motor or servo.</div>
-        )}
-      </DesignSection>
+      })()}
 
       {/* ════════ EDIT ════════ */}
-      <DesignSection title="Edit" icon="sliders">
-      {/* Name */}
-      <div className="mb-3">
-        <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1">Name</div>
-        <input
-          type="text"
-          value={obj.name}
-          onChange={(e) => update({ name: e.target.value })}
-          className="w-full bg-gray-800 border border-gray-600/50 rounded text-sm text-slate-800 px-2 py-1.5 focus:outline-none focus:border-indigo-500"
-        />
-      </div>
-
-      {/* Transform — hidden while attached (position is managed by Three.js parenting) */}
-      {!attachedMotor && (
+      <DesignSection title={isPart ? 'Part settings' : 'Shape'}>
+      {/* Transform — hidden while attached (position is managed by Three.js parenting).
+          Electronics and wheels are not shapes: no rotation numbers / straighten. */}
+      {!attachedMotor && !isPart && (
         <>
-          <Vec3Input
-            label="Position"
-            value={obj.position}
-            onBlurSnapshot={snapshot}
-            onChange={(v) => update({ position: v })}
-          />
           <Vec3Input
             label="Rotation (°)"
             value={rotDeg}
@@ -932,88 +938,25 @@ export default function PropertiesPanel() {
                 snapshot()
               }}
               title="Round each rotation axis to the nearest 0°/90°/180°/270° so the shape is perfectly grid-aligned"
-              className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded text-xs bg-indigo-600 hover:bg-indigo-700 text-white transition-colors"
+              className="ui-btn w-full"
             >
-              <span>⊹</span>
-              <span>Snap to Axes</span>
+              Straighten rotation
             </button>
           </div>
-          {/* Electronics don't get the free XYZ scale gizmo (it would skew pins),
-              but a UNIFORM size control lets you resize a BO motor / board / sensor
-              by typing a value or dragging. Applies scale.x=y=z evenly. */}
-          {isElectronics && (
-            <div className="mb-1">
-              <label className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Size</label>
-              <div className="flex items-center gap-2 mt-1">
-                <input
-                  type="range" min="0.3" max="3" step="0.05"
-                  value={obj.scale?.x ?? 1}
-                  onChange={(e) => { const v = parseFloat(e.target.value); update({ scale: { x: v, y: v, z: v } }) }}
-                  onMouseUp={snapshot}
-                  className="flex-1 accent-orange-500"
-                />
-                <input
-                  type="number" min="0.1" max="5" step="0.1"
-                  value={+(obj.scale?.x ?? 1).toFixed(2)}
-                  onChange={(e) => { const v = Math.max(0.1, parseFloat(e.target.value) || 1); update({ scale: { x: v, y: v, z: v } }) }}
-                  onBlur={snapshot}
-                  className="w-16 bg-gray-800 border border-gray-700 rounded px-1.5 py-1 text-xs text-right"
-                />
-              </div>
-              <div className="text-[10px] text-gray-500 mt-1">Uniform size — type a value or drag to resize this component.</div>
-            </div>
-          )}
         </>
       )}
 
-      {/* ── Dimensions (editable W/H/D with one-sided scaling) ──────────────── */}
-      {!isElectronics && (
-        <div className="mb-3">
-          <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1.5">Dimensions</div>
-          <DimensionEditorPanel obj={obj} />
-        </div>
+      {/* Wheel / caster parameters (sizes live on the object; utils/wheels.js) */}
+      {(obj.type === 'wheel' || obj.type === 'caster') && (
+        <RoundPartControls obj={obj} objects={objects} attachedTo={objects.find(o => o.id === attachments[obj.id])} update={update} snapshot={snapshot} />
       )}
-
-      {/* Color */}
-      <div className="mb-3">
-        <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1">Color</div>
-        <div className="flex items-center gap-2">
-          <input
-            type="color"
-            value={obj.color}
-            onChange={(e) => update({ color: e.target.value })}
-            className="w-9 h-9 rounded cursor-pointer border border-gray-600/50 bg-transparent"
-          />
-          <input
-            type="text"
-            value={obj.color}
-            onChange={(e) => {
-              if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) update({ color: e.target.value })
-            }}
-            className="flex-1 bg-gray-800 border border-gray-600/50 rounded text-xs text-slate-800 px-2 py-1.5 focus:outline-none focus:border-indigo-500 font-mono"
-          />
-        </div>
-      </div>
-
-      {/* Material */}
-      <div className="mb-3">
-        <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1">Material</div>
-        <div className="grid grid-cols-3 gap-1">
-          {MATERIAL_TYPES.map((m) => (
-            <button
-              key={m}
-              onClick={() => update({ material: m })}
-              className={`py-1.5 rounded text-xs capitalize transition-colors ${
-                obj.material === m
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-slate-900 border border-gray-600/50'
-              }`}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
-      </div>
+      <PartProperties obj={obj} update={update} snapshot={snapshot} />
+      <ShapeParams obj={obj} update={update} snapshot={snapshot} />
+      {obj.type === 'stepper' && <StepperControls obj={obj} objects={objects} snapshot={snapshot} />}
+      {obj.type === 'pca9685' && <PcaControls obj={obj} objects={objects} update={update} snapshot={snapshot} />}
+      {obj.type === 'gripper' && <GripperControls obj={obj} objects={objects} update={update} snapshot={snapshot} />}
+      {!isElectronics && !attachedMotor && <LooseToggle obj={obj} update={update} snapshot={snapshot} />}
+      {(obj.type === 'motor_bo' || obj.type === 'motor_enc') && <GearboxControls obj={obj} update={update} snapshot={snapshot} />}
 
       {/* Gear parameters — only for gear objects */}
       {obj.type === 'gear' && (() => {
@@ -1277,7 +1220,7 @@ export default function PropertiesPanel() {
       })()}
 
       {/* Bend / Deform — only for primitive geometry */}
-      {!isElectronics && obj.type !== 'csg' && (
+      {!isElectronics && !isPart && obj.type !== 'csg' && (
         <div className="mb-3">
           <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1.5">Bend</div>
           {/* Axis selector */}
@@ -1528,21 +1471,8 @@ export default function PropertiesPanel() {
         )
       })()}
 
-      {/* ── Face Extrude ──────────────────────────────────────────────────────── */}
-      {!isElectronics && (
-        <details className="mb-3 group">
-          <summary className="text-[10px] text-gray-400 uppercase tracking-wider cursor-pointer hover:text-indigo-400 flex items-center gap-1 select-none">
-            <span className="text-gray-600 group-open:text-indigo-400">▶</span>
-            Extrude Face
-          </summary>
-          <div className="mt-2">
-            <ExtrudePanel obj={obj} />
-          </div>
-        </details>
-      )}
-
-      {/* ── Fillet / Bevel ────────────────────────────────────────────────────── */}
-      {!isElectronics && (
+      {/* ── Fillet / Bevel (boxes use Edge style above instead; never parts) ─── */}
+      {!isPart && obj.type !== 'box' && obj.type !== 'rectprism' && (
         <details className="mb-3 group">
           <summary className="text-[10px] text-gray-400 uppercase tracking-wider cursor-pointer hover:text-indigo-400 flex items-center gap-1 select-none">
             <span className="text-gray-600 group-open:text-indigo-400">▶</span>
@@ -1557,37 +1487,7 @@ export default function PropertiesPanel() {
       {/* ── Text shape content ────────────────────────────────────────────────── */}
       {obj.type === 'text' && <TextShapeEditor obj={obj} update={update} snapshot={snapshot} />}
 
-      {/* ── Align (two-object) ────────────────────────────────────────────────── */}
-      <AlignTools obj={obj} secondaryObj={secondaryObj} updateObject={updateObject} snapshot={snapshot} />
 
-      {/* ── Pattern / Mirror ──────────────────────────────────────────────────── */}
-      <PatternTools obj={obj} insertObject={insertObject} snapshot={snapshot} />
-
-      {/* ── Hole / Solid + Group / Ungroup ────────────────────────────────────── */}
-      {!isElectronics && (
-        <div className="mb-2 flex items-center justify-between">
-          <div className="text-[10px] text-gray-400 uppercase tracking-wider">Type</div>
-          <button
-            onClick={() => { toggleHole(obj.id); snapshot() }}
-            title="Holes carve out solids when grouped (Tinkercad-style)"
-            className={`px-3 py-1 rounded text-xs transition-colors border ${
-              obj.isHole
-                ? 'bg-sky-800/40 text-sky-700 border-sky-700/50'
-                : 'bg-gray-700 text-gray-300 border-gray-600/50'
-            }`}
-          >
-            {obj.isHole ? '◌ Hole' : '◼ Solid'}
-          </button>
-        </div>
-      )}
-      {!isElectronics && secondaryObj && (
-        <button
-          onClick={async () => { await loadCSG(); if (groupSelected()) snapshot() }}
-          className="w-full mb-2 py-1.5 rounded text-xs font-semibold bg-purple-700 hover:bg-purple-600 text-white transition-colors"
-        >
-          ⊕ Group selected (Ctrl+G)
-        </button>
-      )}
       {/* De-union: a union remembers its members, so it can be reversed —
           split all, or extract one object from the union at a time. */}
       {Array.isArray(obj.unionMembers) && obj.unionMembers.length >= 2 && (
@@ -1626,49 +1526,9 @@ export default function PropertiesPanel() {
           )}
         </div>
       )}
-      {!obj.unionMembers && Array.isArray(obj.groupMembers) && obj.groupMembers.length > 0 && (
-        <button
-          onClick={async () => { await loadCSG(); if (ungroupSelected()) snapshot() }}
-          className="w-full mb-2 py-1.5 rounded text-xs font-semibold bg-gray-700 hover:bg-gray-600 text-gray-100 transition-colors"
-        >
-          ⊟ Ungroup ({obj.groupMembers.length}) (Ctrl+Shift+G)
-        </button>
-      )}
 
-      {/* Visibility */}
-      <div className="mb-3 flex items-center justify-between">
-        <div className="text-[10px] text-gray-400 uppercase tracking-wider">Visible</div>
-        <button
-          onClick={() => update({ visible: !obj.visible })}
-          className={`px-3 py-1 rounded text-xs transition-colors ${
-            obj.visible
-              ? 'bg-green-700/50 text-green-700 border border-green-700/50'
-              : 'bg-gray-700 text-gray-400 border border-gray-600/50'
-          }`}
-        >
-          {obj.visible ? 'Shown' : 'Hidden'}
-        </button>
-      </div>
-
-      {/* ── Inspect (measure / mass / size) ───────────────────────────────────── */}
-      <InspectSection obj={obj} secondaryObj={objects.find(o => o.id === secondaryId) ?? null} />
-
-      <div className="border-t border-gray-700/50 pt-3 flex gap-2">
-        <button
-          onClick={handleDuplicate}
-          className="flex-1 bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs py-1.5 rounded transition-colors"
-        >
-          Duplicate
-        </button>
-        <button
-          onClick={handleDelete}
-          className="flex-1 bg-red-800/60 hover:bg-red-700 text-red-700 text-xs py-1.5 rounded transition-colors"
-        >
-          Delete
-        </button>
-      </div>
-      {!isElectronics && <SaveAssetButton obj={obj} />}
       </DesignSection>
+
     </div>
   )
 }
@@ -1709,257 +1569,5 @@ function TextShapeEditor({ obj, update, snapshot }) {
         </label>
       </div>
     </div>
-  )
-}
-
-// ── Align: line up the primary + secondary selection along a world axis ────────
-function AlignTools({ obj, secondaryObj, updateObject, snapshot }) {
-  if (!secondaryObj) return null
-
-  const apply = (axis, mode) => {
-    const ma = objectManager.getMesh(obj.id)
-    const mb = objectManager.getMesh(secondaryObj.id)
-    if (!ma || !mb) return
-    ma.updateMatrixWorld(true); mb.updateMatrixWorld(true)
-    const ba = new THREE.Box3().setFromObject(ma)
-    const bb = new THREE.Box3().setFromObject(mb)
-    if (ba.isEmpty() || bb.isEmpty()) return
-
-    // World-space target coordinate for the chosen reference edge/center.
-    const lo = Math.min(ba.min[axis], bb.min[axis])
-    const hi = Math.max(ba.max[axis], bb.max[axis])
-    const target = mode === 'min' ? lo : mode === 'max' ? hi : (lo + hi) / 2
-
-    ;[[obj, ba], [secondaryObj, bb]].forEach(([ob, box]) => {
-      const cur = mode === 'min' ? box.min[axis] : mode === 'max' ? box.max[axis] : (box.min[axis] + box.max[axis]) / 2
-      const pos = { ...ob.position }
-      pos[axis] += target - cur
-      updateObject(ob.id, { position: pos })
-    })
-    snapshot()
-  }
-
-  const Btn = ({ axis, mode, label }) => (
-    <button
-      onClick={() => apply(axis, mode)}
-      className="flex-1 py-1 rounded text-[10px] bg-gray-700 hover:bg-amber-700 text-gray-200 hover:text-white transition-colors"
-    >
-      {label}
-    </button>
-  )
-
-  return (
-    <details className="mb-3 group">
-      <summary className="text-[10px] text-gray-400 uppercase tracking-wider cursor-pointer hover:text-amber-400 flex items-center gap-1 select-none">
-        <span className="text-gray-600 group-open:text-amber-400">▶</span>
-        Align (2 objects)
-      </summary>
-      <div className="mt-2 flex flex-col gap-1.5">
-        {['x', 'y', 'z'].map((axis) => (
-          <div key={axis} className="flex items-center gap-1">
-            <span className="w-3 text-[10px] font-bold text-gray-500 uppercase">{axis}</span>
-            <Btn axis={axis} mode="min" label="Min" />
-            <Btn axis={axis} mode="center" label="Center" />
-            <Btn axis={axis} mode="max" label="Max" />
-          </div>
-        ))}
-        <div className="text-[9px] text-gray-600">Lines up the two selected objects along each axis.</div>
-      </div>
-    </details>
-  )
-}
-
-// ── Inspect: read-only mass / size / center, plus distance to a 2nd selection ──
-function InspectRow({ label, value, accent }) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-gray-500">{label}</span>
-      <span className={`font-mono ${accent ? 'text-amber-700' : 'text-gray-300'}`}>{value}</span>
-    </div>
-  )
-}
-
-function InspectSection({ obj, secondaryObj }) {
-  let mass = 0
-  try { mass = effectiveMass(obj) } catch (_) {}
-
-  // World-space bounding box (size + center) from the live mesh.
-  let dims = null, center = null
-  const mesh = objectManager.getMesh(obj.id)
-  if (mesh) {
-    mesh.updateMatrixWorld(true)
-    const box = new THREE.Box3().setFromObject(mesh)
-    if (!box.isEmpty()) {
-      const s = box.getSize(new THREE.Vector3())
-      const c = box.getCenter(new THREE.Vector3())
-      dims   = { x: r3(s.x), y: r3(s.y), z: r3(s.z) }
-      center = { x: r3(c.x), y: r3(c.y), z: r3(c.z) }
-    }
-  }
-
-  // Distance between the two selected objects' centers (basic measure tool).
-  let dist = null
-  if (secondaryObj) {
-    const a = obj.position, b = secondaryObj.position
-    dist = r3(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z))
-  }
-
-  return (
-    <details className="mb-3 group">
-      <summary className="text-[10px] text-gray-400 uppercase tracking-wider cursor-pointer hover:text-amber-400 flex items-center gap-1 select-none">
-        <span className="text-gray-600 group-open:text-amber-400">▶</span>
-        Inspect
-      </summary>
-      <div className="mt-2 text-[11px] space-y-1">
-        <InspectRow label="Mass" value={`${mass.toFixed(3)} kg`} />
-        {dims   && <InspectRow label="Size W×H×D" value={`${dims.x} × ${dims.y} × ${dims.z}`} />}
-        {center && <InspectRow label="Center" value={`${center.x}, ${center.y}, ${center.z}`} />}
-        {dist != null
-          ? <InspectRow label="↔ Distance to 2nd" value={`${dist} u`} accent />
-          : <div className="text-[9px] text-gray-600 pt-0.5">Shift-select a second object to measure the distance between them.</div>}
-      </div>
-    </details>
-  )
-}
-
-// ── Pattern / Mirror: clone the selected object in a linear/circular array or
-//    mirror it across a world axis. All clones land in ONE undo step (one snapshot).
-const PAT_AXES = ['x', 'y', 'z']
-
-function PatternTools({ obj, insertObject, snapshot }) {
-  const [tab, setTab]         = useState('linear')   // 'linear' | 'circular' | 'mirror'
-  const [axis, setAxis]       = useState('x')
-  const [count, setCount]     = useState(3)
-  const [spacing, setSpacing] = useState(3)
-  const [angle, setAngle]     = useState(360)
-
-  const cloneWith = (overrides) => ({
-    ...JSON.parse(JSON.stringify(obj)),
-    id: crypto.randomUUID(),
-    name: `${obj.name}_copy`,
-    ...overrides,
-    metadata: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-  })
-
-  const N = () => Math.max(2, Math.min(64, Math.round(count) || 2))
-
-  const applyLinear = () => {
-    const n = N()
-    for (let i = 1; i < n; i++) {
-      const p = { ...obj.position }; p[axis] += i * spacing
-      insertObject(cloneWith({ position: p }))
-    }
-    snapshot()
-  }
-
-  const applyCircular = () => {
-    const n = N()
-    const axisVec = axis === 'x' ? new THREE.Vector3(1, 0, 0)
-                  : axis === 'y' ? new THREE.Vector3(0, 1, 0)
-                  : new THREE.Vector3(0, 0, 1)
-    const full  = Math.abs(angle) >= 360
-    const denom = full ? n : Math.max(1, n - 1)   // full circle leaves a gap; arc spans ends
-    for (let i = 1; i < n; i++) {
-      const rad = degToRad(angle) * (i / denom)
-      const pos = new THREE.Vector3(obj.position.x, obj.position.y, obj.position.z).applyAxisAngle(axisVec, rad)
-      const rot = { ...obj.rotation }; rot[axis] += rad
-      insertObject(cloneWith({ position: { x: pos.x, y: pos.y, z: pos.z }, rotation: rot }))
-    }
-    snapshot()
-  }
-
-  const applyMirror = (ax) => {
-    const position = { ...obj.position }; position[ax] = -position[ax]
-    const scale    = { ...obj.scale };    scale[ax]    = -scale[ax]   // true reflection
-    insertObject(cloneWith({ position, scale }))
-    snapshot()
-  }
-
-  const tabBtn = (id, label) => (
-    <button onClick={() => setTab(id)}
-      className={`flex-1 py-1 rounded text-[10px] border transition-colors ${
-        tab === id ? 'bg-amber-600/70 border-amber-500 text-white' : 'bg-gray-800 border-gray-600/40 text-gray-400 hover:text-slate-800'}`}>
-      {label}
-    </button>
-  )
-  const axisBtns = () => (
-    <div className="flex gap-1">
-      {PAT_AXES.map(a => (
-        <button key={a} onClick={() => setAxis(a)}
-          className={`flex-1 py-1 rounded text-[10px] uppercase border transition-colors ${
-            axis === a ? 'bg-amber-600/70 border-amber-500 text-white' : 'bg-gray-800 border-gray-600/40 text-gray-400 hover:text-slate-800'}`}>{a}</button>
-      ))}
-    </div>
-  )
-  const numField = (label, value, set, step = 1) => (
-    <label className="flex-1 text-[9px] text-gray-500">
-      {label}
-      <input type="number" step={step} value={value}
-        onChange={e => set(parseFloat(e.target.value))}
-        className="w-full mt-0.5 bg-gray-800 border border-gray-600/50 rounded text-[11px] text-slate-800 px-1.5 py-1 focus:outline-none focus:border-amber-500" />
-    </label>
-  )
-
-  return (
-    <details className="mb-3 group">
-      <summary className="text-[10px] text-gray-400 uppercase tracking-wider cursor-pointer hover:text-amber-400 flex items-center gap-1 select-none">
-        <span className="text-gray-600 group-open:text-amber-400">▶</span>
-        Pattern / Mirror
-      </summary>
-      <div className="mt-2 flex flex-col gap-2">
-        <div className="flex gap-1">{tabBtn('linear', 'Linear')}{tabBtn('circular', 'Circular')}{tabBtn('mirror', 'Mirror')}</div>
-
-        {tab === 'mirror' ? (
-          <>
-            <div className="text-[9px] text-gray-500">Mirror a copy across a world axis</div>
-            <div className="flex gap-1">
-              {PAT_AXES.map(a => (
-                <button key={a} onClick={() => applyMirror(a)}
-                  className="flex-1 py-1.5 rounded text-[10px] uppercase bg-gray-700 hover:bg-amber-700 text-gray-200 hover:text-white transition-colors">↔ {a}</button>
-              ))}
-            </div>
-          </>
-        ) : tab === 'linear' ? (
-          <>
-            {axisBtns()}
-            <div className="flex gap-2">{numField('Count', count, setCount)}{numField('Spacing', spacing, setSpacing, 0.5)}</div>
-            <button onClick={applyLinear}
-              className="w-full py-1.5 rounded text-xs font-semibold bg-amber-700 hover:bg-amber-600 text-white transition-colors">Apply Linear Pattern</button>
-          </>
-        ) : (
-          <>
-            {axisBtns()}
-            <div className="flex gap-2">{numField('Count', count, setCount)}{numField('Total °', angle, setAngle, 15)}</div>
-            <div className="text-[9px] text-gray-600">Rotates copies around the world {axis.toUpperCase()}-axis through the origin.</div>
-            <button onClick={applyCircular}
-              className="w-full py-1.5 rounded text-xs font-semibold bg-amber-700 hover:bg-amber-600 text-white transition-colors">Apply Circular Pattern</button>
-          </>
-        )}
-      </div>
-    </details>
-  )
-}
-
-function SaveAssetButton({ obj }) {
-  const saveAsset = useAssetStore((s) => s.saveAsset)
-  const [flash, setFlash] = useState(false)
-
-  const handleSave = () => {
-    saveAsset(obj)
-    setFlash(true)
-    setTimeout(() => setFlash(false), 1200)
-  }
-
-  return (
-    <button
-      onClick={handleSave}
-      className={`mt-2 w-full py-1.5 text-xs rounded transition-all ${
-        flash
-          ? 'bg-indigo-700 text-indigo-100'
-          : 'bg-gray-800 hover:bg-indigo-900/40 border border-gray-600/50 hover:border-indigo-700/50 text-gray-400 hover:text-indigo-300'
-      }`}
-    >
-      {flash ? '✓ Saved to Library' : '📦 Save as Asset'}
-    </button>
   )
 }

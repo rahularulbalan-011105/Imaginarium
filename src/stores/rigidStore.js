@@ -10,13 +10,14 @@ export const useRigidStore = create((set, get) => ({
   // contactLocalNormal / contactLocalCenter are patchA's normal and center
   // stored in the PARENT object's local space — needed for on-surface rotation.
   // meta (optional) is merged in as plain data, e.g. { attach: 'surface' } for a
-  // part snapped on by SurfaceMountManager. Bonds without it are patch bonds.
+  // part snapped on by SurfaceMountManager, or { kind: 'mount' } for a servo
+  // mounted with "Mount servos here" (utils/servoMount.js).
   addBond(parentId, childId, relativeMatrix, contactLocalNormal, contactLocalCenter, meta) {
     const id = uuid()
     set(s => ({
       bonds: {
         ...s.bonds,
-        [id]: { ...meta, id, parentId, childId, relativeMatrix, contactLocalNormal, contactLocalCenter },
+        [id]: { ...(meta ?? {}), id, parentId, childId, relativeMatrix, contactLocalNormal, contactLocalCenter },
       },
     }))
     return id

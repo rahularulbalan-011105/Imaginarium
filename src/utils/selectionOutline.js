@@ -11,6 +11,8 @@ export const OUTLINE_WIDTH_PX = 3
 // updates it, so live outlines keep their pixel width when the viewport resizes.
 const resolution = new THREE.Vector2(1, 1)
 export function setOutlineResolution(w, h) { resolution.set(Math.max(1, w), Math.max(1, h)) }
+/** The shared viewport size, for any other fat-line material (alignment guides). */
+export const lineResolution = () => resolution
 
 // Above this many edge segments a mesh is "dense" (GLB wheels, gears, text):
 // a bold line on every crease would paint it solid, so it gets fewer, thinner edges.
