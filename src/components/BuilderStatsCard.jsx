@@ -8,6 +8,9 @@ import { builderStats } from '../combat/CombatStats.js'
 import { SIDES, SIDE_LABEL, SIDE_GLYPH, ARMOR_MATERIALS } from '../combat/armorSides.js'
 import { capacityMeters } from '../combat/fairnessRules.js'
 import { Z } from './ui/zIndex.js'
+import { turnFront } from '../combat/robotFront.js'
+import { frontIndicator } from '../managers/FrontIndicator.js'
+import { recordSnapshot } from '../managers/history/editorDispatch.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // BuilderStatsCard — what the robot you are building is actually worth.
@@ -97,6 +100,14 @@ export default function BuilderStatsCard() {
         <span className="text-[11px] font-semibold truncate" style={{ color: 'rgb(var(--g-100))' }}>{name}</span>
         <span className="text-[8px] font-bold uppercase px-1.5 py-0.5 rounded"
           style={{ background: 'rgb(var(--g-800))', color: 'rgb(var(--a-500))' }}>{stats.class}</span>
+      </div>
+
+      {/* Which way it drives. The cyan arrow and chevron on the robot show it. */}
+      <div className="flex items-center justify-between gap-2 mb-2" data-testid="card-front">
+        <span className="text-[10px]" style={{ color: 'rgb(var(--g-300))' }}>Front: <b style={{ color: '#06b6d4' }}>the cyan arrow</b></span>
+        <button data-testid="card-turn-front" title="Turn which side of the robot is the front, a quarter turn each press"
+          onClick={() => { turnFront(data.rootId); frontIndicator.flash(data.rootId); recordSnapshot('Robot front') }}
+          className="text-[10px] font-semibold px-2 py-1 rounded" style={{ background: 'rgb(var(--g-800))', color: 'rgb(var(--g-100))', border: '1px solid rgb(var(--g-600))' }}>↻ Turn front</button>
       </div>
 
       {SIDES_ORDER.map(k => <Bar key={k} k={k} bar={bars[k]} />)}

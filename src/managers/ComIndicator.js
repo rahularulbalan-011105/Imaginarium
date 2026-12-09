@@ -111,6 +111,7 @@ class ComIndicator {
     if (!id) { if (this._group?.visible) { this._group.visible = false; sceneManager.requestRender() } return }
     if (!this._group) this._group = this._build()
     const g = this._group
+    if (g.parent !== sceneManager.scene && sceneManager.scene) sceneManager.scene.add(g)   // the editor rebuilt its scene
 
     const com = ComIndicator.centroid(id)
     if (!com) { if (g.visible) { g.visible = false; sceneManager.requestRender() } return }

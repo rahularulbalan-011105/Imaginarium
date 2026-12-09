@@ -45,8 +45,14 @@ class FrontIndicator {
     const tex = new THREE.CanvasTexture(cv)
     const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }))
     tag.scale.set(1.2, 0.45, 1); tag.renderOrder = 998
-    g.add(arrow); g.add(tag)
-    g.userData.arrow = arrow; g.userData.tag = tag
+    // A big flat chevron on the ground in front of the nose: readable from any
+    // camera angle, even when the thin arrow is hidden behind the robot.
+    const chev = new THREE.Shape([[-0.5, 0], [0, 0.55], [0.5, 0], [0.5, 0.28], [0, 0.83], [-0.5, 0.28]].map(([x, y]) => new THREE.Vector2(x, y)))
+    const floor = new THREE.Mesh(new THREE.ShapeGeometry(chev).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: COLOR, transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide }))
+    floor.renderOrder = 996
+    g.add(arrow); g.add(tag); g.add(floor)
+    g.userData.arrow = arrow; g.userData.tag = tag; g.userData.floor = floor
     g.traverse(c => { c.raycast = () => {} })
     g.visible = false
     sceneManager.scene?.add(g)
@@ -79,6 +85,9 @@ class FrontIndicator {
     if (!sceneManager.scene) return
     if (!this._group) this._group = this._build()
     const g = this._group
+    // The editor can rebuild its scene (the viewport remounting): follow it, or
+    // the arrow is drawn into a scene nobody looks at.
+    if (g.parent !== sceneManager.scene) sceneManager.scene.add(g)
     const id = this._rootId
     const heading = id ? robotHeading(id) : null
     if (!heading) { if (g.visible) { g.visible = false; sceneManager.requestRender() } return }
@@ -94,8 +103,15 @@ class FrontIndicator {
     const arrow = g.userData.arrow
     arrow.position.copy(c)
     arrow.setDirection(a)
-    arrow.setLength(len, 0.45, 0.28)
-    g.userData.tag.position.copy(c).addScaledVector(a, len + 0.5).addScaledVector(UP, 0.25)
+    const k = Math.max(1, Math.min(4, Math.max(size.x, size.z) / 6))     // bigger robot, bigger marks
+    arrow.setLength(len, 0.45 * k, 0.28 * k)
+    g.userData.tag.scale.set(1.2 * k, 0.45 * k, 1)
+    g.userData.tag.position.copy(c).addScaledVector(a, len + 0.5 * k).addScaledVector(UP, 0.25 * k)
+    const across = Math.abs(size.x * a.z) + Math.abs(size.z * a.x)            // the robot's width, seen from the front
+    const f = g.userData.floor
+    f.scale.setScalar(Math.max(1.5, across * 0.6))
+    f.position.set(c.x + a.x * (reach + 0.3), box.min.y + 0.02, c.z + a.z * (reach + 0.3))
+    f.rotation.y = Math.atan2(a.x, a.z)
     g.visible = true
     sceneManager.requestRender()
   }
