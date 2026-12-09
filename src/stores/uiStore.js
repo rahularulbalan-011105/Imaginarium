@@ -51,6 +51,8 @@ export const useUiStore = create((set, get) => ({
   // Smart alignment guides (Phase 5). `smartGuides` is the master toggle; the
   // two snap modes can be enabled independently (grid snap is `snapTranslate`).
   smartGuides: true,
+  // The robot's FRONT arrow in the editor. Remembered across visits.
+  showFront: (() => { try { return localStorage.getItem('constructa.showFront') !== '0' } catch { return true } })(),
   snapObject: true,    // center + edge alignment to other objects
   snapSurface: true,   // face / stacking (one object's face onto another's)
 
@@ -108,6 +110,7 @@ export const useUiStore = create((set, get) => ({
   setPrintBedVisible: (v) => set({ printBedVisible: v }),
   setPrintBedSizeMm: (v) => set({ printBedSizeMm: v }),
   setSmartGuides: (v) => set({ smartGuides: v }),
+  setShowFront: (v) => { try { localStorage.setItem('constructa.showFront', v ? '1' : '0') } catch { /* private mode */ } set({ showFront: !!v }) },
   setSnapObject:  (v) => set({ snapObject: v }),
   setSnapSurface: (v) => set({ snapSurface: v }),
 }))

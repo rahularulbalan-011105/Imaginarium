@@ -77,6 +77,8 @@ function ViewportToolbox() {
   const snapRotateDeg     = useUiStore((s) => s.snapRotateDeg)
   const setSnapRotateDeg  = useUiStore((s) => s.setSnapRotateDeg)
   const smartGuides       = useUiStore((s) => s.smartGuides)
+  const showFront         = useUiStore((s) => s.showFront)
+  const setShowFront      = useUiStore((s) => s.setShowFront)
   const setSmartGuides    = useUiStore((s) => s.setSmartGuides)
   const quick             = useUiStore((s) => s.quickTools)
   const setQuickTools     = useUiStore((s) => s.setQuickTools)
@@ -233,6 +235,8 @@ function ViewportToolbox() {
             title={smartGuides ? 'Smart alignment guides: ON — click to turn off' : 'Smart alignment guides: OFF — click to turn on'} />
           <Tile icon="grid" label="Grid" active={gridVisible} onClick={toggleGrid} title="Toggle Grid [G]" />
           <Tile icon="axes" label="Axes" active={axesVisible} onClick={toggleAxes} title="Toggle Axes [A]" />
+          <Tile icon="front" label="Front" active={showFront} onClick={() => setShowFront(!showFront)} data-testid="toggle-front"
+            title={showFront ? 'Robot front arrow: ON — click to hide it' : 'Robot front arrow: OFF — click to show it'} />
         </div>
       </div>
     </div>

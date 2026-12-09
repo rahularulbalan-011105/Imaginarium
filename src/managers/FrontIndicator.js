@@ -4,6 +4,11 @@ import { objectManager } from './ObjectManager.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
 import { robotHeading } from '../combat/robotFront.js'
+import { useUiStore } from '../stores/uiStore.js'
+
+// Flipping the switch shows or hides the arrow at once.
+useUiStore.subscribe((st, prev) => { if (st.showFront !== prev.showFront) frontIndicatorRef?._sync() })
+let frontIndicatorRef = null
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FrontIndicator — the editor's "this way is forward" arrow for a robot.
@@ -75,7 +80,8 @@ class FrontIndicator {
   suppress(v) { this._suppressed = !!v; this._sync() }
 
   _sync() {
-    const id = this._suppressed ? null : (this._flashed || this._selected || this._pinned)
+    const off = useUiStore.getState().showFront === false
+    const id = this._suppressed ? null : (this._flashed || (off ? null : this._selected || this._pinned))
     this._rootId = id
     this.update()
   }
@@ -120,3 +126,4 @@ class FrontIndicator {
 }
 
 export const frontIndicator = new FrontIndicator()
+frontIndicatorRef = frontIndicator
