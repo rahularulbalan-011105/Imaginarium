@@ -7,6 +7,18 @@ import { mountSpecFor } from '../managers/SurfaceMountManager.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { buildAssemblies } from '../utils/robotAssembly.js'
 import { v4 as uuidv4 } from 'uuid'
+import { mergePresetParts } from '../utils/mergePreset.js'
+import { mountFrameFor } from '../utils/weaponMount.js'
+import { weaponById, WEAPON_PRESET_DIR } from './weaponCatalogue.js'
+
+// The training bots. Each carries a real weapon a player could mount too.
+export const OPPONENTS = [
+  { id: 'brawler', name: 'Scrapper', hint: 'Autocannon' },
+  { id: 'vertical-spinner', name: 'Cyclone', hint: 'Vertical spinner' },
+  { id: 'hammer', name: 'Pounder', hint: 'Hammer' },
+  { id: 'flipper', name: 'Tosser', hint: 'Flipper' },
+  { id: 'hammer-saw', name: 'Ripper', hint: 'Hammer saw' },
+]
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Stock opponent — a ready-made AI robot for players whose project holds only
@@ -91,7 +103,7 @@ function bond(parentId, childId) {
 // every combatant at its spawn anyway). Resolves to the chassis (root) id.
 export async function spawnStockOpponent(kind = 'brawler', at = { x: 60, z: 60 }) {
   // `kind` is a STOCK key, or a ready-made spec (see dummySpec) for practice.
-  const spec = typeof kind === 'object' && kind ? kind : (STOCK[kind] || STOCK.brawler)
+  const spec = typeof kind === 'object' && kind ? kind : (STOCK[kind] || { ...STOCK.brawler, ...(OPPONENTS.find(o => o.id === kind) ? { name: OPPONENTS.find(o => o.id === kind).name, weapon: null, contact: kind, color: '#115e59', plates: STOCK.brawler.plates.map(p => ({ ...p, color: '#1f2937' })) } : {}) })
   const scene = useSceneStore.getState()
   if (spec.weapon) await loadWeaponModel(spec.weapon)
 
@@ -116,6 +128,20 @@ export async function spawnStockOpponent(kind = 'brawler', at = { x: 60, z: 60 }
 
   // Weapon on top, nose along +Z like the chassis (the arena fires along facing).
   // An unarmed practice dummy skips this entirely — it is a target, not a threat.
+  if (spec.contact) {
+    const w = weaponById(spec.contact)
+    const res = await fetch(`${import.meta.env.BASE_URL}${WEAPON_PRESET_DIR}/${w.model.file}.json`)
+    if (!res.ok) throw new Error('weapon file missing')
+    const made = mergePresetParts(await res.json(), { targetRootId: ch.id, label: w.name, weaponId: w.id, mountFrame: mountFrameFor(ch.id), scale: 0.4 })
+    if (made.ok) {
+      for (const c of made.copies) c.transient = 'arena'
+      useSceneStore.setState(s => ({ objects: [...s.objects, ...made.copies] }))
+      const rigid = useRigidStore.getState()
+      for (const b of made.bonds) rigid.addBond(b.parentId, b.childId, b.relativeMatrix, null, null, { attach: b.attach, transient: 'arena' })
+      for (const c of made.copies) { await meshReady(c.id); ids.push(c.id) }
+      await frames(2)
+    }
+  }
   if (!spec.weapon) return { rootId: ch.id, ids }
   const w = scene.addObject(spec.weapon, { x: at.x, y: spec.chassis.y * 2 + 0.3, z: at.z + 0.2 })
   // Barrel down the nose (+Z): yaw the model so its own forward axis maps to +Z.
@@ -158,6 +184,7 @@ export async function spawnOpponentFromProject(data, at = { x: -60, z: 60 }) {
   const copies = src.map(o => {
     const c = { ...o, id: idMap.get(o.id), transient: 'arena', position: { x: o.position.x + dx, y: o.position.y, z: o.position.z + dz } }
     if (c.attach?.motorId) c.attach = { ...c.attach, motorId: idMap.get(c.attach.motorId) }
+    if (c.weaponAssembly) c.weaponAssembly = idMap.get(c.weaponAssembly)
     return c
   })
   // Weapon models first, so every weapon part shows its real barrel at once.
@@ -182,7 +209,7 @@ export async function spawnOpponentFromProject(data, at = { x: -60, z: 60 }) {
   await frames(2)
   const asm = buildAssemblies().filter(a => ids.includes(a.rootId)).sort((a, b) => b.memberIds.length - a.memberIds.length)[0]
   const rootId = asm?.rootId ?? ids[0]
-  return { rootId, ids, name: useSceneStore.getState().objects.find(o => o.id === rootId)?.name || data?.name || 'Opponent' }
+  return { rootId, ids, idMap, name: useSceneStore.getState().objects.find(o => o.id === rootId)?.name || data?.name || 'Opponent' }
 }
 
 export function removeStockOpponent(ids) {

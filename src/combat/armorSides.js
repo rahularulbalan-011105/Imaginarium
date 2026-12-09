@@ -5,6 +5,7 @@ import { assemblyMembers } from '../utils/robotAssembly.js'
 import { effectiveMass } from '../managers/physics/MassCalculator.js'
 import { isWeaponType } from './weaponRegistry.js'
 import { robotFrame, resolveFront } from './robotFront.js'
+import { BUILD_MATERIALS, BUILD_MATERIAL_KEYS, buildMaterial } from './buildMaterials.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Directional armour — which side of a robot a hit landed on, and how well that
@@ -42,22 +43,43 @@ const SIDE_NORMAL = {
   top:   new THREE.Vector3(0, 1, 0),
 }
 
-// Armour materials offered in the builder. `resist` multiplies incoming armour
-// damage on a side this material covers (lower = tougher); `density` must match
-// robotics/materials.js so one plate weighs the same to both systems.
-export const ARMOR_MATERIALS = {
-  plastic:   { key: 'plastic',   label: 'Plastic',   density: 1200, resist: 0.90, color: '#c7d2fe' },
-  aluminium: { key: 'aluminium', label: 'Aluminium', density: 2700, resist: 0.75, color: '#cbd5e1' },
-  steel:     { key: 'steel',     label: 'Steel',     density: 7800, resist: 0.55, color: '#94a3b8' },
-}
+// Armour materials are the BUILD materials — there is no separate armour
+// material list. This used to restate density here with a comment saying it
+// "must match robotics/materials.js", which is the kind of agreement that holds
+// right up until someone edits one of them; it is now derived.
+//
+// `resist` multiplies incoming armour damage on a side this material covers
+// (lower = tougher), computed from the material's impact resistance so a
+// material cannot be tough in the builder and soft in the ring.
+// What any plate is worth purely for being in the way, before its material is
+// taken into account. Keeps the softest armour strictly better than bare metal.
+const PLATE_BONUS = 0.9
+
+export const ARMOR_MATERIALS = Object.fromEntries(
+  BUILD_MATERIAL_KEYS.map((k) => {
+    const m = BUILD_MATERIALS[k]
+    return [k, {
+      key: k,
+      label: m.label,
+      density: m.density,
+      // A plate in the way helps even when it is only plastic, so the curve
+      // starts at PLATE_BONUS rather than at 1.0 — at 1.0 a plastic plate
+      // would have been worth exactly as much as bare metal, which is what the
+      // first version of this got wrong. Floored so nothing is ever immune.
+      resist: Math.max(0.25, PLATE_BONUS / Math.max(1, m.impactResist) ** 0.35),
+      color: m.swatch,
+    }]
+  }),
+)
 export const ARMOR_MATERIAL_KEYS = Object.keys(ARMOR_MATERIALS)
 
 /** Bare metal: no plate on that side at all. Full damage. */
 export const BARE_RESIST = 1.0
 
 export function armorMaterialOf(obj) {
-  const m = obj?.physics?.material
-  return ARMOR_MATERIALS[m] ? m : null
+  // Resolved through buildMaterial, so a plate saved as `steel` before `iron`
+  // existed still counts as armour instead of silently becoming bare metal.
+  return buildMaterial(obj?.physics?.material)?.key || null
 }
 
 /**
@@ -163,7 +185,7 @@ export function armorProfile(rootId) {
     const o = byId.get(id)
     if (!o) continue
     robotMass += effectiveMass(o)
-    if (id === rootId || isWeaponType(o.type)) continue    // chassis + guns are not plating
+    if (id === rootId || isWeaponType(o.type) || o.weaponAssembly || o.weaponId) continue    // chassis + guns are not plating
     const mat = armorMaterialOf(o)
     if (!mat) continue
     const side = deriveSide(rootId, id, ctx)

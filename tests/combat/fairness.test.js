@@ -158,9 +158,9 @@ describe('the caps', () => {
     expect(checkCaps({ ...base, platesPerSide: null }, caps({ maxArmorPlatesPerSide: 1 })).legal).toBe(true)
   })
 
-  it('blocks an arena-blocking wall, and says which axis', () => {
+  it('blocks a robot past the size limit, and says by how much', () => {
     const v = checkCaps({ ...base, dims: { x: 40, y: 2, z: 2 } }, caps({ maxDimensions: { x: 14, y: 10, z: 14 } }))
-    expect(v.violations[0].msg).toMatch(/40\.0 su on X \/ 14\.0 su/)
+    expect(v.violations[0].msg).toMatch(/40\.0 units across, and 14\.0/)
   })
 
   it('blocks too many wheels and too many motors', () => {

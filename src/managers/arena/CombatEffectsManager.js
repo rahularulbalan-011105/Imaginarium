@@ -68,7 +68,8 @@ export class CombatEffectsManager {
     this.lastImpact = null      // dev/test: the most recent impact description
   }
 
-  configure({ scene, camera, canvas, shake, getRobot, getActor = null, playerId = null, robots = [], onDetach = null, onWrecked = null, cue = null }) {
+  configure({ scene, camera, canvas, shake, getRobot, getActor = null, playerId = null, robots = [], onDetach = null, onWrecked = null, cue = null, remote = false }) {
+    this._damage.remote = remote
     this._onWrecked = onWrecked
     // Broadcast director cue (weight 0..1). Null outside broadcast mode, so in
     // a normal match this costs one null check per event.
@@ -84,7 +85,7 @@ export class CombatEffectsManager {
     if (getActor) {
       this._damage.bind(robots, {
         getActor,
-        onDetach: (robotId, mesh, part) => onDetach?.(robotId, mesh, part),
+        onDetach: (robotId, mesh, part, piece) => onDetach?.(robotId, mesh, part, piece),
         onEvent: (name, data) => this._onViewEvent(name, data),
       })
     }
@@ -110,9 +111,18 @@ export class CombatEffectsManager {
   // A shot was fired. `mesh` = the weapon part that fired (null for built-in melee).
   onFire(robotId, def, isPlayer, mesh = null) {
     const cls = def?.class
-    arenaAudio.play(
-      cls === 'denial' ? 'fire_secondary' : cls === 'brawl' ? 'melee_swing' : cls === 'burst' ? 'fire_shotgun' : cls === 'area' ? 'fire_rocket' : 'fire_primary',
-      { minGap: 0.04 })
+    if (cls === 'denial') {
+      // A flamethrower is one continuous sound, not 14 sounds a second. hold()
+      // opens the loop on the first tick and closes it shortly after the last,
+      // so this hook can stay exactly as rapid as the weapon's fire rate.
+      arenaAudio.hold('fire_flame')
+    } else {
+      arenaAudio.play(
+        cls === 'brawl' ? 'melee_swing' : cls === 'burst' ? 'fire_shotgun' : cls === 'area' ? 'fire_rocket' : 'fire_primary',
+        // The autocannon's 8 Hz cadence IS its character, so the throttle has
+        // to sit under its 125 ms interval rather than thinning the shots out.
+        { minGap: cls === 'burst' || cls === 'area' ? 0.08 : 0.045 })
+    }
     const fwd = this._fwd(robotId, _v)
     if (fwd) {
       if (cls === 'brawl') this._damage.lunge(robotId, fwd, 0.8)
@@ -396,6 +406,9 @@ export class CombatEffectsManager {
     this._hits.step(dt)
     this._numbers.update(this._camera, this._canvas)
   }
+
+  /** Online: the parts the server says are gone or dead. */
+  syncRemote(robotId, lost, wrecked) { this._damage.syncRemote(robotId, lost, wrecked) }
 
   // ── Component model queries (RobotDamageView is the authority) ─────────────
   resolveShot(robotId, entry, dir) { return this._damage.resolve(robotId, entry, dir) }

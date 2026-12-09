@@ -94,12 +94,9 @@ class SceneManager {
     sun.shadow.mapSize.set(1024, 1024)
     sun.shadow.camera.near = 0.1
     sun.shadow.camera.far = 200
-    sun.shadow.camera.left = -30
-    sun.shadow.camera.right = 30
-    sun.shadow.camera.top = 30
-    sun.shadow.camera.bottom = -30
     this.scene.add(sun)
     this.sun = sun
+    this.setShadowArea()
     // Never let devicePixelRatio be an uncontrolled multiplier: the profile caps it,
     // and in Auto the adaptive controller lowers it when frames run long.
     this.adaptive = new AdaptiveResolution()
@@ -182,6 +179,14 @@ class SceneManager {
   }
 
   /** (Re)apply the effective quality: pixel-ratio range, shadows, shadow map size. */
+  /** How far out the sun casts shadows, su from the middle. The editor's is 30. */
+  setShadowArea(r = 30) {
+    const { sun } = this, c = sun.shadow.camera, k = r / 30
+    sun.position.set(15 * k, 25 * k, 15 * k)
+    c.left = c.bottom = -r; c.right = c.top = r; c.far = 200 * k
+    c.updateProjectionMatrix()
+  }
+
   applyQuality() {
     if (!this.renderer) return
     const perf = useUiStore.getState().perf

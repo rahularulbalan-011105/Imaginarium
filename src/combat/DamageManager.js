@@ -23,7 +23,12 @@ export const DAMAGE_TYPES = ['collision', 'armor', 'core', 'stability', 'heat', 
 
 const DEFAULT_CRIT_MUL = 1.5
 
-class DamageManager {
+// Exported so a host that runs SEVERAL independent matches at once — the
+// multiplayer server — can give each one its own instance. The editor keeps
+// using the shared `damageManager` singleton below; with one arena at a time
+// that is correct, but two rooms sharing one funnel would route room A's hits
+// through room B's actor lookup.
+export class DamageManager {
   constructor() {
     this._getActor = null
     this._onApplied = null

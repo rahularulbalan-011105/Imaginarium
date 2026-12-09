@@ -23,9 +23,12 @@ import { FRONTS, FRONT_LABEL, resolveFront } from '../combat/robotFront.js'
 import { frontIndicator } from '../managers/FrontIndicator.js'
 import { comIndicator } from '../managers/ComIndicator.js'
 import { ARMOR_MATERIALS, ARMOR_MATERIAL_KEYS, SIDES, SIDE_LABEL, deriveSide, armorMaterialOf } from '../combat/armorSides.js'
+import { BUILD_MATERIALS, BUILD_MATERIAL_KEYS, materialPatch, materialSelectable } from '../combat/buildMaterials.js'
+import WeaponTestPanel from './battle/WeaponTestPanel.jsx'
+import WeaponScalePanel from './battle/WeaponScalePanel.jsx'
 import { WHEEL_SIZES, WHEEL_TREADS, WHEEL_GEARS, wheelOf, isDrivePart } from '../combat/wheelSpec.js'
 import { isWeaponType } from '../combat/weaponRegistry.js'
-import { CRITICAL_KINDS } from '../managers/arena/RobotDamageView.js'
+import { CRITICAL_KINDS } from '../combat/partRules.js'
 const AUTO_CONTROLLER = /^(arduino|subo|esp32)$/
 const AUTO_MOTOR = /^(motor|motor_bo|motor_dc)$/
 
@@ -1356,17 +1359,18 @@ export default function PropertiesPanel() {
       )}
 
       {/* ── Robot front (which side drives forward / faces the enemy) ─────────── */}
-      {!isElectronics && (() => {
-        const asm = buildAssemblies().find(a => a.rootId === selectedId)
+      {(() => {
+        // Whichever of its parts is picked, it is the whole robot's front.
+        const asm = buildAssemblies().find(a => a.memberIds.includes(selectedId))
         if (!asm || (asm.memberIds.length < 2 && obj.front === undefined)) return null
-        const { front, auto } = resolveFront(selectedId)
+        const { front, auto } = resolveFront(asm.rootId)
         return (
           <div className="mb-3" data-testid="robot-front">
             <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1.5">Robot front{auto && <span className="normal-case tracking-normal text-gray-500"> · auto (from weapons) — click to set</span>}</div>
             <div className="flex gap-1">
               {FRONTS.map(f => (
                 <button key={f} data-testid={`robot-front-${f}`}
-                  onClick={() => { updateObject(selectedId, { front: f }); frontIndicator.update(); snapshot() }}
+                  onClick={() => { updateObject(asm.rootId, { front: f }); frontIndicator.flash(asm.rootId); snapshot() }}
                   title={`The robot's ${FRONT_LABEL[f]} side (its own axis) is the nose: it drives forward and faces the enemy in Battle`}
                   className={`flex-1 py-1 rounded text-[11px] font-semibold border transition-colors ${front === f ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400 hover:text-slate-900'}`}>
                   {FRONT_LABEL[f]}
@@ -1394,34 +1398,44 @@ export default function PropertiesPanel() {
           The side is read from where the part actually sits on the robot, so
           bolting a plate on the nose protects the nose — override only when the
           geometry is genuinely ambiguous. */}
+      {/* Imported weapons resize as one assembly, above the per-part controls
+          so the whole-weapon action is found before the single-part one. */}
+      <WeaponTestPanel selectedId={selectedId} />
+      <WeaponScalePanel selectedId={selectedId} />
+
       {(() => {
-        const asm = buildAssemblies().find(a => a.memberIds.includes(selectedId))
-        if (!asm || asm.memberIds.length < 2 || selectedId === asm.rootId) return null
-        if (isWeaponType(obj.type)) return null
+        // What a part is MADE OF applies to EVERY structural part, not only to
+        // plates on an assembly: it sets the part's weight, how much punishment
+        // it takes and how well it stays bolted on. This used to be gated to
+        // non-root parts of a 2+ part assembly and labelled "Armour plating",
+        // which meant a single chassis could not be made of anything.
+        // Components with a fixed physical definition are still excluded.
+        if (!materialSelectable(obj.type)) return null
         const mat = armorMaterialOf(obj)
-        const auto = deriveSide(asm.rootId, selectedId)
+        // The armour SIDE only means something once the part is on a robot.
+        const asm = buildAssemblies().find(a => a.memberIds.includes(selectedId))
+        const plate = !!asm && asm.memberIds.length >= 2 && selectedId !== asm.rootId
+        const auto = plate ? deriveSide(asm.rootId, selectedId) : null
         const chosen = SIDES.includes(obj.armorSide) ? obj.armorSide : null
         const setMat = (key) => {
-          const physics = { ...(obj.physics || {}) }
-          if (key) physics.material = key; else delete physics.material
-          updateObject(selectedId, { physics: Object.keys(physics).length ? physics : undefined })
+          updateObject(selectedId, materialPatch(obj, key))
           comIndicator.update(); snapshot()
         }
         return (
           <div className="mb-3" data-testid="part-armor">
-            <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1.5">Armour plating</div>
+            <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1.5">Made of</div>
             <div className="flex gap-1">
-              <button onClick={() => setMat(null)} title="Not armour — weighs the default and stops nothing extra"
-                className={`flex-1 py-1 rounded text-[11px] font-semibold border transition-colors ${!mat ? 'bg-gray-600 border-gray-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>None</button>
-              {ARMOR_MATERIAL_KEYS.map(k => (
+              <button onClick={() => setMat(null)} title="No material chosen — behaves as the default"
+                className={`flex-1 py-1 rounded text-[11px] font-semibold border transition-colors ${!mat ? 'bg-gray-600 border-gray-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>Default</button>
+              {BUILD_MATERIAL_KEYS.map(k => (
                 <button key={k} data-testid={`armor-mat-${k}`} onClick={() => setMat(k)}
-                  title={`${ARMOR_MATERIALS[k].label} — ${ARMOR_MATERIALS[k].density} kg/m³, stops ${Math.round((1 - ARMOR_MATERIALS[k].resist) * 100)}% of a hit on the side it covers`}
+                  title={`${BUILD_MATERIALS[k].label} — ${BUILD_MATERIALS[k].blurb}. ${BUILD_MATERIALS[k].hint}`}
                   className={`flex-1 py-1 rounded text-[11px] font-semibold border transition-colors ${mat === k ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
-                  {ARMOR_MATERIALS[k].label}
+                  {BUILD_MATERIALS[k].label}
                 </button>
               ))}
             </div>
-            {mat && (
+            {mat && plate && (
               <>
                 <div className="flex gap-1 mt-1.5">
                   <button onClick={() => { updateObject(selectedId, { armorSide: undefined }); snapshot() }}
@@ -1438,9 +1452,15 @@ export default function PropertiesPanel() {
                   ))}
                 </div>
                 <div className="text-[10px] text-gray-500 mt-1 leading-snug">
-                  {ARMOR_MATERIALS[mat].density} kg/m³ · stops {Math.round((1 - ARMOR_MATERIALS[mat].resist) * 100)}% on {SIDE_LABEL[chosen || auto || 'front'].toLowerCase()} at full coverage. Heavier plate = slower robot.
+                  Stops {Math.round((1 - ARMOR_MATERIALS[mat].resist) * 100)}% of a hit on the {SIDE_LABEL[chosen || auto || 'front'].toLowerCase()} at full coverage.
                 </div>
               </>
+            )}
+            {/* Plain-language consequence, no engineering figures (spec §6). */}
+            {mat && !plate && (
+              <div className="text-[10px] text-gray-500 mt-1 leading-snug">
+                {BUILD_MATERIALS[mat].hint} Attach it to a robot to make it armour for the side it sits on.
+              </div>
             )}
           </div>
         )

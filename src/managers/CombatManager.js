@@ -14,10 +14,14 @@ import { statusEffectSystem } from '../combat/StatusEffectSystem.js'
 import { weaponManager } from './WeaponManager.js'
 import { projectileManager } from '../combat/ProjectileManager.js'
 import { explosionSystem } from '../combat/ExplosionSystem.js'
-import { weaponForType, isWeaponType } from '../combat/weaponRegistry.js'
+import { getWeapon, weaponForType, isWeaponType } from '../combat/weaponRegistry.js'
 import { armorProfile, sideOfHit, SIDES } from '../combat/armorSides.js'
 import { computeMassProperties, comHeightFraction, stanceRatio } from '../combat/massProperties.js'
-import { floorSlabs, catchSlab, isRingOut, overPit, PIT_SIZE, PIT_INNER } from '../combat/arenaLayout.js'
+import { floorSlabs, catchSlab, solidFloor, isRingOut } from '../combat/arenaLayout.js'
+import { envelopeOf, planArena, planOverPit, steerClear } from '../combat/arenaPlan.js'
+import { MODES, modeOf, verdict, DEFAULT_MODE } from '../combat/battleModes.js'
+import { structureLinks, weaponGroupOf, remainingBox } from '../combat/structure.js'
+import { reshapeChassis } from '../combat/robotDynamics.js'
 import { judgeScore, makeTelemetry } from '../combat/judge.js'
 import { combatRandom, newSeed } from '../combat/rng.js'
 import { BattleAnalytics, engineeringTips } from '../combat/BattleAnalytics.js'
@@ -57,6 +61,18 @@ import { aiScaleFor } from '../combat/robotScale.js'
 const UP = new THREE.Vector3(0, 1, 0)
 
 // Tuning (scene units; 1 su = 5 cm). Tweak freely — all combat feel lives here.
+import { contactWeapons, weaponFrames } from './ContactWeaponManager.js'
+import { actionsForKey, battleKeys, modeFor, normKey } from '../combat/battleControls.js'
+import { CONTACT_WEAPONS } from '../combat/contactWeapons.js'
+import { GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, drive, ramDamage, stepRecover, traction, upright } from '../combat/robotDynamics.js'
+import { predict, yawOf } from '../net/predict.js'
+import { physicsDebug } from './physics/CombatPhysicsDebug.js'
+
+// The opening: both robots shown, then 3-2-1. A rematch goes straight to 3-2-1.
+const INTRO_MS = 2200
+const COUNT_MS = 3000
+const AI_SKILL = { easy: 0.3, normal: 0.6, hard: 0.95 }
+
 const MAX_SPEED  = 16      // su/s top speed
 const ACCEL_GAIN = 0.62    // fraction of velocity error corrected per frame (responsive, weighty)
 const TURN_RATE  = 5.0     // rad/s target yaw rate at full turn (fallback; per-robot stat overrides)
@@ -64,8 +80,6 @@ const TURN_GAIN  = 0.9     // steering responsiveness — how hard we drive towa
 // Forward/reverse speed. Kept IDENTICAL for balanced testing (retreat as fast as advance).
 // Both multiply the same maxSpeed; tune REVERSE_SCALE down later for real "backpedal" feel.
 const REVERSE_SCALE = 1.0
-const ARENA_HALF = 26      // half-width of the square arena (walls at ±26)
-const SPAWN_X    = 12      // robots spawn at ±SPAWN_X
 
 const IMPACT_MIN = 6       // min closing speed (su/s) to deal ram damage
 const IMPACT_K   = 1.1     // damage per (su/s) of closing speed above the floor
@@ -75,10 +89,11 @@ const HIT_CD     = 0.4     // seconds between ram-damage events per pair
 // tuned against. The ratio is clamped so a pair of featherweights still bump
 // for something and a pair of heavyweights cannot one-shot.
 // ── Match rules ──────────────────────────────────────────────────────────────
+// How a match ended, as the result screen says it.
+const METHOD_WORDS = { pit: 'PIT ELIMINATION', knockout: 'KNOCKOUT', time: 'TIME LIMIT', stalemate: 'STALEMATE', judges: "JUDGE'S DECISION" }
 const MATCH_SECONDS = 180    // 3:00 — a round, after which the judges decide
 const KO_SECONDS    = 10     // immobile or powerless this long = knocked out
 const KO_MOVE       = 1.2    // su/s below which a robot counts as not moving
-const CENTRE_R      = 10     // su — "holding the middle" for control points
 const CLOSING_MIN   = 2      // su/s of approach that counts as pressing the attack
 const MU_REF     = 4
 const MU_MIN     = 0.35
@@ -96,16 +111,11 @@ const TIPPING_ENABLED = true
 const UPRIGHT_K      = 26     // restoring stiffness toward level (per rad)
 const UPRIGHT_C      = 7.5    // damping on the tipping rates (per rad/s)
 const UPRIGHT_MIN    = 0.06   // assist left to the most top-heavy build (fraction)
-const TIP_ANGLE      = 1.05   // rad (~60°) past which the robot is "going over"
 // ms between parts-status pushes to the HUD (4 Hz). A component's condition
 // changes on a human timescale; the diagram does not need frame accuracy.
 const PARTS_HZ_MS   = 250
-const OVER_ANGLE     = 1.92   // rad (~110°) — on its side or roof; assist stops
 // Self-flip: a hard torque impulse about the robot's own forward axis, gated by
 // a cooldown and by still having power. It is a chance to recover, not a reset.
-const FLIP_COOLDOWN  = 3.2    // s between attempts
-const FLIP_IMPULSE   = 42     // × inertia, about the roll axis
-const FLIP_HOP       = 26     // upward impulse × mass, to unstick it from the floor
 
 class CombatManager {
   constructor() {
@@ -128,6 +138,9 @@ class CombatManager {
     this._ai = new ArenaAIController()
     this._config = null        // { ids, difficulty, stock } — what startArena was asked for (rematch)
     this._stockIds = null      // transient stock-opponent part ids (removed on stop)
+    this._net = null           // online mode: { sendInput, map } — see setNetMode
+    this._netMap = null
+    this._netBuf = []
     this._paused = false
     this._startAt = 0
     this._pausedFor = 0
@@ -179,9 +192,13 @@ class CombatManager {
     // Practice mode: same arena, same physics, different rules. `practice`
     // carries the dummy's setup and the sandbox toggles.
     this._practice = opts.practice || null
-    this._config = { ids: [...ids], difficulty: opts.difficulty || 'normal', stock, opponentData: fileOpp, practice: this._practice }
+    // The battle mode: whether there are pits, and which ways of winning count.
+    // Training has no pits to fall in. Online, the server's agreed mode wins.
+    const mode = this._net?.mode || opts.mode || (this._practice ? 'KNOCKOUT_ONLY' : DEFAULT_MODE)
+    this._mode = modeOf(mode)
+    this._config = { ids: [...ids], difficulty: opts.difficulty || 'normal', stock, opponentData: fileOpp, practice: this._practice, opponentWeapon: opts.opponentWeapon || null, mode: this._mode.id }
     trackEvent('arena_started', { robots: ids.length + (stock ? 1 : 0), difficulty: this._config.difficulty, stock })
-    useCombatStore.getState().sync({ practice: opts.practice || null, arenaActive: true, status: 'loading', message: '', winnerTeam: null, difficulty: this._config.difficulty, result: null, paused: false, elapsed: 0, notices: [] })
+    useCombatStore.getState().sync({ practice: opts.practice || null, mode: this._mode.id, arenaActive: true, status: 'loading', message: '', winnerTeam: null, difficulty: this._config.difficulty, result: null, paused: false, elapsed: 0, notices: [] })
     const token = this._startToken = (this._startToken || 0) + 1
     Promise.resolve()
       .then(() => physicsManager.init())
@@ -190,8 +207,8 @@ class CombatManager {
           const so = await spawnStockOpponent(dummySpec(this._practice))
           this._stockIds = so.ids; ids = [ids[0], so.rootId]
         }
-        else if (stock) { const so = await spawnStockOpponent('brawler'); this._stockIds = so.ids; ids = [ids[0], so.rootId] }
-        else if (fileOpp) { const so = await spawnOpponentFromProject(fileOpp); this._stockIds = so.ids; ids = [ids[0], so.rootId] }
+        else if (stock) { const so = await spawnStockOpponent(opts.opponentWeapon || 'brawler'); this._stockIds = so.ids; ids = [ids[0], so.rootId] }
+        else if (fileOpp) { const so = await spawnOpponentFromProject(fileOpp); this._stockIds = so.ids; this._oppIds = so.idMap; ids = [ids[0], so.rootId] }
         // Weapons need their REAL model before muzzles / swivel axes are measured.
         await this._weaponsReady(ids)
       })
@@ -235,9 +252,10 @@ class CombatManager {
     const cfg = this._config
     if (!cfg) return
     this.stop()
+    this._quickIntro = true
     // Carry `practice` too, or repairing the dummy drops you out of the test
     // arena and into nothing — a single robot is not a valid normal match.
-    this.startArena(cfg.ids, { difficulty: cfg.difficulty, stock: cfg.stock, opponentData: cfg.opponentData, practice: cfg.practice })
+    this.startArena(cfg.ids, { difficulty: cfg.difficulty, stock: cfg.stock, opponentData: cfg.opponentData, practice: cfg.practice, opponentWeapon: cfg.opponentWeapon, mode: cfg.mode })
   }
 
   // Esc / HUD pause. Freezes the simulation (no input, AI, weapons, physics),
@@ -249,8 +267,8 @@ class CombatManager {
     this._paused = next
     this._releaseInput()
     if (next) this._setCursorHidden(false)
-    if (next) { this._pauseAt = performance.now(); arenaAudio.stopMove() }
-    else { this._pausedFor += performance.now() - this._pauseAt; this._last = performance.now() }
+    if (next) { this._pauseAt = performance.now(); arenaAudio.stopMove(); arenaAudio.releaseAll() }
+    else { const held = performance.now() - this._pauseAt; if (this._introEnd) { this._introEnd += held; this._syncIntro() } this._pausedFor += held; this._last = performance.now() }
     useCombatStore.getState().sync({ paused: next })
   }
 
@@ -287,7 +305,6 @@ class CombatManager {
     // The editor's selection/gizmo would sit on a fighting part.
     useSceneStore.getState().clearSelection()
     sceneManager.detachTransform()
-    this._buildArena()
 
     this._robots = []
     this._actors = {}
@@ -298,17 +315,19 @@ class CombatManager {
     // restart re-measures the original and never compounds.
     const measured = ids.map(id => this._measureRobot(id))
     const pSize = measured[0]?.box.getSize(new THREE.Vector3())
-    const scales = ids.map((id, i) => (i === 0 || !measured[i] || !pSize) ? 1 : aiScaleFor(pSize, measured[i].box.getSize(new THREE.Vector3())))
-    // Spawn far enough apart for the (scaled) footprints, inside the walls.
-    const radius = (i) => { const m = measured[i]; if (!m) return 1.5; const sz = m.box.getSize(new THREE.Vector3()).multiplyScalar(scales[i]); return Math.max(sz.x, sz.z) / 2 }
-    const rMax = Math.max(...ids.map((_, i) => radius(i)))
-    const spawnR = Math.min(Math.max(SPAWN_X, (n === 2 ? (radius(0) + radius(1)) / 2 : rMax) + 3), Math.max(2, ARENA_HALF - rMax - 1))
+    const scales = ids.map((id, i) => (i === 0 || this._net || !measured[i] || !pSize) ? 1 : aiScaleFor(pSize, measured[i].box.getSize(new THREE.Vector3())))
+    // The arena these robots need (combat/arenaPlan.js). Online, the server's.
+    const bodies = ids.map((id, i) => this._outline(id, measured[i], scales[i]))
+    const plan = this._net?.arena || planArena(bodies, { pits: this._mode.pits })
+    if (!plan.ok) { this.stop(); useCombatStore.getState().notify(plan.reason); useGameStore.getState().sync({ battleError: plan.reason }); return }
+    useGameStore.getState().sync({ battleError: null })
+    this.plan = plan
+    this._buildArena()
     ids.forEach((id, i) => {
-      const startX = n === 2 ? (i === 0 ? -spawnR : spawnR)
-                             : Math.cos((i / n) * Math.PI * 2) * spawnR
-      const startZ = n === 2 ? 0 : Math.sin((i / n) * Math.PI * 2) * spawnR
+      const { x: startX, z: startZ } = plan.spawns[i] || plan.spawns[0]
       const robot = this._captureRobot(id, startX, startZ, scales[i], measured[i])
       if (!robot) return
+      robot.env = bodies[i]
       this._robots.push(robot)
       const name = useSceneStore.getState().objects.find(o => o.id === id)?.name || 'Robot'
       const s = robot.stats
@@ -344,6 +363,8 @@ class CombatManager {
       // IS the robot frame — no separate bookkeeping, and it stays correct as
       // the robot turns.
       resolveDefense: (evt) => this._resolveDefense(evt),
+      // ONLINE: only the server hurts anyone.
+      allowFriendlyFire: () => !this._net,
       onApplied: (id, result, evt) => {
         const a = this._actors[id]
         if (!a) return
@@ -415,6 +436,19 @@ class CombatManager {
       weaponManager.equip(r.id, r.weapons)   // every mounted weapon part
       for (const mv of r.movers) mv.aim = weaponManager.instForMesh(mv.mesh)   // its swivel (aimQ) rides on the mounted pose
     }
+    contactWeapons.configure({
+      getRobots: () => this._robots,
+      getActor: (id) => this._actors[id],
+      resolveShot: (id, p, dir) => this._effects.resolveShot(id, p, dir),
+      partHealth: (id, mesh) => this._effects.partHealthForMesh(id, mesh),
+      shieldFor: (id, partId) => this._effects.shieldFor(id, partId),
+      onUse: (id) => { this._firing[id] = true },
+    })
+    this._robots.forEach((r, i) => contactWeapons.equip(r, i, !this._net))
+    this._slot = 0
+    this._heldActions = new Map()
+    this._contactAt = 0
+    this._aiWeaponAt = 0
     // Mouse-aim raycast set: the arena + every OTHER robot (never your own).
     // (the venue's floor + walls only — never the stands / hall decoration)
     this._aimMeshes = [...arenaEnvironment.aimTargets, ...this._robots.filter(r => r.id !== this._playerId).flatMap(r => r.movers.map(mv => mv.mesh))].filter(Boolean)
@@ -470,15 +504,16 @@ class CombatManager {
     // shared editor camera itself, so nothing outside arena mode is touched.
     arenaCameraManager.activate({
       camera: sceneManager.camera, orbitControls: sceneManager.orbitControls,
-      playerRobot: this._robots[0],
+      playerRobot: this._robots[0], view: plan.view,
     })
     this._effects.configure({
       scene: sceneManager.scene, camera: sceneManager.camera,
       canvas: sceneManager.renderer?.domElement, shake: arenaCameraManager.shake,
       getRobot: (id) => this._robots.find(r => r.id === id),
       getActor: (id) => this._actors[id], playerId: this._playerId, robots: this._robots,
-      onDetach: (robotId, mesh, part) => this._onPartDetached(robotId, mesh, part),
+      onDetach: (robotId, mesh, part, piece) => this._onPartDetached(robotId, mesh, part, piece),
       onWrecked: (robotId, part) => this._onPartWrecked(robotId, part),
+      remote: !!this._net,          // online, the server decides what breaks
       // Broadcast View's camera director. Cheap no-op when it is off.
       cue: (weight) => arenaCameraManager.cue(weight),
     })
@@ -499,7 +534,7 @@ class CombatManager {
     const actors = {}
     for (const id in this._actors) actors[id] = makeActorSnapshot(this._actors[id])
     useCombatStore.getState().sync({
-      status: 'fighting', actors, message: '',
+      status: 'fighting', actors, message: '', weaponSlot: 0,
       playerId: this._playerId, enemyId: this._enemyId, cameraMode: arenaCameraManager.mode,
     })
 
@@ -511,18 +546,101 @@ class CombatManager {
     this._paused = false
     this._over = false
     this._active = true
+    this._beginIntro()
   }
 
+
+  // ── Opening ───────────────────────────────────────────────────────────────
+  // Nobody can act until the count finishes; the match clock starts with it.
+  // Your robot's front, marked on the floor until the fight has begun.
+  _noseMark(on) {
+    if (this._nose) { this._nose.removeFromParent(); this._nose.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose() }); this._nose = null }
+    const r = on && this._playerRobot()
+    if (!r) return
+    const L = Math.max(2.2, Math.min(6, (r.size?.x || 2) * 0.7)), g = new THREE.Group()
+    const tri = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-L / 2, 0), new THREE.Vector2(L / 2, 0), new THREE.Vector2(0, L)])).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }))
+    g.add(tri)
+    g.renderOrder = 3
+    g.userData.ahead = (r.size?.z || 2) / 2 + 0.6
+    sceneManager.scene.add(g)
+    this._nose = g
+  }
+
+  _placeNose(now) {
+    const g = this._nose
+    if (!g) return
+    const fa = useCombatStore.getState().fightAt
+    if (fa && now - fa > 3500) { this._noseMark(false); return }
+    const b = physicsManager.getBody(this._playerId)
+    if (!b) return
+    const p = b.translation(), q = b.rotation(), f = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w))
+    f.y = 0; if (f.lengthSq() < 1e-4) return; f.normalize()
+    g.position.set(p.x + f.x * g.userData.ahead, 0.06, p.z + f.z * g.userData.ahead)
+    g.rotation.y = Math.atan2(f.x, f.z)
+    g.children[0].material.opacity = 0.55 + 0.4 * Math.abs(Math.sin(now / 260))
+  }
+
+  _beginIntro() {
+    const quick = this._quickIntro
+    this._quickIntro = false
+    if (this._net) {
+      for (const r of this._robots) r.body.setBodyType(physicsManager.R.RigidBodyType.KinematicPositionBased, true)
+      this._introEnd = 0; this._recorder = null; this._analytics = null
+      this._partsAt = 0
+      useCombatStore.getState().sync(this._net.fightAt ? { status: 'intro', countdownAt: this._net.fightAt - COUNT_MS } : { status: 'waiting' })
+      this._net.onReady?.()
+      return
+    }
+    if (this._player || this._practice || globalThis.__ARENA_NO_INTRO) { this._introEnd = 0; return }
+    this._introEnd = performance.now() + COUNT_MS + (quick ? 0 : INTRO_MS)
+    this._noseMark(true)
+    if (!quick && !useGameStore.getState().fx?.reducedMotion) arenaCameraManager.cinematic({ x: 0, y: 2, z: 0, radius: Math.min(this.plan.half * 0.92, this.plan.spawns[0].x * -1 + Math.max(...this.plan.robots.map(r => r.l)) + 4), height: 9 * Math.max(0.8, this.plan.view) })
+    this._syncIntro()
+  }
+
+  _syncIntro() { useCombatStore.getState().sync({ status: 'intro', countdownAt: this._introEnd - COUNT_MS }) }
+
+  skipIntro() {
+    if (!this._introEnd || this._paused) return
+    const count = performance.now() + COUNT_MS
+    if (this._introEnd > count) { this._introEnd = count; arenaCameraManager.cinematic(null); this._syncIntro() }
+  }
+
+  _stepIntro(now, dt) {
+    if (now > this._introEnd - COUNT_MS) arenaCameraManager.cinematic(null)
+    const n = Math.ceil((this._introEnd - now) / 1000)
+    if (n !== this._introN && n <= 3 && n >= 1) { this._introN = n; arenaAudio.play('reload') }
+    this._stepWorld(dt, now, false)
+    for (const r of this._robots) {
+      const body = physicsManager.getBody(r.bodyId)
+      if (!body) continue
+      this._upright(r, body, dt)
+      this._applyMesh(r, body)
+    }
+    arenaCameraManager.update(dt)
+    arenaEnvironment.update(sceneManager.camera)
+    this._effects.step(dt)
+    if (now < this._introEnd) return
+    this._introEnd = 0
+    this._introN = 0
+    this._startAt = now
+    this._pausedFor = 0
+    arenaAudio.play('ko_horn')
+    useCombatStore.getState().sync({ status: 'fighting', fightAt: now })
+  }
 
   // A part was physically torn off a robot (RobotDamageView → its own rigid body).
   // It stops riding the chassis, and a lost weapon can no longer fire.
   /** Seconds of fighting so far — the timestamp every report entry carries. */
   _matchSeconds() { return Math.max(0, (performance.now() - this._startAt - this._pausedFor) / 1000) }
 
-  _onPartDetached(robotId, mesh, part = null) {
+  _onPartDetached(robotId, mesh, part = null, piece = null) {
     this._analytics?.onPartDetached(robotId, part, this._matchSeconds())
     const r = this._robots.find(x => x.id === robotId)
     if (!r) return
+    // Its solid shape follows on the next step (never in the middle of one).
+    if (r.solidIds?.has(part?.id)) { r.solidIds.delete(part.id); r.reshape = true }
     const i = r.movers.findIndex(mv => mv.mesh === mesh)
     if (i >= 0) r.movers.splice(i, 1)
     // The robot no longer carries that part's mass (bounded: the chassis stays).
@@ -531,15 +649,39 @@ class CombatManager {
       if (physicsManager.setBodyMass(r.bodyId, m)) { r.inertiaY *= m / r.mass; r.mass = m }
     }
     this._aimMeshes = this._aimMeshes?.filter(x => x !== mesh) ?? null
-    const wasWeapon = weaponManager.dropWeapon(robotId, mesh)
+    const lostContact = contactWeapons.dropMesh(robotId, mesh)
+    const wasWeapon = weaponManager.dropWeapon(robotId, mesh) || lostContact
     if (this._stats[robotId]) this._stats[robotId].partsLost++
-    const partObj = useSceneStore.getState().objects.find(o => o.id === mesh?.userData?.id)
-    const who = robotId === this._playerId ? 'You' : (this._actors[robotId]?.name || 'Enemy')
-    const what = partObj?.name ? partObj.name.replace(/_\d+$/, '').replace(/^Weapon_/, '').replace(/_/g, ' ') : 'a part'
-    useCombatStore.getState().notify(`${who} lost ${wasWeapon ? 'the ' : ''}${what}${wasWeapon ? ' — weapon offline' : ''}`)
-    // The same event, in broadcast language. A ticker line has to read in a
-    // glance from across a room, so it names the thing and shouts.
-    useCombatStore.getState().callout(`${what.toUpperCase()} TORN OFF`, 'break')
+    // One message for a piece, however many parts came away with it.
+    const k = robotId + ':' + (piece ? piece[0].id : part?.id ?? mesh?.uuid)
+    const say = (this._lossSaid ||= new Map()).get(k) || { robotId, weapon: false, wheel: false, armour: false, name: null, n: 0 }
+    say.weapon ||= wasWeapon
+    say.wheel ||= part?.role === 'drive'
+    say.armour ||= part?.role === 'armor' || part?.role === 'armour'
+    say.name ||= useSceneStore.getState().objects.find(o => o.id === mesh?.userData?.id)?.name
+    say.n++
+    this._lossSaid.set(k, say)
+    if (say.n >= (piece?.length || 1)) { this._lossSaid.delete(k); this._sayLoss(say) }
+  }
+
+  _sayLoss({ robotId, weapon, wheel, armour, name }) {
+    const mine = robotId === this._playerId
+    const who = mine ? 'Your' : `${this._actors[robotId]?.name || 'Enemy'}'s`
+    const what = (name || 'part').replace(/_\d+$/, '').replace(/^Weapon_/, '').replace(/_/g, ' ')
+    const line = weapon ? `${who} weapon detached — weapon disabled` : wheel ? `${who} wheel lost` : armour ? `${who} armour broken off` : `${who} ${what} broke off`
+    useCombatStore.getState().notify(line)
+    useCombatStore.getState().callout(weapon ? 'WEAPON DETACHED!' : wheel ? 'WHEEL LOST!' : `${what.toUpperCase()} TORN OFF`, 'break')
+  }
+
+  // Parts left: the robot's solid shape becomes what is left of it.
+  _reshape(r) {
+    r.reshape = false
+    const body = physicsManager.getBody(r.bodyId), R = physicsManager.R
+    const box = remainingBox(r.boxes || [], id => r.solidIds.has(id))
+    if (!body || !R || !box) return
+    const h = { x: Math.max(0.3, Math.min(r.half.x, box.h.x)), y: Math.max(0.3, Math.min(r.half.y, box.h.y)), z: Math.max(0.3, Math.min(r.half.z, box.h.z)) }
+    if (Math.max(r.half.x - h.x, r.half.y - h.y, r.half.z - h.z) < 0.25 && !r.shape) return
+    r.shape = reshapeChassis(R, physicsManager.world, body, r.shape || body.collider(0), h, box.c)
   }
 
   // A weapon / drive unit was shot to pieces but still hangs on: it no longer
@@ -564,6 +706,209 @@ class CombatManager {
 
   _playerRobot() { return this._robots.find(r => r.id === this._playerId) }
 
+  // ── Online (authoritative) mode ───────────────────────────────────────────
+  // In net mode this arena is a VIEWER of a match being simulated on the
+  // server, plus a predictor for the local robot. Local physics still runs so
+  // contacts, effects and the camera behave normally, but it decides nothing:
+  // no ram damage, no AI, and vitals come from snapshots.
+  //
+  // `netMap` maps server player ids → local assembly rootIds, because the two
+  // machines name the same robots differently.
+  setNetMode(net) {
+    this._net = net || null
+    this._netMap = net?.map || null
+    this._netBuf = []
+    this._netOffset = this._netJitter = null
+    this._netAt = 0
+  }
+
+  /** How old the newest word from the server is, in ms (null = not online). */
+  get netAge() { return this._net && this._netAt ? performance.now() - this._netAt : null }
+
+  get online() { return !!this._net }
+  get netNames() { return this._net?.names || null }
+
+  // A robot's whole outline, weapons and their swing included.
+  _outline(id, m, scale = 1) {
+    if (!m) return { w: 4, l: 4, h: 2 }
+    const size = m.box.getSize(new THREE.Vector3()), mid = m.box.getCenter(new THREE.Vector3()).applyQuaternion(m.qEditor)
+    const world = new THREE.Matrix4().compose(mid, m.qEditor, new THREE.Vector3(1, 1, 1))
+    return envelopeOf({ half: { x: size.x / 2, y: size.y / 2, z: size.z / 2 }, weapons: weaponFrames(id, world), scale })
+  }
+
+  /** What the server needs to know about this robot's solid shape. */
+  describeBody(rootId) {
+    const m = this._measureRobot(rootId)
+    if (!m) return null
+    const size = m.box.getSize(new THREE.Vector3()), mid = m.box.getCenter(new THREE.Vector3()).applyQuaternion(m.qEditor)
+    const world = new THREE.Matrix4().compose(mid, m.qEditor, new THREE.Vector3(1, 1, 1))
+    const mp = computeMassProperties(rootId, m.invQ, mid, 1)
+    return {
+      half: { x: size.x / 2, y: size.y / 2, z: size.z / 2 },
+      comY: mp ? mp.com.y / Math.max(0.1, size.y / 2) : 0,
+      weapons: weaponFrames(rootId, world),
+      parts: partBoxes(m, mid),
+    }
+  }
+
+  /** One authoritative snapshot. Vitals are the server's word. */
+  applyNetSnapshot(snap) {
+    if (!this._net || !snap?.robots || !this._active) return
+    const now = performance.now(), buf = this._netBuf
+    if (buf.length && snap.t <= buf[buf.length - 1].t) return          // stale or repeated
+    // Server time → our time. The quickest arrival is the truest; let it drift so
+    // a clock that runs fast, or a route that changes, is followed.
+    const lag = now - snap.t
+    this._netOffset = this._netOffset == null ? lag : Math.min(lag, this._netOffset + 0.4)
+    const late = lag - this._netOffset
+    this._netJitter = Math.max(late, (this._netJitter ?? 30) * 0.985)
+    this._netAt = now
+    buf.push({ t: snap.t, robots: Object.fromEntries(snap.robots.map(r => [this._netMap?.[r.id], r])) })
+    if (buf.length > 60) buf.shift()
+    const store = useCombatStore.getState(), remaining = Math.ceil((snap.remaining ?? 0) / 1000)
+    if (snap.phase === 'active' && store.status === 'intro') store.sync({ status: 'fighting', fightAt: now })
+    if (remaining !== store.remaining) { store.sync({ remaining }); arenaEnvironment.setClock(remaining) }
+    for (const rs of snap.robots) {
+      const id = this._netMap?.[rs.id], a = this._actors[id]
+      if (!a) continue
+      Object.assign(a, { armor: rs.armor, core: rs.core, armorMax: rs.max?.[0] ?? a.armorMax, coreMax: rs.max?.[1] ?? a.coreMax, heat: rs.heat, stability: rs.stability, staggered: !!rs.staggered, overheated: !!rs.overheated, powerDown: !!rs.powerDown })
+      if (rs.state === 'destroyed' && a.state !== 'destroyed') { a.state = 'destroyed'; this._effects.onDestroyed(id) }
+      contactWeapons.rigs(id).forEach((rig, i) => {
+        const w = rs.w?.[i]
+        if (!w) return
+        rig.unit.grip = w.g ? (rig.unit.grip || { id: null }) : null
+        for (const [k, [state, , , speed, t]] of Object.entries(w.c)) if (rig.channels[k]) Object.assign(rig.channels[k], { state, speed, t })
+      })
+      if (rs.lost || rs.wrecked) {
+        const here = (x) => (id === this._playerId ? x : this._oppIds?.get(x) ?? x)
+        this._effects.syncRemote(id, (rs.lost || []).map(here), (rs.wrecked || []).map(here))
+      }
+      const gun = rs.ammo?.find(g => g[0] !== 'melee'), def = gun && getWeapon(gun[0])
+      useCombatStore.getState().patchActor(id, {
+        armor: a.armor, core: a.core, armorMax: a.armorMax, coreMax: a.coreMax, heat: a.heat, stability: a.stability, staggered: a.staggered, overheated: a.overheated, powerDown: a.powerDown, state: a.state,
+        tipped: !!rs.tipped, flipReady: !rs.recoverIn, recoverIn: rs.recoverIn, koLeft: rs.ko ?? null,
+        ...(contactWeapons.has(id) ? { contact: contactWeapons.status(id) } : {}),
+        ...(def ? { weaponName: def.name, ammo: gun[1], magSize: def.magSize, reloading: !!gun[2] } : {}),
+      })
+    }
+    if (now - this._partsAt > PARTS_HZ_MS) {
+      this._partsAt = now
+      for (const r of this._robots) { const parts = this._effects.partsStatus(r.id); if (parts) useCombatStore.getState().patchActor(r.id, { parts }) }
+    }
+  }
+
+  /** The bell is coming (at the start, or after a break in the connection). */
+  netCountdown(ms) {
+    this._netBuf = []
+    if (this._net) this._net.fightAt = performance.now() + ms
+    if (this._active) useCombatStore.getState().sync({ status: 'intro', countdownAt: performance.now() + ms - COUNT_MS })
+  }
+
+  /** A hit the server decided: show it. Health arrives with the snapshots. */
+  netHit(evt) {
+    const id = this._netMap?.[evt.target], src = this._netMap?.[evt.source], a = this._actors[id]
+    if (!this._active || !a) return
+    const p = evt.at || this._robots.find(r => r.id === id)?.body.translation()
+    this._effects.onHit(id, new THREE.Vector3(p.x, p.y, p.z), { armorDealt: evt.armor, coreDealt: evt.core }, {
+      damageType: evt.kind === 'kinetic' ? null : evt.kind, sourceId: src, weaponKey: evt.weapon, crit: evt.crit, hitPoint: evt.at, hitDir: evt.dir, impact: (evt.armor || 0) + (evt.core || 0),
+    }, { armorBreak: false, isPlayerTarget: id === this._playerId })
+    if (src === this._playerId && id !== src) useCombatStore.getState().sync({ hitMarkerAt: performance.now() })
+  }
+
+  /** A gun went off, or a rocket landed. */
+  netShot(evt) {
+    const id = this._netMap?.[evt.owner], def = getWeapon(evt.key), r = this._robots.find(x => x.id === id)
+    if (!this._active || !r) return
+    if (evt.kind === 'blast') { const at = new THREE.Vector3(evt.at.x, evt.at.y, evt.at.z); this._effects.onExplosion(at, this._nearPlayer(at)); return }
+    if (!def || evt.state !== 'fired') return
+    const from = new THREE.Vector3(evt.from.x, evt.from.y, evt.from.z)
+    this._effects.onFire(id, def, id === this._playerId, weaponManager.weaponsFor(id)?.all?.find(i => i.def.key === evt.key)?.weaponMesh ?? null)
+    const far = from.clone().addScaledVector(new THREE.Vector3(evt.dir.x, evt.dir.y, evt.dir.z), Math.min(def.range, 30))
+    for (const e of def.strategy === 'shell' || def.strategy === 'rocket' ? [far] : def.key === 'melee' ? [] : evt.ends || []) weaponManager._tracer(from, new THREE.Vector3(e.x, e.y, e.z))
+  }
+
+  /** The server called it. */
+  finishNet(res) {
+    const method = { knockout: 'KNOCKOUT', pit: 'PIT ELIMINATION', 'ring-out': 'PIT ELIMINATION', time: 'TIME LIMIT', stalemate: 'STALEMATE', decision: "JUDGE'S DECISION", left: 'OPPONENT LEFT', forfeit: 'FORFEIT' }[res?.method] || 'FORFEIT'
+    this._recorder = null; this._analytics = null
+    for (const x of res?.robots || []) { const id = this._netMap?.[x.id]; if (id && this._stats[id]) Object.assign(this._stats[id], { hits: x.hits, dealt: x.dealt, taken: x.taken, partsLost: x.partsLost }) }
+    if (useCombatStore.getState().status === 'intro') useCombatStore.getState().sync({ status: 'fighting' })
+    this._startAt = performance.now() - (res?.elapsed || 0); this._pausedFor = 0
+    const cards = this._robots.map(r => res?.scores?.[Object.keys(this._netMap).find(k => this._netMap[k] === r.id)])
+    this._finish(method, res?.winner ? this._netMap?.[res.winner] ?? null : null, cards[0] && cards[1] ? { a: cards[0], b: cards[1] } : null)
+  }
+
+  // Online, this screen simulates nothing. Both robots are drawn from the
+  // server's word, a tenth of a second behind, so both players see one fight.
+  _stepNet(dt, now) {
+    const still = this._paused || !this._active || useCombatStore.getState().status !== 'fighting'
+    const input = still ? { fwd: 0, turn: 0 } : this._readPlayerInput()
+    if (this._active) this._net.sendInput?.({ ...input, aim: this._aiming ? this.aimPoint : null })
+    // Drawn a little in the past: far enough back to always have two snapshots
+    // to draw between, and no further than this connection needs.
+    const buf = this._netBuf, delay = Math.max(50, Math.min(220, 45 + (this._netJitter ?? 30)))
+    const t = now - (this._netOffset ?? 0) - delay
+    while (buf.length > 2 && buf[1].t <= t) buf.shift()
+    const A = buf[0], B = buf[1] || A
+    if (A) {
+      // Past the newest one, carry on the same way for a moment, then hold.
+      const k = B.t > A.t ? Math.max(0, Math.min(1 + 100 / (B.t - A.t), (t - A.t) / (B.t - A.t))) : 1
+      const mix = (x, y) => x + (y - x) * k, sane = Math.min(1, k)
+      for (const r of this._robots) {
+        const a = A.robots[r.id], b = B.robots[r.id]
+        if (!a || !b) continue
+        const p = { x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z) }
+        const q = new THREE.Quaternion(...a.q).slerp(new THREE.Quaternion(...b.q), sane)
+        if (r.id === this._playerId && this._active) this._ahead(r, p, q, dt, now)
+        // Kinematic here, so it carries a true speed for the camera and the sound.
+        r.body.setNextKinematicTranslation(p)
+        r.body.setNextKinematicRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
+        contactWeapons.rigs(r.id).forEach((rig, i) => {
+          for (const k2 of Object.keys(rig.channels)) {
+            const u = a.w?.[i]?.c[k2], v = b.w?.[i]?.c[k2]
+            if (!u || !v) continue
+            if (rig.channels[k2].c.type === 'spin') { rig.channels[k2].angle = (rig.channels[k2].angle + v[3] * dt) % (Math.PI * 2); continue }
+            const at = (x, y) => x + (y - x) * sane
+            rig.unit.angles[k2] = at(u[1], v[1]); rig.unit.angles[`${k2}2`] = at(u[2], v[2])
+          }
+        })
+        this._poseMeshes(r, p, q)
+      }
+      let spin = 0
+      for (const r of this._robots) for (const rig of contactWeapons.rigs(r.id)) if (rig.channels.spin) spin = Math.max(spin, rig.channels.spin.speed / rig.channels.spin.c.max)
+      arenaAudio.whirr?.(this._active ? spin : 0)
+    }
+    physicsManager.step(dt)                // loose parts fall; nothing else moves here
+    physicsManager.drainContactEvents(() => {})
+    arenaCameraManager.update(dt)
+    arenaEnvironment.update(sceneManager.camera)
+    weaponManager.stepVFX(dt)
+    this._effects.step(dt)
+    if (arenaCameraManager.mode !== this._lastCamMode) {
+      this._lastCamMode = arenaCameraManager.mode
+      useCombatStore.getState().sync({ cameraMode: arenaCameraManager.mode })
+    }
+    this._updateAim()
+  }
+
+  // Our own robot, drawn where our keys are about to put it (net/predict.js).
+  _ahead(r, p, q, dt, now) {
+    const newest = this._netBuf[this._netBuf.length - 1], s = newest?.robots[r.id], foe = this._robots.find(o => o !== r)
+    if (!s || !this._net.sent || useCombatStore.getState().status !== 'fighting') { r.drawn = null; return }
+    const f = foe && newest.robots[foe.id], reach = Math.max(0, ...contactWeapons.rigs(r.id).map(g => g.reach - r.size.z / 2))
+    const room = f ? Math.hypot(f.x - s.x, f.z - s.z) - r.size.z / 2 - Math.max(foe.size.x, foe.size.z) / 2 - reach : 99
+    const to = predict(s, this._net.sent(), now, { maxSpeed: r.stats.maxSpeed, turnRate: r.stats.turnRate }, room)
+    let d = r.drawn
+    if (!d || Math.hypot(d.x - to.x, d.z - to.z) > 5) d = r.drawn = { x: p.x, z: p.z, yaw: yawOf([q.x, q.y, q.z, q.w]) }
+    // Roll on at the guessed speed, easing onto the guess so it never snaps.
+    const e = 1 - Math.exp(-dt * 14)
+    d.x += to.vx * dt; d.z += to.vz * dt
+    d.x += (to.x - d.x) * e; d.z += (to.z - d.z) * e
+    d.yaw += Math.atan2(Math.sin(to.yaw - d.yaw), Math.cos(to.yaw - d.yaw)) * e
+    p.x = d.x; p.z = d.z
+    q.premultiply(this._q.setFromAxisAngle(UP, d.yaw - yawOf([q.x, q.y, q.z, q.w])).clone())
+  }
+
   // The assembly as the arena sees it, measured in the robot's own frame: +Z =
   // its declared front (robotFront.js), from the root part's live pose, so the
   // body's drive axis is the robot's nose whatever way it was built or turned
@@ -582,17 +927,28 @@ class CombatManager {
     const byId = new Map(useSceneStore.getState().objects.map(o => [o.id, o]))
     const box = new THREE.Box3()
     const memberMeshes = []
+    // The chassis alone. A contact weapon is solid too, but in its own true shape
+    // (combat/weaponPhysics.js): boxing it in with the chassis would hold its
+    // blade at arm's length.
+    const solid = new THREE.Box3(), one = new THREE.Box3()
     const weapons = []   // every weapon PART on this assembly → { def, mesh }
     for (const mid of assemblyMembers(rootId)) {
       if (objectManager.attachedObjects.has(mid)) continue  // wheel → follows its motor (Three child)
       const m = objectManager.getMesh(mid)
       if (!m) continue
       m.updateMatrixWorld(true)
-      expandByRobust(box, m, toFrame)   // visible meshes, stray-vertex-trimmed (GLB outliers / editor helpers ignored)
+      one.makeEmpty()
+      expandByRobust(one, m, toFrame)   // visible meshes, stray-vertex-trimmed (GLB outliers / editor helpers ignored)
+      if (!one.isEmpty()) {
+        const o = byId.get(mid)
+        box.union(one)
+        if (!(o?.type === 'csg' && (o.weaponAssembly || o.weaponId))) solid.union(one)
+      }
       memberMeshes.push(m)
       const t = byId.get(mid)?.type
       if (isWeaponType(t)) { const def = weaponForType(t); if (def) weapons.push({ def, mesh: m }) }
     }
+    if (!solid.isEmpty()) { const low = Math.min(solid.min.y, box.min.y); box.copy(solid); box.min.y = low }
     // Every weapon part is handed to WeaponManager, which groups them per button.
     if (memberMeshes.length === 0) { memberMeshes.push(rootMesh); expandByRobust(box, rootMesh, toFrame) }
     if (box.isEmpty()) box.expandByObject(rootMesh).applyMatrix4(toFrame)   // nothing visible: raw fallback
@@ -660,7 +1016,7 @@ class CombatManager {
     const comFrac = massProps ? comHeightFraction(massProps.com, half.y) : 0.5
     const stance  = stanceRatio(half)
     const robot = {
-      id: rootId, bodyId, movers, stats, armor, massProps, comFrac, stance,
+      id: rootId, bodyId, body, half, movers, stats, armor, massProps, comFrac, stance,
       flipReadyAt: 0, overAt: 0,
       front: heading?.front ?? '+z',
       // Yaw moment of inertia of the body's box (m·(w²+l²)/12): steering must
@@ -672,6 +1028,12 @@ class CombatManager {
       radius: Math.max(size.x, size.z) / 2, mass: body.mass(), mass0: body.mass(), scale: s,
       size: { x: size.x, y: size.y, z: size.z },
     }
+    // What holds what, from the robot as built (combat/structure.js). The boxes
+    // are in the body's frame, so the solid shape can shrink as parts leave.
+    const byId = new Map(useSceneStore.getState().objects.map(o => [o.id, o]))
+    robot.boxes = partBoxes(m0, centerWorld).map(b => ({ ...b, c: { x: b.c.x * s, y: b.c.y * s, z: b.c.z * s }, h: { x: b.h.x * s, y: b.h.y * s, z: b.h.z * s } }))
+    robot.links = structureLinks({ parts: robot.boxes, bonds: Object.values(useRigidStore.getState().getBonds()), attachments: useElectronicsStore.getState().attachments, groupOf: weaponGroupOf(byId) })
+    robot.solidIds = new Set(robot.boxes.filter(b => !weaponGroupOf(byId)(b.id)).map(b => b.id))
     this._applyMesh(robot, body)
     return robot
   }
@@ -771,7 +1133,7 @@ class CombatManager {
   step() {
     if (!this._active) { if (this._over) this._stepAftermath(); return }
     const now = performance.now()
-    if (this._paused) { this._last = now; return }
+    if (this._paused && !this._net) { this._last = now; return }
     let dt = (now - this._last) / 1000
     this._last = now
     if (dt <= 0) return
@@ -779,6 +1141,9 @@ class CombatManager {
     // A replay drives the arena from its recording — no inputs, no physics, no
     // rules; what happened is already decided.
     if (this._player) { this._stepReplay(dt); return }
+    this._placeNose(now)
+    if (this._net) { this._stepNet(dt, now); return }
+    if (this._introEnd) { this._stepIntro(now, dt); return }
     const elapsed = Math.floor((now - this._startAt - this._pausedFor) / 1000)
     const remaining = Math.max(0, MATCH_SECONDS - elapsed)
     if (elapsed !== useCombatStore.getState().elapsed) {
@@ -800,38 +1165,40 @@ class CombatManager {
       const body = physicsManager.getBody(r.bodyId)
       if (!body) return
       let input
-      if (r.id === this._playerId) input = this._readPlayerInput()
+      if (r.id === this._playerId) {
+        input = this._readPlayerInput()
+      }
       else if (r.id === this._enemyId) {
         input = this._aiOut = this._ai.update(dt, r, a, this._playerRobot(), now, weaponManager.weaponsFor(r.id), this._aiIntel)
         // A practice dummy is the AI with its hands tied: 'stationary' never
         // moves or shoots, 'moving' drives but holds fire, 'fires back' is the
         // normal opponent. One switch, no second AI to keep in step.
         const b = this._practice?.behaviour
+        const at = body.translation(), q = body.rotation()
+        input = steerClear(this.plan, at, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), body.linvel(), input, r.env)
         if (b === 'stationary') input = { fwd: 0, turn: 0, primary: false, secondary: false, aim: input.aim }
         else if (b === 'moving') input = { ...input, primary: false, secondary: false }
       }
       else input = { fwd: 0, turn: 0 }
       // Power or brain gone: the wreck still has mass and can be shoved, but it
       // does nothing of its own — no drive, no guns, no righting itself.
+      if (r.recover) { stepRecover(body, r, now); contactWeapons.snap(r.id); input = { fwd: 0, turn: 0 } }
       if (a.powerDown) input = { fwd: 0, turn: 0, primary: false, secondary: false, flip: false }
       this._drive(body, r, input)
       // Keep it on its wheels (or let it go over), then honour a flip request.
-      const tilt = this._upright(r, body, dt)
+      const tilt = this._upright(r, body, dt, now)
       r.tilt = tilt
       const over = tilt > TIP_ANGLE
       if (over && !r.overAt) { r.overAt = now; this._analytics?.onTipOver(r.id, this._matchSeconds()) }
       else if (!over) r.overAt = 0
-      if (input.flip) this._selfFlip(r, now)
+      if (input.flip) this._recover(r, now)
       fireInputs[r.id] = { primary: !!input.primary, secondary: !!input.secondary }
       this._firing[r.id] = !!input.primary || !!input.secondary
       ;(this._lastInput ||= {})[r.id] = input
     })
 
     // 2. Step the world ONCE, then resolve ram damage from contact events.
-    physicsManager.step(dt)
-    physicsManager.drainContactEvents((idA, idB, started) => {
-      if (started) this._resolveImpact(idA, idB, now)
-    })
+    this._stepWorld(dt, now, true)
 
     // 2b. Tick per-robot combat systems: stability drain/stagger, heat cooling,
     // status effects — then mirror the live meters/flags to the HUD.
@@ -887,6 +1254,19 @@ class CombatManager {
     // 2c. Weapons: fire (raycast damage / spawn rockets), advance rockets +
     // explosions, and tracer/flame VFX. fireInputs was computed in step 1.
     weaponManager.step(dt, now, fireInputs)
+    // Contact weapons: the AI asks for actions, then every weapon moves and bites.
+    {
+      const foe = this._robots.find(r => r.id === this._enemyId), me = this._playerRobot()
+      const b = this._practice?.behaviour
+      if (foe && me && now >= this._aiWeaponAt && (!this._practice || b === 'fighting') && (foe.tilt ?? 0) < TIP_ANGLE) {
+        this._aiWeaponAt = now + (this._config?.difficulty === 'hard' ? 90 : this._config?.difficulty === 'easy' ? 420 : 200)
+        contactWeapons.ai(foe, me, this._matchSeconds(), AI_SKILL[this._config?.difficulty] ?? 0.6)
+      }
+    }
+    if (now - this._contactAt > 100) {
+      this._contactAt = now
+      for (const r of this._robots) if (contactWeapons.has(r.id)) useCombatStore.getState().patchActor(r.id, { contact: contactWeapons.status(r.id) })
+    }
     projectileManager.step(dt)
     explosionSystem.step(dt)
     weaponManager.stepVFX(dt)
@@ -896,7 +1276,8 @@ class CombatManager {
     this._checkRingOut()
     this._checkKnockout(dt)
     // Practice has no round: you stop when you have learned something.
-    if (!this._practice && remaining <= 0) { this._endByJudges(elapsed); return }
+    if (!this._practice && remaining <= 0) { this._decide(true, elapsed); return }
+    this._decide()
 
     // 2e. Record the frame. Poses are the truth in a replay (this build of
     // Rapier promises no cross-machine determinism), inputs ride along.
@@ -1060,8 +1441,9 @@ class CombatManager {
       }
       arenaAudio.stopMove()
     }
-    physicsManager.step(dt)
-    physicsManager.drainContactEvents(() => {})
+    if (this._net) this._stepNet(dt, now)
+    else this._stepWorld(dt, now, false)
+    if (this._net) return
     for (const r of this._robots) {
       const body = physicsManager.getBody(r.bodyId)
       if (body) { this._updateLean(r, body, dt); this._applyMesh(r, body) }
@@ -1074,11 +1456,6 @@ class CombatManager {
   }
 
   _drive(body, r, input) {
-    const rot = body.rotation()
-    this._q.set(rot.x, rot.y, rot.z, rot.w)
-    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this._q)   // local +Z
-    const v = body.linvel()
-    const mass = r.mass || body.mass() || 1
     // Stagger (stability), overheat (heat) and slows (status) throttle control.
     const actor = this._actors[r.id]
     const auth = stabilitySystem.authority(actor)
@@ -1087,38 +1464,34 @@ class CombatManager {
     // lost units cut speed and turning, and a dead side drags the robot toward
     // it. A design with no drive components keeps the plain movement model.
     const ds = this._effects.driveState(r.id)
+    const grip = traction(body, r, performance.now())
+    if (grip === 0) return
     const driveMul = ds.units ? (ds.left + ds.right) / 2 : 1
     const pull = ds.units ? ds.right - ds.left : 0          // + → the left side is weaker → veers left
     const maxSpeed = (r.stats?.maxSpeed ?? MAX_SPEED) * moveMult * driveMul
-    const accel    = r.stats?.accelGain ?? ACCEL_GAIN
     const baseTurn = (r.stats?.turnRate ?? TURN_RATE) * auth.turn
-    const turn     = baseTurn * driveMul
     // One working side still pushes, brakes and steers; authority fades only as
     // the drivetrain drops below half, reaching zero when nothing drives.
-    const authority = Math.min(1, 2 * driveMul)
-
-    // Linear: impulse toward desired forward velocity (leaves Y to gravity, keeps
-    // knockback because we only correct a fraction of the error each frame).
-    // Forward and reverse use the SAME speed (REVERSE_SCALE = 1.0) for balanced testing.
-    const dirSpeed = maxSpeed * (input.fwd < 0 ? REVERSE_SCALE : 1)
-    const desX = fwd.x * input.fwd * dirSpeed
-    const desZ = fwd.z * input.fwd * dirSpeed
-    // Drive authority = what the drivetrain can still do: lost wheels can neither
-    // push nor brake, so a robot with no working drive just coasts under physics
-    // (a blast or a ram still shoves it). Intact robots: driveMul = 1, unchanged.
-    physicsManager.applyImpulse(r.bodyId, {
-      x: (desX - v.x) * mass * accel * authority,
-      y: 0,
-      z: (desZ - v.z) * mass * accel * authority,
+    const authority = Math.min(1, 2 * driveMul) * grip
+    drive(body, r, { fwd: input.fwd * (input.fwd < 0 ? REVERSE_SCALE : 1), turn: input.turn }, {
+      maxSpeed, accel: (r.stats?.accelGain ?? ACCEL_GAIN) * authority,
+      turn: baseTurn * driveMul, turnGain: TURN_GAIN * authority, pull: pull * baseTurn * 0.45,
     })
+  }
 
-    // Angular: torque impulse toward a target yaw rate, scaled by the body's
-    // yaw inertia so every robot size reaches its turn rate (A = left / anti-
-    // clockwise seen from above, D = right / clockwise).
-    const w = body.angvel().y
-    const targetW = -input.turn * turn + input.fwd * pull * baseTurn * 0.45
-    const inertia = r.inertiaY || mass
-    physicsManager.applyTorqueImpulse(r.bodyId, { x: 0, y: (targetW - w) * inertia * TURN_GAIN * authority, z: 0 })
+  // One frame of physics, in steps short enough that a fast arm cannot pass
+  // through anything. `live` false = nothing can hurt anyone yet, or any more.
+  _stepWorld(dt, now, live) {
+    for (const r of this._robots) if (r.reshape) this._reshape(r)     // between steps, never inside one
+    contactWeapons.beginFrame()
+    const n = Math.min(6, Math.max(1, Math.ceil(dt / SUBSTEP - 0.01))), h = dt / n
+    for (let i = 0; i < n; i++) {
+      contactWeapons.pre(h)
+      physicsManager.step(h)
+      physicsManager.drainContactEvents((a, b, started) => { if (live && started) this._resolveImpact(a, b, now) })
+      contactWeapons.post(now, live)
+    }
+    physicsDebug.update(sceneManager.scene, this.plan, this._robots)
   }
 
   /**
@@ -1132,70 +1505,23 @@ class CombatManager {
    *
    * Returns the tilt angle (rad from upright) so the caller can track being over.
    */
-  _upright(r, body, dt) {
-    const rot = body.rotation()
-    this._q.set(rot.x, rot.y, rot.z, rot.w)
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this._q)
-    const tilt = Math.acos(Math.max(-1, Math.min(1, up.y)))
-    if (!TIPPING_ENABLED) return tilt
-
-    if (tilt > OVER_ANGLE) return tilt                 // over: physics owns it now
-
-    // Top-heavy robots get less help; a wide stance earns some back.
-    const assist = Math.max(UPRIGHT_MIN, (1 - r.comFrac) * Math.min(1, 0.55 + 0.45 * r.stance))
-
-    // Torque axis that rotates `up` back onto world up, in world space.
-    const axis = new THREE.Vector3().crossVectors(up, UP)
-    const w = body.angvel()
+  _upright(r, body, dt, now = performance.now()) {
     const I = r.massProps?.inertia
-    // Use the smaller of the two tipping moments — the axis it most wants to
-    // fall about — so assist is sized to the motion it is actually resisting.
-    const Itip = I ? Math.min(I.x, I.z) : (r.inertiaY || r.mass || 1)
-
-    const k = UPRIGHT_K * assist * Itip
-    const c = UPRIGHT_C * assist * Itip
-    physicsManager.applyTorqueImpulse(r.bodyId, {
-      x: (axis.x * k - w.x * c) * dt,
-      y: 0,                                            // never fight the driver's steering
-      z: (axis.z * k - w.z * c) * dt,
-    })
-    return tilt
+    // The smaller of the two tipping moments: the axis it most wants to fall about.
+    r.tipInertia = I ? Math.min(I.x, I.z) : r.inertiaY || r.mass
+    return upright(body, r, dt, now, { k: UPRIGHT_K, c: UPRIGHT_C, min: UPRIGHT_MIN })
   }
 
   /**
-   * A robot that is over tries to right itself: a roll impulse about its own
-   * forward axis plus a small hop to break floor contact. Gated by a cooldown,
-   * and refused outright when the robot has no power (battery/controller gone)
-   * or nothing left to drive with — a dead robot stays dead.
+   * Assisted recovery (R): an overturned robot is set back on its wheels where
+   * it lies. Own robot only, 5 s apart, and it gives nothing back — damage, lost
+   * parts, heat and cooldowns all stay as they are. The AI obeys the same rules.
    */
-  _selfFlip(r, now) {
-    const actor = this._actors[r.id]
-    if (!actor || actor.state === 'destroyed') return false
-    if (now < (r.flipReadyAt || 0)) return false
-    if (actor.powerDown) return false                  // no battery / controller
-    const ds = this._effects.driveState(r.id)
-    if (ds.units && ds.mean <= 0.05) return false      // nothing left to push with
-
-    const body = physicsManager.getBody(r.bodyId)
-    if (!body) return false
-    r.flipReadyAt = now + FLIP_COOLDOWN * 1000
-
-    const rot = body.rotation()
-    this._q.set(rot.x, rot.y, rot.z, rot.w)
-    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this._q)
-    const up  = new THREE.Vector3(0, 1, 0).applyQuaternion(this._q)
-    // Roll the way that brings its up-vector back toward the sky fastest.
-    const sign = new THREE.Vector3().crossVectors(up, UP).dot(fwd) >= 0 ? 1 : -1
-    const I = r.massProps?.inertia
-    const Iroll = I ? Math.min(I.x, I.z) : (r.inertiaY || 1)
-    const mass = r.mass || body.mass() || 1
-
-    physicsManager.applyTorqueImpulse(r.bodyId, {
-      x: fwd.x * sign * FLIP_IMPULSE * Iroll,
-      y: 0,
-      z: fwd.z * sign * FLIP_IMPULSE * Iroll,
-    })
-    physicsManager.applyImpulse(r.bodyId, { x: 0, y: FLIP_HOP * mass, z: 0 })
+  _recover(r, now) {
+    const actor = this._actors[r.id], body = physicsManager.getBody(r.bodyId)
+    if (!actor || !body || this._net || actor.state === 'destroyed' || actor.powerDown) return false
+    const others = this._robots.filter(o => o !== r).map(o => ({ ...o.body.translation(), radius: o.radius }))
+    if (!beginRecover(body, r, now, others, { half: this.plan.half, pitInner: this.plan.pits ? this.plan.pitInner : null })) return false
     this._effects.onFlip?.(r.id, r.id === this._playerId)
     this._analytics?.onFlip(r.id, this._matchSeconds())
     return true
@@ -1257,20 +1583,9 @@ class CombatManager {
     if (closing < IMPACT_MIN) return
     this._hitClock[key] = now + HIT_CD * 1000
 
-    // Impact force, not just speed. A ram's damage is the momentum actually
-    // exchanged: reduced mass × closing speed. Reduced mass (m1·m2/(m1+m2)) is
-    // what a collision really trades — it is dominated by the LIGHTER body, so a
-    // heavyweight slamming a featherweight does not deal infinite damage, but a
-    // heavy-on-heavy hit lands far harder than two lights touching.
-    //
-    // Normalised by MU_REF so a mid-weight pair at a typical closing speed deals
-    // about what it dealt before this change: mass now decides who wins an
-    // exchange without the existing feel being thrown away.
     const ma = this._robots.find(r => r.id === idA)?.mass || 1
     const mb = this._robots.find(r => r.id === idB)?.mass || 1
-    const mu = (ma * mb) / Math.max(1e-3, ma + mb)
-    const muK = Math.max(MU_MIN, Math.min(MU_MAX, mu / MU_REF))
-    const dmg = Math.round(IMPACT_K * (closing - IMPACT_MIN) * muK)
+    const dmg = ramDamage(closing, ma, mb)
     if (dmg <= 0) return
 
     // Faster mover is the aggressor: defender takes full, aggressor takes chip damage.
@@ -1339,10 +1654,10 @@ class CombatManager {
 
       // Control: hold the middle, keep moving, stay on your wheels — and do not
       // sit over a pit, which is a risk you are taking, not control you have.
-      if (Math.hypot(p.x, p.z) < CENTRE_R) tel.centreTime += dt
+      if (Math.hypot(p.x, p.z) < this.plan.centreR) tel.centreTime += dt
       if (speed > KO_MOVE) tel.mobileTime += dt
       if (!a.staggered && !a.overheated && !a.powerDown) tel.stableTime += dt
-      if (overPit(p.x, p.z)) tel.pitRisk += dt
+      if (planOverPit(this.plan, p.x, p.z)) tel.pitRisk += dt
 
       // Aggression: closing on the opponent, and time spent actually firing.
       const foe = this._robots.find(o => o.id !== r.id)
@@ -1361,17 +1676,16 @@ class CombatManager {
   _checkRingOut() {
     for (const r of this._robots) {
       const a = this._actors[r.id]
-      if (!a || a.state === 'destroyed' || a.ringedOut) continue
+      // A knocked-out wreck can still be pushed in. Only the robot's own body
+      // counts: a wheel or weapon that came off and fell in is just debris.
+      if (!a || a.ringedOut || !this._mode.pitWin) continue
       const body = physicsManager.getBody(r.bodyId)
-      if (!body || !isRingOut(body.translation())) continue
+      if (!body || !isRingOut(body.translation(), this.plan)) continue
       a.ringedOut = true
-      a.state = 'destroyed'            // out of the match, same as a KO for the win check
+      if (a.state !== 'destroyed') { a.state = 'destroyed'; this._effects.onDestroyed?.(r.id) }
       useCombatStore.getState().patchActor(r.id, { state: a.state })
       useCombatStore.getState().notify(`${a.name} went into the pit`)
       useCombatStore.getState().callout(`${a.name.toUpperCase()} IN THE PIT!`, 'ko')
-      this._effects.onDestroyed?.(r.id)
-      this._finish('RING-OUT', this._robots.find(o => o.id !== r.id)?.id ?? null)
-      return
     }
   }
 
@@ -1396,10 +1710,8 @@ class CombatManager {
       }
       if (a.koFor >= KO_SECONDS) {
         a.state = 'destroyed'
-        useCombatStore.getState().patchActor(r.id, { state: a.state })
+        useCombatStore.getState().patchActor(r.id, { state: a.state, koLeft: null })
         this._effects.onDestroyed?.(r.id)
-        this._finish('KNOCKOUT', this._robots.find(o => o.id !== r.id)?.id ?? null)
-        return
       }
     }
   }
@@ -1480,11 +1792,21 @@ class CombatManager {
   }
 
   /** A robot's core reached zero — the original win condition. */
-  _checkWin() {
-    const alive = this._robots.filter(r => this._actors[r.id]?.state !== 'destroyed')
-    if (alive.length <= 1 && this._robots.length >= 2) {
-      this._finish('KNOCKOUT', alive[0]?.id ?? null)
-    }
+  _checkWin() { if (this._active && useCombatStore.getState().status === 'fighting') this._decide() }
+
+  /**
+   * Is it over? The mode decides (combat/battleModes.js) — the battle server
+   * asks exactly the same question.
+   */
+  _decide(timeUp = false, elapsed = 0) {
+    if (!this._active || this._net || this._robots.length < 2 || useCombatStore.getState().status === 'over') return
+    const v = verdict(this._mode, this._robots.map((r) => {
+      const a = this._actors[r.id] || {}
+      return { id: r.id, out: !!a.ringedOut, ko: a.state === 'destroyed' && !a.ringedOut, unable: a.state === 'destroyed' || !!a.powerDown }
+    }), { timeUp })
+    if (!v.over) return
+    if (v.method === 'judges') { this._endByJudges(elapsed); return }
+    this._finish(METHOD_WORDS[v.method], v.winner)
   }
 
   /**
@@ -1546,11 +1868,17 @@ class CombatManager {
     trackEvent('arena_over', { outcome, elapsed, method })
     // Every ending gets the horn and one last ticker line, whichever way it
     // was won — a judge's decision is still the end of the match.
+    arenaAudio.releaseAll()   // a flame held at the final tick must not roar over the horn
     this._effects.onMatchEnd()
     useCombatStore.getState().callout(
       winner ? `${(this._actors[winner.id]?.name || 'WINNER').toUpperCase()} WINS BY ${method || 'KNOCKOUT'}` : 'DRAW',
       'ko')
     arenaCameraManager.setDirector(false)
+    contactWeapons.quietAll()
+    if (winner && !useGameStore.getState().fx?.reducedMotion) {
+      const b = physicsManager.getBody(winner.bodyId)?.translation()
+      if (b) arenaCameraManager.cinematic({ x: b.x * 0.8, y: 1.5, z: b.z * 0.8, radius: 9 + Math.max(...this.plan.robots.map(r => r.l)), height: 4 + Math.max(...this.plan.robots.map(r => r.l)) * 0.5 })
+    }
 
     // Keep the replay. Every match is recorded, so nobody has to remember to
     // press record before the one fight worth watching again.
@@ -1565,6 +1893,7 @@ class CombatManager {
     this._releaseInput()
     this.aim.visible = false; this.aim.impactVisible = false
     this._setCursorHidden(false)
+    this._heldActions?.clear()
     this._active = false   // combat frozen; UI shows the result
     this._over = true      // …but the aftermath (physics + effects) keeps playing
   }
@@ -1590,11 +1919,13 @@ class CombatManager {
     // ~0.15 su (the lean pivots on the body centre; 0.08 rad on a 12 su-long
     // robot would sink its nose ~0.5 su into the floor).
     const halfL = Math.max(0.5, (r.size?.z ?? 2) / 2), halfW = Math.max(0.5, (r.size?.x ?? 2) / 2)
-    const maxPitch = Math.min(0.08, 0.15 / halfL), maxRoll = Math.min(0.10, 0.15 / halfW)
+    // A robot with a contact weapon is drawn exactly where it is solid.
+    const still = contactWeapons.has(r.id)
+    const maxPitch = still ? 0 : Math.min(0.08, 0.15 / halfL), maxRoll = still ? 0 : Math.min(0.10, 0.15 / halfW)
     const targetPitch = THREE.MathUtils.clamp(-fwdAccel * 0.010, -maxPitch, maxPitch)
     const targetRoll  = THREE.MathUtils.clamp(w * 0.045 + latAccel * 0.005, -maxRoll, maxRoll)
     r._bobT = (r._bobT || 0) + dt * (7 + speed * 0.5)
-    const targetBob = Math.sin(r._bobT) * 0.05 * Math.min(1, speed / 10)
+    const targetBob = (still ? 0 : 1) * Math.sin(r._bobT) * 0.05 * Math.min(1, speed / 10)
     if (!r._lean) { r._lean = { pitch: 0, roll: 0, bob: 0 }; r._leanState = { pitch: { v: 0 }, roll: { v: 0 }, bob: { v: 0 } } }
     r._lean.pitch = smoothDampScalar(r._lean.pitch, targetPitch, r._leanState.pitch, 0.12, dt)
     r._lean.roll  = smoothDampScalar(r._lean.roll,  targetRoll,  r._leanState.roll,  0.12, dt)
@@ -1629,6 +1960,7 @@ class CombatManager {
       // match start) re-applies design transforms to all meshes.
       if (mv.scale0) mv.mesh.scale.copy(mv.scale0)
     }
+    contactWeapons.pose(r)
   }
 
   // ── Input ───────────────────────────────────────────────────────────────────
@@ -1636,9 +1968,8 @@ class CombatManager {
   // and attacks with the mouse: LMB = primary weapon, RMB = secondary. Camera-mode
   // hotkeys (F1–F4) + free-orbit look are owned by ArenaCameraManager.
   _bindKeys() {
-    const ctrl = useGameStore.getState().controls
-    this._activeKeys = new Set()
-    ;['up', 'down', 'left', 'right'].forEach(act => this._activeKeys.add(ctrl.p1[act]))
+    const base = battleKeys(useGameStore.getState().controls)
+    this._activeKeys = new Set(Object.values(base).map(normKey))
     this._keys.clear()
     this._mouse.primary = this._mouse.secondary = false
     this._onKeyDown = (e) => {
@@ -1649,16 +1980,22 @@ class CombatManager {
         e.preventDefault(); this.toggleBroadcast(); return
       }
       if (this._paused) return
+      if (e.target?.closest?.('input, textarea, select, [contenteditable]')) return
+      if (this._introEnd) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); this.skipIntro() } return }
+      if (this._weaponKey(e)) return
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
       if (this._activeKeys.has(k)) { this._keys.add(k); e.preventDefault() }
     }
     this._onKeyUp = (e) => {
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
       this._keys.delete(k)
+      this._releaseAction(k)
     }
     // Mouse attacks. Ignore clicks that land on HUD buttons (e.g. Exit).
     this._onMouseDown = (e) => {
       if (this._paused || e.target?.closest?.('button, select, input, a, [data-hud-ui]')) return
+      if (this._introEnd) { this.skipIntro(); return }
+      if (e.button === 0 && !this._playerRobot()?.weapons.length && contactWeapons.has(this._playerId)) { this._pressAction('mouse', battleKeys(useGameStore.getState().controls).A); return }
       if (e.button === 0) this._mouse.primary = true
       else if (e.button === 2) this._mouse.secondary = true
     }
@@ -1666,7 +2003,7 @@ class CombatManager {
     this._onBlur = () => this._releaseInput()
     this._onVis = () => { if (document.hidden) this._releaseInput() }
     this._onMouseUp = (e) => {
-      if (e.button === 0) this._mouse.primary = false
+      if (e.button === 0) { this._mouse.primary = false; this._releaseAction('mouse') }
       else if (e.button === 2) this._mouse.secondary = false
     }
     this._onContext = (e) => e.preventDefault()   // RMB is the secondary attack, not a menu
@@ -1688,41 +2025,102 @@ class CombatManager {
   _releaseInput() {
     this._keys.clear()
     this._mouse.primary = this._mouse.secondary = false
+    for (const k of [...(this._heldActions?.keys() || [])]) this._releaseAction(k)
+  }
+
+  // ── Weapon controls ───────────────────────────────────────────────────────
+  /** The player's weapons in slot order: contact weapons, then the guns. */
+  mountedSlots() {
+    const out = contactWeapons.rigs(this._playerId).map(r => ({ slot: r.slot, weaponId: r.weaponId, name: r.name }))
+    const guns = this._playerRobot()?.weapons || []
+    if (guns.length) out.push({ slot: out.length, weaponId: null, name: guns.length > 1 ? 'Guns' : 'Gun', gun: true })
+    return out
+  }
+
+  selectSlot(i) {
+    const m = this.mountedSlots()
+    if (!m[i]) return false
+    this._slot = i
+    useCombatStore.getState().sync({ weaponSlot: i })
+    return true
+  }
+
+  /** One entry point for a button on screen. */
+  weaponAction(slot, actionId, phase = 'press') {
+    if (!this._active || this._paused || this._introEnd) return false
+    const w = this.mountedSlots()[slot]
+    if (!w) return false
+    if (w.gun) { this._mouse.primary = phase === 'press'; return true }
+    const action = CONTACT_WEAPONS[w.weaponId].actions.find(a => a.id === actionId)
+    if (action && this._net) {
+      this._net.sendAction?.({ slot, action: actionId, phase, mode: modeFor(useGameStore.getState().controls, w.weaponId, action) })
+      return true
+    }
+    return !!action && contactWeapons.do(this._playerId, slot, actionId, phase, modeFor(useGameStore.getState().controls, w.weaponId, action))
+  }
+
+  _pressAction(holder, key) {
+    const hits = actionsForKey(useGameStore.getState().controls, key, this.mountedSlots().filter(m => !m.gun), this._slot)
+    for (const { weapon, action } of hits) this.weaponAction(weapon.slot, action.id, 'press')
+    if (hits.length) this._heldActions.set(holder, hits)
+    return hits.length > 0
+  }
+
+  _releaseAction(holder) {
+    const hits = this._heldActions?.get(holder)
+    if (!hits) return
+    this._heldActions.delete(holder)
+    for (const { weapon, action } of hits) this.weaponAction(weapon.slot, action.id, 'release')
+  }
+
+  // A key press that belongs to the weapons / camera. true = dealt with.
+  _weaponKey(e) {
+    const k = normKey(e.key)
+    if (e.ctrlKey || e.metaKey || e.altKey) return false
+    const keys = battleKeys(useGameStore.getState().controls)
+    if (/^[1-4]$/.test(k)) { if (!e.repeat) this.selectSlot(+k - 1); e.preventDefault(); return true }
+    if (k === normKey(keys.camera)) { if (!e.repeat) arenaCameraManager.cycle(); e.preventDefault(); return true }
+    if (e.repeat && this._heldActions.has(k)) { e.preventDefault(); return true }
+    if (this._pressAction(k, k)) { e.preventDefault(); return true }
+    return false
   }
 
   _readPlayerInput() {
-    const c = useGameStore.getState().controls.p1
+    const c = battleKeys(useGameStore.getState().controls)
+    // The main attack key also fires guns, when guns are the selected weapon.
+    const gunKey = this.mountedSlots()[this._slot]?.gun
     const has = (k) => this._keys.has(k)
     return {
       fwd:  (has(c.up) ? 1 : 0) - (has(c.down) ? 1 : 0),
       turn: (has(c.right) ? 1 : 0) - (has(c.left) ? 1 : 0),
-      primary: this._mouse.primary,
+      primary: this._mouse.primary || (gunKey && has(c.A)),
       secondary: this._mouse.secondary,
       // Self-right. Held rather than tapped: the cooldown in _selfFlip is what
       // rations it, so leaning on the key just retries at the allowed rate
       // instead of demanding frame-perfect presses while upside down.
-      flip: has(c.flip || 'r'),
+      flip: has(normKey(c.recover)),
     }
   }
 
   // ── Arena: physics boundary (here) + the venue visuals (ArenaEnvironment) ──
-  // The collision footprint is unchanged: a ±ARENA_HALF floor and four static
+  // The collision footprint is the match's plan: a ±half floor and four static
   // wall boxes. Everything visual — floor finish, enclosure, towers, stands,
   // hall, lights — is ArenaEnvironment, built on exactly that footprint and
   // never part of physics.
   _buildArena() {
     this._clearArena()
-    const wallH = 3, wallT = 0.6
+    const { half: H, wallH, wallT, pitSize, pitInner, pits } = this.plan
+    sceneManager.setShadowArea(Math.max(30, H * 1.2))
     const walls = [
-      { x: 0, z: -ARENA_HALF, sx: ARENA_HALF * 2, sz: wallT },
-      { x: 0, z:  ARENA_HALF, sx: ARENA_HALF * 2, sz: wallT },
-      { x: -ARENA_HALF, z: 0, sx: wallT, sz: ARENA_HALF * 2 },
-      { x:  ARENA_HALF, z: 0, sx: wallT, sz: ARENA_HALF * 2 },
+      { x: 0, z: -H, sx: H * 2, sz: wallT },
+      { x: 0, z:  H, sx: H * 2, sz: wallT },
+      { x: -H, z: 0, sx: wallT, sz: H * 2 },
+      { x:  H, z: 0, sx: wallT, sz: H * 2 },
     ]
     this._wallIds = []
     walls.forEach((w, i) => {
       const wid = `arena_wall_${i}`
-      physicsManager.createStaticObstacle(wid, { x: w.x, y: wallH / 2, z: w.z }, { x: w.sx / 2, y: wallH / 2, z: w.sz / 2 })
+      physicsManager.createStaticObstacle(wid, { x: w.x, y: wallH / 2, z: w.z }, { x: w.sx / 2, y: wallH / 2, z: w.sz / 2 }, GROUPS.wall)
       this._wallIds.push(wid)
     })
 
@@ -1733,14 +2131,15 @@ class CombatManager {
     // pit lands instead of falling forever.
     physicsManager.setGroundEnabled(false)
     this._groundWasOn = true
-    for (const slab of [...floorSlabs(ARENA_HALF), catchSlab(ARENA_HALF)]) {
-      physicsManager.createStaticObstacle(slab.id, slab.center, slab.half)
+    // No pits: one solid floor, corners and all — no holes, nothing hidden.
+    for (const slab of pits ? [...floorSlabs(H, pitInner), catchSlab(H, this.plan.catchY)] : [solidFloor(H)]) {
+      physicsManager.createStaticObstacle(slab.id, slab.center, slab.half, GROUPS.floor)
       this._wallIds.push(slab.id)
     }
 
     arenaEnvironment.build({
       scene: sceneManager.scene, renderer: sceneManager.renderer, camera: sceneManager.camera, grid: sceneManager.grid, axes: sceneManager.axes,
-      half: ARENA_HALF, wallH, wallT, pitSize: PIT_SIZE, pitInner: PIT_INNER,
+      half: H, wallH, wallT, pitSize, pitInner, pits, pitDepth: Math.max(16, -this.plan.catchY * 0.8), spawns: this.plan.spawns, robots: this.plan.robots,
     })
     this._arena = arenaEnvironment.group
   }
@@ -1789,6 +2188,8 @@ class CombatManager {
   // ── Teardown ────────────────────────────────────────────────────────────────
   stop() {
     this._active = false
+    this._noseMark(false)
+    sceneManager.setShadowArea()
     this._over = false
     this._aftermath = false
     this._clearReplay()
@@ -1810,10 +2211,14 @@ class CombatManager {
     // Broadcast View never outlives the match it was turned on for.
     this._broadcast = false
     this.aim.visible = false; this.aim.impactVisible = false
+    arenaCameraManager.cinematic(null)
     // Restore the shared camera + tear down arena camera/effects/audio.
     arenaCameraManager.stop()
     this._effects.clear()
     arenaAudio.clear()
+    this._introEnd = 0
+    contactWeapons.clear()
+    physicsDebug.clear()
     weaponManager.clear()
     projectileManager.clear()
     explosionSystem.clear()
@@ -1839,7 +2244,24 @@ class CombatManager {
     // The stock opponent only ever existed for this match.
     if (this._stockIds) { removeStockOpponent(this._stockIds); this._stockIds = null }
     useCombatStore.getState().reset()
+    this._oppIds = null
+    const net = this._net
+    if (net) { this.setNetMode(null); net.onStop?.() }
   }
+}
+
+// Each part as a box in the robot's frame, and what it is bolted to.
+function partBoxes(m, mid) {
+  const inv = new THREE.Matrix4().makeRotationFromQuaternion(m.invQ).multiply(new THREE.Matrix4().makeTranslation(-mid.x, -mid.y, -mid.z))
+  const bonds = useRigidStore.getState().getBonds(), out = []
+  for (const mesh of m.memberMeshes) {
+    const id = mesh.userData.id, b = new THREE.Box3()
+    expandByRobust(b, mesh, inv)
+    if (!id || b.isEmpty()) continue
+    const c = b.getCenter(new THREE.Vector3()), h = b.getSize(new THREE.Vector3()).multiplyScalar(0.5)
+    out.push({ id, c: { x: c.x, y: c.y, z: c.z }, h: { x: h.x, y: h.y, z: h.z }, parent: bonds.find(x => x.childId === id)?.parentId ?? null, wheel: mesh.userData.rotorGroup?.children?.length > 0 })
+  }
+  return out
 }
 
 // HUD-facing snapshot of a runtime actor (drops private _ fields).

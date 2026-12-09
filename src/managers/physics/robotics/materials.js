@@ -13,9 +13,12 @@ export const MATERIALS = {
   // generic `metal` so a plate reads as what it is in the builder; aluminium is
   // the light structural metal between it and plastic.
   steel:     { name: 'steel',     staticFriction: 0.6,  dynamicFriction: 0.45, restitution: 0.15, density: 7800 },
+  // `iron` is the heavy BUILD material offered to players (combat/buildMaterials.js).
+  // `steel` stays as-is because saved projects reference it — see the note below.
+  iron:      { name: 'iron',      staticFriction: 0.62, dynamicFriction: 0.46, restitution: 0.14, density: 7850 },
   aluminium: { name: 'aluminium', staticFriction: 0.55, dynamicFriction: 0.4,  restitution: 0.18, density: 2700 },
   rubber:   { name: 'rubber',   staticFriction: 1.0,  dynamicFriction: 0.8,  restitution: 0.1,  density: 1200 },
-  plastic:  { name: 'plastic',  staticFriction: 0.5,  dynamicFriction: 0.35, restitution: 0.2,  density: 1200 },
+  plastic:  { name: 'plastic',  staticFriction: 0.5,  dynamicFriction: 0.35, restitution: 0.2,  density: 1050 },
   wood:     { name: 'wood',     staticFriction: 0.6,  dynamicFriction: 0.45, restitution: 0.15, density: 700 },
   grass:    { name: 'grass',    staticFriction: 0.55, dynamicFriction: 0.4,  restitution: 0.02, density: 1000 },
   mud:      { name: 'mud',      staticFriction: 0.4,  dynamicFriction: 0.25, restitution: 0.0,  density: 1600 },

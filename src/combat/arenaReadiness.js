@@ -1,3 +1,5 @@
+import { contactWeapon } from './contactWeapons.js'
+import { weaponById } from './weaponCatalogue.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
@@ -48,6 +50,7 @@ export function assessRobot(rootId) {
     if (!o) { bad('A bonded part is missing from the scene'); continue }
     if (!finite(o.position) || !finite(o.rotation) || !finite(o.scale)) bad(`${o.name}: invalid transform`)
     if (!objectManager.getMesh(id)) missingMesh++
+    if (contactWeapon(o.weaponId)) out.weapons.push({ id, type: 'contact', contact: o.weaponId, name: weaponById(o.weaponId)?.name, range: 4 })
     if (isWeaponType(o.type)) {
       const def = weaponForType(o.type)
       if (def) out.weapons.push({ id, type: o.type, name: def.name, range: def.range })

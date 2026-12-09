@@ -17,7 +17,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check:bundle": "node tools/check-bundle.mjs",
-    "optimize:models": "node tools/optimize-models.mjs"
+    "optimize:models": "node tools/optimize-models.mjs",
+    "optimize:sounds": "node tools/optimize-sounds.mjs",
+    "build:server": "vite build --config vite.server.config.js",
+    "pack:server": "node tools/pack-server.mjs",
+    "start:server": "node server/dist/server.mjs",
+    "server": "npm run build:server && npm run start:server"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",
@@ -26,6 +31,8 @@
     "peerjs": "^1.5.5",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
     "three": "^0.168.0",
     "three-bvh-csg": "^0.0.18",
     "three-mesh-bvh": "^0.9.10",

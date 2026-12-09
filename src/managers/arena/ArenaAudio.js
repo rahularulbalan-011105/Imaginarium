@@ -1,11 +1,17 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// ArenaAudio — combat audio hook layer with synthesized PLACEHOLDER sounds.
+// ArenaAudio — combat audio hook layer: real samples where we have them,
+// synthesized placeholders everywhere else.
 //
-// Every combat event routes through play(event). Sounds are generated with the
-// WebAudio API (oscillator/noise bursts) so NO asset files are needed yet — but
-// the seam is a simple event→generator registry, so swapping in real samples
-// later is a one-line change per event (replace the generator with a buffer play).
+// Every combat event routes through play(event). An event listed in SAMPLES
+// plays a decoded mp3 from public/sounds/; every other event falls through to
+// the synthesized GENERATORS below. The fall-through is also the failure path:
+// until the fetch finishes — and forever, if it fails or the file is missing —
+// the synth voice plays instead, so the arena is never silent and never waits
+// on the network. This is why the generators stay.
 //
+// Sampled: fire_primary (autocannon), fire_shotgun, fire_rocket (launch),
+//          explosion (rocket detonation), fire_flame (a sustained LOOP, held
+//          open by hold() rather than retriggered — see below).
 // Events: fire_primary, fire_secondary, fire_shotgun, fire_rocket, melee_swing,
 //         reload, dry_fire,
 //         impact_light / impact_pellet / impact_heavy, sizzle, armor_impact,
@@ -24,6 +30,47 @@
 // plate are audibly different events.
 // ─────────────────────────────────────────────────────────────────────────────
 
+const BASE = import.meta.env.BASE_URL
+
+// ─── Sampled events ──────────────────────────────────────────────────────────
+// Every number here was measured off the shipped file's RMS envelope, not
+// guessed. `tools/optimize-sounds.mjs` already trimmed digital silence from
+// both ends, so offsets are small — but the windows still matter, because a
+// weapon's fire rate and its sample's length are set by different people:
+//
+//   dur      how much of the sample we let through. The autocannon fires at
+//            8 Hz (125 ms); its sample is a 1.6 s cannon boom. Played whole it
+//            would stack ~12 voices into mush, so it is cut to the transient.
+//   release  fade applied at the end of `dur`, so a cut is never a click.
+//   jitter   ± playback-rate variation per shot. Without it, repeats of one
+//            buffer phase-comb into a buzz and a 3-rocket burst sounds like
+//            one sample played three times instead of three rockets.
+//   gain     balanced against the synth voices, which run 0.1–0.5 into the
+//            same 0.35 master.
+const SAMPLES = {
+  // Autocannon — only the first 300 ms of a 1.58 s boom survives 8 Hz fire.
+  fire_primary: { file: 'weapon_cannon', gain: 0.5, dur: 0.3, release: 0.08, jitter: 0.05 },
+  // Shotgun at 1.2 Hz has room for the body and most of the tail.
+  fire_shotgun: { file: 'weapon_shotgun', gain: 0.6, dur: 1.2, release: 0.14, jitter: 0.03 },
+  // Rocket launch — the whoosh is the point, so it runs nearly whole.
+  fire_rocket: { file: 'rocket_launch', gain: 0.55, dur: 1.0, release: 0.12, jitter: 0.06 },
+  // Rocket detonation. The loudest thing in the match. The source's last
+  // ~0.9 s is inaudible decay, so it stops at 2.0 s.
+  explosion: { file: 'rocket_explosion', gain: 0.85, dur: 2.0, release: 0.25, jitter: 0.04 },
+  // Flamethrower — NOT a one-shot. It fires at 14 Hz; retriggering a 6 s
+  // sample 14 times a second would be an avalanche. It is a held loop:
+  //   from  where playback starts — just before ignition at 0.60 s, so the
+  //         igniter whoosh is heard once when the trigger goes down.
+  //   start/end  the steady flame bed it cycles inside afterwards, chosen
+  //         inside the level plateau so the seam is inaudible.
+  fire_flame: { file: 'weapon_flame', gain: 0.5, loop: { from: 0.45, start: 0.7, end: 5.7 }, fade: 0.08 },
+}
+
+// How long a held loop keeps running after the last hold() call before it
+// fades out. The flamethrower ticks every ~71 ms; 0.2 s rides out a dropped
+// frame without the flame audibly hanging on after the trigger is released.
+const HOLD_GRACE = 0.2
+
 class ArenaAudio {
   constructor() {
     this._ctx = null
@@ -32,9 +79,14 @@ class ArenaAudio {
     this._moveGain = null
     this._moveOsc = null
     this._lastPlay = {}   // event → last time (throttle)
+    this._buffers = {}    // event → decoded AudioBuffer
+    this._failed = {}     // event → true once it can never load (stay on synth)
+    this._loading = null  // in-flight preload promise (idempotent)
+    this._held = {}       // event → { src, gain, until } for sustained loops
+    this._holdTimer = null
   }
 
-  setEnabled(v) { this._enabled = v; if (!v) this.stopMove() }
+  setEnabled(v) { this._enabled = v; if (!v) { this.stopMove(); this.releaseAll() } }
 
   /** Master volume 0..1 (0 = silent but still wired up). */
   setVolume(v) {
@@ -56,8 +108,134 @@ class ArenaAudio {
         this._master.connect(this._ctx.destination)
       }
       if (this._ctx.state === 'suspended') this._ctx.resume()
+      this.preload()
     } catch (_) { /* audio unavailable — silent */ }
   }
+
+  // ── Samples ─────────────────────────────────────────────────────────────────
+  // Fetch + decode every sampled event once. Called from resume(), so it rides
+  // the same user gesture that unlocks the context and never runs at startup —
+  // the arena's sounds are ~157 KB that a user who never opens the arena never
+  // pays for. Idempotent; a failure is remembered so we don't retry per shot.
+  preload() {
+    if (this._loading || !this._ctx) return this._loading
+    const ctx = this._ctx
+    this._loading = Promise.all(Object.entries(SAMPLES).map(async ([event, s]) => {
+      if (this._buffers[event] || this._failed[event]) return
+      try {
+        const res = await fetch(`${BASE}sounds/${s.file}.mp3`)
+        if (!res.ok) throw new Error(res.status)
+        this._buffers[event] = await ctx.decodeAudioData(await res.arrayBuffer())
+      } catch (_) {
+        // Missing or undecodable: this event stays on its synth voice for good.
+        this._failed[event] = true
+      }
+    }))
+    return this._loading
+  }
+
+  /** True once `event` will play a real sample (tests + diagnostics). */
+  hasSample(event) { return !!this._buffers[event] }
+
+  // One shot of a sampled event. Window + release envelope + rate jitter.
+  _sample(event, opts = {}) {
+    const s = SAMPLES[event], buf = this._buffers[event]
+    if (!s || !buf) return false
+    const ctx = this._ctx, t = ctx.currentTime
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    if (s.jitter) src.playbackRate.value = 1 + (Math.random() * 2 - 1) * s.jitter
+    const g = ctx.createGain()
+    // `level` (1–3) and `frac` let a caller scale a hit the way the synth
+    // voices already do, so sampled and synth events respond to the same opts.
+    const scale = opts.gain ?? (opts.level ? 0.7 + 0.15 * opts.level : 1)
+    const peak = Math.max(0.0001, s.gain * scale)
+    g.gain.setValueAtTime(peak, t)
+    src.connect(g).connect(this._master)
+    const off = s.offset || 0
+    const dur = Math.min(s.dur ?? buf.duration, buf.duration - off)
+    const rel = Math.min(s.release ?? 0.05, dur * 0.5)
+    if (dur < buf.duration - off) {
+      // Ramp out before the hard stop, or the cut clicks.
+      g.gain.setValueAtTime(peak, t + dur - rel)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    }
+    src.start(t, off, dur + 0.01)
+    src.stop(t + dur + 0.02)
+    return true
+  }
+
+  // ── Sustained (held) loops ──────────────────────────────────────────────────
+  // For a weapon that fires continuously. The caller just keeps calling hold()
+  // while the trigger is down — at whatever rate it already fires — and the
+  // loop starts on the first call, stays open, and fades itself out HOLD_GRACE
+  // after the calls stop. No start/stop bookkeeping at the call site, which is
+  // what makes it safe to drive from a 14 Hz fire hook.
+  hold(event, grace = HOLD_GRACE) {
+    if (!this._enabled || !this._ctx) return
+    const s = SAMPLES[event]
+    if (!s?.loop || !this._buffers[event]) {
+      // No sample (yet): fall back to the synth voice, throttled so a 14 Hz
+      // trigger doesn't machine-gun it.
+      this.play(event, { minGap: 0.14 })
+      return
+    }
+    const ctx = this._ctx
+    let v = this._held[event]
+    v = this._held[event] = v || {}
+    v.until = ctx.currentTime + grace
+    if (!v.src) {
+      const src = ctx.createBufferSource()
+      src.buffer = this._buffers[event]
+      src.loop = true
+      src.loopStart = s.loop.start
+      src.loopEnd = Math.min(s.loop.end, src.buffer.duration)
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.0001, ctx.currentTime)
+      g.gain.exponentialRampToValueAtTime(s.gain, ctx.currentTime + (s.fade || 0.06))
+      src.connect(g).connect(this._master)
+      src.start(ctx.currentTime, s.loop.from ?? s.loop.start)
+      v.src = src; v.gain = g
+      this._startHoldWatch()
+    }
+  }
+
+  // One interval while anything is held — no per-call timer churn, and it
+  // stops itself when the last loop ends.
+  _startHoldWatch() {
+    if (this._holdTimer) return
+    this._holdTimer = setInterval(() => {
+      const ctx = this._ctx
+      let any = false
+      for (const event in this._held) {
+        const v = this._held[event]
+        if (!v?.src) continue
+        if (ctx && v.until > ctx.currentTime) { any = true; continue }
+        this.release(event)
+      }
+      if (!any) { clearInterval(this._holdTimer); this._holdTimer = null }
+    }, 60)
+  }
+
+  /** Fade out and drop a held loop now (trigger released, or arena exit). */
+  release(event) {
+    const v = this._held[event]
+    if (!v?.src) return
+    const s = SAMPLES[event], ctx = this._ctx
+    const fade = s?.fade || 0.06
+    const src = v.src, g = v.gain
+    v.src = null; v.gain = null
+    try {
+      if (ctx && g) {
+        g.gain.cancelScheduledValues(ctx.currentTime)
+        g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), ctx.currentTime)
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + fade)
+        src.stop(ctx.currentTime + fade + 0.02)
+      } else src.stop()
+    } catch (_) { /* already stopped */ }
+  }
+
+  releaseAll() { for (const event in this._held) this.release(event) }
 
   // ── Event dispatch ──────────────────────────────────────────────────────────
   play(event, opts = {}) {
@@ -67,6 +245,8 @@ class ArenaAudio {
     const gap = opts.minGap ?? 0.03
     if (this._lastPlay[event] && now - this._lastPlay[event] < gap) return
     this._lastPlay[event] = now
+    // A real sample if we have one, the synth voice if we don't.
+    try { if (this._sample(event, opts)) return } catch (_) { /* fall through */ }
     const gen = GENERATORS[event]
     if (gen) { try { gen(this, opts) } catch (_) {} }
   }
@@ -89,14 +269,34 @@ class ArenaAudio {
     this._moveGain.gain.setTargetAtTime(target, this._ctx.currentTime, 0.08)
   }
 
+  // The hum of a spinning weapon, 0..1 of its full speed.
+  whirr(level) {
+    if (!this._ctx) return
+    if (!this._enabled || !(level > 0.03)) { this._whirrGain?.gain.setTargetAtTime(0, this._ctx.currentTime, 0.12); return }
+    if (!this._whirrOsc) {
+      this._whirrOsc = this._ctx.createOscillator(); this._whirrOsc.type = 'triangle'
+      this._whirrGain = this._ctx.createGain(); this._whirrGain.gain.value = 0
+      this._whirrOsc.connect(this._whirrGain).connect(this._master)
+      this._whirrOsc.start()
+    }
+    this._whirrOsc.frequency.setTargetAtTime(110 + level * 320, this._ctx.currentTime, 0.1)
+    this._whirrGain.gain.setTargetAtTime(level * 0.08, this._ctx.currentTime, 0.1)
+  }
+
   stopMove() {
     if (this._moveGain && this._ctx) this._moveGain.gain.setTargetAtTime(0, this._ctx.currentTime, 0.1)
   }
 
   clear() {
     this.stopMove()
+    // A flame loop that survived arena exit would keep roaring over the editor.
+    this.releaseAll()
+    if (this._holdTimer) { clearInterval(this._holdTimer); this._holdTimer = null }
+    if (this._whirrOsc) { try { this._whirrOsc.stop() } catch (_) {} this._whirrOsc = null; this._whirrGain = null }
     if (this._moveOsc) { try { this._moveOsc.stop() } catch (_) {} this._moveOsc = null; this._moveGain = null }
     this._lastPlay = {}
+    // Decoded buffers are KEPT — they are the expensive part, the match is
+    // likely to be replayed, and they are a few hundred KB of PCM, not a leak.
   }
 
   // ── Low-level synth primitives ──────────────────────────────────────────────
@@ -217,3 +417,7 @@ const GENERATORS = {
 }
 
 export const arenaAudio = new ArenaAudio()
+
+// Exported for the tests, which check the windows against the weapons' real
+// fire rates — the two have to be tuned together.
+export { SAMPLES, GENERATORS }

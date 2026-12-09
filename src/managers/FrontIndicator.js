@@ -53,6 +53,14 @@ class FrontIndicator {
     return g
   }
 
+  /** Show one robot's arrow for a moment (after its front was changed). */
+  flash(rootId, ms = 4000) {
+    clearTimeout(this._flashT)
+    this._flashed = rootId
+    this._sync()
+    this._flashT = setTimeout(() => { this._flashed = null; this._sync() }, ms)
+  }
+
   /** The viewport's selection changed. */
   select(rootId) { this._selected = rootId; this._sync() }
   /** The Battle panel's pick (null to release). */
@@ -61,7 +69,7 @@ class FrontIndicator {
   suppress(v) { this._suppressed = !!v; this._sync() }
 
   _sync() {
-    const id = this._suppressed ? null : (this._selected || this._pinned)
+    const id = this._suppressed ? null : (this._flashed || this._selected || this._pinned)
     this._rootId = id
     this.update()
   }

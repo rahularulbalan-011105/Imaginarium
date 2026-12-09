@@ -292,8 +292,42 @@ Every source goes through it — impacts, recoil, explosions, parts breaking off
 
 Audio covers weapon fire and reloading, material impacts, part snap, an overheat
 warning that sounds *before* the weapon cuts out, and a KO horn on every ending.
-All synthesised, so there are no asset files; the context unlocks on your first
-click.
+The context unlocks on your first click.
+
+**The weapons use real recordings**; everything else is still synthesised. Five
+samples live in `public/sounds/` (~157 KB, fetched on arena entry, never at
+startup): the autocannon, the shotgun, the rocket's launch, the rocket's
+detonation, and the flamethrower. `ArenaAudio` plays a sample when it has one
+and falls through to the synthesised voice when it does not — which is also the
+failure path, so a missing or undecodable file downgrades the sound instead of
+silencing it.
+
+A sample is not simply played, because a weapon's fire rate and its recording's
+length are decided by different people:
+
+- The **autocannon** fires at 8 Hz. Its recording is a 1.58 s cannon report —
+  played whole, eight a second, it would stack twelve voices into mush. Only the
+  first 300 ms is let through, with a fade so the cut does not click.
+- Every repeat gets a **±3–6% playback-rate variation**. Without it, one buffer
+  retriggered phase-combs into a buzz, and a three-rocket burst sounds like one
+  rocket played three times rather than three rockets.
+- The **flamethrower** fires at 14 Hz and is the one weapon a one-shot cannot
+  serve. It is a **held loop**: the fire hook calls `hold()` at whatever rate the
+  weapon already fires, the loop opens on the first call, cycles inside the
+  steady part of the bed (0.7–5.7 s of a 6.18 s recording, so the seam is
+  inaudible), and fades itself out 200 ms after the calls stop. Playback starts
+  at 0.45 s — just before ignition — so the igniter whoosh is heard once when
+  the trigger goes down and never again while it is held.
+- Leading silence is **trimmed at encode time**. The shotgun source sat quiet for
+  260 ms, which would have put a quarter-second between the trigger and the bang.
+
+Sources live in `assets-src/sounds/`; `npm run optimize:sounds` re-encodes them
+to mono at ≤96 kbps and trims both ends (450 KB → 157 KB). The playback windows
+and loop points are in `ArenaAudio.SAMPLES`, measured off the shipped files'
+RMS envelopes — **re-check them if a source file is replaced**, and note that
+`tests/combat/weapon-audio.test.js` checks each window against the real fire
+rate from `weaponRegistry`, so raising a weapon's rate will fail the suite until
+its sound is retuned with it.
 
 ### The HUD
 
@@ -351,6 +385,7 @@ Read this before planning an event around it.
 | **Parts-status diagram** | A schematic of the robot in the HUD, one cell per component, shaded by real wear — green intact through amber damaged to struck-through once it comes off |
 | **Broadcast View (`B`)** | A clean TV overlay: nameplates with large bars, corner parts diagrams, an event ticker, and an automatic camera director that cuts between tactical, combat and a low action shot |
 | **Material impact feel** | The struck component's material scales sparks, shards, flash and sound — steel rings, plastic cracks. Camera shake is continuous in impact force and has a player setting (0–150%, 0 = off) |
+| **Sampled weapon audio** | Real recordings for the autocannon, shotgun, rocket launch, rocket detonation and flamethrower, windowed to each weapon's fire rate; the flamethrower is a held loop rather than a 14 Hz retrigger. Synth voices remain as the fall-back |
 | **Real mass properties** | Composite mass, centre-of-mass offset and principal inertia computed from the actual parts and handed to Rapier |
 | **Impulse-based ram damage** | Reduced mass × closing speed, normalised so a mid-weight pair lands near the old speed-only figure |
 | **Tipping and self-flip** | Pitch and roll are free; an upright-assist torque scaled by how top-heavy the build is keeps ordinary robots planted. Tipped robots self-right on **R** (cooldown-gated); the AI rights itself too. `TIPPING_ENABLED = false` in `CombatManager.js` restores the old lock |
@@ -365,12 +400,12 @@ Read this before planning an event around it.
 | Wanted | Status |
 |---|---|
 | **Spinner / hammer / flipper / wedge** weapons | Not implemented. All five current weapons are shooters or melee; contact weapons are a different physics problem |
-| **Online multiplayer** for the arena | **Not implemented.** The existing PeerJS netcode drives the *arcade Robo-Sumo*, not this Rapier arena. No signalling server, matchmaking, reconnect or live spectating. When it is built it will use **split authority** (each client simulates its own robot and streams state), not deterministic lockstep — see below |
+| **Online multiplayer** for the arena | **Not implemented.** The existing PeerJS netcode drives the *arcade Robo-Sumo*, not this Rapier arena. No signalling server, matchmaking, reconnect or live spectating. When it is built it will use **split authority** (each client simulates its own robot and streams state), not deterministic lockstep — see below. For what Robo-Sumo's online play does and does not do today, and how the TURN relay is configured, see **[docs/ONLINE-PLAY.md](./ONLINE-PLAY.md)** |
 | **Replays** | **Implemented.** Every match is recorded automatically and saved to IndexedDB. Watch it back in the arena with play / pause / speed / scrub, and switch which robot the camera follows. Export to JSON. Poses are recorded, not re-simulated — see below |
 | **Battle report** | **Implemented.** A tab on the result screen: a plan-view heat-map of which side took the damage, a ranked list of which components absorbed it, an ordered failure timeline, and engineering tips that each name a number from the match and a change to make |
 | **Quick rebuild** | **Implemented.** “Edit bot” leaves the arena, restores the editor camera, selects the part that broke first and opens Properties on it |
 | **Test Arena** | **Implemented.** Practice against a configurable dummy — Stationary / Moving / Fires back, three weight classes, three armour materials — with no round clock, infinite ammo, a live DPS and accuracy readout, and a repair button. Ramps and obstacle blocks are not built |
-| **Real sound effects** | Still synthesised, not sourced SFX — but the set is now full (material impacts, fire, reload, part snap, overheat warning, KO horn) and `ArenaAudio` is an event-to-generator registry, so swapping any one for a sample is a one-line change |
+| **Real sound effects** | **Weapons are now real recordings** (autocannon, shotgun, rocket launch + detonation, flamethrower). Everything else — material impacts, melee, reload, part snap, overheat, KO horn, drive hum — is still synthesised. Adding a sample is one entry in `ArenaAudio.SAMPLES` plus the file, and the synth voice stays as the fall-back |
 | **Spectator / tournament bracket** | Not implemented. Broadcast View presents a match; it does not run an event — no bracket, no queue, no remote spectating (that needs the online layer above) |
 
 ---
@@ -484,4 +519,23 @@ of the fight. Finish it off to win — a disable alone does not end the match.
 
 ---
 
-**Last updated:** 2026-12-01 (feel & UI, fairness rules) · Deployed build `constructa-battles` @ `a33ec41`
+**Last updated:** 2026-12-02 (sampled weapon audio, online transport) ·
+Deployed to `constructa-battles` on 2026-12-02 (deployment `6bm24jbxn`).
+
+> That deploy was built from an **uncommitted working tree**, so there is no
+> commit SHA to cite for what is live — Vercel builds remotely from the uploaded
+> directory, not from git, and this project has no git integration. Commit
+> before the next deploy so this line can name a SHA again.
+
+## Arena size
+
+The arena is made to fit the two robots, before every match. All the numbers are in `PLAN` in
+`src/combat/arenaPlan.js`; nothing is set by the player.
+
+- **Pits:** as wide as the larger robot measured corner to corner, plus a little, so it can fall in any way round.
+- **Floor:** a cross between the pits that grows with the longer robot.
+- **Out:** a robot is out when its middle drops below `plan.fallY`. Hanging over the edge is not out.
+- **Limit:** 46 units on the longest side, weapons included. Bigger is refused with a message.
+- **Easy** difficulty keeps the pits covered.
+
+`?physics=debug` draws the pits and fall line (red), start places (cyan) and outlines (green).

@@ -11,7 +11,7 @@ const HINTS = {
   joints:     { icon: '⚙', text: 'Joints link two parts so they move together — hinges, sliders, and pivots. Shift-click a 2nd object to start.' },
   blocks:     { icon: '🧩', text: 'Program visually using drag-and-drop blocks. No typing — it generates Arduino code for you.' },
   code:       { icon: '{ }', text: 'Write Arduino code here, then press Run. Use the Templates menu for a quick start.' },
-  battle:     { icon: '⚔', text: 'Drive your robot in a head-to-head robo-sumo match — same PC or online.' },
+  battle:     { icon: '⚔', text: 'Fight in the arena — against a training bot, or against a friend anywhere in the world.' },
   library:    { icon: '📦', text: 'Add more shapes, import your own 3D models (GLB/GLTF/STL), or reuse parts you saved.' },
   boolean:    { icon: '⊕', text: 'Combine the two selected shapes — union, subtract, or intersect.' },
 }

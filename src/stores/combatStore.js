@@ -87,6 +87,9 @@ export const useCombatStore = create((set) => ({
   // Test arena: the dummy's setup plus the live DPS / accuracy readout.
   practice: null,
   difficulty: 'normal',
+  weaponSlot: 0,       // which of the player's weapons Space / Q / E drive
+  countdownAt: 0,      // when 3-2-1 starts (status 'intro')
+  fightAt: 0,
   // Competitive rules the lobby enforces (combat/fairnessRules.js).
   ruleset: INITIAL_RULESET,
   // Broadcast View: the clean TV overlay for streaming and spectators. Off by

@@ -15,10 +15,73 @@ import { isReplayBundle, replayFileName } from '../combat/replay.js'
 import { DUMMY_BEHAVIOURS, DUMMY_CLASSES, DUMMY_MATERIALS } from '../combat/stockOpponent.js'
 import { readJSONFile } from '../utils/export.js'
 import { trackEvent } from '../utils/utmTracking.js'
+import FrontPicker from './battle/FrontPicker.jsx'
 import { FRONTS as ROBOT_FRONTS, FRONT_LABEL } from '../combat/robotFront.js'
 import { frontIndicator } from '../managers/FrontIndicator.js'
 import { arenaCameraManager } from '../managers/arena/ArenaCameraManager.js'
 import { arenaAudio } from '../managers/arena/ArenaAudio.js'
+import { checkConnectivity } from '../managers/iceConfig.js'
+import { useUiStore } from '../stores/uiStore.js'
+import { rateRobot, ratingHeadline, RATING_ORDER, RATING_LABEL, RATING_ICON } from '../combat/robotRating.js'
+import { battleReadiness, FIX_TARGET } from '../combat/battleReady.js'
+import { onlineBattle } from '../managers/net/onlineBattle.js'
+const OnlineBattleClass = onlineBattle.constructor
+
+// Can two people on different networks actually reach each other? Shown in the
+// lobby BEFORE anyone shares a code, because the alternative is two players
+// coordinating a match and then watching a spinner with no explanation.
+function NetCheck() {
+  const [busy, setBusy] = useState(false)
+  const [res, setRes] = useState(null)
+
+  const run = async () => {
+    setBusy(true); setRes(null)
+    try { setRes(await checkConnectivity()) } catch (e) { setRes({ ok: false, verdict: String(e?.message || e), types: [], errors: [] }) }
+    setBusy(false)
+  }
+
+  const tone = !res ? '' : res.relay ? 'text-green-400' : res.srflx ? 'text-yellow-400' : 'text-red-400'
+  return (
+    <div className="mt-1 border-t border-gray-700/40 pt-2">
+      <button onClick={run} disabled={busy}
+        className="w-full py-1.5 rounded text-[11px] font-semibold bg-gray-800 hover:bg-gray-700 border border-gray-600/50 text-gray-300 disabled:opacity-50">
+        {busy ? 'Testing connection…' : '🌐 Can I play someone far away?'}
+      </button>
+      {res && (
+        <div className="mt-1.5 text-[10px] leading-relaxed">
+          <div className={tone}>{res.verdict}</div>
+          <div className="text-gray-500 mt-1">
+            Candidates: {res.types.length ? res.types.join(', ') : 'none'}
+            {res.ice?.provider ? ` · relay via ${res.ice.provider}` : ''}
+          </div>
+          {!res.relay && res.ice?.reason && <div className="text-gray-500 mt-0.5">{res.ice.reason}</div>}
+          {!!res.errors?.length && <div className="text-red-400/80 mt-0.5">{res.errors.slice(0, 2).join(' · ')}</div>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Once connected, say what kind of connection it is. 'none' is a warning, not
+// an error: the match works, but only because this pair of networks allowed it.
+function RelayBadge() {
+  // Scalar selectors: an object-returning selector is a fresh reference every
+  // store tick and would re-render this on every network packet.
+  const relayState = useGameStore(s => s.relayState)
+  const relayProvider = useGameStore(s => s.relayProvider)
+  const relayReason = useGameStore(s => s.relayReason)
+  if (relayState === 'unknown') return null
+  if (relayState === 'checking') return <div className="text-[10px] text-gray-500">Checking relay availability…</div>
+  if (relayState === 'ready') {
+    return <div className="text-[10px] text-green-500/90">🌐 Relay ready{relayProvider ? ` (${relayProvider})` : ''} — works from any network.</div>
+  }
+  return (
+    <div className="text-[10px] text-yellow-500/90">
+      ⚠ Direct connection only — no TURN relay.
+      <span className="text-gray-500"> {relayReason}</span>
+    </div>
+  )
+}
 
 function HPBar({ side, name, hp, lives, color, you }) {
   return (
@@ -95,94 +158,10 @@ export default function BattlePanel() {
 
   return (
     <div className="flex flex-col gap-3 p-3">
-      <ArenaSetup candidates={candidates} />
+      <ArenaSetup
+        candidates={candidates}
+      />
 
-      {/* Robo-Sumo — the classic push-out mode, kept as is */}
-      <div className="rounded-lg border border-gray-700/40 overflow-hidden bg-gray-800/30">
-        <button onClick={() => setShowSumo(v => !v)} className="w-full flex items-center justify-between px-2.5 py-2 hover:bg-gray-700/40 transition-colors">
-          <span className="text-[10px] text-red-400 uppercase tracking-wider font-semibold">🥋 Robo Sumo — classic</span>
-          <span className="text-[10px] text-gray-500">{showSumo ? '▾' : '▸'}</span>
-        </button>
-        {showSumo && (
-          <div className="flex flex-col gap-3 p-2.5 pt-1">
-            <div className="text-[10px] leading-snug" style={{ color: 'rgb(var(--g-500))' }}>Push the other robot out of the ring. Same PC (P1 WASD · P2 arrows) or online by room code.</div>
-            {/* Mode switch */}
-            <div className="flex gap-1">
-              {[['local', 'Same PC'], ['online', '🌐 Online']].map(([m, label]) => (
-                <button key={m} onClick={() => useGameStore.getState().setMode(m)}
-                  className={`flex-1 py-1.5 rounded text-[11px] font-semibold border transition-colors ${
-                    mode === m ? 'bg-red-700/60 border-red-500 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400 hover:text-slate-900'}`}>
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {mode === 'local' ? (
-              <>
-                <PlayerPick label="Player 1 (WASD)" value={p1Id} onChange={setP1} candidates={candidates} accent="#22c55e" />
-                <PlayerPick label="Player 2 (Arrow keys)" value={p2Id} onChange={setP2} candidates={candidates} accent="#ef4444" />
-                <button onClick={() => { useGameStore.getState().resetMatch(); battleManager.startLocal(p1Id, p2Id) }}
-                  disabled={!(p1Id && p2Id && p1Id !== p2Id)}
-                  className="w-full py-2.5 mt-1 rounded-lg text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed"
-                  style={{ background: 'linear-gradient(90deg,#ef4444,#b91c1c)', color: 'white' }}>⚔ Start Sumo</button>
-                <ControlsLegend online={false} />
-              </>
-            ) : (
-              <>
-                {/* Connection */}
-                {connState === 'idle' || connState === 'error' || connState === 'closed' ? (
-                  <div className="flex flex-col gap-2">
-                    <button onClick={() => { useGameStore.getState().resetMatch(); battleManager.connectHost() }}
-                      className="w-full py-2 rounded-lg text-xs font-bold bg-indigo-700 hover:bg-indigo-600 text-white">🏠 Host a Game</button>
-                    <div className="flex gap-1">
-                      <input value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase())} placeholder="ROOM CODE"
-                        className="flex-1 bg-gray-800 border border-gray-600/50 rounded text-xs text-slate-800 px-2 py-1.5 font-mono tracking-widest text-center focus:outline-none" />
-                      <button onClick={() => { useGameStore.getState().resetMatch(); battleManager.connectJoin(joinCode) }}
-                        disabled={joinCode.length < 4}
-                        className="px-3 py-1.5 rounded text-xs font-bold bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-white">Join</button>
-                    </div>
-                    {connState === 'error' && <div className="text-[10px] text-red-400">Connection error: {netError}. Check the code and retry.</div>}
-                    {connState === 'closed' && <div className="text-[10px] text-yellow-500">Disconnected.</div>}
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-2">
-                    {role === 'host' && (
-                      <div className="text-center bg-gray-800/70 border border-indigo-700/40 rounded-lg p-2">
-                        <div className="text-[9px] text-gray-400 uppercase tracking-wider">Room code — share it</div>
-                        <div className="text-2xl font-mono font-bold tracking-[0.3em] text-indigo-300 my-1">{roomCode}</div>
-                        <button onClick={() => navigator.clipboard?.writeText(roomCode)} className="text-[10px] text-gray-400 hover:text-slate-900 underline">copy</button>
-                      </div>
-                    )}
-                    <div className={`text-[11px] ${connState === 'connected' ? 'text-green-400' : 'text-yellow-400'}`}>
-                      {connState === 'waiting' && 'Waiting for opponent to join…'}
-                      {connState === 'connecting' && 'Connecting…'}
-                      {connState === 'connected' && `Connected${oppName ? ` to ${oppName}` : ''} ✓`}
-                    </div>
-
-                    <PlayerPick label="Your Robot" value={myRobotId} onChange={setMyRobot} candidates={candidates} accent="#22c55e" />
-
-                    {role === 'host' ? (
-                      <button onClick={() => battleManager.hostStart()}
-                        disabled={!(connState === 'connected' && myRobotId && oppReady)}
-                        className="w-full py-2.5 rounded-lg text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed"
-                        style={{ background: 'linear-gradient(90deg,#ef4444,#b91c1c)', color: 'white' }}>⚔ Start Battle</button>
-                    ) : connState !== 'connected' ? (
-                      <div className="text-[11px] text-center text-yellow-400 py-1">Connecting to host…</div>
-                    ) : (
-                      <div className="text-[11px] text-center text-gray-400 py-1">
-                        {myRobotId ? 'Ready — waiting for host to start…' : 'Pick your robot.'}
-                      </div>
-                    )}
-                    {role === 'host' && !oppReady && connState === 'connected' && <div className="text-[10px] text-gray-500 text-center">Waiting for opponent to pick a robot…</div>}
-                    <button onClick={() => battleManager.stop()} className="text-[10px] text-gray-500 hover:text-gray-300 mt-1">Cancel / disconnect</button>
-                  </div>
-                )}
-                <ControlsLegend online={true} />
-              </>
-            )}
-          </div>
-        )}
-      </div>
     </div>
   )
 }
@@ -199,7 +178,176 @@ const LEVEL_UI = {
   invalid: { chip: 'bg-red-800/70 border-red-500 text-red-100',             text: 'Not ready' },
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Battle home (spec §26) — the DEFAULT face of the Battle section.
+//
+// What a child wants here is: is my robot ready, what is it like, and let me
+// play. Everything technical — rulesets, capacity meters, points, weight
+// classes, front-axis, opponent JSON, the pre-flight list — still exists and
+// still gates the match; it has moved into "Advanced setup" below rather than
+// being removed, because it is what keeps a match fair.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// A 1–5 bar. Shape and a number carry the meaning, never colour alone (§25).
+function RatingBar({ k, r }) {
+  return (
+    <div className="flex items-center gap-2" title={r.why} data-testid={`rating-${k}`}>
+      <span className="w-4 text-center text-[11px]" aria-hidden="true">{RATING_ICON[k]}</span>
+      <span className="text-[11px] w-14" style={{ color: 'rgb(var(--g-300))' }}>{RATING_LABEL[k]}</span>
+      <span className="flex gap-[3px]" role="img" aria-label={`${RATING_LABEL[k]} ${r.value} out of 5`}>
+        {[1, 2, 3, 4, 5].map(i => (
+          <span key={i} className="w-3 h-[7px] rounded-sm"
+            style={{ background: i <= r.value ? 'rgb(var(--a-500))' : 'rgb(var(--g-700))' }} />
+        ))}
+      </span>
+      <span className="text-[10px] tabular-nums" style={{ color: 'rgb(var(--g-500))' }}>{r.value}/5</span>
+    </div>
+  )
+}
+
+function BigAction({ icon, title, sub, onClick, disabled, primary, testid, note }) {
+  return (
+    <button onClick={onClick} disabled={disabled} data-testid={testid}
+      className={`w-full text-left rounded-xl px-3 py-2.5 border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+        primary
+          ? 'text-white border-transparent shadow-sm'
+          : 'bg-gray-800/60 border-gray-600/50 hover:border-gray-500 text-slate-900'}`}
+      style={primary ? { background: 'linear-gradient(90deg, rgb(var(--a-500)), rgb(var(--a-600)))' } : undefined}>
+      <span className="flex items-center gap-2.5">
+        <span className="text-lg leading-none" aria-hidden="true">{icon}</span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-bold leading-tight">{title}</span>
+          <span className={`block text-[10px] leading-snug ${primary ? 'text-white/80' : ''}`}
+            style={primary ? undefined : { color: 'rgb(var(--g-400))' }}>{sub}</span>
+          {note && <span className="block text-[10px] mt-0.5 leading-snug" style={{ color: 'rgb(var(--g-500))' }}>{note}</span>}
+        </span>
+      </span>
+    </button>
+  )
+}
+
+function BattleHome({ candidates, playerId, setPlayerId, assessed, onPractice, onControls, canStart }) {
+  const setPanel = useUiStore(s => s.setActivePanel)
+  const [friend, setFriend] = useState(false)
+  // Someone who followed an invite link lands straight in the room.
+  useEffect(() => { if (OnlineBattleClass.codeFromUrl?.()) setFriend(true) }, [])
+  const ready = useMemo(() => battleReadiness(assessed), [assessed])
+  const ratings = useMemo(
+    () => (assessed?.stats ? rateRobot(assessed, assessed.armor) : null),
+    [assessed])
+  const headline = ratings ? ratingHeadline(ratings) : null
+  const fix = FIX_TARGET[ready.fix]
+
+  // After every hook, never before: a conditional return above them is skipped
+  // on the renders that take it and React tears the panel down with "rendered
+  // fewer hooks than expected".
+  useEffect(() => { if (friend) { useGameStore.getState().sync({ lobbyOpen: true }); setFriend(false) } }, [friend])
+
+  return (
+    <div className="flex flex-col gap-3" data-testid="battle-home">
+      <div>
+        <div className="text-base font-bold" style={{ color: 'rgb(var(--g-100))' }}>Robot Battle</div>
+        <div className="text-[11px]" style={{ color: 'rgb(var(--g-400))' }}>Build it. Battle it.</div>
+      </div>
+      <BigAction icon="⚔" title="Enter Battle Lobby" testid="open-lobby" primary onClick={() => useGameStore.getState().sync({ lobbyOpen: true })} sub="See your robot, pick an opponent, set your keys" />
+
+      {/* ── Your robot ──────────────────────────────────────────────────────── */}
+      <div className="rounded-xl border p-3 flex flex-col gap-2"
+        style={{ borderColor: 'rgb(var(--g-700))', background: 'rgb(var(--g-800) / 0.4)' }}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-sm font-bold truncate" style={{ color: 'rgb(var(--g-100))' }}>
+              {assessed?.name || 'No robot yet'}
+            </div>
+            {headline && <div className="text-[10px]" style={{ color: 'rgb(var(--g-400))' }}>{headline}</div>}
+          </div>
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 flex items-center gap-1"
+            data-testid="ready-badge"
+            style={ready.blocking
+              ? { background: '#450a0a', color: '#fca5a5' }
+              : ready.fix === 'none' ? { background: '#052e16', color: '#86efac' } : { background: '#422006', color: '#fcd34d' }}>
+            <span aria-hidden="true">{ready.blocking ? '✖' : ready.fix === 'none' ? '✓' : '!'}</span>
+            {ready.blocking ? 'Not ready' : ready.fix === 'none' ? 'Ready' : 'Could be better'}
+          </span>
+        </div>
+
+        {/* More than one robot in the scene: let them choose, simply. */}
+        {candidates.length > 1 && (
+          <select value={playerId || ''} onChange={e => setPlayerId(e.target.value)}
+            data-testid="home-robot-select"
+            className="w-full bg-gray-800 border border-gray-600/50 rounded px-2 py-1 text-[11px] text-slate-800">
+            {candidates.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        )}
+
+        {ratings && (
+          <div className="flex flex-col gap-1 mt-0.5">
+            {RATING_ORDER.map(k => <RatingBar key={k} k={k} r={ratings[k]} />)}
+          </div>
+        )}
+
+        {/* ONE thing to do next, not a list of warnings (§26). */}
+        <div className="rounded-lg px-2 py-1.5 text-[11px] leading-snug" data-testid="ready-message"
+          style={{ background: 'rgb(var(--g-900) / 0.6)', color: ready.fix === 'none' ? '#86efac' : 'rgb(var(--g-300))' }}>
+          <div className="font-semibold">{ready.headline}</div>
+          {ready.detail && <div className="mt-0.5" style={{ color: 'rgb(var(--g-400))' }}>{ready.detail}</div>}
+        </div>
+
+        <div className="flex gap-1.5">
+          <button onClick={() => setPanel('library')} data-testid="edit-robot"
+            className="flex-1 py-1.5 rounded-lg text-[11px] font-semibold bg-gray-800 border border-gray-600/50 hover:border-gray-500">
+            🔧 Edit Robot
+          </button>
+          {fix && ready.fix !== 'build' && (
+            <button onClick={() => setPanel(fix.panel)} data-testid="fix-it"
+              className="flex-1 py-1.5 rounded-lg text-[11px] font-semibold border"
+              style={{ borderColor: 'rgb(var(--a-500))', color: 'rgb(var(--a-400))' }}>
+              {fix.label}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Play ────────────────────────────────────────────────────────────── */}
+      <div className="flex flex-col gap-1.5">
+        {/* Two modes, same arena. The only difference is who the other robot
+            belongs to: a training bot, or your friend's own design. */}
+        <BigAction icon="🤖" title="Battle the Bot" testid="play-practice"
+          onClick={onPractice} disabled={!canStart}
+          sub="Fight a training bot in the arena" />
+        <BigAction icon="🤝" title="Battle a Friend" testid="play-friend" onClick={() => setFriend(true)}
+          sub="Same arena — your friend's robot instead of the bot" />
+      </div>
+
+      {/* §8 Weapon Workshop: a direct route to the weapons category in the
+          existing library, not a second copy of it here. */}
+      <button onClick={() => { setPanel('electronics'); window.setTimeout(() => {
+        document.querySelector('[data-testid="battle-weapons-toggle"]')?.click()
+        document.getElementById('battle-weapons')?.scrollIntoView({ block: 'start' })
+      }, 180) }} data-testid="open-weapon-workshop"
+        className="w-full text-left rounded-xl px-3 py-2.5 border transition-colors flex items-center gap-2.5"
+        style={{ borderColor: 'rgb(var(--g-700))', background: 'rgb(var(--g-800) / 0.6)' }}>
+        <span className="text-lg leading-none" aria-hidden="true">⚔</span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-bold leading-tight" style={{ color: 'rgb(var(--g-100))' }}>Weapon Workshop</span>
+          <span className="block text-[10px] leading-snug" style={{ color: 'rgb(var(--g-400))' }}>
+            Explore 12 weapon designs and bolt one on
+          </span>
+        </span>
+      </button>
+
+      <button onClick={onControls} data-testid="configure-controls"
+        className="self-start text-[11px] underline" style={{ color: 'rgb(var(--g-400))' }}>
+        ⌨ Configure Controls
+      </button>
+    </div>
+  )
+}
+
 function ArenaSetup({ candidates }) {
+  // Everything technical starts collapsed: the home screen is what a child
+  // meets first. Opening this reveals the competition machinery unchanged.
+  const [advOpen, setAdvOpen] = useState(false)
   const arenaActive = useCombatStore(s => s.arenaActive)
   const arenaStatus = useCombatStore(s => s.status)
   const paused = useCombatStore(s => s.paused)
@@ -419,6 +567,31 @@ function ArenaSetup({ candidates }) {
 
   return (
     <div className="flex flex-col gap-2.5">
+      {/* The child-facing face of the section. Everything below it is the
+          competition machinery, which still runs and still gates the match —
+          it is just no longer the first thing a 10-year-old meets (§24). */}
+      <BattleHome
+        candidates={candidates}
+        playerId={playerId}
+        setPlayerId={setPlayerId}
+        assessed={pr}
+        canStart={canStart}
+        onPractice={start}
+        onControls={() => setAdvOpen(true)}
+      />
+
+      <button onClick={() => setAdvOpen(v => !v)} data-testid="advanced-toggle"
+        className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border transition-colors"
+        style={{ borderColor: 'rgb(var(--g-700))', background: 'rgb(var(--g-800) / 0.3)' }}
+        aria-expanded={advOpen}>
+        <span className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: 'rgb(var(--g-400))' }}>
+          ⚙ Advanced setup — rules, opponent, replays
+        </span>
+        <span className="text-[10px]" style={{ color: 'rgb(var(--g-500))' }}>{advOpen ? '▾' : '▸'}</span>
+      </button>
+
+      {!advOpen ? null : (
+      <>
       <div className="text-[10px] text-indigo-300 uppercase tracking-wider font-semibold">🤖 BattleBot Arena</div>
 
       {/* ── Ruleset ───────────────────────────────────────────────────────────
@@ -666,8 +839,10 @@ function ArenaSetup({ candidates }) {
         </div>
       )}
 
-      <ControlsEditor slot="p1" title="Your keys (arena + sumo P1)" accent="#22c55e" />
+      <ControlsEditor slot="p1" title="Your keys" accent="#22c55e" robotId={playerId} />
       <FeelSettings />
+      </>
+      )}
     </div>
   )
 }
@@ -794,7 +969,9 @@ function LiveFront({ title, slot, accent }) {
   )
 }
 
-function ControlsEditor({ slot, title, accent }) {
+// `robotId`: the arena reads the front off the robot itself; only Robo-Sumo keeps
+// it with the keys.
+function ControlsEditor({ slot, title, accent, robotId }) {
   const c = useGameStore(s => s.controls[slot])
   const setControl = useGameStore(s => s.setControl)
   return (
@@ -806,7 +983,7 @@ function ControlsEditor({ slot, title, accent }) {
         <KeyBind label="Left"    value={c.left}  onBind={k => setControl(slot, 'left', k)} />
         <KeyBind label="Right"   value={c.right} onBind={k => setControl(slot, 'right', k)} />
       </div>
-      <div className="flex items-center gap-1.5">
+      {robotId ? <FrontPicker rootId={robotId} style={{ padding: '5px 10px', fontSize: 12 }} /> : robotId === undefined && <div className="flex items-center gap-1.5">
         <span className="text-[9px] text-gray-500">Front side</span>
         <div className="flex gap-0.5">
           {FRONTS.map(([f, arrow]) => (
@@ -815,7 +992,7 @@ function ControlsEditor({ slot, title, accent }) {
               className={`w-6 h-6 rounded text-xs border ${c.front === f ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400 hover:text-slate-900'}`}>{arrow}</button>
           ))}
         </div>
-      </div>
+      </div>}
     </div>
   )
 }

@@ -1,0 +1,181 @@
+import { useEffect, useState } from 'react'
+import { modeOf } from '../../combat/battleModes.js'
+import { combatManager } from '../../managers/CombatManager.js'
+import { useCombatStore } from '../../stores/combatStore.js'
+import { useGameStore } from '../../stores/gameStore.js'
+import { actionsOf } from '../../combat/contactWeapons.js'
+import { battleKeys, keyFor, keyLabel } from '../../combat/battleControls.js'
+import { weaponById, WEAPON_THUMB_DIR } from '../../combat/weaponCatalogue.js'
+import { B, btnStyle } from './battleTheme.js'
+
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+const shade = '0 1px 3px rgba(0,0,0,.9)'
+const plain = (n) => (n || '').replace(/_\d+$/, '')
+
+function Fighter({ a, right, color, tag }) {
+  if (!a) return <div style={{ flex: 1 }} />
+  const max = a.armorMax + a.coreMax, hp = Math.max(0, a.armor + a.core), f = max ? hp / max : 0
+  return (
+    <div style={{ flex: 1, maxWidth: 420, textAlign: right ? 'right' : 'left' }} data-testid={right ? 'hud-enemy' : 'hud-player'}>
+      <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'baseline', textShadow: shade }}>
+        <b style={{ fontSize: 16, color }}>{plain(a.name)} <span style={{ color: B.dim, fontSize: 12, fontWeight: 500 }}>{tag}</span></b>
+        <span style={{ fontSize: 13, color: B.text, fontVariantNumeric: 'tabular-nums' }}>{Math.ceil(hp)}</span>
+      </div>
+      <div role="meter" aria-label={`${a.name} health`} aria-valuenow={Math.round(f * 100)} aria-valuemin={0} aria-valuemax={100}
+        style={{ height: 12, marginTop: 4, borderRadius: 3, background: 'rgba(16,19,23,.75)', overflow: 'hidden', display: 'flex', justifyContent: right ? 'flex-end' : 'flex-start', animation: f > 0 && f < 0.25 ? 'arena-critical 900ms ease-in-out infinite' : 'none' }}>
+        <div style={{ width: `${f * 100}%`, background: color, transition: 'width 160ms ease-out' }} />
+      </div>
+      <div style={{ fontSize: 12, marginTop: 3, color: '#FDE68A', minHeight: 16, textShadow: shade }}>
+        {a.state === 'destroyed' ? 'Out' : a.powerDown ? 'No power' : a.overheated ? 'Overheated' : a.staggered ? 'Dazed' : ''}
+      </div>
+    </div>
+  )
+}
+
+const Key = ({ children }) => <kbd style={{ background: B.raised, border: `1px solid ${B.line}`, borderRadius: 5, padding: '2px 7px', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', color: B.text }}>{children}</kbd>
+
+/** The picked weapon: what it is, what its keys do, what it is doing now. */
+function WeaponCard({ player }) {
+  const slot = useCombatStore(s => s.weaponSlot)
+  const controls = useGameStore(s => s.controls)
+  const slots = combatManager.mountedSlots()
+  const cur = slots[slot] || slots[0]
+  if (!cur) return <div style={{ color: B.dim, fontSize: 13, textShadow: shade }}>No weapon: ram, or right-click to hit</div>
+  const live = player.contact?.find(c => c.slot === cur.slot)
+  const w = cur.weaponId ? weaponById(cur.weaponId) : null
+  return (
+    <div data-hud-ui data-testid="weapon-card" style={{ pointerEvents: 'auto', background: 'rgba(16,19,23,.82)', borderRadius: 12, padding: 12, width: 270 }}>
+      {slots.length > 1 && (
+        <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+          {slots.map((s, i) => (
+            <button key={i} onClick={(e) => { combatManager.selectSlot(i); e.currentTarget.blur() }} aria-pressed={i === cur.slot} title={s.name}
+              style={{ flex: 1, padding: '4px 0', borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: 'pointer', border: `1px solid ${i === cur.slot ? B.orange : B.line}`, background: i === cur.slot ? B.orange : 'transparent', color: i === cur.slot ? '#1A0B02' : B.text }}>{i + 1}</button>
+          ))}
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        {w && <img src={`${import.meta.env.BASE_URL}${WEAPON_THUMB_DIR}/${w.model.thumb}.webp`} alt="" width={52} height={40} style={{ objectFit: 'contain', background: '#F4F7F5', borderRadius: 6 }} />}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <b style={{ fontSize: 14, color: B.text }}>{cur.gun ? player.weaponName || cur.name : cur.name}</b>
+          {live && !live.ok && <div style={{ color: '#F87171', fontSize: 12 }}>{live.detached ? '⚠ Weapon detached' : '⚠ Weapon disabled'}</div>}
+          {live?.ok && live.lines.map(l => (
+            <div key={l.channel} data-testid={`weapon-state-${l.channel}`} style={{ marginTop: 3 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: B.dim }}><span>{live.lines.length > 1 ? l.label : ''}</span><span style={{ color: l.busy ? '#FDE68A' : B.teal }}>{live.holding ? 'Holding on' : l.text}</span></div>
+              <div style={{ height: 4, background: B.raised, borderRadius: 2 }}><div style={{ width: `${Math.max(0, Math.min(1, l.charge)) * 100}%`, height: '100%', borderRadius: 2, background: B.teal }} /></div>
+            </div>
+          ))}
+          {cur.gun && <div style={{ fontSize: 12, color: B.dim }}>{player.reloading ? 'Reloading' : player.ammo != null ? `${player.ammo} / ${player.magSize}` : ''}</div>}
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+        {(cur.gun ? [{ id: 'fire', label: 'Fire' }] : actionsOf(cur.weaponId)).map(a => (
+          <button key={a.id} data-testid={`act-${a.id}`} tabIndex={-1}
+            onPointerDown={(e) => { e.preventDefault(); combatManager.weaponAction(cur.slot, a.id, 'press') }}
+            onPointerUp={() => combatManager.weaponAction(cur.slot, a.id, 'release')}
+            onPointerLeave={(e) => { if (e.buttons) combatManager.weaponAction(cur.slot, a.id, 'release') }}
+            style={{ display: 'flex', gap: 6, alignItems: 'center', background: 'transparent', border: 0, color: B.text, fontSize: 13, cursor: 'pointer', padding: 2 }}>
+            <Key>{keyLabel(cur.gun ? battleKeys(controls).A : keyFor(controls, cur.weaponId, a).key)}</Key>{a.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Intro({ player, enemy }) {
+  const at = useCombatStore(s => s.countdownAt)
+  const mode = useCombatStore(s => s.mode)
+  const [now, tick] = useState(performance.now())
+  useEffect(() => { const t = setInterval(() => tick(performance.now()), 60); return () => clearInterval(t) }, [])
+  const n = Math.ceil((at + 3000 - now) / 1000)
+  return (
+    <div data-testid="battle-intro" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textShadow: '0 3px 14px rgba(0,0,0,.8)' }}>
+      {now >= at
+        ? <div style={{ textAlign: 'center' }}><div key={n} style={{ fontSize: 150, fontWeight: 900, color: B.text, lineHeight: 1, animation: 'battle-pop 320ms ease-out' }}>{Math.max(1, Math.min(3, n))}</div>{mode && <div style={{ fontSize: 22, fontWeight: 800, color: B.text, marginTop: 8 }}>{modeOf(mode).objective}</div>}</div>
+        : (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 28, fontSize: 'clamp(26px, 4.6vw, 58px)', fontWeight: 900 }}>
+              <span style={{ color: B.orange }}>{plain(player?.name)}</span>
+              <span style={{ color: B.text, fontSize: '0.5em' }}>vs</span>
+              <span style={{ color: B.teal }}>{plain(enemy?.name)}</span>
+            </div>
+            {mode && <div data-testid="mode-objective" style={{ marginTop: 16, fontSize: 'clamp(18px, 2.4vw, 28px)', fontWeight: 800, color: B.text }}>{modeOf(mode).objective}</div>}
+            <div style={{ marginTop: 14, color: B.dim, fontSize: 14 }}>Press Space to skip</div>
+          </>
+        )}
+    </div>
+  )
+}
+
+function Shout({ at, text, ms = 900 }) {
+  const [on, set] = useState(false)
+  useEffect(() => {
+    if (!at) return
+    set(true)
+    const t = setTimeout(() => set(false), ms)
+    return () => clearTimeout(t)
+  }, [at, ms])
+  if (!on) return null
+  return (
+    <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', zIndex: 2 }}>
+      <div style={{ fontSize: 'clamp(60px, 11vw, 140px)', fontWeight: 900, color: B.orange, textShadow: '0 4px 0 #5A2604, 0 8px 24px rgba(0,0,0,.7)', rotate: '-4deg', animation: 'battle-pop 300ms ease-out' }}>{text}</div>
+    </div>
+  )
+}
+
+/** The fight screen: two bars, a clock, one weapon, and a clear middle. */
+const named = (a, n) => (a && n ? { ...a, name: n } : a)
+export default function BattleHud({ player: me, enemy: foe, remaining, status, paused, practice }) {
+  const controls = useGameStore(s => s.controls)
+  const hints = useGameStore(s => s.fx.hints !== false)
+  const fightAt = useCombatStore(s => s.fightAt)
+  const names = combatManager.netNames
+  const player = named(me, names?.mine), enemy = named(foe, names?.theirs)
+  const k = battleKeys(controls)
+  const fighting = status === 'fighting'
+  const over = fighting && player?.tipped && player.state !== 'destroyed'
+  const count = player?.koLeft ?? enemy?.koLeft
+  const mode = useCombatStore(s => s.mode)
+  return (
+    <>
+      <style>{'@keyframes battle-pop{from{transform:scale(1.5);opacity:0}}'}</style>
+      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', justifyContent: 'space-between', gap: 20, padding: '16px 22px 30px', background: 'linear-gradient(180deg, rgba(10,12,15,.7), transparent)' }}>
+        <Fighter a={player} color={B.orange} tag="You" />
+        {!practice && <div style={{ textAlign: 'center' }}>
+          <div data-testid="hud-clock" style={{ fontSize: 28, fontWeight: 800, color: remaining <= 10 ? '#FCA5A5' : B.text, fontVariantNumeric: 'tabular-nums', textShadow: shade, lineHeight: 1.1 }}>{clock(remaining)}</div>
+          {mode && <div data-testid="hud-mode" style={{ fontSize: 12, fontWeight: 700, color: B.dim, textShadow: shade, marginTop: 2 }}>{modeOf(mode).name}</div>}
+        </div>}
+        <Fighter a={enemy} right color={B.teal} tag="Opponent" />
+      </div>
+      {status === 'intro' && <Intro player={player} enemy={enemy} />}
+      {fighting && !paused && <Shout at={fightAt} text="FIGHT!" />}
+
+      {fighting && count != null && (
+        <div style={{ position: 'absolute', top: '20%', left: 0, right: 0, textAlign: 'center', color: player?.koLeft != null ? '#FCA5A5' : B.teal, textShadow: shade }}>
+          <div style={{ fontSize: 15 }}>{player?.koLeft != null ? 'You are being counted out' : 'Opponent is being counted out'}</div>
+          <div style={{ fontSize: 54, fontWeight: 900, lineHeight: 1 }}>{count}</div>
+        </div>
+      )}
+      {over && (
+        <div data-testid="recover-prompt" style={{ position: 'absolute', left: '50%', bottom: '24%', transform: 'translateX(-50%)', background: 'rgba(16,19,23,.88)', borderRadius: 12, padding: '12px 18px', textAlign: 'center', color: B.text }}>
+          <b style={{ fontSize: 16 }}>Robot overturned</b>
+          <div style={{ marginTop: 6, fontSize: 14, color: B.dim }}>{player.powerDown ? 'No power left to get up' : player.flipReady ? <><Key>{keyLabel(k.recover)}</Key> Recover</> : `Recover is recharging${player.recoverIn ? ` (${Math.ceil(player.recoverIn / 1000)})` : ''}`}</div>
+        </div>
+      )}
+      {(fighting || status === 'intro') && !paused && player && (
+        <div style={{ position: 'absolute', bottom: 16, left: 20, right: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 }}>
+          <div>
+            {hints && (
+              <div style={{ display: 'flex', gap: 14, marginBottom: 10, fontSize: 13, color: B.text, textShadow: shade, flexWrap: 'wrap' }}>
+                <span><Key>{[k.up, k.left, k.down, k.right].map(keyLabel).join(' ')}</Key> Drive</span>
+                <span><Key>{keyLabel(k.camera)}</Key> Camera</span>
+              </div>
+            )}
+            <button data-hud-ui tabIndex={-1} style={{ ...btnStyle(), padding: '8px 14px', fontSize: 13, pointerEvents: 'auto' }} onClick={() => combatManager.togglePause()}>Menu</button>
+          </div>
+          <WeaponCard player={player} />
+        </div>
+      )}
+    </>
+  )
+}

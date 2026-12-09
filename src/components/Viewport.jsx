@@ -78,13 +78,13 @@ export default function Viewport() {
   // root with an explicit front); hidden while simulation / battle run.
   useEffect(() => {
     frontIndicator.suppress(simActive || arenaActive)
-    const asm = selectedId ? buildAssemblies().find(a => a.rootId === selectedId) : null
-    const obj = selectedId ? objects.find(o => o.id === selectedId) : null
-    frontIndicator.select(asm && (asm.memberIds.length >= 2 || obj?.front !== undefined) ? selectedId : null)
+    const asm = selectedId ? buildAssemblies().find(a => a.memberIds.includes(selectedId)) : null
+    const obj = asm ? objects.find(o => o.id === asm.rootId) : null
+    frontIndicator.select(asm && (asm.memberIds.length >= 2 || obj?.front !== undefined) ? asm.rootId : null)
     // Centre of mass: worth seeing on anything built from more than one part,
     // since that is when where the weight sits starts to decide how it drives.
     comIndicator.suppress(simActive || arenaActive)
-    comIndicator.select(asm && asm.memberIds.length >= 2 ? selectedId : null)
+    comIndicator.select(asm && asm.rootId === selectedId && asm.memberIds.length >= 2 ? selectedId : null)
   }, [selectedId, objects, simActive, arenaActive])
   const patches           = useSurfaceStore((s) => s.patches)
   const selectedPatchIds  = useSurfaceStore((s) => s.selectedIds)

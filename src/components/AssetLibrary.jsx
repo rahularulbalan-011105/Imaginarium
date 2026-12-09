@@ -11,6 +11,8 @@ import { loadGLTFFromFile, loadSTLFromFile, cloneModel, flattenToGeometry, ensur
 import { storeImportedGeometry } from '../managers/ObjectManager.js'
 import { svgTextToGeometry } from '../utils/svgImport.js'
 import { trackEvent } from '../utils/utmTracking.js'
+import { useUiStore } from '../stores/uiStore.js'
+import { BUILD_MATERIALS, BUILD_MATERIAL_KEYS, materialPatch, materialSelectable } from '../combat/buildMaterials.js'
 
 // Battle chassis presets. Four are a plain box at a combat-useful footprint —
 // the proportions ARE the design choice (a long robot is hard to spin, a wide
@@ -86,6 +88,66 @@ const LABEL_COLORS = {
   orange: 'text-orange-500',
 }
 
+// Weight / Strength pips. Three dots, filled to the material's rating — a
+// child can compare two materials at a glance without being shown a density in
+// kg/m³. Shape AND fill carry the meaning, never colour alone.
+function Pips({ n, label }) {
+  return (
+    <span className="inline-flex items-center gap-[3px]" title={`${label}: ${n} of 3`} aria-label={`${label} ${n} of 3`}>
+      {[1, 2, 3].map(i => (
+        <span key={i} className={`w-[5px] h-[5px] rounded-full border ${i <= n ? 'bg-current border-current' : 'border-current opacity-30'}`} />
+      ))}
+    </span>
+  )
+}
+
+// Spec §6: material is chosen HERE, in the library, before placing a part —
+// not buried in a battle setup panel. The chosen material is remembered, so a
+// player picks "Iron" once and builds a whole iron robot.
+function MaterialPicker() {
+  const chosen = useUiStore(s => s.buildMaterial)
+  const setChosen = useUiStore(s => s.setBuildMaterial)
+  return (
+    <div className="px-2 pt-3" data-testid="material-picker">
+      <div className="text-[9px] uppercase tracking-wider mb-1.5 font-semibold text-gray-400">
+        Build with
+      </div>
+      <div className="grid grid-cols-3 gap-1.5">
+        {BUILD_MATERIAL_KEYS.map((k) => {
+          const m = BUILD_MATERIALS[k]
+          const on = chosen === k
+          return (
+            <button
+              key={k}
+              data-testid={`build-mat-${k}`}
+              onClick={() => setChosen(k)}
+              aria-pressed={on}
+              title={`${m.label} — ${m.blurb}. ${m.hint}`}
+              className={`flex flex-col items-center gap-1 py-2 px-1 rounded-lg border transition-colors ${
+                on ? 'bg-indigo-700/50 border-indigo-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400 hover:text-slate-900'}`}
+            >
+              <span className="w-5 h-5 rounded border border-black/20" style={{ background: m.swatch }} />
+              <span className="text-[10px] font-semibold leading-none">{m.label}</span>
+              <span className="text-[8px] leading-tight opacity-80 text-center">{m.blurb}</span>
+              <span className="flex flex-col gap-[2px] mt-0.5">
+                <Pips n={m.pips.weight} label="Weight" />
+                <Pips n={m.pips.strength} label="Strength" />
+              </span>
+              {/* Checkmark, so the selection is not signalled by colour alone.
+                  Rendered conditionally rather than hidden with opacity, or an
+                  invisible tick still reaches screen readers and text scrapes. */}
+              <span className="text-[9px] leading-none h-[9px]" aria-hidden="true">{on ? '✓' : ''}</span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="text-[9px] text-gray-500 mt-1 leading-snug">
+        New parts are built from this. Heavier materials are tougher but harder to get moving.
+      </div>
+    </div>
+  )
+}
+
 export default function AssetLibrary() {
   const addObject    = useSceneStore((s) => s.addObject)
   const updateObject = useSceneStore((s) => s.updateObject)
@@ -99,11 +161,24 @@ export default function AssetLibrary() {
   const [dropOver, setDropOver]   = useState(false)
   const [importErr, setImportErr] = useState(null)
 
-  const addShape = (type) => { addObject(type); snapshot() }
+  // Every part made here is built from the chosen material. It is applied at
+  // creation rather than offered afterwards, because "what is it made of?" is
+  // part of picking a shape, not a property you go hunting for later.
+  // Components with a fixed physical definition (boards, motors, batteries)
+  // ignore it — see materialSelectable.
+  const withMaterial = (obj, type) => {
+    if (!obj?.id || !materialSelectable(type)) return obj
+    const key = useUiStore.getState().buildMaterial
+    if (!BUILD_MATERIALS[key]) return obj
+    updateObject(obj.id, materialPatch(obj, key))
+    return obj
+  }
+
+  const addShape = (type) => { withMaterial(addObject(type), type); snapshot() }
   // Chassis presets: create, then size it. One snapshot, so undo takes the
   // whole thing back rather than leaving a wrongly-sized block behind.
   const addChassis = (preset) => {
-    const obj = addObject(preset.type)
+    const obj = withMaterial(addObject(preset.type), preset.type)
     if (obj?.id && preset.scale) {
       const sc = preset.scale
       // Sit it ON the workplane and set it BACK. New primitives always spawn at
@@ -253,6 +328,9 @@ export default function AssetLibrary() {
 
   return (
     <div className="flex flex-col h-full overflow-y-auto">
+      {/* Material first: it applies to everything created below it. */}
+      <MaterialPicker />
+
       {/* ── Import drop zone ─────────────────────────────────────────────── */}
       <div className="px-3 pt-3">
         <div

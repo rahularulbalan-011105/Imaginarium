@@ -18,6 +18,21 @@ const DMG_K        = 7.5
 const DMG_THRESH   = 1.2
 const HIT_COOLDOWN = 0.45
 const START_HP     = 100
+
+// ── Online tuning ───────────────────────────────────────────────────────────
+// 20 Hz is the standard rate for a game this simple: well under the jitter of
+// any intercontinental link, and a third of the traffic of the old per-frame
+// send. The remote robot is interpolated between snapshots, so it does not read
+// as lower fidelity.
+const NET_HZ = 20
+const NET_INTERVAL_MS = 1000 / NET_HZ
+// How fast the rendered opponent converges on the authoritative snapshot
+// (per second, exponential). High enough to stay honest about where they are,
+// low enough to absorb jitter.
+const REMOTE_SMOOTH = 14
+// Past this gap, cut instead of sliding: it means a round reset or a stall,
+// not drift, and gliding a robot across the ring looks worse than a jump.
+const REMOTE_SNAP_DIST = 6
 const START_LIVES  = 3
 const UP = new THREE.Vector3(0, 1, 0)
 
@@ -625,6 +640,7 @@ class BattleManager {
 
     // drive my robot locally (always responsive)
     this._drive(me, this._localInput(), dt)
+    this._smoothRemote(opp, dt)
     this._collideOnline(me, opp, now)
     this._applyMesh(me)
     this._applyMesh(opp)
@@ -633,9 +649,48 @@ class BattleManager {
     this._sendState()
   }
 
-  _sendState() {
+  // The opponent arrives as discrete snapshots at NET_HZ, over a link with
+  // jitter. Snapping to each one looks like a strobe, so the rendered robot is
+  // dead-reckoned by its last known velocity and converged onto the authoritative
+  // position. Anything cosmetic; the snapshot is still the source of truth.
+  _smoothRemote(opp, dt) {
+    if (!opp || opp.netX == null) return
+    // Dead-reckon the target forward: by the time a snapshot arrives it already
+    // describes the past, and the opponent kept moving.
+    opp.netX += (opp.netVX || 0) * dt
+    opp.netZ += (opp.netVZ || 0) * dt
+
+    const dx = opp.netX - opp.x, dz = opp.netZ - opp.z
+    if (Math.hypot(dx, dz) > REMOTE_SNAP_DIST) {
+      // Too far to smooth — a round reset, a ring-out or a long stall. Pulling
+      // it across the ring over half a second would look far worse than a cut.
+      opp.x = opp.netX; opp.z = opp.netZ; opp.heading = opp.netH
+    } else {
+      // Frame-rate independent exponential convergence.
+      const k = 1 - Math.exp(-REMOTE_SMOOTH * dt)
+      opp.x += dx * k
+      opp.z += dz * k
+      // Shortest way round the circle, or it spins the long way past ±π.
+      let dh = opp.netH - opp.heading
+      while (dh > Math.PI) dh -= Math.PI * 2
+      while (dh < -Math.PI) dh += Math.PI * 2
+      opp.heading += dh * k
+    }
+    opp.vx = opp.netVX || 0
+    opp.vz = opp.netVZ || 0
+  }
+
+  // Called every frame, but only transmits at NET_HZ. It used to send on every
+  // frame — ~60 packets a second per player, which buys nothing over a link
+  // whose jitter is larger than the interval, and on a relayed connection is
+  // bandwidth somebody pays for. _smoothRemote is what makes the lower rate
+  // invisible.
+  _sendState(force = false) {
     const me = this._mine()
     if (!me) return
+    const now = performance.now()
+    if (!force && now - (this._netSentAt || 0) < NET_INTERVAL_MS) return
+    this._netSentAt = now
     networkManager.send({
       t: 'state', side: this._mySide,
       x: me.x, z: me.z, h: me.heading, vx: me.vx, vz: me.vz,
@@ -689,8 +744,11 @@ class BattleManager {
   _applyState(msg) {
     const opp = this._theirs()
     if (!opp || msg.side === this._mySide) return
-    opp.x = msg.x; opp.z = msg.z; opp.heading = msg.h
-    opp.vx = msg.vx || 0; opp.vz = msg.vz || 0
+    // The authoritative snapshot. The RENDERED position converges on this in
+    // _smoothRemote rather than jumping to it — see the note there.
+    opp.netX = msg.x; opp.netZ = msg.z; opp.netH = msg.h
+    opp.netVX = msg.vx || 0; opp.netVZ = msg.vz || 0
+    if (opp.x == null || !Number.isFinite(opp.x)) { opp.x = msg.x; opp.z = msg.z; opp.heading = msg.h }
     this._applyMesh(opp)
     if (typeof msg.hp === 'number') {
       const g = useGameStore.getState()

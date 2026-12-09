@@ -28,9 +28,9 @@ import * as THREE from 'three'
 // ─────────────────────────────────────────────────────────────────────────────
 
 const C = {
-  floor: '#5b626b', floorDark: '#4b5159', seam: '#2b3035', steel: 0x6b737d, steelDark: 0x3d434b,
-  gunmetal: 0x4a5059, amber: 0xf59e0b, amberHex: '#f59e0b', cyan: 0x22d3ee, cyanHex: '#22d3ee',
-  hall: 0x1c2430, rubber: 0x1b1e22,
+  floor: '#6a6966', floorDark: '#4b5159', seam: '#34332f', steel: 0x6b737d, steelDark: 0x3d434b,
+  gunmetal: 0x4a5059, amber: 0xf97316, amberHex: '#f97316', cyan: 0x2dd4bf, cyanHex: '#2dd4bf',
+  hall: 0x101317, rubber: 0x1b1e22,
 }
 
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')] }
@@ -42,7 +42,7 @@ class ArenaEnvironment {
 
   // scene, renderer: the shared editor scene; half: arena half-width (walls at ±half);
   // wallH / wallT: the collision walls' height + thickness.
-  build({ scene, renderer, camera = null, grid, axes, half = 26, wallH = 3, wallT = 0.6, pitSize = 7, pitInner = 19 }) {
+  build({ scene, renderer, camera = null, grid, axes, half = 26, wallH = 3, wallT = 0.6, pitSize = 7, pitInner = 19, pits = true, pitDepth = 16, spawns = null, robots = null }) {
     this.dispose()
     const g = new THREE.Group()
     g.name = 'ArenaEnvironment'
@@ -68,13 +68,15 @@ class ArenaEnvironment {
     // the floor's layers. No chase view comes within 0.1 su of anything.
     if (camera && camera.near < 0.1) { camera.near = 0.1; camera.updateProjectionMatrix() }
     scene.background = new THREE.Color(C.hall)
-    scene.fog = new THREE.Fog(C.hall, 70, 175)
+    // Everything past the walls is set out for a 26 su arena; `far` carries it out.
+    const far = Math.max(1, half / 26), R0 = Math.max(120, (half + 24) * 1.75)
+    scene.fog = new THREE.Fog(C.hall, 70 * far, 175 * far)
     if (grid) grid.visible = false
     if (axes) axes.visible = false
     if (renderer) renderer.toneMappingExposure = 1.15
 
     // ── FLOOR (top flush with y = 0, exactly where the physics ground is) ──
-    const floorTex = tex(this._paintFloor(half))
+    const floorTex = tex(this._paintFloor(half, { pitInner, spawns, robots }))
     const roughTex = tex(this._paintRoughness(), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, colorSpace: THREE.NoColorSpace })
     roughTex.repeat.set(6, 6)
     const floorSize = half * 2
@@ -83,7 +85,7 @@ class ArenaEnvironment {
     // what you can drive on and what you can see are one description. Each band
     // is a quad carrying the slice of the painted floor texture that belongs to
     // it, which keeps the markings continuous across the seams.
-    const floorMat = std({ map: floorTex, roughnessMap: roughTex, roughness: 0.78, metalness: 0.32 })
+    const floorMat = std({ map: floorTex, roughnessMap: roughTex, roughness: 0.5, metalness: 0.38 })
     // World x,z → uv of the full painted square. The plane convention is
     // u → +X and the canvas top → −Z, so v runs the other way.
     const panel = (x0, x1, z0, z1) => {
@@ -117,7 +119,10 @@ class ArenaEnvironment {
     under(0, (half + pitInner) / 2, pitInner * 2, half - pitInner)
     under(0, -(half + pitInner) / 2, pitInner * 2, half - pitInner)
 
-    this._buildPits(g, { geo, std, half, pitInner, pitSize })
+    if (pits) this._buildPits(g, { geo, std, basic, half, pitInner, pitSize, depth: pitDepth })
+    else for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      panel(Math.min(sx * pitInner, sx * half), Math.max(sx * pitInner, sx * half), Math.min(sz * pitInner, sz * half), Math.max(sz * pitInner, sz * half))
+    }
 
     // Mouse aim must not fall through an opening and snap a turret into the
     // void, so an invisible plane spans the whole floor at y = 0. It is the
@@ -133,8 +138,11 @@ class ArenaEnvironment {
     g.add(aimPlane)
     const floor = aimPlane
     // Apron outside the walls (service deck) — darker, so the fight floor reads as the stage.
-    const apron = new THREE.Mesh(geo(new THREE.BoxGeometry(floorSize + 12, 0.3, floorSize + 12)), std({ color: 0x2f353d, roughness: 0.9, metalness: 0.2 }))
-    apron.position.y = -0.45; apron.receiveShadow = true; g.add(apron)   // top 30 cm under the floor
+    // Open in the middle: nothing may be drawn under the pits.
+    const ringed = (outer) => { outer.holes.push(new THREE.Path([[-half, -half], [half, -half], [half, half], [-half, half]].map(p => new THREE.Vector2(...p)))); return geo(new THREE.ShapeGeometry(outer, 48)) }
+    const a6 = half + 6
+    const apron = new THREE.Mesh(ringed(new THREE.Shape([[-a6, -a6], [a6, -a6], [a6, a6], [-a6, a6]].map(p => new THREE.Vector2(...p)))), std({ color: 0x2f353d, roughness: 0.9, metalness: 0.2 }))
+    apron.rotation.x = -Math.PI / 2; apron.position.y = -0.3; apron.receiveShadow = true; g.add(apron)   // top 30 cm under the floor
 
     // ── ENCLOSURE on the collision footprint ──
     const wallTex = tex(this._paintWall(), { wrapS: THREE.RepeatWrapping })
@@ -145,7 +153,7 @@ class ArenaEnvironment {
       { x: half, z: 0, sx: wallT, sz: floorSize, len: floorSize },
     ]
     const wallMat = std({ map: wallTex, roughness: 0.55, metalness: 0.45 })
-    wallTex.repeat.set(floorSize / 6.5, 1)
+    wallTex.repeat.set(floorSize / 26, 1)
     this.aimTargets = [floor]
     for (const w of walls) {
       const m = new THREE.Mesh(geo(new THREE.BoxGeometry(w.sx, wallH, w.sz)), wallMat)
@@ -203,7 +211,7 @@ class ArenaEnvironment {
     }
 
     // ── CORNER LIGHT TOWERS + the real arena lights ──
-    const T = half + 3.2, towerH = 19
+    const T = half + 3.2, towerH = 19 * Math.sqrt(far)
     const towerGeo = geo(new THREE.BoxGeometry(2.2, towerH, 2.2))
     const towerTex = tex(this._paintTower())
     const towerMat = std({ map: towerTex, roughness: 0.55, metalness: 0.5 })
@@ -224,17 +232,17 @@ class ArenaEnvironment {
       heads.setMatrixAt(i, M.compose(P.set(x, towerH + 0.4, z), Q, S1))
       const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(Q)
       lenses.setMatrixAt(i, M.compose(P.set(x, towerH + 0.4, z).addScaledVector(fwd, 0.82), Q, S1))
-      const spot = new THREE.SpotLight(0xfff1dc, 0.55, 0, 0.62, 0.65, 0)
+      const spot = new THREE.SpotLight(0xfff4e6, 0.8, 0, Math.min(0.95, 0.62 * Math.sqrt(far)), 0.65, 0)
       spot.position.set(x, towerH + 0.4, z)
       spot.target.position.set(x * 0.15, 0, z * 0.15)
       g.add(spot, spot.target)
     })
     g.add(heads, lenses)
-    const hemi = new THREE.HemisphereLight(0xdfe9ff, 0x3a342c, 0.75)
+    const hemi = new THREE.HemisphereLight(0xdfe9ff, 0x3a342c, 0.6)
     g.add(hemi)
     // Warm + cool rim accents grazing the walls (cheap, no shadows, limited reach).
-    for (const [x, z, col] of [[0, -half + 2, 0xff9a3c], [0, half - 2, 0x40d8ff]]) {
-      const p = new THREE.PointLight(col, 60, 34, 2); p.position.set(x, 6, z); g.add(p)
+    for (const [x, z, col] of [[-half + 3, 0, 0xf97316], [half - 3, 0, 0x2dd4bf]]) {
+      const p = new THREE.PointLight(col, 60 * far, 34 * far, 2); p.position.set(x, 6, z); g.add(p)
     }
 
     // ── PER-SIDE VENUE: truss + lamps, stands + crowd, signage ──
@@ -256,7 +264,7 @@ class ArenaEnvironment {
     const riserMat = basic({ color: 0x2bc6e0, toneMapped: false, transparent: true, opacity: 0.55 })
     const bodyGeo = geo(new THREE.CapsuleGeometry(0.26, 0.55, 2, 6))
     const crowdMat = std({ roughness: 0.9, metalness: 0 })
-    const palette = [0x3f4856, 0x556070, 0x6b7584, 0x2f3641, 0x7a8494, 0xb45309, 0x0e7490, 0x8a3b2e, 0x4b5563]
+    const palette = [0x23282f, 0x2a3038, 0x1e2329, 0x31373f, 0x5a2f12, 0x134e4a]
     const col = new THREE.Color()
     const rand = rng(7)
     const span = standIn * 2 - 4
@@ -315,13 +323,13 @@ class ArenaEnvironment {
     const hallTex = tex(this._paintHall(), { wrapS: THREE.RepeatWrapping })
     hallTex.repeat.set(6, 2)
     // Tall enough that no camera mode (F2 / F4 pull far back + up for big robots) leaves it.
-    const hall = new THREE.Mesh(geo(new THREE.CylinderGeometry(120, 120, 135, 48, 1, true)), std({ map: hallTex, side: THREE.BackSide, roughness: 0.9, metalness: 0.1 }))
-    hall.position.y = 62
+    const hall = new THREE.Mesh(geo(new THREE.CylinderGeometry(R0, R0, 135 * far, 48, 1, true)), std({ map: hallTex, side: THREE.BackSide, roughness: 0.9, metalness: 0.1 }))
+    hall.position.y = 62 * far
     g.add(hall)
-    const roof = new THREE.Mesh(geo(new THREE.CircleGeometry(120, 48)), std({ color: 0x151b24, side: THREE.DoubleSide, roughness: 1 }))
-    roof.rotation.x = Math.PI / 2; roof.position.y = 129
+    const roof = new THREE.Mesh(geo(new THREE.CircleGeometry(R0, 48)), std({ color: 0x151b24, side: THREE.DoubleSide, roughness: 1 }))
+    roof.rotation.x = Math.PI / 2; roof.position.y = 129 * far
     g.add(roof)
-    const hallFloor = new THREE.Mesh(geo(new THREE.CircleGeometry(120, 48)), std({ color: 0x222831, roughness: 0.95 }))
+    const hallFloor = new THREE.Mesh(ringed(new THREE.Shape().absarc(0, 0, R0, 0, Math.PI * 2)), std({ color: 0x222831, roughness: 0.95 }))
     hallFloor.rotation.x = -Math.PI / 2; hallFloor.position.y = -0.35
     g.add(hallFloor)
 
@@ -377,11 +385,11 @@ class ArenaEnvironment {
     ctx.strokeStyle = C.amberHex; ctx.lineWidth = 8; ctx.strokeRect(10, 10, W - 20, H - 20)
     ctx.fillStyle = C.amberHex; ctx.font = 'bold 54px "Segoe UI", Arial, sans-serif'; ctx.textAlign = 'center'
     ctx.fillText('CONSTRUCTA ARENA', W / 2, 92)
-    ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 30px "Segoe UI", Arial, sans-serif'; ctx.fillText('BATTLEBOT CHAMPIONSHIP', W / 2, 138)
+    ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 30px "Segoe UI", Arial, sans-serif'; ctx.fillText('ROBOT BATTLE', W / 2, 138)
     const name = (s) => String(s).replace(/_\d+$/, '').replace(/_/g, ' ').slice(0, 16).toUpperCase()
     ctx.font = 'bold 52px "Segoe UI", Arial, sans-serif'
-    ctx.fillStyle = '#4ade80'; ctx.textAlign = 'left'; ctx.fillText(name(b.player), 60, 290)
-    ctx.fillStyle = '#f87171'; ctx.textAlign = 'right'; ctx.fillText(name(b.enemy), W - 60, 290)
+    ctx.fillStyle = C.amberHex; ctx.textAlign = 'left'; ctx.fillText(name(b.player), 60, 290)
+    ctx.fillStyle = C.cyanHex; ctx.textAlign = 'right'; ctx.fillText(name(b.enemy), W - 60, 290)
     ctx.fillStyle = '#e2e8f0'; ctx.textAlign = 'center'; ctx.font = 'bold 44px "Segoe UI", Arial, sans-serif'; ctx.fillText('VS', W / 2, 290)
     ctx.fillStyle = C.cyanHex; ctx.font = 'bold 120px "Consolas", "Courier New", monospace'
     ctx.fillText(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`, W / 2, 450)
@@ -389,15 +397,15 @@ class ArenaEnvironment {
   }
 
   // ── Procedural textures (small, generated once per match) ───────────────────
-  _paintFloor(half) {
-    const S = 2048, [cv, ctx] = canvas(S, S), k = S / (half * 2)   // px per su
+  _paintFloor(half, { pitInner = 19, spawns = null, robots = null } = {}) {
+    const S = half > 36 ? 4096 : 2048, [cv, ctx] = canvas(S, S), k = S / (half * 2)   // px per su
     const r = rng(11)
     ctx.fillStyle = C.floor; ctx.fillRect(0, 0, S, S)
     // steel plates with slight tone variation + brushed grain
     const plate = Math.round(6.5 * k)
     for (let y = 0; y < S; y += plate) for (let x = 0; x < S; x += plate) {
       const v = Math.round((r() - 0.5) * 16)
-      ctx.fillStyle = `rgb(${91 + v},${98 + v},${107 + v})`; ctx.fillRect(x, y, plate, plate)
+      ctx.fillStyle = `rgb(${112 + v},${110 + v},${106 + v})`; ctx.fillRect(x, y, plate, plate)
       ctx.globalAlpha = 0.07
       for (let i = 0; i < 26; i++) { ctx.fillStyle = r() < 0.5 ? '#ffffff' : '#000000'; ctx.fillRect(x, y + r() * plate, plate, 1 + r() * 2) }
       ctx.globalAlpha = 1
@@ -427,29 +435,22 @@ class ArenaEnvironment {
     ctx.restore()
     ctx.strokeStyle = 'rgba(235,240,245,0.85)'; ctx.lineWidth = 6
     const inset = band + Math.round(0.9 * k); ctx.strokeRect(inset, inset, S - 2 * inset, S - 2 * inset)
-    // centre: hexagon + ring + crossed lines + brand text
-    const hex = (rad) => { ctx.beginPath(); for (let i = 0; i <= 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; ctx[i ? 'lineTo' : 'moveTo'](c + rad * Math.cos(a), c + rad * Math.sin(a)) } }
-    hex(9.5 * k); ctx.fillStyle = 'rgba(42,47,54,0.55)'; ctx.fill()
-    ctx.strokeStyle = C.amberHex; ctx.lineWidth = 14; hex(9.5 * k); ctx.stroke()
-    ctx.strokeStyle = 'rgba(245,158,11,0.45)'; ctx.lineWidth = 5; hex(10.4 * k); ctx.stroke()
-    ctx.strokeStyle = C.cyanHex; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(c, c, 4.2 * k, 0, 7); ctx.stroke()
-    ctx.strokeStyle = 'rgba(226,232,240,0.5)'; ctx.lineWidth = 4
-    ctx.beginPath(); ctx.moveTo(c - 4.2 * k, c); ctx.lineTo(c + 4.2 * k, c); ctx.moveTo(c, c - 4.2 * k); ctx.lineTo(c, c + 4.2 * k); ctx.stroke()
-    ctx.fillStyle = 'rgba(226,232,240,0.22)'; ctx.font = `bold ${Math.round(1.6 * k)}px "Segoe UI", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.fillText('CONSTRUCTA', c, c + 6.6 * k)
-    // start boxes at the spawn lanes (±12 su on X)
+    // centre: painted rings, one per side, round a small cross
+    const circle = (rad, w, style) => { ctx.strokeStyle = style; ctx.lineWidth = w * k; ctx.beginPath(); ctx.arc(c, c, rad * k, 0, 7); ctx.stroke() }
+    const z = pitInner / 19             // the rings grow with the open floor
+    circle(8.6 * z, 0.9 * z, 'rgba(249,115,22,0.88)')
+    circle(7.3 * z, 0.8 * z, 'rgba(45,170,155,0.9)')
+    circle(9.8 * z, 0.09 * z, 'rgba(240,244,248,0.65)')
+    circle(2.6 * z, 0.35 * z, 'rgba(45,170,155,0.9)')
+    ctx.strokeStyle = 'rgba(249,115,22,0.95)'; ctx.lineWidth = 0.4 * k
+    ctx.beginPath(); ctx.moveTo(c - 1.2 * z * k, c); ctx.lineTo(c + 1.2 * z * k, c); ctx.moveTo(c, c - 1.2 * z * k); ctx.lineTo(c, c + 1.2 * z * k); ctx.stroke()
+    // start pads: orange is yours, teal is theirs
     for (const sx of [-1, 1]) {
-      const bx = c + sx * 12 * k, w = 5 * k
-      ctx.strokeStyle = sx < 0 ? '#4ade80' : '#f87171'; ctx.lineWidth = 8
-      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-        const x0 = bx + dx * w / 2, y0 = c + dy * w / 2
-        ctx.beginPath(); ctx.moveTo(x0, y0 - dy * w * 0.25); ctx.lineTo(x0, y0); ctx.lineTo(x0 - dx * w * 0.25, y0); ctx.stroke()
-      }
+      const i = sx < 0 ? 0 : 1, at = spawns?.[i]?.x ?? sx * 15, big = robots?.[i] ? Math.max(5, Math.max(robots[i].w, robots[i].l) + 1.5) : 7
+      const w = big * k, x = c + at * k - w / 2, y = c - w / 2
+      ctx.fillStyle = sx < 0 ? 'rgba(249,115,22,0.38)' : 'rgba(45,180,165,0.38)'; ctx.fillRect(x, y, w, w)
+      ctx.strokeStyle = sx < 0 ? C.amberHex : C.cyanHex; ctx.lineWidth = 0.25 * k; ctx.strokeRect(x, y, w, w)
     }
-    // corner identifiers
-    ctx.font = `bold ${Math.round(3 * k)}px "Segoe UI", Arial, sans-serif`; ctx.fillStyle = 'rgba(245,158,11,0.55)'
-    const ci = band + 3.2 * k
-    ;[['1', ci, ci], ['2', S - ci, ci], ['3', S - ci, S - ci], ['4', ci, S - ci]].forEach(([t, x, y]) => ctx.fillText(t, x, y))
     return cv
   }
 
@@ -460,19 +461,20 @@ class ArenaEnvironment {
     return cv
   }
 
+  // Barrier blocks: orange, grey, teal, grey, with gaps, bolts and scuffs.
   _paintWall() {
-    const [cv, ctx] = canvas(512, 256)
-    const grd = ctx.createLinearGradient(0, 0, 0, 256); grd.addColorStop(0, '#7a828c'); grd.addColorStop(1, '#5a616a')
-    ctx.fillStyle = grd; ctx.fillRect(0, 0, 512, 256)
-    ctx.strokeStyle = '#3a4047'; ctx.lineWidth = 4; ctx.strokeRect(6, 40, 500, 150)
-    ctx.fillStyle = '#4b525a'; ctx.fillRect(30, 70, 200, 90); ctx.fillRect(282, 70, 200, 90)
-    ctx.fillStyle = '#2e3338'; for (const x of [16, 496]) for (const y of [52, 178]) { ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill() }
-    // hazard foot band
-    ctx.fillStyle = '#1b1e22'; ctx.fillRect(0, 205, 512, 51)
-    ctx.fillStyle = C.amberHex; for (let d = -60; d < 560; d += 44) { ctx.beginPath(); ctx.moveTo(d, 256); ctx.lineTo(d + 22, 256); ctx.lineTo(d + 47, 205); ctx.lineTo(d + 25, 205); ctx.closePath(); ctx.fill() }
-    // status lights
-    ctx.fillStyle = C.cyanHex; for (const x of [120, 392]) ctx.fillRect(x, 18, 40, 8)
-    ctx.fillStyle = '#2b3036'; ctx.fillRect(0, 0, 512, 6)
+    const [cv, ctx] = canvas(1024, 256), r = rng(5)
+    const blocks = ['#d4570c', '#b9bcbd', '#14796f', '#b9bcbd', '#14796f', '#d4570c', '#b9bcbd', '#d4570c'], w = 1024 / blocks.length
+    blocks.forEach((colour, i) => {
+      const x = i * w
+      ctx.fillStyle = colour; ctx.fillRect(x, 0, w, 256)
+      const sh = ctx.createLinearGradient(0, 0, 0, 256); sh.addColorStop(0, 'rgba(255,255,255,.12)'); sh.addColorStop(0.2, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.45)')
+      ctx.fillStyle = sh; ctx.fillRect(x, 0, w, 256)
+      ctx.fillStyle = 'rgba(16,19,23,.9)'; ctx.fillRect(x, 0, 6, 256)
+      ctx.fillStyle = 'rgba(20,22,25,.55)'; for (const y of [30, 226]) for (const dx of [24, w - 18]) { ctx.beginPath(); ctx.arc(x + dx, y, 4, 0, 7); ctx.fill() }
+      for (let n = 0; n < 16; n++) { ctx.fillStyle = `rgba(20,20,20,${0.1 + r() * 0.2})`; ctx.fillRect(x + 10 + r() * (w - 40), 120 + r() * 130, 6 + r() * 30, 1 + r() * 3) }
+    })
+    ctx.fillStyle = '#23272c'; ctx.fillRect(0, 246, 1024, 10)
     return cv
   }
 
@@ -505,7 +507,7 @@ class ArenaEnvironment {
     ctx.fillStyle = '#10161f'; ctx.fillRect(0, 0, 1024, 128)
     ctx.fillStyle = C.amberHex; ctx.fillRect(0, 0, 1024, 8); ctx.fillRect(0, 120, 1024, 8)
     ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 64px "Segoe UI", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.fillText('CONSTRUCTA  ·  BATTLEBOT ARENA', 512, 68)
+    ctx.fillText('CONSTRUCTA ROBOT BATTLE', 512, 68)
     ctx.fillStyle = C.cyanHex; ctx.fillRect(40, 56, 24, 24); ctx.fillRect(960, 56, 24, 24)
     return cv
   }
@@ -519,9 +521,9 @@ class ArenaEnvironment {
    * openings are made by simply not laying a floor slab there. This is only
    * what the opening LOOKS like, so a player can read the danger at a glance.
    */
-  _buildPits(g, { geo, std, half, pitInner, pitSize }) {
-    const depth = 16
-    const shaftMat = std({ color: 0x0b0d10, roughness: 1, metalness: 0 })
+  _buildPits(g, { geo, std, basic, half, pitInner, pitSize, depth = 16 }) {
+    const glow = basic({ color: 0xf97316, toneMapped: false })
+    const shaftMat = std({ color: 0x1a1f26, roughness: 1, metalness: 0, emissive: 0x2a1204, emissiveIntensity: 0.5 })
     const rimMat = std({ color: 0xf59e0b, roughness: 0.6, metalness: 0.3, emissive: 0x7c3f00, emissiveIntensity: 0.35 })
     const floorMat = std({ color: 0x15181d, roughness: 1 })
     const c = half - pitSize / 2
@@ -538,6 +540,11 @@ class ArenaEnvironment {
         const m = new THREE.Mesh(geo(new THREE.BoxGeometry(w, depth, d)), shaftMat)
         m.position.set(px + ox, -depth / 2, pz + oz)
         g.add(m)
+      }
+      // A lit line just inside the rim, so the drop reads as a drop.
+      for (const [ox, oz, w, d] of [[0, -sz, pitSize, 0.08], [-sx, 0, 0.08, pitSize]]) {
+        const s = new THREE.Mesh(geo(new THREE.BoxGeometry(w, 0.12, d)), glow)
+        s.position.set(px + ox * (pitSize / 2 - 0.2), -0.55, pz + oz * (pitSize / 2 - 0.2)); g.add(s)
       }
       // Pit floor, well down.
       const fl = new THREE.Mesh(geo(new THREE.BoxGeometry(pitSize, 0.4, pitSize)), floorMat)

@@ -51,16 +51,24 @@ export class ArenaCameraRig {
   }
 
   // sizeK: framing scale for the player's robot size (1 = the tuned framing).
-  configure(camera, excludeId, mode, sizeK = 1) {
+  // view: how big the arena is (1 = ordinary). Only the overview cameras use it;
+  // the chase camera stays close however large the arena is.
+  configure(camera, excludeId, mode, sizeK = 1, view = 1) {
+    this._view = view
     this._camera = camera
     this._excludeId = excludeId
-    this._k = sizeK > 0 ? sizeK : 1
+    this._k = this._robotK = sizeK > 0 ? sizeK : 1
     this._p = { ...mode }
     this._target = { ...mode }
     this._initialized = false
     this._arm = mode.distance * this._k
     this._fov = mode.fov
     return this
+  }
+
+  _scale(key) {
+    const want = key === 'tactical' || key === 'topdown' ? Math.max(this._robotK, this._view) : this._robotK
+    return this._k + (want - this._k) * 0.12
   }
 
   setModeTarget(mode) { this._target = { ...mode } }
@@ -125,7 +133,7 @@ export class ArenaCameraRig {
     const speed = Math.hypot(vel.x, vel.z)
 
     // Follow point = robot centre, raised toward chest height.
-    const k = this._k || 1
+    const k = this._k = this._scale(p.key)
     const followTarget = new THREE.Vector3(P.x, P.y + 1.2 * k, P.z)
 
     if (!this._initialized) this._seed(followTarget, p.orbit ? this._orbitYaw : robotYaw)

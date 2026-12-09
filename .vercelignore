@@ -16,3 +16,9 @@
 /release/
 /dist/
 *.pdf
+
+# Supplied weapon handoff: sources kept out of the deploy; the assets it
+# provides are copied into public/ by hand (see docs/WEAPONS.md).
+/constructa-weapons-handoff/
+/server/vercel/
+/server/dist/

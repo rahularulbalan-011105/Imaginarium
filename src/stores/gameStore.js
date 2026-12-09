@@ -28,11 +28,11 @@ function saveControls(c) { try { localStorage.setItem(CTRL_KEY, JSON.stringify(c
 // multiplier they own rather than a constant we chose. 0 turns it off entirely
 // and nothing else about the fight changes.
 const FX_KEY = 'arena.fx'
-const DEFAULT_FX = { shake: 1, audio: true }
+const DEFAULT_FX = { shake: 1, audio: true, reducedMotion: false, hints: true }
 function loadFx() {
   try {
     const s = JSON.parse(localStorage.getItem(FX_KEY))
-    if (s && Number.isFinite(s.shake)) return { shake: Math.max(0, Math.min(1.5, s.shake)), audio: s.audio !== false }
+    if (s && Number.isFinite(s.shake)) return { ...DEFAULT_FX, ...s, shake: Math.max(0, Math.min(1.5, s.shake)), audio: s.audio !== false }
   } catch (_) { /* private mode */ }
   return { ...DEFAULT_FX }
 }
@@ -41,6 +41,7 @@ function saveFx(f) { try { localStorage.setItem(FX_KEY, JSON.stringify(f)) } cat
 // Robo-Sumo battle state. BattleManager owns the simulation and pushes live
 // values here (hp/status) for the HUD; the UI sets up players and start/stop.
 export const useGameStore = create((set) => ({
+  lobbyOpen: false,       // the full-screen Robot Battle lobby
   battleActive: false,
   mode: 'local',          // 'local' | 'online'
   p1Id: null,             // local mode: the two robots
@@ -51,6 +52,11 @@ export const useGameStore = create((set) => ({
   connState: 'idle',      // idle | waiting | connecting | connected | closed | error
   roomCode: '',
   netError: '',
+  // Whether this match can fall back to a TURN relay. 'none' does NOT mean
+  // broken — it means only players on permissive networks will connect.
+  relayState: 'unknown',  // unknown | checking | ready | none
+  relayProvider: '',
+  relayReason: '',
   myRobotId: null,        // this client's robot
   oppName: '',            // opponent's robot name
   oppReady: false,        // opponent has selected a robot
@@ -74,6 +80,27 @@ export const useGameStore = create((set) => ({
     const c = { ...s.controls, [player]: { ...s.controls[player], [action]: value } }
     saveControls(c)
     return { controls: c }
+  }),
+  // Battle keys: base controls, one weapon's own key for an action, and whether
+  // an action is pressed, held or toggled.
+  setBattleKey: (id, key) => set(s => {
+    const c = { ...s.controls, battle: { ...s.controls.battle, [id]: key } }
+    saveControls(c); return { controls: c }
+  }),
+  setWeaponKey: (weaponId, actionId, key) => set(s => {
+    const mine = { ...s.controls.weaponKeys?.[weaponId] }
+    if (key === undefined) delete mine[actionId]; else mine[actionId] = key
+    const c = { ...s.controls, weaponKeys: { ...s.controls.weaponKeys, [weaponId]: mine } }
+    saveControls(c); return { controls: c }
+  }),
+  setWeaponMode: (weaponId, actionId, mode) => set(s => {
+    const c = { ...s.controls, weaponModes: { ...s.controls.weaponModes, [weaponId]: { ...s.controls.weaponModes?.[weaponId], [actionId]: mode } } }
+    saveControls(c); return { controls: c }
+  }),
+  resetBattleKeys: () => set(s => {
+    const { battle, weaponKeys, weaponModes, ...rest } = s.controls
+    const c = { ...rest, p1: { ...DEFAULT_CONTROLS.p1, front: s.controls.p1.front } }
+    saveControls(c); return { controls: c }
   }),
   resetControls: () => { saveControls(DEFAULT_CONTROLS); return set({ controls: DEFAULT_CONTROLS }) },
 

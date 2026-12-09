@@ -1,3 +1,4 @@
+import { chassisDesc, GROUPS } from '../../combat/robotDynamics.js'
 import { ENVIRONMENTS, SCENE_TO_M } from './EnvironmentConfig.js'
 
 let _rapier = null
@@ -16,9 +17,7 @@ async function getRapier() {
 // top would otherwise land back on it and ride along, reading as still attached),
 // and raycast() ignores debris — wreckage never blocks shots, AI line of sight or
 // the chase camera.
-const ROBOT_GROUPS  = (0x0001 << 16) | 0xFFFF
 const DEBRIS_GROUPS = (0x0002 << 16) | 0xFFFE
-const QUERY_GROUPS  = 0xFFFFFFFD            // all memberships, filter = all but debris
 
 class PhysicsManager {
   constructor() {
@@ -189,12 +188,9 @@ class PhysicsManager {
       .enabledRotations(!upright, true, !upright)
     if (rotation) desc.setRotation(rotation)
     const body = this.world.createRigidBody(desc)
-    const col  = R.ColliderDesc
-      .cuboid(Math.max(0.05, halfExtents.x), Math.max(0.05, halfExtents.y), Math.max(0.05, halfExtents.z))
-      .setFriction(0.9)
-      .setRestitution(0.25)
+    const col  = chassisDesc(R, { x: Math.max(0.05, halfExtents.x), y: Math.max(0.05, halfExtents.y), z: Math.max(0.05, halfExtents.z) })
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
-      .setCollisionGroups(ROBOT_GROUPS)
+      .setCollisionGroups(GROUPS.chassis)
     const mp = massProps
     if (mp && mp.mass > 0 && mp.com && mp.inertia) {
       // Real mass distribution. The collider shape stays the bounding box (so
@@ -283,7 +279,7 @@ class PhysicsManager {
       const handles = new Set(list.map(id => this._bodies.get(id)?.handle).filter(h => h != null))
       pred = (collider) => { const rb = collider.parent?.(); return !(rb && handles.has(rb.handle)) }
     }
-    const hit = this.world.castRay(ray, maxToi, true, undefined, QUERY_GROUPS, undefined, excl || undefined, pred)
+    const hit = this.world.castRay(ray, maxToi, true, undefined, GROUPS.query, undefined, excl || undefined, pred)
     if (!hit) return null
     const collider = hit.collider
     const rb = collider?.parent?.() ?? collider?.parent
@@ -340,7 +336,7 @@ class PhysicsManager {
     try { return this.groundCollider ? this.groundCollider.isEnabled() : false } catch { return false }
   }
 
-  createStaticObstacle(id, center, halfExtents) {
+  createStaticObstacle(id, center, halfExtents, groups = null) {
     if (!this.ready) return null
     this.removeBody(id)
     const R    = this._R
@@ -355,6 +351,7 @@ class PhysicsManager {
       )
       .setFriction(ENVIRONMENTS.earth.groundFriction)
       .setRestitution(0.2)
+    if (groups != null) col.setCollisionGroups(groups)
     this.world.createCollider(col, body)
     this._bodies.set(id, body)
     return body

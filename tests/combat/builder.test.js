@@ -52,15 +52,17 @@ describe('directional armour — which side was hit', () => {
 })
 
 describe('armour materials', () => {
-  it('are ordered: steel stops most, plastic least, bare stops nothing', () => {
-    expect(ARMOR_MATERIALS.steel.resist).toBeLessThan(ARMOR_MATERIALS.aluminium.resist)
+  // The heavy plate is keyed `iron` since the build-material registry landed;
+  // `steel` remains a valid legacy value that resolves to it.
+  it('are ordered: iron stops most, plastic least, bare stops nothing', () => {
+    expect(ARMOR_MATERIALS.iron.resist).toBeLessThan(ARMOR_MATERIALS.aluminium.resist)
     expect(ARMOR_MATERIALS.aluminium.resist).toBeLessThan(ARMOR_MATERIALS.plastic.resist)
     expect(ARMOR_MATERIALS.plastic.resist).toBeLessThan(BARE_RESIST)
   })
 
-  // Protection has to cost something, or steel is a free win.
+  // Protection has to cost something, or iron is a free win.
   it('are a real trade: tougher armour is denser, so it weighs more', () => {
-    expect(ARMOR_MATERIALS.steel.density).toBeGreaterThan(ARMOR_MATERIALS.aluminium.density)
+    expect(ARMOR_MATERIALS.iron.density).toBeGreaterThan(ARMOR_MATERIALS.aluminium.density)
     expect(ARMOR_MATERIALS.aluminium.density).toBeGreaterThan(ARMOR_MATERIALS.plastic.density)
   })
 })

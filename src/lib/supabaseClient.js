@@ -58,3 +58,6 @@ export async function getSupabase() {
 
 export const SUPABASE_REST = SUPABASE_URL ? `${SUPABASE_URL}/rest/v1` : null
 export const SUPABASE_APIKEY = SUPABASE_KEY
+// Edge Functions base. Used by the battle transport to fetch TURN credentials
+// with a plain fetch, so an online match never pulls in the Supabase SDK chunk.
+export const SUPABASE_FUNCTIONS = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1` : null

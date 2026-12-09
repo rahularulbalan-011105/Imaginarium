@@ -1,3 +1,4 @@
+import { contactWeapon } from './contactWeapons.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
@@ -82,12 +83,9 @@ export const RULESETS = {
       maxWeapons: 2, maxDuplicateWeapon: 2,
       maxTotalParts: 24, maxArmorPlatesPerSide: 2,
       maxWheels: 8, maxMotors: 8,
-      // MEASURED, not guessed: the shipped 4-Wheel Chassis preset is 18.1 su
-      // across. A 14 su cap — which is what was here first — refused the
-      // app's own starter robot. The arena is 52 su wide, so half of that on
-      // each horizontal axis still stops anyone entering a wall while leaving
-      // a genuinely large robot alone.
-      maxDimensions: { x: 26, y: 18, z: 26 },
+      // The arena is sized to the robots in it (combat/arenaPlan.js), so this is
+      // only the size past which no arena is made.
+      maxDimensions: { x: 46, y: 24, z: 46 },
     },
   },
   featherweight: {
@@ -188,6 +186,10 @@ export function measureBuild(objects, memberIds, opts = {}) {
       m.weapons++
       const k = weaponForType(o.type)?.key || o.type
       m.weaponKinds[k] = (m.weaponKinds[k] || 0) + 1
+    } else if (o.weaponId && contactWeapon(o.weaponId)) {
+      m.weapons++
+      m.points += 24
+      m.weaponKinds[o.weaponId] = (m.weaponKinds[o.weaponId] || 0) + 1
     }
     // A motor IS a drive part, so counting both under "wheels" doubles every
     // powered wheel: the shipped 4-Wheel Chassis measured 8 wheels against an
@@ -276,7 +278,7 @@ export function checkCaps(measure, caps) {
     const d = measure.dims, L = c.maxDimensions
     const axis = ['x', 'y', 'z'].find(k => L[k] != null && Number.isFinite(d[k]) && d[k] > L[k])
     if (axis) {
-      add('dimensions', `Too big to enter: ${n1(d[axis])} su on ${axis.toUpperCase()} / ${n1(L[axis])} su allowed. A robot that spans the arena blocks the match.`)
+      add('dimensions', `Too big to enter: ${n1(d[axis])} units ${axis === 'y' ? 'tall' : 'across'}, and ${n1(L[axis])} is the most. Make it smaller, or take off a long weapon.`)
     }
   }
   return { violations: v, over, legal: v.length === 0 }

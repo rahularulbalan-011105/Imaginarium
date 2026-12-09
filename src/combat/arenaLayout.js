@@ -24,6 +24,8 @@
 // robot crossing a seam meets one continuous surface rather than a lip.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// These are the sizes of an ordinary match, and the defaults below. A real match
+// is sized to its robots: see arenaPlan.js.
 export const ARENA_HALF = 26
 export const PIT_SIZE = 7            // su — side of each corner opening
 export const FLOOR_THICK = 2         // su — thick enough that nothing tunnels
@@ -63,8 +65,13 @@ export function floorSlabs(half = ARENA_HALF, inner = PIT_INNER) {
 }
 
 /** Catch floor well below the pits, so a fallen robot lands somewhere. */
-export function catchSlab(half = ARENA_HALF) {
-  return { id: 'arena_catch', center: { x: 0, y: CATCH_Y, z: 0 }, half: { x: half + 2, y: 1, z: half + 2 } }
+/** The whole arena floor in one piece: no pits anywhere. */
+export function solidFloor(half = ARENA_HALF) {
+  return { id: 'arena_floor_solid', center: { x: 0, y: -FLOOR_THICK / 2, z: 0 }, half: { x: half, y: FLOOR_THICK / 2, z: half } }
+}
+
+export function catchSlab(half = ARENA_HALF, y = CATCH_Y) {
+  return { id: 'arena_catch', center: { x: 0, y, z: 0 }, half: { x: half + 2, y: 1, z: half + 2 } }
 }
 
 /** Centres of the four corner pits. */
@@ -87,8 +94,7 @@ export function overPit(x, z, half = ARENA_HALF, inner = PIT_INNER) {
  * Deliberately NOT "is it over a pit" — driving across the rim is allowed and
  * is part of the game. Only actually going down counts.
  */
-export function isRingOut(pos, half = ARENA_HALF) {
+export function isRingOut(pos, { fallY = PIT_FALL_Y, out = OUT_OF_BOUNDS } = {}) {
   if (!pos) return false
-  if (pos.y < PIT_FALL_Y) return true
-  return Math.abs(pos.x) > OUT_OF_BOUNDS || Math.abs(pos.z) > OUT_OF_BOUNDS
+  return pos.y < fallY || Math.abs(pos.x) > out || Math.abs(pos.z) > out
 }

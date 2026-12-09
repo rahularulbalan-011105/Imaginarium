@@ -59,7 +59,8 @@ export class ArenaCameraManager {
 
   get shakeRef() { return this.shake }
 
-  activate({ camera, orbitControls, playerRobot }) {
+  activate({ camera, orbitControls, playerRobot, view = 1 }) {
+    this._view = view
     this._camera = camera
     this._controls = orbitControls
     this._playerId = playerRobot?.bodyId ?? playerRobot?.id ?? null
@@ -85,9 +86,7 @@ export class ArenaCameraManager {
     // Rig distances are tuned for a ~4 su robot; a bigger robot would fill the
     // view (and hide what you aim at), so scale the arm / height / look points
     // by its size. Never below 1 — normal robots keep the tuned framing.
-    const sz = playerRobot?.size
-    const k = sz ? Math.min(2.5, Math.max(1, Math.pow(robotSizeMetric(sz) / REF_ROBOT_SIZE, 0.75))) : 1
-    this._rig.configure(camera, this._playerId, CAMERA_MODES[this._mode], k)
+    this._rig.configure(camera, this._playerId, CAMERA_MODES[this._mode], framing(playerRobot), view)
 
     // Mode hotkeys + free-orbit mouse.
     this._onKey = (e) => {
@@ -118,6 +117,16 @@ export class ArenaCameraManager {
 
   get mode() { return this._mode }
 
+  /** C: Combat → Follow (close) → Overview (high) → Top-down → Combat. */
+  cycle() {
+    const order = ['default', 'shoulder', 'tactical', 'topdown']
+    this._manual = true
+    this.setMode(order[(order.indexOf(this._mode) + 1) % order.length])
+  }
+
+  /** A slow look round a point (intro / result). null hands the view back. */
+  cinematic(shot) { this._cine = shot ? { ...shot, t: 0 } : null }
+
   // Called each frame from CombatManager.step BEFORE effects.
   /**
    * Point the camera at a different robot — how a spectator (or someone
@@ -128,14 +137,20 @@ export class ArenaCameraManager {
   follow(robotId, robot = null) {
     if (!robotId) return false
     this._playerId = robotId
-    const sz = robot?.size
-    const k = sz ? Math.min(2.5, Math.max(1, Math.pow(robotSizeMetric(sz) / REF_ROBOT_SIZE, 0.75))) : 1
-    this._rig.configure(this._camera, robotId, CAMERA_MODES[this._mode], k)
+    this._rig.configure(this._camera, robotId, CAMERA_MODES[this._mode], framing(robot), this._view)
     return true
   }
 
   update(dt) {
     if (!this._active || !this._playerId) return
+    if (this._cine) {
+      const c = this._cine
+      c.t += dt
+      const a = 0.9 + c.t * 0.22
+      this._camera.position.set(c.x + Math.sin(a) * c.radius, c.height, c.z + Math.cos(a) * c.radius)
+      this._camera.lookAt(c.x, c.y, c.z)
+      return
+    }
     this._stepDirector(dt)
     const body = physicsManager.getBody(this._playerId)
     if (!body) return
@@ -227,5 +242,12 @@ export class ArenaCameraManager {
 }
 
 const REF_ROBOT_SIZE = 4.2   // su — the robot size the camera modes were tuned on
+
+// How far to stand back from a robot. Its whole outline counts, so a long robot
+// or a long weapon is all in the picture.
+function framing(robot) {
+  const e = robot?.env, sz = e ? { x: e.w, y: e.h, z: e.l } : robot?.size
+  return sz ? Math.min(4, Math.max(0.85, Math.pow(Math.max(robotSizeMetric(sz), Math.max(sz.x, sz.z) * 0.55) / REF_ROBOT_SIZE, 0.75))) : 1
+}
 
 export const arenaCameraManager = new ArenaCameraManager()

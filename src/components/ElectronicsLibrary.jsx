@@ -1,3 +1,4 @@
+import WeaponWorkshop from './battle/WeaponWorkshop.jsx'
 import { useState } from 'react'
 import { ensureModels, isModelLoaded, hasModel, loadModel } from '../utils/modelLoader.js'
 import { useSceneStore } from '../stores/sceneStore.js'
@@ -53,15 +54,9 @@ const CATEGORIES = [
       { type: 'buzzer',   label: 'Buzzer',      icon: '🔔', desc: 'Tone output',            purpose: 'Plays tones and beeps from code.', usage: 'alarms · feedback · melodies' },
     ],
   },
-  {
-    key: 'weapons', label: 'Weapons', color: '#ef4444', icon: '⚔', blurb: 'Drag onto a robot to mount, then fight in the Physics Arena.',
-    items: [
-      { type: 'weapon_autocannon', label: 'Auto Cannon',  icon: '🔫', desc: 'Sustained DPS',  purpose: 'Continuous fire, armor break, crit on exposed core.', usage: 'main gun · sustained damage' },
-      { type: 'weapon_shotgun',    label: 'Shotgun',       icon: '💥', desc: 'Burst + knockback', purpose: 'Pellet spread, short range, heavy knockback.', usage: 'close-range brawling' },
-      { type: 'weapon_rocket',     label: 'Rocket Pod',    icon: '🚀', desc: 'Splash damage',   purpose: 'Explosive rockets with area damage + knockback.', usage: 'area denial · groups' },
-      { type: 'weapon_flame',      label: 'Flamethrower',  icon: '🔥', desc: 'Burn / area',     purpose: 'Close cone that sets targets burning.', usage: 'area denial · zoning' },
-    ],
-  },
+  // The four guns (cannon, shotgun, rockets, flamethrower) were taken out of the
+  // library. Robots already carrying one still load and fight; the battle
+  // weapons are in "Battle Weapons" below.
 ]
 
 const SOON = [
@@ -73,6 +68,9 @@ export default function ElectronicsLibrary() {
   const addObject = useSceneStore((s) => s.addObject)
   const { snapshot } = useHistory()
   const [openCats, setOpenCats] = useState({ mcu: true, sensors: true, displays: true, actuators: true, weapons: true })
+  // Collapsed by default: twelve thumbnails are a lot of pictures to meet
+  // before you have even looked for a motor.
+  const [showWeapons, setShowWeapons] = useState(false)
   const toggleCat = (key) => setOpenCats((o) => ({ ...o, [key]: !o[key] }))
   // Models load on demand: fetch this part's GLB (usually already prefetched
   // on hover/idle) before creating it, so its pins anchor to the real board.
@@ -108,6 +106,22 @@ export default function ElectronicsLibrary() {
 
   return (
     <div className="flex flex-col h-full overflow-y-auto p-2">
+      {/* The supplied battle weapons sit in the SAME library as everything else
+          a robot is built from, as a collapsible section rather than a second
+          parallel parts browser. */}
+      <div id="battle-weapons" data-tour="battle-weapons" className="mb-2">
+        <button onClick={() => setShowWeapons(v => !v)} aria-expanded={showWeapons}
+          data-testid="battle-weapons-toggle"
+          className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border transition-colors"
+          style={{ borderColor: 'rgb(var(--a-600) / 0.5)', background: 'rgb(var(--a-500) / 0.08)' }}>
+          <span className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: 'rgb(var(--a-400))' }}>
+            ⚔ Battle Weapons — 12 designs
+          </span>
+          <span className="text-[10px]" style={{ color: 'rgb(var(--g-500))' }}>{showWeapons ? '▾' : '▸'}</span>
+        </button>
+        {showWeapons && <div className="mt-2"><WeaponWorkshop /></div>}
+      </div>
+
       <div className="text-[9px] text-orange-500 uppercase tracking-wider mb-1.5 font-semibold px-1">Electronics</div>
       <div className="space-y-1">
         {CATEGORIES.map((cat) => {

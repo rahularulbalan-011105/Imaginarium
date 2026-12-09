@@ -3,7 +3,8 @@
   "outputDirectory": "dist",
   "build": {
     "env": {
-      "VITE_BASE": "/"
+      "VITE_BASE": "/",
+      "VITE_BATTLE_SERVER_URL": "https://constructa-battle-server.vercel.app"
     }
   },
   "rewrites": [
@@ -57,6 +58,15 @@
     },
     {
       "source": "/models/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/sounds/(.*)",
       "headers": [
         {
           "key": "Cache-Control",

@@ -69,6 +69,21 @@ export function resolveFront(rootId) {
   return { front: inferred ?? DEFAULT_FRONT, auto: true }
 }
 export function frontOf(rootObj) { return normalizeFront(rootObj?.front) }
+/**
+ * The same, for a root part that may be lying on its side: an axis that now
+ * points at the sky cannot be the nose, so the part's own Y stands in for it and
+ * all four choices stay different. `q` is the part's world rotation.
+ */
+export function levelAxis(front, q) {
+  const f = normalizeFront(front), a = frontAxisLocal(f)
+  if (Math.abs(a.clone().applyQuaternion(q).y) < 0.8) return a
+  return new THREE.Vector3(0, f[0] === '-' ? -1 : 1, 0)
+}
+/** Turn the robot's front a quarter turn. */
+export function turnFront(rootId) {
+  const i = FRONTS.indexOf(resolveFront(rootId).front)
+  useSceneStore.getState().updateObject(rootId, { front: FRONTS[(i + 1) % 4] })
+}
 export function frontAxisLocal(front) { return AXIS[normalizeFront(front)].clone() }
 
 /**
@@ -98,7 +113,8 @@ export function robotHeading(rootId) {
   if (!mesh) return null
   const front = resolveFront(rootId).front
   mesh.updateWorldMatrix(true, false)
-  const axis = frontAxisLocal(front).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()))
+  const wq = mesh.getWorldQuaternion(new THREE.Quaternion())
+  const axis = levelAxis(front, wq).applyQuaternion(wq)
   axis.y = 0
   if (axis.lengthSq() < 1e-6) {
     // Root tipped so its front points straight up/down: fall back to its local

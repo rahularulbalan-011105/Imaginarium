@@ -8,7 +8,22 @@ const loadPerf = () => {
 }
 const savePerf = (p) => { try { localStorage.setItem(PERF_KEY, JSON.stringify(p)) } catch { /* private mode */ } }
 
+// The material new structural parts are built from. A TOOL setting, like snap
+// step — it belongs to the person, not the project, so it lives in
+// localStorage and is never written into a saved file. What each PART is made
+// of is stored on the part itself (`obj.physics.material`).
+const MAT_KEY = 'constructa.buildMaterial'
+const loadBuildMaterial = () => {
+  try { return localStorage.getItem(MAT_KEY) || 'plastic' } catch { return 'plastic' }
+}
+
 export const useUiStore = create((set, get) => ({
+  buildMaterial: loadBuildMaterial(),
+  setBuildMaterial: (key) => {
+    try { localStorage.setItem(MAT_KEY, key) } catch { /* private mode */ }
+    set({ buildMaterial: key })
+  },
+
   // Performance: 'auto' | 'low' | 'medium' | 'high' + advanced overrides
   // { renderScale, shadows, antialias, physicsQuality, effects, telemetryHz }.
   perf: loadPerf(),

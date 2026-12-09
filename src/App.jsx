@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback, lazy, Suspense } from 'react'
 
 import Header from './components/Header.jsx'
 import Viewport from './components/Viewport.jsx'
@@ -20,6 +20,7 @@ import KeyboardShortcutsModal from './components/onboarding/KeyboardShortcutsMod
 import BeginnerGuideModal from './components/onboarding/BeginnerGuideModal.jsx'
 import OverlayBridge from './components/OverlayBridge.jsx'
 import { useSceneStore } from './stores/sceneStore.js'
+import { deleteSelectionAsWeapon } from './utils/weaponAssembly.js'
 import { useUiStore } from './stores/uiStore.js'
 import { useElectronicsStore } from './stores/electronicsStore.js'
 import { useRigidStore } from './stores/rigidStore.js'
@@ -34,6 +35,7 @@ import { jointManager } from './managers/JointManager.js'
 import { battleManager } from './managers/BattleManager.js'
 import { useGameStore } from './stores/gameStore.js'
 import { combatManager } from './managers/CombatManager.js'
+import { weaponTest } from './managers/ContactWeaponManager.js'
 import { useCombatStore } from './stores/combatStore.js'
 import { sceneManager } from './managers/SceneManager.js'
 import { objectManager } from './managers/ObjectManager.js'
@@ -102,6 +104,12 @@ function BootOverlay({ onDone }) {
   )
 }
 
+const BattleLobby = lazy(() => import('./components/battle/BattleLobby.jsx'))
+function LobbyGate() {
+  const open = useGameStore((s) => s.lobbyOpen)
+  return open ? <Suspense fallback={null}><BattleLobby /></Suspense> : null
+}
+
 // ── Resize handle component ───────────────────────────────────────────────────
 function ResizeHandle({ onMouseDown }) {
   return (
@@ -128,6 +136,7 @@ function AppEditor() {
   const setActivePanel = useUiStore((s) => s.setActivePanel)
   const panelOpen = useUiStore((s) => s.panelOpen)
   const simActive = useUiStore((s) => s.simActive)
+  const arenaOn = useCombatStore((s) => s.arenaActive)
   const snapTranslate = useUiStore((s) => s.snapTranslate)
   const snapRotateDeg = useUiStore((s) => s.snapRotateDeg)
   const printBedVisible = useUiStore((s) => s.printBedVisible)
@@ -245,6 +254,8 @@ function AppEditor() {
       // Drive joint constraints every frame (hinge/revolute/slider animation) —
       // unless physics is solving those joints for real.
       if (!physicsOwnsRobot) jointManager.step()
+      // Test Weapon: last, so the preview sits on top of the bonded pose.
+      if (!physicsOwnsRobot && weaponTest.step()) sceneManager.requestRender()
       // Gear chains run AFTER propagateAllBonds so bond-child gears (position-locked to
       // chassis) accumulate their cumulative spin on top of what propBonds set each frame.
       if (simulationManager.isRunning()) {
@@ -465,7 +476,12 @@ function AppEditor() {
             surfState.selectedIds.forEach(id => surfState.removePatch(id))
             snapshot()
           } else {
-            deleteSelected(); snapshot()
+            // A weapon is one object to the player, so Delete removes the whole
+            // weapon rather than the single plate that happened to be clicked.
+            // It records its own history entry and clears the selection, so the
+            // ordinary snapshot() below must not also run.
+            const asWeapon = deleteSelectionAsWeapon(useSceneStore.getState().selectedId)
+            if (!asWeapon) { deleteSelected(); snapshot() }
           }
           break
         }
@@ -549,21 +565,26 @@ function AppEditor() {
 
   return (
     <div className="flex flex-col h-screen bg-gray-950 text-slate-800 overflow-hidden">
-      <Header />
+      {!arenaOn && <Header />}
       <div className="flex flex-1 min-h-0" style={{ background: 'rgb(var(--g-950))' }}>
         {/* Centre: the 3D viewport (Quick Tools float inside it). Code / Workbench
             take over this area as an overlay — the viewport stays mounted. */}
         <div className="relative flex-1 min-w-0 flex">
           <Viewport />
-          <CenterWorkspace />
+          {!arenaOn && <CenterWorkspace />}
         </div>
 
         {/* Right: context panel (level 2/3) beside the permanent nav rail (level 1). */}
-        {panelOpen && <ResizeHandle onMouseDown={startRightResize} />}
-        {panelOpen && <ContextPanel width={rightWidth} />}
-        <NavRail />
+        {/* A match takes the whole window. The panel stays mounted but hidden, so
+            whatever you were doing is still there afterwards. */}
+        <div className="flex min-h-0" style={{ display: arenaOn ? 'none' : undefined }}>
+          {panelOpen && <ResizeHandle onMouseDown={startRightResize} />}
+          {panelOpen && <ContextPanel width={rightWidth} />}
+          <NavRail />
+        </div>
       </div>
-      <StatusBar />
+      {!arenaOn && <StatusBar />}
+      <LobbyGate />
 
       {/* ── Onboarding layer (UI-only; observes state, never mutates it) ── */}
       {/* Mirrors onboarding flags into the overlay coordinator so the View Cube

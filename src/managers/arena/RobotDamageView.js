@@ -1,11 +1,15 @@
 import * as THREE from 'three'
+import { Structure } from '../../combat/structure.js'
 import { expandByRobust } from '../../utils/robustBounds.js'
 import { physicsManager } from '../physics/PhysicsManager.js'
 import { raycastFirst, prepareSurfaceRaycast } from '../../utils/surfaceRaycast.js'
 import { useRigidStore } from '../../stores/rigidStore.js'
 import { useSceneStore } from '../../stores/sceneStore.js'
-import { isWeaponType } from '../../combat/weaponRegistry.js'
+import { PART_STATE, MOUNT_STATE, PART_TUNE, ROLE_TOUGHNESS, CRITICAL_KINDS, criticalOf, criticalStateOf, driveStateOf, isWeaponObject, mountStateAt, mountTransfer, partCaps, partHealthOf, roleOf, shieldOf } from '../../combat/partRules.js'
 import { armorMaterialOf } from '../../combat/armorSides.js'
+
+// The numbers live in combat/partRules.js, shared with the battle server.
+export { PART_STATE, MOUNT_STATE, CRITICAL_KINDS }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RobotDamageView — the COMPONENT model of every robot in a match: which parts
@@ -59,34 +63,11 @@ import { armorMaterialOf } from '../../combat/armorSides.js'
 // runtime-only and undone by clear() — the saved robot is never touched.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const PART_STATE = { HEALTHY: 0, DAMAGED: 1, SEVERE: 2, DETACHED: 3 }
-export const MOUNT_STATE = { HEALTHY: 0, DAMAGED: 1, WEAKENED: 2, CRITICAL: 3, FAILED: 4 }
-
+const _ident = new THREE.Matrix4(), _m4 = new THREE.Matrix4(), _m5 = new THREE.Matrix4(), _vs = new THREE.Vector3()
 const TUNE = {
+  ...PART_TUNE,
   weaponBreakoff: true,      // a weapon whose mount fails really comes off (and can no longer fire)
-  // Mount strength = share of the robot's STRUCTURE budget (CombatStats
-  // structureMax — the unscaled HP, so match pacing never makes parts immortal)
-  // its mount can take. Focused fire on a gun's base tears it off in a few
-  // seconds; the same rounds spread over the robot never do.
-  weaponMount: 0.42, partMountMin: 0.14, partMountMax: 0.34,
-  mountAt: [0.25, 0.5, 0.78, 1],   // DAMAGED / WEAKENED / CRITICAL / FAILED (fraction of mount strength)
-  mountNear: 0.25,           // su — a hit this close to the mount goes straight into it
-  mountReach: 0.7,           // su — beyond this only the shock reaches the mount…
-  mountFar: 0.3,             // …this share of the hit (the part levers on its bracket)
-  mountRadius: 0.9,          // su — hits on the PARENT this close to a mount strain it
-  partCapMin: 0.45, partCapMax: 0.9,   // part integrity (share of the structure budget)
-  damagedAt: 0.3, severeAt: 0.65, // part integrity used: ≥ 1 = WRECKED (no function, still attached)
-  wreckedStrain: 1.5,        // a wrecked part's mount takes this much more of every hit
-  // How hard each impact kind loads STRUCTURE (mounts) per point of damage.
-  strainByKind: { kinetic: 1, pellet: 0.85, blast: 1.5, blunt: 1.4, collision: 1.1, heat: 0.3 },
   blastShare: 0.18,          // a blast loads every OTHER part in its radius by this × falloff²
-  // Share of a hit's ROBOT damage (armor/core) an intact component soaks itself
-  // — armour plates protect what's behind them until they're shot through; a
-  // hit on a weapon / drive unit mostly wrecks that unit. Electronics are the
-  // robot's critical systems: they soak nothing and pass half the armour
-  // damage straight to the core.
-  shield: { armor: 0.6, weapon: 0.5, drive: 0.4, electronics: 0, chassis: 0, part: 0 },
-  electronicsToCore: 0.5,
   tintSoot: 0x231f1c, tintMax: 0.55, tintRough: 0.35,   // progressive scorch / wear on a part's own materials
   looseMax: 36,              // live debris bodies; past this the oldest SETTLED piece is frozen in place
   settleSpeed: 0.25, settleTime: 1,                     // su/s, s — a resting piece goes to sleep
@@ -98,22 +79,6 @@ const TUNE = {
   kickK: 300, kickC: 20, kickMax: 0.35,     // per-part jolt (su)
 }
 
-// Component roles (from the part's type, never its index or mesh names) and how
-// much of a hit each one's structure takes. Deterministic.
-// NOTE: `esp32` was missing and `ldr` never matched the real type `ldr_sensor`,
-// so both fell through to the `armor` fallback — an ESP32 on a robot soaked 60%
-// of every hit like a steel plate instead of passing damage to the core.
-const ELECTRONICS = /^(arduino|subo|esp32|led|oled|buzzer|ldr_sensor|dht11|ultrasonic|ir_sensor|gas_sensor|color_sensor|servo)$/
-// The robot's brain: lose it and nothing responds. These are the boards that
-// actually run the sketch, not every bit of electronics on the chassis.
-const CONTROLLER = /^(arduino|subo|esp32)$/
-// What an author may tag a part as in Properties (obj.critical).
-export const CRITICAL_KINDS = ['battery', 'controller', 'motor']
-const DRIVE = /^(motor|motor_bo|motor_dc)$/
-const ROLE_TOUGHNESS = { chassis: 0.85, armor: 0.8, drive: 1.0, weapon: 1.1, electronics: 1.25, part: 1.0 }
-// Functional health by component state / mount state (1 = full function).
-const STATE_HEALTH = [1, 0.85, 0.6, 0]
-const MOUNT_HEALTH = [1, 1, 0.9, 0.7, 0]
 // Deterministic 0..1 from a string (stable per component — no per-hit dice).
 const hash01 = (str, salt = 0) => { let h = 2166136261 ^ salt; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) } return ((h >>> 0) % 10000) / 10000 }
 
@@ -167,21 +132,17 @@ export class RobotDamageView {
         volSum += vol
         const obj = objs.get(id)
         const type = obj?.type || ''
-        const isWeapon = isWeaponType(type)
+        const isWeapon = isWeaponObject(obj)
         // A drive unit: a motor (its wheel rides its rotor, so hitting the wheel
         // hits the unit), else a part the author named as a wheel/track.
         const carriesWheel = mesh.userData.rotorGroup?.children?.length > 0
-        const role = id === robot.id ? 'chassis' : isWeapon ? 'weapon' : (DRIVE.test(type) || carriesWheel) ? 'drive'
-          : ELECTRONICS.test(type) ? 'electronics' : /wheel|tyre|tire|track/i.test(obj?.name || '') ? 'drive' : 'armor'
+        const role = roleOf(obj, { isRoot: id === robot.id, carriesWheel })
         // Critical systems. The board IS the controller; motors are the drive.
         // `obj.critical` lets an author tag ANY part — including a plain box on
         // a robot built from shapes — as 'battery' | 'controller' | 'motor', so
         // this works on designs that carry no Constructa electronics at all.
         // Untagged legacy robots keep exactly the behaviour they had.
-        const critical = CRITICAL_KINDS.includes(obj?.critical) ? obj.critical
-          : CONTROLLER.test(type) ? 'controller'
-          : (DRIVE.test(type) || carriesWheel) ? 'motor'
-          : null
+        const critical = criticalOf(obj, { carriesWheel })
         parts.push({
           mesh, id, meshes, vol, type, role, critical,
           // What this component is called and what it is made of. The name is
@@ -246,11 +207,19 @@ export class RobotDamageView {
         // Mass share: a part weighs its volume share of the robot (bounded), so
         // what it takes away when it breaks off — and how it flies — follow its size.
         p.mass = Math.max(0.03, (robot.mass || 1) * clamp(p.vol / volSum, 0.01, 0.6))
-        p.cap = totalHp * (p.isRoot ? 0.6 : clamp(TUNE.partCapMin + 0.5 * (p.vol / volSum), TUNE.partCapMin, TUNE.partCapMax))
-        if (p.mount) {
-          p.mount.cap = totalHp * (p.isWeapon ? TUNE.weaponMount
-            : clamp(TUNE.partMountMin + 0.4 * (p.vol / volSum), TUNE.partMountMin, TUNE.partMountMax))
-        }
+        // What a part is MADE OF decides how much punishment it takes, and how
+        // well it stays bolted on. Before this, material changed only a part's
+        // WEIGHT: an iron plate was heavier but no tougher than a plastic one,
+        // so choosing iron was a pure penalty. Size still dominates (volume
+        // share); material scales it.
+        //
+        // The multiplier is normalised against the DEFAULT material rather than
+        // used raw, so a robot of unspecified parts has exactly the durability
+        // it had before this change — material is a relative choice, not a
+        // global HP inflation.
+        const caps = partCaps({ structure: totalHp, share: p.vol / volSum, isRoot: p.isRoot, isWeapon: p.isWeapon, material: p.material })
+        p.cap = caps.cap
+        if (p.mount) p.mount.cap = caps.mountCap
       }
       const view = {
         robot, parts, byId: new Map(parts.map(p => [p.id, p])),
@@ -262,6 +231,10 @@ export class RobotDamageView {
         smokeIn: 0, sparkIn: rand(1, 2), heatIn: 0,
         dead: null,
       }
+      // What holds what: the robot's links (combat/structure.js), the same ones the
+      // battle server uses. Without them, each part hangs on its mount's parent.
+      view.structure = new Structure(parts.map(p => p.id), (parts.find(p => p.isRoot) || parts[0])?.id,
+        robot.links || parts.filter(p => p.mount).map(p => [p.mount.parent.id, p.id]))
       this._rebuild(view)
       prepareSurfaceRaycast(view.meshes)
       this._views.set(robot.id, view)
@@ -314,7 +287,7 @@ export class RobotDamageView {
     // The part's own structure takes the hit scaled by its role's toughness
     // (a sensor board is more fragile than a chassis plate) — deterministic.
     const pd = (info.dealt || 0) * (part.toughness || 1)
-    part.damage += pd
+    if (!this.remote) part.damage += pd
     if (info.surface !== false) part.last = part.mesh.worldToLocal(_v.copy(point)).clone()
 
     // Mechanical reaction: the struck part jolts along the hit, the chassis rocks
@@ -336,7 +309,7 @@ export class RobotDamageView {
     // Loose parts rattle whenever the robot takes a hit.
     for (const p of view.parts) if (p.mount?.state === MOUNT_STATE.CRITICAL && p.state !== PART_STATE.DETACHED) p.kickVel.addScaledVector(dir, 1.2).y += rand(0.5, 1.5)
 
-    if (view.dead || part.state === PART_STATE.DETACHED) return { state: part.state, changed: false, detached: false, mounts: [] }
+    if (this.remote || view.dead || part.state === PART_STATE.DETACHED) return { state: part.state, changed: false, detached: false, mounts: [] }
 
     // Part wear (how beaten-up the part itself looks, and whether it still works).
     const { changed, wrecked } = this._condition(view, part, point, normal)
@@ -422,10 +395,7 @@ export class RobotDamageView {
   // most of it; a shot-through one nothing), toCore = share of the armour
   // damage that goes straight to the core (critical electronics).
   shieldFor(robotId, partId) {
-    const p = this._views.get(robotId)?.byId.get(partId)
-    if (!p || p.state === PART_STATE.DETACHED) return { mul: 1, toCore: 0 }
-    const integrity = p.wrecked ? 0 : 1 - clamp(p.damage / p.cap, 0, 1)
-    return { mul: 1 - (TUNE.shield[p.role] ?? 0) * integrity, toCore: p.role === 'electronics' ? TUNE.electronicsToCore : 0 }
+    return shieldOf(this._views.get(robotId)?.byId.get(partId))
   }
 
   // A blast centred at `pos` (radius `radius`) loads every OTHER attached part of
@@ -435,7 +405,7 @@ export class RobotDamageView {
   blast(robotId, pos, radius, impact, info, skip = null) {
     const view = this._views.get(robotId)
     const events = []
-    if (!view || view.dead || !(impact > 0) || !(radius > 0)) return events
+    if (this.remote || !view || view.dead || !(impact > 0) || !(radius > 0)) return events
     const c = new THREE.Vector3()
     for (const p of [...view.parts]) {
       if (p === skip || p.state === PART_STATE.DETACHED) continue
@@ -453,11 +423,31 @@ export class RobotDamageView {
     return events
   }
 
+  /** Online: the server says these parts are gone / dead. Only ever gets worse. */
+  syncRemote(robotId, lost, wrecked) {
+    const view = this._views.get(robotId)
+    if (!view) return
+    for (const id of wrecked) {
+      const p = view.byId.get(id)
+      if (!p || p.wrecked || p.state === PART_STATE.DETACHED) continue
+      p.damage = p.cap * 1.01
+      this._condition(view, p, p.mesh.getWorldPosition(new THREE.Vector3()), UP)
+    }
+    // The server's list, grouped into the pieces that stay together (same links).
+    const fresh = lost.filter(id => { const p = view.byId.get(id); return p && p.state !== PART_STATE.DETACHED })
+    for (const ids of view.structure.piecesOf(fresh)) {
+      const piece = ids.map(id => view.byId.get(id)).filter(Boolean)
+      const p = piece.find(q => q.mount && !ids.includes(q.mount.parent.id)) || piece[0]
+      const dir = p.mount ? _v2.copy(p.mount.outParent).applyQuaternion(p.mount.parent.mesh.getWorldQuaternion(_q2)).setY(0).clone() : new THREE.Vector3(1, 0, 0)
+      if (dir.lengthSq() < 1e-4) dir.set(1, 0, 0)
+      this._detach(view, p, dir.normalize(), 0.5, p.mount ? p.mesh.localToWorld(p.mount.aChild.clone()) : null, piece)
+    }
+  }
+
   // Share of a hit on `part` that reaches its mount: all of it at the mount,
   // falling off with distance to just the transmitted shock (TUNE.mountFar).
   _transfer(part, point) {
-    const d = part.mesh.localToWorld(_v.copy(part.mount.aChild)).distanceTo(point)
-    return 1 - (1 - TUNE.mountFar) * clamp((d - TUNE.mountNear) / (TUNE.mountReach - TUNE.mountNear), 0, 1)
+    return mountTransfer(part.mesh.localToWorld(_v.copy(part.mount.aChild)).distanceTo(point))
   }
 
   // Add structural damage to `part`'s mount and act on any state it crosses.
@@ -466,7 +456,7 @@ export class RobotDamageView {
     if (!m || m.state === MOUNT_STATE.FAILED || amount <= 0) return
     m.damage += amount
     const f = m.damage / m.cap
-    let next = f >= TUNE.mountAt[3] ? MOUNT_STATE.FAILED : f >= TUNE.mountAt[2] ? MOUNT_STATE.CRITICAL : f >= TUNE.mountAt[1] ? MOUNT_STATE.WEAKENED : f >= TUNE.mountAt[0] ? MOUNT_STATE.DAMAGED : MOUNT_STATE.HEALTHY
+    let next = mountStateAt(f)
     if (next === MOUNT_STATE.FAILED && !this._canFail(view, part)) next = MOUNT_STATE.CRITICAL
     if (next <= m.state) return
     m.state = next
@@ -477,7 +467,12 @@ export class RobotDamageView {
       const dir = new THREE.Vector3().copy(info.dir).setY(0)
       if (dir.lengthSq() < 1e-4) dir.copy(out).setY(0)
       if (dir.lengthSq() < 1e-4) dir.set(1, 0, 0)
-      if (!this._detach(view, part, dir.normalize(), info.force ?? 0.5, anchor)) { m.state = MOUNT_STATE.CRITICAL; return }
+      // It lets go of what held it; whatever only it was carrying goes too.
+      const pieces = view.structure.breakMount(part.id)
+      for (const ids of pieces) {
+        const piece = ids.map(id => view.byId.get(id)).filter(q => q && q.state !== PART_STATE.DETACHED)
+        if (piece.length) this._detach(view, piece.includes(part) ? part : piece[0], dir.normalize(), info.force ?? 0.5, piece.includes(part) ? anchor : null, piece)
+      }
     } else if (next === MOUNT_STATE.WEAKENED) {
       const h = (k) => hash01(part.id, k) * 2 - 1
       part.sag = new THREE.Quaternion().setFromEuler(_e.set(0.035 * h(1), 0.02 * h(2), 0.045 * h(3)))
@@ -498,7 +493,6 @@ export class RobotDamageView {
   _canFail(view, part) {
     if (part.isRoot || !part.breakable) return false
     if (part.isWeapon && !TUNE.weaponBreakoff) return false
-    for (const cid of part.children) if (view.byId.get(cid)?.state !== PART_STATE.DETACHED) return false   // still carries other parts
     return true
   }
 
@@ -530,10 +524,12 @@ export class RobotDamageView {
 
   // The mount failed: `part` leaves the robot and becomes a free rigid body in the
   // arena. `force` (0..1) = how hard the impact that broke it was.
-  _detach(view, part, dir, force, anchor = null) {
-    const mesh = part.mesh
-    mesh.updateWorldMatrix(true, true)
-    _box.makeEmpty(); expandByRobust(_box, mesh)   // same robust bounds as the robot body
+  // `piece`: every part that leaves together (one rigid body), `part` first.
+  _detach(view, part, dir, force, anchor = null, piece = null) {
+    const all = piece?.length ? [part, ...piece.filter(q => q !== part)] : [part]
+    _box.makeEmpty()
+    for (const q of all) { q.mesh.updateWorldMatrix(true, true); expandByRobust(_box, q.mesh) }   // same robust bounds as the robot body
+    if (_box.isEmpty()) for (const q of all) _box.expandByObject(q.mesh)
     if (_box.isEmpty()) return false
     const center = _box.getCenter(new THREE.Vector3())
     const half = _box.getSize(new THREE.Vector3()).multiplyScalar(0.5)
@@ -541,7 +537,7 @@ export class RobotDamageView {
     const body = physicsManager.createDebrisBody(
       bodyId, { x: center.x, y: Math.max(center.y, half.y + 0.05), z: center.z },
       { x: Math.max(0.12, half.x), y: Math.max(0.12, half.y), z: Math.max(0.12, half.z) },
-      part.mass || 0.35,
+      all.reduce((n, q) => n + (q.mass || 0), 0) || 0.35,
     )
     if (!body) return false                                      // no physics → it stays on (never fake it)
     // It leaves with the robot's motion at that point (linear + the yaw spin's
@@ -554,7 +550,7 @@ export class RobotDamageView {
     const rc = rb ? rb.translation() : center
     const rx = center.x - rc.x, rz = center.z - rc.z
     const k = clamp(force, 0.15, 1)
-    const light = clamp(Math.sqrt(0.35 / Math.max(0.03, part.mass || 0.35)), 0.45, 1.8)   // ∝ 1/√m (bounded)
+    const light = clamp(Math.sqrt(0.35 / Math.max(0.03, all.reduce((n, q) => n + (q.mass || 0), 0) || 0.35)), 0.45, 1.8)   // ∝ 1/√m (bounded)
     const speed = (4 + 12 * k) * light
     const up = (8 + 13 * k) * Math.sqrt(light)
     body.setLinvel({ x: rv.x + rw.y * rz + dir.x * speed, y: Math.max(0, rv.y) + up, z: rv.z - rw.y * rx + dir.z * speed }, true)
@@ -563,18 +559,26 @@ export class RobotDamageView {
     const axis = new THREE.Vector3().crossVectors(UP, dir).normalize()
     body.setAngvel({ x: axis.x * spin, y: rw.y + spin * 0.3 * (hash01(part.id, 9) * 2 - 1), z: axis.z * spin }, true)
 
-    part.state = PART_STATE.DETACHED
-    if (part.mount) part.mount.state = MOUNT_STATE.FAILED
-    part.sag = null
-    part.kick.set(0, 0, 0); part.kickVel.set(0, 0, 0)
-    part.loose = {
-      bodyId, halfY: half.y, t: 0, landed: false, smokeIn: 0, still: 0, settled: false, frozen: false,
-      q0: mesh.getWorldQuaternion(new THREE.Quaternion()),
-      off: mesh.getWorldPosition(new THREE.Vector3()).sub(center),
-    }
-    this._loose.push(part)
+    // Every part of the piece rides the one body, keeping where it sat.
+    const q0 = new THREE.Quaternion().set(...[body.rotation()].map(r => [r.x, r.y, r.z, r.w])[0]).invert()
+    all.forEach((q, i) => {
+      const m = q.mesh
+      // A part drawn inside another (a wheel on its motor) is moved by its holder.
+      const held = m.parent && all.some(o => o !== q && o.mesh === m.parent)
+      q.state = PART_STATE.DETACHED
+      if (q.mount) q.mount.state = MOUNT_STATE.FAILED
+      q.sag = null
+      q.kick.set(0, 0, 0); q.kickVel.set(0, 0, 0)
+      q.loose = {
+        bodyId, halfY: half.y, t: 0, landed: false, smokeIn: 0, still: 0, settled: false, frozen: false,
+        follower: i > 0, held,
+        q0: q0.clone().multiply(m.getWorldQuaternion(new THREE.Quaternion())),
+        off: m.getWorldPosition(new THREE.Vector3()).sub(center),
+      }
+      this._loose.push(q)
+    })
     this._rebuild(view)
-    this._host.onDetach(view.robot.id, mesh, part)
+    for (const q of all) this._host.onDetach(view.robot.id, q.mesh, q, all.length > 1 ? all : null)
 
     // The break happens AT THE MOUNT: a snap of sparks and fragments from the
     // joint, and the torn mounting point is left behind on the parent.
@@ -624,8 +628,7 @@ export class RobotDamageView {
   // ── Function from structure (read by weapons + drive) ──────────────────────
   // 0..1: how well a component still does its job (state × mount condition).
   partHealth(part) {
-    if (!part || part.state === PART_STATE.DETACHED || part.wrecked) return 0
-    return STATE_HEALTH[part.state] * (part.mount ? MOUNT_HEALTH[part.mount.state] : 1)
+    return partHealthOf(part)
   }
 
   partForId(robotId, id) { return this._views.get(robotId)?.byId.get(id) ?? null }
@@ -654,18 +657,7 @@ export class RobotDamageView {
   // left / right = mean health of the units on each side (centre units count for
   // both); units = 0 → the design has no drive components (caller falls back).
   driveState(robotId) {
-    const view = this._views.get(robotId)
-    if (!view) return { units: 0, left: 1, right: 1, mean: 1 }
-    let n = 0, l = 0, ln = 0, r = 0, rn = 0, sum = 0
-    for (const p of view.parts) {
-      if (p.role !== 'drive') continue
-      const h = this.partHealth(p)
-      n++; sum += h
-      if (p.side >= 0) { l += h; ln++ }
-      if (p.side <= 0) { r += h; rn++ }
-    }
-    if (!n) return { units: 0, left: 1, right: 1, mean: 1 }
-    return { units: n, left: ln ? l / ln : sum / n, right: rn ? r / rn : sum / n, mean: sum / n }
+    return driveStateOf(this._views.get(robotId)?.parts || [])
   }
 
   /**
@@ -682,26 +674,7 @@ export class RobotDamageView {
    * torn off, so a robot carrying two boards keeps thinking after losing one.
    */
   criticalState(robotId) {
-    const view = this._views.get(robotId)
-    const out = {
-      power: 1, controller: 1, drive: 1,
-      hasBattery: false, hasController: false,
-      lostPower: false, lostController: false,
-    }
-    if (!view) return out
-    let bN = 0, bSum = 0, cN = 0, cSum = 0
-    for (const p of view.parts) {
-      if (!p.critical) continue
-      const h = this.partHealth(p)
-      if (p.critical === 'battery') { bN++; bSum += h }
-      else if (p.critical === 'controller') { cN++; cSum += h }
-    }
-    out.hasBattery = bN > 0
-    out.hasController = cN > 0
-    if (bN) { out.power = bSum / bN; out.lostPower = out.power <= 0.001 }
-    if (cN) { out.controller = cSum / cN; out.lostController = out.controller <= 0.001 }
-    out.drive = this.driveState(robotId).mean
-    return out
+    return criticalStateOf(this._views.get(robotId)?.parts || [])
   }
 
   // ── Self-inflicted motion ───────────────────────────────────────────────────
@@ -968,7 +941,7 @@ export class RobotDamageView {
   _stepLoose(dt) {
     for (const p of this._loose) {
       const L = p.loose
-      if (L.frozen) continue
+      if (L.frozen || L.held) continue
       const body = physicsManager.getBody(L.bodyId)
       if (!body) continue
       const bp = body.translation(), br = body.rotation()
@@ -976,6 +949,12 @@ export class RobotDamageView {
       _q2.set(br.x, br.y, br.z, br.w)
       p.mesh.position.copy(_v.copy(L.off).applyQuaternion(_q2)).add(bp)
       p.mesh.quaternion.copy(_q2).multiply(L.q0)
+      if (p.mesh.parent && p.mesh.parent !== p.mesh.parent.parent && p.mesh.parent.matrixWorld) {
+        // Drawn under a moving group: undo that group so the world pose is the body's.
+        p.mesh.parent.updateWorldMatrix(true, false)
+        if (!p.mesh.parent.matrixWorld.equals(_ident)) { _m4.copy(p.mesh.parent.matrixWorld).invert(); _m5.compose(p.mesh.position, p.mesh.quaternion, p.mesh.scale).premultiply(_m4).decompose(p.mesh.position, p.mesh.quaternion, _vs) }
+      }
+      if (L.follower) continue
       L.t += dt
       if (L.t < 1.6) {                                       // trails a little smoke as it flies
         L.smokeIn -= dt
@@ -1002,11 +981,12 @@ export class RobotDamageView {
     // Bounded: past looseMax live bodies, the oldest settled pieces are frozen
     // where they lie (body removed, mesh stays put — they no longer simulate).
     let live = 0
-    for (const p of this._loose) if (!p.loose.frozen) live++
+    for (const p of this._loose) if (!p.loose.frozen && !p.loose.follower) live++
     for (const p of this._loose) {
       if (live <= TUNE.looseMax) break
-      if (p.loose.frozen || !p.loose.settled) continue
-      physicsManager.removeBody(p.loose.bodyId); p.loose.frozen = true; live--
+      if (p.loose.frozen || p.loose.follower || !p.loose.settled) continue
+      physicsManager.removeBody(p.loose.bodyId); live--
+      for (const q of this._loose) if (q.loose.bodyId === p.loose.bodyId) q.loose.frozen = true
     }
   }
 
