@@ -665,7 +665,7 @@ textarea.code-text::placeholder { color: #6b8f6b; }
 .toolrail .tool-popover { left: calc(100% + 10px); top: 0; right: auto; transform: none; }
 .toolrail .trix-badge { position: absolute; right: 4px; top: 4px; }
 /* "Click an object…" — top centre of the 3D view, only while nothing is selected. */
-.toolhint { position: absolute; z-index: 20; left: 50%; top: 14px; transform: translateX(-50%); pointer-events: none; white-space: nowrap;
+.toolhint { position: absolute; z-index: 20; left: 50%; top: 48px; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
   padding: 8px 18px; border-radius: 999px; font-size: 13px; font-weight: 600; color: #374151; background: rgb(255 255 255 / 0.94);
   border: 1px solid #e5e7eb; box-shadow: 0 4px 14px rgb(0 0 0 / 0.08); }
 
