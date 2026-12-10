@@ -24,7 +24,7 @@ export function showField() {
   const scene = sceneManager.scene
   if (!scene) return false
   const kind = useFieldStore.getState().kind
-  if (group?.parent === scene && group.userData.kind === kind) return true
+  if (group?.parent === scene && group.userData.kind === kind) { sceneManager.setFieldActive(!!kind); return true }
   if (group) {
     group.parent?.remove(group)
     group.traverse((n) => { n.geometry?.dispose?.(); n.material?.map?.dispose?.(); n.material?.dispose?.() })
@@ -36,6 +36,7 @@ export function showField() {
     group.userData.isArena = true
     scene.add(group)
   }
+  sceneManager.setFieldActive(!!kind)   // a field is its own floor: hide the grid under it
   sceneManager.requestRender?.(400)
   return true
 }

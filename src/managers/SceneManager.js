@@ -30,6 +30,8 @@ const WORKSPACE_THEMES = {
   dark: { ...LIGHT_WORKSPACE, background: 0x1e1e1e },
 }
 
+// Workplane edge length in scene units (1 su = 1 cm): 180 cm.
+const GRID_SIZE = 180
 class SceneManager {
   constructor() {
     this.scene = null
@@ -138,7 +140,7 @@ class SceneManager {
     // cast on the workplane, so they sit ON the ground instead of floating.
     // Not pickable (raycast is a no-op) and not part of the scene store/physics.
     const catcher = new THREE.Mesh(
-      new THREE.PlaneGeometry(200, 200),
+      new THREE.PlaneGeometry(GRID_SIZE * 3, GRID_SIZE * 3),
       new THREE.ShadowMaterial({ color: 0x1b2a4a, opacity: 0.34, depthWrite: false }),
     )
     catcher.rotation.x = -Math.PI / 2
@@ -151,12 +153,12 @@ class SceneManager {
     this.shadowCatcher = catcher
 
     // Grid
-    this.grid = new THREE.GridHelper(60, 60, 0x4cc96a, 0x95e3a6)
+    this.grid = new THREE.GridHelper(GRID_SIZE, GRID_SIZE, 0x4cc96a, 0x95e3a6)
     this.grid.position.y = 0
     // Light green work mat under the lines. A child of the grid, so the grid
     // switch hides both; never pickable, and drawn before the shadows on it.
     const mat = new THREE.Mesh(
-      new THREE.PlaneGeometry(60, 60),
+      new THREE.PlaneGeometry(GRID_SIZE, GRID_SIZE),
       new THREE.MeshBasicMaterial({ color: 0xe3fbe7, toneMapped: false, depthWrite: false }),
     )
     mat.rotation.x = -Math.PI / 2
@@ -240,7 +242,7 @@ class SceneManager {
     this.gridMat?.material.color.set(t.mat)
     if (this.grid) {
       // GridHelper bakes its two line colours into the geometry: swap in fresh lines.
-      const fresh = new THREE.GridHelper(60, 60, t.centerLine, t.line)
+      const fresh = new THREE.GridHelper(GRID_SIZE, GRID_SIZE, t.centerLine, t.line)
       this.grid.geometry.dispose()
       this.grid.geometry = fresh.geometry
       fresh.material.dispose()
@@ -384,7 +386,15 @@ class SceneManager {
     this.transformControls.setRotationSnap(rotDeg && rotDeg > 0 ? (rotDeg * Math.PI) / 180 : null)
   }
 
-  setGridVisible(v) { if (this.grid) this.grid.visible = v }
+  // The grid shows only when the user wants it AND no test field is on the floor:
+  // a field (line track, sumo ring…) is its own separate floor, not drawn on the grid.
+  setGridVisible(v) { this._gridWanted = v; this._syncGrid() }
+  setFieldActive(on) { this._fieldActive = !!on; this._syncGrid() }
+  _syncGrid() {
+    if (!this.grid) return
+    this.grid.visible = (this._gridWanted ?? true) && !this._fieldActive
+    this.requestRender?.()
+  }
   setAxesVisible(v) { if (this.axes) this.axes.visible = v }
 
   // Show a 3D-printer build plate centred on the origin. sizeMm = bed width/depth

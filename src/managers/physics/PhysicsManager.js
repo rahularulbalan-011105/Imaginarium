@@ -35,12 +35,12 @@ class PhysicsManager {
       // ColliderDesc.halfSpace was removed in newer Rapier builds; cuboid is equivalent
       // for robot-scale scenes (500×500 units, larger than any scene the user builds).
       // Ground plane: thick cuboid (2 units tall) so fast-moving objects don't
-      // tunnel through. Top face flush at y=0. 200×200 su covers any scene
-      // while keeping Rapier's broad-phase numerically reliable.
+      // tunnel through. Top face flush at y=0. ±5000 su (100 m) so a robot that
+      // drives off the drawn grid never reaches the edge and falls.
       const gDesc = R.RigidBodyDesc.fixed().setTranslation(0, -1.0, 0)
       const gBody = this.world.createRigidBody(gDesc)
       const gCol  = R.ColliderDesc
-        .cuboid(200, 1.0, 200)
+        .cuboid(5000, 1.0, 5000)
         .setFriction(earth.groundFriction)
         .setRestitution(0.0)
       // Kept so the robotics runtime can give the ground a physical material
