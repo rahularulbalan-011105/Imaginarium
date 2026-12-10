@@ -16,6 +16,7 @@ import { storageManager } from '../managers/StorageManager.js'
 import { backToDashboard } from '../managers/CloudProjectManager.js'
 import { clear as clearHistory } from '../managers/history/editorDispatch.js'
 import { saveJSONToFile, readJSONFile } from '../utils/export.js'
+import { useGearStore } from '../stores/gearStore.js'
 import { buildProjectSnapshot } from '../utils/helpers.js'
 import HelpMenu from './onboarding/HelpMenu.jsx'
 import { useOnboardingStore } from '../onboarding/onboardingStore.js'
@@ -147,6 +148,8 @@ export default function Header() {
     if (data.rigid?.bonds     !== undefined) setBonds(data.rigid.bonds)
     if (data.joints?.joints   !== undefined) setJoints(data.joints.joints)
     setBlueprints(data.robots?.blueprints ?? {})   // absent in 1.0 files → cleared
+    useGearStore.setState({ meshPairs: data.gears?.meshPairs ?? [] })
+    useElectronicsStore.setState({ sensorValues: data.electronics?.sensorValues ?? {} })
     usePhysicsStore.getState().loadPhysics(data)    // absent in older files → defaults
     clearHistory()   // discard undo history; adopt the loaded/new doc as baseline
     frameWhenBuilt(data.objects || [])
@@ -366,7 +369,9 @@ export default function Header() {
     if (!file) return
     try {
       const data = await readJSONFile(file)
-      applyProjectData(data)
+      if (!data || !Array.isArray(data.objects)) throw new Error('Not a project file')
+      await applyProjectData(data)
+      window.dispatchEvent(new CustomEvent('constructa:project-applied'))
     } catch {
       tellUser({ title: 'Could not open that file', message: 'It is not a Constructa project file (.json).' })
     }
@@ -440,6 +445,8 @@ export default function Header() {
                 <MenuItem onClick={() => { setShowMenu(false); handleSave() }} label="Save" keys={isMac ? '⌘S' : 'Ctrl+S'} />
                 <MenuItem onClick={handleOpenDialog}  label="Open…" keys={isMac ? '⌘O' : 'Ctrl+O'} />
                 <div className="my-1" style={{ borderTop: '1px solid rgb(var(--g-700))' }} />
+                <MenuItem onClick={handleExportJSON}  label="Export project (.json)" />
+                <MenuItem onClick={handleImportClick} label="Import project (.json)" />
                 <MenuItem onClick={handleExportSTL}   label="Download STL for 3D printing" />
               </div>
             </>
