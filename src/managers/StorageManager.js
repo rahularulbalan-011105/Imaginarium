@@ -115,11 +115,11 @@ class StorageManager {
       if (!data) return
       // Never autosave the blank scene a page load starts with: it would become
       // the "last project" and hide the real one before it is restored.
-      if (!data.objects?.length && this._lastSaved == null) { this._dirty = false; return }
+      if (!data.objects?.length && this._lastSaved == null) { this._dirty = false; this._emitStatus('saved'); return }
       // Dirty-check: skip the write entirely when nothing changed since last save.
       const serial = this._serialize(data)
       this._dirty = false
-      if (serial && serial === this._lastSaved) return
+      if (serial && serial === this._lastSaved) { this._emitStatus('saved'); return }   // ends the header's "changed" blink
       this._emitStatus('saving')
       try { await this.saveProject(data); this._emitStatus('saved') }
       catch (e) { console.error(e); this._dirty = true; this._emitStatus('error') }
@@ -130,6 +130,7 @@ class StorageManager {
       store.subscribe((st, prev) => {
         if (sel(st) === sel(prev)) return
         this._dirty = true
+        this._emitStatus('dirty')   // the header's save icon blinks until the write lands
         clearTimeout(this._debounce)
         this._debounce = setTimeout(this._flush, DEBOUNCE_MS)
       }))
