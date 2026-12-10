@@ -11,7 +11,6 @@ import { ELEC_TYPES, pinRole, wireStyle, isDuplicate, friendlyPin, ROLE_LABEL, R
 import { spreadParts } from '../utils/spreadParts.js'
 import { finishWiringPart } from '../utils/wiringFinish.js'
 import ConnectionMenu from './ConnectionMenu.jsx'
-import Icon from './ui/IconClassic.jsx'
 import { useWiringHint } from '../onboarding/wiringHint.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -709,9 +708,9 @@ export default function WiringView({ onClose }) {
     <div className="absolute inset-0 flex flex-col" style={{ background: 'rgb(var(--g-950))' }}>
       <div className="flex items-center gap-3 px-4 h-11 shrink-0" style={{ background: 'rgb(var(--g-900))', borderBottom: '1px solid rgb(var(--g-700) / 0.55)' }}>
         <span className="flex items-center gap-1.5 text-sm font-bold" style={{ color: 'rgb(var(--g-100))' }}>
-          <span style={{ color: 'rgb(var(--a-600))' }}><Icon name="zap" size={15} /></span> Wiring
+          Wiring
         </span>
-        <span className="text-[11px] truncate min-w-0 flex-1" style={{ color: 'rgb(var(--g-400))' }}>
+        <span className="text-[13px] truncate min-w-0 flex-1" style={{ color: 'rgb(var(--g-400))', fontFamily: "'Trebuchet MS', 'Segoe UI', 'Helvetica Neue', sans-serif" }}>
           {reconnect ? 'Click the new pin for this wire (Esc to cancel)'
             : draft ? 'Click to bend the wire · click a pin to finish · Backspace removes a point · Esc cancels'
             : endDrag ? 'Let go on a pin to move this end of the wire'
