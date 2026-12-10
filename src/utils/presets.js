@@ -7,6 +7,9 @@ import { v4 as uuidv4 } from 'uuid'
 export const PRESETS = [
   { file: '2-wheel-chassis', label: '2-wheel robot car', blurb: 'Two motors and wheels on a base. The easiest robot to drive.' },
   { file: '4-wheel-chassis', label: '4-wheel robot car', blurb: 'Four-wheel drive on a bigger base.' },
+  { file: 'battle-bot',     label: 'Battle Bot',        blurb: 'A 2-wheel robot with a flipper bolted to its nose that throws the opponent. Ready for the Battle Arena: open it, then Simulation > Open Robo-Sumo Battle.' },
+  { file: 'battle-bot-saw', label: 'Armored Saw Bot', blurb: 'A 2-wheel robot with a toothed saw disc that spins on its nose, about half the width of the robot. The Arduino sits on the first floor between the motors, with a second deck and an iron box above it, and all five sides (front, back, left, right, roof) carry two iron plates each, the most the Standard rules allow. Large high-grip wheels keep it quick. Ready for the Battle Arena.' },
+  { file: 'battle-bot-drum', label: 'Drum Bot', blurb: 'A new low, balanced build with a wide spinning drum at the nose. Three casters and an axle-centred weight keep it steady, the Arduino sits under an iron-roofed deck, and all five sides carry two iron plates each. Drives and steers in the simulator, and ready for the Battle Arena.' },
   { file: 'mars-rover',      label: 'Mars rover',        blurb: 'Four mecanum wheels, a robot arm with a claw and a camera mast.' },
   { file: 'robot-dog',       label: 'Robot dog',         blurb: 'Twelve-servo walking dog that wags its tail when it sees you.' },
   { file: 'humanoid',        label: 'Humanoid robot',    blurb: 'Monitor-head humanoid: 18 servos and an IMU. It walks swinging its clawed arms, and stops to wave when it sees you.' },
