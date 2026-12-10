@@ -1,4 +1,13 @@
 import { memo, useEffect, useRef } from 'react'
+import { useWindowCentre } from '../utils/useWindowCentre.js'
+
+// "Click an object…" pill: centred over the middle of the grid (where the green
+// axis line is), and re-placed when the Design panel opens/closes or the window resizes.
+function ToolHint() {
+  const ref = useRef(null)
+  useWindowCentre(ref, 12, 'grid')
+  return <div ref={ref} className="toolhint">Click an object to see its tools</div>
+}
 import { useShallow } from 'zustand/react/shallow'
 import { useSceneStore, selectedIdsOf } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
@@ -366,7 +375,7 @@ function TopBar() {
 
   return (
     <>
-    {!n && !surfaceOn && !holeOn && <div className="toolhint">Click an object to see its tools</div>}
+    {!n && !surfaceOn && !holeOn && <ToolHint />}
     <div className="toolrail">
     <div data-tour="toolbar" role="toolbar" aria-label="Edit tools" aria-orientation="vertical" className="topbar">
       {one && !onShaft && !one.locked && !cutting && <><ModeSwitch part={one} /><Sep /></>}
