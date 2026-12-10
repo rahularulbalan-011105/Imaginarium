@@ -28,6 +28,24 @@ import { useHistoryStore } from '../stores/historyStore.js'
 import { undo as historyUndo, redo as historyRedo } from '../managers/history/editorDispatch.js'
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '')
+// Cloud icon showing whether the project is safely saved in this browser.
+function SaveStatus({ state, at }) {
+  const ago = at ? Math.max(0, Math.round((Date.now() - at) / 1000)) : 0
+  const when = ago < 10 ? 'just now' : ago < 60 ? `${ago} seconds ago` : `${Math.round(ago / 60)} min ago`
+  const label = state === 'saving' ? 'Saving…' : state === 'error' ? 'Couldn’t save in this browser' : `All changes saved · ${when}`
+  const color = state === 'error' ? '#dc2626' : state === 'saving' ? 'rgb(var(--g-400))' : '#16a34a'
+  return (
+    <span role="status" aria-label={label} title={label} className="flex items-center justify-center w-6 h-8 shrink-0" style={{ color }}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M17.5 19H8a5 5 0 1 1 1.1-9.88A6 6 0 0 1 20.5 11.5 3.75 3.75 0 0 1 17.5 19Z" />
+        {state === 'saving' && <path d="M12 9.5v5m0 0-2-2m2 2 2-2" className="animate-pulse" />}
+        {state === 'saved' && <path d="m9.5 13.5 2 2 3.5-4" />}
+        {state === 'error' && <path d="M12 10v3.5M12 16.5h.01" />}
+      </svg>
+    </span>
+  )
+}
+
 function HistoryButton({ kind }) {
   const stack = useHistoryStore((s) => s[kind])
   const label = stack.length ? stack[kind === 'undo' ? stack.length - 1 : 0] : null
@@ -392,6 +410,10 @@ export default function Header() {
           title="Rename project"
           className="bg-transparent text-[13px] font-medium px-2 h-8 rounded-md w-48 min-w-0 border border-transparent hover:border-gray-600 focus:border-gray-500 focus:outline-none"
         />
+
+        {/* Autosave status, right next to the name: cloud + tick when saved, a spinner
+            while saving, a red cloud when the browser refused the save. */}
+        {autosave && <SaveStatus state={autosave.state} at={autosave.at} />}
 
         {/* Global undo / redo — the one editor history (editorDispatch). Ctrl/Cmd+Z,
             Ctrl/Cmd+Y and Shift+Ctrl/Cmd+Z keep working via App's key handler. */}
