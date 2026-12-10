@@ -1,3 +1,4 @@
+import { balanceHit, BALANCE } from './battleBalance.js'
 import { contactWeapon, makeChannels, command, stepChannel, spinFrac, quiet, stateWords } from './contactWeapons.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -57,6 +58,7 @@ export class WeaponUnit {
    */
   post(robot, targets, now, power, host) {
     this.read()
+    this.power = power
     if (!power) { this.grip = null; this.touching = null; return }
     for (const t of targets) {
       const point = this.phys?.touch(t.body) || null
@@ -150,7 +152,8 @@ export class WeaponUnit {
     const d = { x: T.x - p.x, y: (T.y - p.y) * 0.5, z: T.z - p.z }, n = Math.hypot(d.x, d.y, d.z)
     const dir = n > 1e-3 ? { x: d.x / n, y: d.y / n, z: d.z / n } : { x: 0, y: -1, z: 0 }
     const at = host.locate?.(t.id, p, dir) || null
-    let armor = (h.armor || 0) * k, core = (h.core || 0) * k
+    // How hard, after the battle balance (battleBalance.js) and how worn the weapon is.
+    let { armor, core } = balanceHit(this.weaponId, { armor: (h.armor || 0) * k, core: (h.core || 0) * k }, this.power ?? 1)
     const impact = armor + core
     const sh = at?.partId ? host.shield?.(t.id, at.partId) : null
     if (sh) { const a = armor * sh.mul; core = core * sh.mul + a * sh.toCore; armor = a * (1 - sh.toCore) }
@@ -163,6 +166,8 @@ export class WeaponUnit {
       partId: at?.partId ?? null, hitNormal: N ? { x: N.x, y: N.y, z: N.z } : null,
     })
     host.onHit?.(robot, this, t, impact)
+    // Hitting things wears the weapon out too.
+    if (impact > 0) host.wear?.(robot, this, impact * BALANCE.selfWear)
   }
 
   _push(robot, t, f, now) {

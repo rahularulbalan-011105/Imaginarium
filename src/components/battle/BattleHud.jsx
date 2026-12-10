@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { weaponStage } from '../../combat/battleBalance.js'
 import { modeOf } from '../../combat/battleModes.js'
 import { combatManager } from '../../managers/CombatManager.js'
 import { useCombatStore } from '../../stores/combatStore.js'
@@ -34,6 +35,23 @@ function Fighter({ a, right, color, tag }) {
 
 const Key = ({ children }) => <kbd style={{ background: B.raised, border: `1px solid ${B.line}`, borderRadius: 5, padding: '2px 7px', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', color: B.text }}>{children}</kbd>
 
+// A weapon's durability: a bar and one plain word (battleBalance.js stages).
+const STATE_COLOR = { Ready: '#2DD4BF', Damaged: '#FDE68A', Critical: '#F87171', Disabled: '#F87171', Detached: '#F87171' }
+function WeaponHealth({ live }) {
+  const h = Math.max(0, Math.min(1, live.health ?? 1))
+  const word = live.detached ? 'Detached' : !live.ok ? 'Disabled' : weaponStage(h).name
+  return (
+    <div data-testid="weapon-health" data-state={word} style={{ marginTop: 3 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <span style={{ color: B.dim }}>Weapon</span>
+        <span style={{ color: STATE_COLOR[word], fontWeight: 700 }}>{word === 'Ready' ? '' : '⚠ '}{word}{word !== 'Detached' && word !== 'Disabled' ? ` ${Math.round(h * 100)}%` : ''}</span>
+      </div>
+      <div role="meter" aria-label="Weapon durability" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(h * 100)}
+        style={{ height: 4, background: B.raised, borderRadius: 2 }}><div style={{ width: `${h * 100}%`, height: '100%', borderRadius: 2, background: STATE_COLOR[word], transition: 'width 300ms ease' }} /></div>
+    </div>
+  )
+}
+
 /** The picked weapon: what it is, what its keys do, what it is doing now. */
 function WeaponCard({ player }) {
   const slot = useCombatStore(s => s.weaponSlot)
@@ -57,7 +75,7 @@ function WeaponCard({ player }) {
         {w && <img src={`${import.meta.env.BASE_URL}${WEAPON_THUMB_DIR}/${w.model.thumb}.webp`} alt="" width={52} height={40} style={{ objectFit: 'contain', background: '#F4F7F5', borderRadius: 6 }} />}
         <div style={{ flex: 1, minWidth: 0 }}>
           <b style={{ fontSize: 14, color: B.text }}>{cur.gun ? player.weaponName || cur.name : cur.name}</b>
-          {live && !live.ok && <div style={{ color: '#F87171', fontSize: 12 }}>{live.detached ? '⚠ Weapon detached' : '⚠ Weapon disabled'}</div>}
+          {live && <WeaponHealth live={live} />}
           {live?.ok && live.lines.map(l => (
             <div key={l.channel} data-testid={`weapon-state-${l.channel}`} style={{ marginTop: 3 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: B.dim }}><span>{live.lines.length > 1 ? l.label : ''}</span><span style={{ color: l.busy ? '#FDE68A' : B.teal }}>{live.holding ? 'Holding on' : l.text}</span></div>

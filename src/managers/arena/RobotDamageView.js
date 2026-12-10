@@ -424,9 +424,17 @@ export class RobotDamageView {
   }
 
   /** Online: the server says these parts are gone / dead. Only ever gets worse. */
-  syncRemote(robotId, lost, wrecked) {
+  syncRemote(robotId, lost, wrecked, health = null) {
     const view = this._views.get(robotId)
     if (!view) return
+    // How much of each damaged part is left (the server's word): wear shows on it
+    // here exactly as on the other screen. Only ever gets worse.
+    if (health) for (const [id, left] of Object.entries(health)) {
+      const p = view.byId.get(id)
+      if (!p || p.state === PART_STATE.DETACHED) continue
+      const d = p.cap * (1 - left)
+      if (d > p.damage + 1e-6) { p.damage = d; this._condition(view, p, p.mesh.getWorldPosition(new THREE.Vector3()), UP) }
+    }
     for (const id of wrecked) {
       const p = view.byId.get(id)
       if (!p || p.wrecked || p.state === PART_STATE.DETACHED) continue
@@ -629,6 +637,17 @@ export class RobotDamageView {
   // 0..1: how well a component still does its job (state × mount condition).
   partHealth(part) {
     return partHealthOf(part)
+  }
+
+  /** How much of its own integrity a part has left, 0..1. */
+  integrity(part) { return !part || part.state === PART_STATE.DETACHED || part.wrecked ? 0 : Math.max(0, 1 - part.damage / part.cap) }
+
+  /** Wear: the part's own integrity, no mount strain, no mark. Online the server does this. */
+  wear(robotId, mesh, amount) {
+    const view = this._views.get(robotId), part = view?.parts.find(p => p.mesh === mesh)
+    if (!part || this.remote || view.dead || part.state === PART_STATE.DETACHED || !(amount > 0)) return
+    part.damage += amount * (part.toughness || 1)
+    this._condition(view, part, part.mesh.getWorldPosition(new THREE.Vector3()), UP)
   }
 
   partForId(robotId, id) { return this._views.get(robotId)?.byId.get(id) ?? null }

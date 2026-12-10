@@ -20,6 +20,7 @@ import { computeMassProperties, comHeightFraction, stanceRatio } from '../combat
 import { floorSlabs, catchSlab, solidFloor, isRingOut } from '../combat/arenaLayout.js'
 import { envelopeOf, planArena, planOverPit, steerClear } from '../combat/arenaPlan.js'
 import { MODES, modeOf, verdict, DEFAULT_MODE } from '../combat/battleModes.js'
+import { weaponStage, BALANCE, koSecondsFor } from '../combat/battleBalance.js'
 import { structureLinks, weaponGroupOf, remainingBox } from '../combat/structure.js'
 import { reshapeChassis } from '../combat/robotDynamics.js'
 import { judgeScore, makeTelemetry } from '../combat/judge.js'
@@ -93,8 +94,7 @@ const HIT_CD     = 0.4     // seconds between ram-damage events per pair
 // ── Match rules ──────────────────────────────────────────────────────────────
 // How a match ended, as the result screen says it.
 const METHOD_WORDS = { pit: 'PIT ELIMINATION', knockout: 'KNOCKOUT', time: 'TIME LIMIT', stalemate: 'STALEMATE', judges: "JUDGE'S DECISION" }
-const MATCH_SECONDS = 180    // 3:00 — a round, after which the judges decide
-const KO_SECONDS    = 10     // immobile or powerless this long = knocked out
+const MATCH_SECONDS = BALANCE.matchSeconds   // 3:00 — combat/battleBalance.js
 const KO_MOVE       = 1.2    // su/s below which a robot counts as not moving
 const CLOSING_MIN   = 2      // su/s of approach that counts as pressing the attack
 const MU_REF     = 4
@@ -445,6 +445,8 @@ class CombatManager {
       resolveShot: (id, p, dir) => this._effects.resolveShot(id, p, dir),
       partHealth: (id, mesh) => this._effects.partHealthForMesh(id, mesh),
       shieldFor: (id, partId) => this._effects.shieldFor(id, partId),
+      wearPart: (id, mesh, amount) => this._effects.wearPart(id, mesh, amount),
+      integrity: (id, mesh) => this._effects.integrityForMesh(id, mesh),
       onUse: (id) => { this._firing[id] = true },
     })
     this._robots.forEach((r, i) => contactWeapons.equip(r, i, !this._net))
@@ -667,6 +669,21 @@ class CombatManager {
     if (say.n >= (piece?.length || 1)) { this._lossSaid.delete(k); this._sayLoss(say) }
   }
 
+  // One short line when a weapon gets worse (never repeated while it stays there).
+  _weaponNotices(robotId, list) {
+    const seen = (this._wpnStage ||= {})
+    for (const w of list) {
+      const k = robotId + ':' + w.slot, word = w.detached ? 'Detached' : !w.ok ? 'Disabled' : weaponStage(w.health ?? 1).name
+      const rank = { Ready: 0, Damaged: 1, Critical: 2, Disabled: 3, Detached: 4 }[word]
+      if (rank <= (seen[k] ?? 0)) continue
+      seen[k] = rank
+      if (word === 'Detached') continue            // already said by the part breaking off
+      const who = robotId === this._playerId ? 'Your' : `${this._actors[robotId]?.name || 'Enemy'}'s`
+      useCombatStore.getState().notify(word === 'Damaged' ? `${who} weapon damaged!` : word === 'Critical' ? `${who} weapon: critical damage!` : `${who} weapon disabled!`)
+    }
+    return list
+  }
+
   _sayLoss({ robotId, weapon, wheel, armour, name }) {
     const mine = robotId === this._playerId
     const who = mine ? 'Your' : `${this._actors[robotId]?.name || 'Enemy'}'s`
@@ -691,7 +708,8 @@ class CombatManager {
   // works (partHealth 0). One short notice — only for parts that matter.
   _onPartWrecked(robotId, part) {
     this._analytics?.onPartWrecked(robotId, part, this._matchSeconds())
-    if (!part || (part.role !== 'weapon' && part.role !== 'drive')) return
+    // A weapon's own pieces are summed up by _weaponNotices (one line per weapon).
+    if (!part || part.role !== 'drive') return
     const who = robotId === this._playerId ? 'Your' : `${this._actors[robotId]?.name || 'Enemy'}'s`
     const obj = useSceneStore.getState().objects.find(o => o.id === part.id)
     const what = obj?.name ? obj.name.replace(/_\d+$/, '').replace(/^Weapon_/, '').replace(/_/g, ' ') : part.role === 'weapon' ? 'weapon' : 'drive unit'
@@ -780,17 +798,19 @@ class CombatManager {
         const w = rs.w?.[i]
         if (!w) return
         rig.unit.grip = w.g ? (rig.unit.grip || { id: null }) : null
+        rig.netHealth = w.x ? 0 : (w.h ?? null)
+        if (w.x && rig.alive) for (const m of rig.moving) m.gone = true
         for (const [k, [state, , , speed, t]] of Object.entries(w.c)) if (rig.channels[k]) Object.assign(rig.channels[k], { state, speed, t })
       })
-      if (rs.lost || rs.wrecked) {
+      if (rs.lost || rs.wrecked || rs.ph) {
         const here = (x) => (id === this._playerId ? x : this._oppIds?.get(x) ?? x)
-        this._effects.syncRemote(id, (rs.lost || []).map(here), (rs.wrecked || []).map(here))
+        this._effects.syncRemote(id, (rs.lost || []).map(here), (rs.wrecked || []).map(here), rs.ph ? Object.fromEntries(Object.entries(rs.ph).map(([k, v]) => [here(k), v])) : null)
       }
       const gun = rs.ammo?.find(g => g[0] !== 'melee'), def = gun && getWeapon(gun[0])
       useCombatStore.getState().patchActor(id, {
         armor: a.armor, core: a.core, armorMax: a.armorMax, coreMax: a.coreMax, heat: a.heat, stability: a.stability, staggered: a.staggered, overheated: a.overheated, powerDown: a.powerDown, state: a.state,
         tipped: !!rs.tipped, flipReady: !rs.recoverIn, recoverIn: rs.recoverIn, koLeft: rs.ko ?? null,
-        ...(contactWeapons.has(id) ? { contact: contactWeapons.status(id) } : {}),
+        ...(contactWeapons.has(id) ? { contact: this._weaponNotices(id, contactWeapons.status(id)) } : {}),
         ...(def ? { weaponName: def.name, ammo: gun[1], magSize: def.magSize, reloading: !!gun[2] } : {}),
       })
     }
@@ -813,7 +833,7 @@ class CombatManager {
     if (!this._active || !a) return
     const p = evt.at || this._robots.find(r => r.id === id)?.body.translation()
     this._effects.onHit(id, new THREE.Vector3(p.x, p.y, p.z), { armorDealt: evt.armor, coreDealt: evt.core }, {
-      damageType: evt.kind === 'kinetic' ? null : evt.kind, sourceId: src, weaponKey: evt.weapon, crit: evt.crit, hitPoint: evt.at, hitDir: evt.dir, impact: (evt.armor || 0) + (evt.core || 0),
+      damageType: evt.dtype === 'kinetic' ? null : evt.dtype, sourceId: src, weaponKey: evt.weapon, crit: evt.crit, hitPoint: evt.at, hitDir: evt.dir, impact: (evt.armor || 0) + (evt.core || 0),
     }, { armorBreak: false, isPlayerTarget: id === this._playerId })
     if (src === this._playerId && id !== src) useCombatStore.getState().sync({ hitMarkerAt: performance.now() })
   }
@@ -1268,7 +1288,7 @@ class CombatManager {
     }
     if (now - this._contactAt > 100) {
       this._contactAt = now
-      for (const r of this._robots) if (contactWeapons.has(r.id)) useCombatStore.getState().patchActor(r.id, { contact: contactWeapons.status(r.id) })
+      for (const r of this._robots) if (contactWeapons.has(r.id)) useCombatStore.getState().patchActor(r.id, { contact: this._weaponNotices(r.id, contactWeapons.status(r.id)) })
     }
     projectileManager.step(dt)
     explosionSystem.step(dt)
@@ -1706,12 +1726,12 @@ class CombatManager {
       const v = body.linvel()
       const helpless = a.powerDown || (Math.hypot(v.x, v.z) < KO_MOVE && (r.tilt ?? 0) > TIP_ANGLE)
       a.koFor = helpless ? (a.koFor || 0) + dt : 0
-      const left = helpless ? Math.max(0, KO_SECONDS - a.koFor) : null
+      const limit = koSecondsFor(a.powerDown), left = helpless ? Math.max(0, limit - a.koFor) : null
       if (left !== a.koLeft) {
         a.koLeft = left
         useCombatStore.getState().patchActor(r.id, { koLeft: left == null ? null : Math.ceil(left) })
       }
-      if (a.koFor >= KO_SECONDS) {
+      if (a.koFor >= limit) {
         a.state = 'destroyed'
         useCombatStore.getState().patchActor(r.id, { state: a.state, koLeft: null })
         this._effects.onDestroyed?.(r.id)
@@ -2191,6 +2211,7 @@ class CombatManager {
   // ── Teardown ────────────────────────────────────────────────────────────────
   stop() {
     this._active = false
+    this._wpnStage = {}
     // Give the editor its own gravity back.
     if (this._gravityWas) { try { physicsManager.world.gravity = this._gravityWas } catch { /* read-only build */ } this._gravityWas = null }
     this._noseMark(false)

@@ -71,6 +71,9 @@ describe('online: the flipper', () => {
   it('counts out a robot that stays down', async () => {
     const f = await fight(payload('Ann', 'flipper'), payload('Ben'))
     f.run(0.2); f.B.body.setRotation({ x: 0, y: 0, z: 1, w: 0 }, true); f.run(12)
+    // On its back it could still press Recover: it gets 20 s, not 10.
+    expect(f.m.result).toBe(null)
+    f.run(9)
     expect(f.m.result).toMatchObject({ winner: 'A', method: 'knockout' })
   })
 })

@@ -68,6 +68,19 @@ export class PartModel {
     return best
   }
 
+  /** A weapon wearing itself out: the part's own integrity only, never its mount. */
+  wear(id, amount) {
+    const p = this.byId.get(id)
+    if (!p || !(amount > 0) || p.state === PART_STATE.DETACHED) return
+    p.damage += amount * p.toughness
+    const f = p.damage / p.cap
+    p.state = Math.max(p.state, f >= PART_TUNE.severeAt ? PART_STATE.SEVERE : f >= PART_TUNE.damagedAt ? PART_STATE.DAMAGED : 0)
+    if (f >= 1 && !p.isRoot) p.wrecked = true
+  }
+
+  /** How much of its own integrity a part has left, 0..1. */
+  integrity(id) { const p = this.byId.get(id); return !p || p.state === PART_STATE.DETACHED || p.wrecked ? 0 : Math.max(0, 1 - p.damage / p.cap) }
+
   /** A hit of `impact` on a part. Returns the parts that came off. */
   hit(id, impact, kind, at) {
     const p = this.byId.get(id), lost = []

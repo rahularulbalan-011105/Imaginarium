@@ -40,6 +40,7 @@ import { judgeScore, makeTelemetry } from '../src/combat/judge.js'
 import { floorSlabs, catchSlab, solidFloor, isRingOut } from '../src/combat/arenaLayout.js'
 import { envelopeOf, planArena, planOverPit } from '../src/combat/arenaPlan.js'
 import { modeOf, verdict } from '../src/combat/battleModes.js'
+import { koSecondsFor } from '../src/combat/battleBalance.js'
 import { stanceRatio } from '../src/combat/massProperties.js'
 import { GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, chassisDesc, drive, ramDamage, stepRecover, tiltOf, traction, upright, reshapeChassis } from '../src/combat/robotDynamics.js'
 import { WeaponUnit } from '../src/combat/weaponUnit.js'
@@ -52,7 +53,6 @@ import { useElectronicsStore } from '../src/stores/electronicsStore.js'
 import { Guns } from './guns.js'
 
 const STEP = 1 / RATES.physicsHz, TICK_MS = 1000 / RATES.physicsHz
-const KO_SECONDS = 10
 const UPRIGHT = { k: 26, c: 7.5, min: 0.06 }
 const ACCEL_GAIN = 0.62, TURN_GAIN = 0.9
 const STALE_INPUT_MS = 600       // a held key with no packets behind it lets go
@@ -101,6 +101,11 @@ function extentOf(parts) {
 
 /** A measured robot's whole outline, weapons and their swing included. */
 export const outline = (m) => envelopeOf({ half: m.body?.half || m.extent, weapons: m.body?.weapons || [] })
+
+/** A contact weapon's moving parts, by scene id. */
+const movingIds = (u) => [...new Set(u.def.groups.flatMap(g => g.parts).map(k => u.partIds[k]).filter(Boolean))]
+
+const r2 = (v) => Math.round(v * 100) / 100
 
 export class Match {
   /**
@@ -338,14 +343,28 @@ export class Match {
       apply: (e) => this.damage.apply(e),
       locate: (id, p) => { const q = this.partAt(this.robots.get(id), p); return q ? { partId: q.id, point: p, normal: null } : null },
       shield: (id, partId) => this.robots.get(id).parts?.shield(partId),
+      // A weapon wears its own moving parts as it hits (battleBalance.selfWear).
+      wear: (robot, u, amount) => {
+        const r = this.robots.get(robot.id), ids = movingIds(u).filter(i => !r.lost.has(i))
+        if (!r?.parts || !ids.length) return
+        for (const i of ids) r.parts.wear(i, amount / ids.length)
+      },
     }
+  }
+
+  /** A weapon's durability 0..1: the integrity of its moving parts. */
+  weaponHealth(r, u) {
+    if (u.gone) return 0
+    const ids = movingIds(u)
+    if (!r.parts || !ids.length) return 1
+    return ids.reduce((n, i) => n + r.parts.integrity(i), 0) / ids.length
   }
 
   /** How well a contact weapon still works. */
   power(r, u) {
     const a = this.actors.get(r.id)
     if (a.state !== 'active' || a.powerDown || u.gone) return 0
-    const ids = u.def.groups.flatMap(g => g.parts).map(k => u.partIds[k]).filter(Boolean)
+    const ids = movingIds(u)
     if (!r.parts || !ids.length) return 1
     return ids.reduce((n, i) => n + r.parts.health(i), 0) / ids.length
   }
@@ -414,7 +433,9 @@ export class Match {
     if (evt.sourceId && evt.sourceId !== id) { this.tel(evt.sourceId).dealt += dealt; this.tel(evt.sourceId).hits++ }
     this.reliable(EVENT.damage, {
       target: id, armor: round(result.armorDealt), core: round(result.coreDealt), crit: !!evt.crit,
-      kind: evt.damageType || null, source: evt.sourceId || null, weapon: evt.weaponKey || null, at: pt(evt.hitPoint), dir: pt(evt.hitDir),
+      // NOT `kind`: that is the event's own kind ('damage'), and overwriting it hid
+      // every online hit from the players' screens.
+      dtype: evt.damageType || null, part: evt.partId || null, source: evt.sourceId || null, weapon: evt.weaponKey || null, at: pt(evt.hitPoint), dir: pt(evt.hitDir),
     })
     if (r.parts && evt.hitPoint && evt.damageType !== 'burn') {
       const part = evt.partId || this.partAt(r, evt.hitPoint)?.id
@@ -502,13 +523,13 @@ export class Match {
     }
   }
 
-  /** Helpless for ten seconds, powerless or on its back: counted out. */
+  /** Helpless too long (battleBalance.knockout), powerless or on its back: counted out. */
   countOut() {
     for (const [id, r] of this.robots) {
       const a = this.actors.get(id), v = r.body.linvel()
       const helpless = a.state !== 'destroyed' && (a.powerDown || (r.tilt > TIP_ANGLE && Math.hypot(v.x, v.z) < 1.2))
       r.koFor = helpless ? (r.koFor || 0) + STEP : 0
-      if (r.koFor < KO_SECONDS) continue
+      if (r.koFor < koSecondsFor(a.powerDown)) continue
       a.state = 'destroyed'
       this.reliable(EVENT.destroyed, { target: id, reason: 'counted-out' })
     }
@@ -557,10 +578,13 @@ export class Match {
         armor: round(a.armor), core: round(a.core), max: [a.armorMax, a.coreMax], heat: round(a.heat), stability: round(a.stability),
         state: a.state, staggered: a.staggered, overheated: a.overheated, powerDown: a.powerDown,
         tipped: tiltOf(q) > TIP_ANGLE, recoverIn: Math.max(0, Math.round((r.flipReadyAt || 0) - this.clock)),
-        ko: r.koFor > 0.5 ? Math.ceil(KO_SECONDS - r.koFor) : null,
+        ko: r.koFor > 0.5 ? Math.ceil(koSecondsFor(a.powerDown) - r.koFor) : null,
         ammo: a.weapons.map(w => [w.key, w.ammo, w.ammo <= 0 && w.reloading]),
-        w: r.units.map(u => ({ g: !!u.grip, x: !!u.gone, c: Object.fromEntries(Object.entries(u.channels).map(([k, c]) => [k, [c.state, r4(u.angle(k)), r4(u.angle(k, -1)), r4(c.speed || 0), r4(c.t || 0)]])) })),
+        w: r.units.map(u => ({ g: !!u.grip, x: !!u.gone, h: r2(this.weaponHealth(r, u)), c: Object.fromEntries(Object.entries(u.channels).map(([k, c]) => [k, [c.state, r4(u.angle(k)), r4(u.angle(k, -1)), r4(c.speed || 0), r4(c.t || 0)]])) })),
         ...(r.lost.size ? { lost: [...r.lost] } : {}), ...(r.parts?.wrecked.length ? { wrecked: r.parts.wrecked } : {}),
+        // Every part that has taken damage, by how much of it is left (0..1): the
+        // whole damage picture, so a reconnect or a missed event still shows it.
+        ...(r.parts ? (() => { const ph = {}; for (const q of r.parts.parts) { const k = r.parts.integrity(q.id); if (k < 0.995 && !r.lost.has(q.id)) ph[q.id] = r2(k) } return Object.keys(ph).length ? { ph } : {} })() : {}),
         seq: this.inputs.get(id).seq,
       })
     }

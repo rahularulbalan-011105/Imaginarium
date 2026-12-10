@@ -1,4 +1,4 @@
-import { totalMass } from '../managers/physics/MassCalculator.js'
+import { combatTotalMass as totalMass } from '../managers/physics/MassCalculator.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { drivetrainOf } from './wheelSpec.js'

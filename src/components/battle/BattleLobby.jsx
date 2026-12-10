@@ -20,6 +20,7 @@ import FriendRoom from './FriendRoom.jsx'
 import FrontPicker, { useFront } from './FrontPicker.jsx'
 import ModeCards from './ModeCards.jsx'
 import { isMode, DEFAULT_MODE } from '../../combat/battleModes.js'
+import { BALANCE } from '../../combat/battleBalance.js'
 import { B, btnStyle } from './battleTheme.js'
 
 const recall = (k, d) => { try { return localStorage.getItem(k) || d } catch { return d } }
@@ -152,7 +153,7 @@ function Lobby() {
           <Pills label="Opponent" testid="foe" value={foe} onChange={v => { setFoe(v); keep('arena.opponent', v) }} options={OPPONENTS.map(o => [o.id, o.name, o.hint])} />
           <Pills label="Difficulty" testid="level" value={difficulty} onChange={v => { setDifficulty(v); keep('arena.difficulty', v) }}
             options={[['easy', 'Easy', 'Slow reactions'], ['normal', 'Normal'], ['hard', 'Hard']]} />
-          <div style={{ fontSize: 13, color: B.dim }} data-testid="adaptive-arena">The arena is sized to fit both robots.</div>
+          <div style={{ fontSize: 13, color: B.dim }} data-testid="adaptive-arena">{Math.round(BALANCE.matchSeconds / 60)}-minute match. The arena is sized to fit both robots.</div>
           {battleError && <div role="alert" style={{ fontSize: 14, color: '#FECACA' }}>{battleError}</div>}
           <div style={{ display: 'grid', gap: 10, marginTop: 'auto' }}>
             <button style={{ ...btnStyle('primary'), fontSize: 18, padding: 16, opacity: can ? 1 : 0.45 }} disabled={!can} onClick={fight} data-testid="lobby-fight">Start Battle</button>

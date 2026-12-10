@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { objectManager } from '../managers/ObjectManager.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
-import { effectiveMass } from '../managers/physics/MassCalculator.js'
+import { combatMass as effectiveMass } from '../managers/physics/MassCalculator.js'
 import { expandByRobust } from '../utils/robustBounds.js'
 
 // ─────────────────────────────────────────────────────────────────────────────

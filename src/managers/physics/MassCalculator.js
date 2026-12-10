@@ -209,6 +209,24 @@ export function effectiveMass(o) {
   return Number.isFinite(m) && m > 0 ? m : getMassForObject(o)
 }
 
+/**
+ * Mass as the battle arena counts it. The arena was tuned when 1 scene unit was
+ * 5 cm, and its health, classes, speeds and weight limits all assume that. The
+ * editor now draws 1 unit = 1 cm, so a solid part's real-size mass would be
+ * 125× lighter than the battle rules expect. Solid parts are weighed at the
+ * arena's scale; parts with a fixed mass (electronics, weapons, a mass the user
+ * typed) weigh what they weigh.
+ */
+export const ARENA_UNIT_M = 0.05
+export const ARENA_MASS_SCALE = (ARENA_UNIT_M / SCENE_TO_M) ** 3
+export function combatMass(o) {
+  const m = o?.physics?.mass
+  if (Number.isFinite(m) && m > 0) return m
+  if (!o || o.type in ELEC_MASS) return getMassForObject(o)
+  return getMassForObject(o) * ARENA_MASS_SCALE
+}
+export function combatTotalMass(objects) { return objects.reduce((sum, o) => sum + combatMass(o), 0) }
+
 /** Total mass (kg) for an array of scene objects */
 export function totalMass(objects) {
   return objects.reduce((sum, o) => sum + effectiveMass(o), 0)

@@ -237,6 +237,11 @@ class ContactWeaponManager {
         return at && Math.hypot(at.point.x - p.x, at.point.y - p.y, at.point.z - p.z) < 2.5 ? at : null
       },
       shield: (id, partId) => this._host.shieldFor(id, partId),
+      wear: (robot, unit, amount) => {
+        const rig = this.rigs(robot.id).find(r => r.unit === unit)
+        const live = rig?.moving.filter(p => !p.gone && !p.rider) || []
+        for (const p of live) this._host.wearPart?.(robot.id, p.mesh, amount / live.length)
+      },
       onHit: (robot, unit, t, impact) => {
         if (unit.def.kind === 'jaw' || unit.def.kind === 'grabber') arenaAudio.play('clank', { minGap: 0.2 })
         ;(this.hitLog ||= []).push({ weapon: unit.weaponId, target: t.id, impact })
@@ -266,9 +271,18 @@ class ContactWeaponManager {
 
   quietAll() { for (const list of this._rigs.values()) for (const r of list) r.unit.quiet(); arenaAudio.whirr?.(0) }
 
+  /** A weapon's durability 0..1: the average integrity of its moving parts (online: the server's). */
+  _health(robotId, rig) {
+    if (rig.detached || !rig.alive) return 0
+    if (rig.netHealth != null) return rig.netHealth
+    const live = rig.moving.filter(p => !p.gone && !p.rider)
+    if (!live.length || !this._host?.integrity) return rig.power ?? 1
+    return live.reduce((n, p) => n + this._host.integrity(robotId, p.mesh), 0) / live.length
+  }
+
   /** What the HUD shows. */
   status(robotId) {
-    return this.rigs(robotId).map(r => ({ slot: r.slot, id: r.weaponId, name: r.name, ok: r.alive, detached: !!r.detached, holding: !!r.grip, lines: r.unit.words() }))
+    return this.rigs(robotId).map(r => ({ slot: r.slot, id: r.weaponId, name: r.name, ok: r.alive && (r.power ?? 1) > 0, detached: !!r.detached, health: this._health(robotId, r), holding: !!r.grip, lines: r.unit.words() }))
   }
 
   clear() {

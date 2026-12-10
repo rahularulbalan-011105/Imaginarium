@@ -408,11 +408,14 @@ export class CombatEffectsManager {
   }
 
   /** Online: the parts the server says are gone or dead. */
-  syncRemote(robotId, lost, wrecked) { this._damage.syncRemote(robotId, lost, wrecked) }
+  syncRemote(robotId, lost, wrecked, health = null) { this._damage.syncRemote(robotId, lost, wrecked, health) }
 
   // ── Component model queries (RobotDamageView is the authority) ─────────────
   resolveShot(robotId, entry, dir) { return this._damage.resolve(robotId, entry, dir) }
   exitPoint(robotId, entry, dir) { return this._damage.exitPoint(robotId, entry, dir) }
+  /** A weapon wearing itself out (battleBalance.selfWear): integrity only. */
+  wearPart(robotId, mesh, amount) { this._damage.wear(robotId, mesh, amount) }
+  integrityForMesh(robotId, mesh) { const p = this._damage.partForMesh(robotId, mesh); return p ? this._damage.integrity(p) : 1 }
   partHealthForMesh(robotId, mesh) { const p = this._damage.partForMesh(robotId, mesh); return p ? this._damage.partHealth(p) : 1 }
   driveState(robotId) { return this._damage.driveState(robotId) }
   criticalState(robotId) { return this._damage.criticalState(robotId) }
