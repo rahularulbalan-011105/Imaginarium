@@ -88,10 +88,20 @@ class ArenaAudio {
 
   setEnabled(v) { this._enabled = v; if (!v) { this.stopMove(); this.releaseAll() } }
 
+  /**
+   * Turn everything down to `k` of its volume (a replay plays its moment over
+   * a quieter arena), or back up with 1. Smooth, never a click.
+   */
+  setDuck(k = 1) {
+    this._duck = Math.max(0, Math.min(1, k))
+    const g = (this._volume ?? 0.35) * this._duck
+    if (this._master && this._ctx) this._master.gain.setTargetAtTime(g, this._ctx.currentTime, 0.12)
+  }
+
   /** Master volume 0..1 (0 = silent but still wired up). */
   setVolume(v) {
     const g = Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0.35))
-    if (this._master && this._ctx) this._master.gain.setTargetAtTime(g, this._ctx.currentTime, 0.05)
+    if (this._master && this._ctx) this._master.gain.setTargetAtTime(g * (this._duck ?? 1), this._ctx.currentTime, 0.05)
     this._volume = g
   }
 
@@ -406,6 +416,38 @@ const GENERATORS = {
     a._tone({ type: 'square', f0: 700, f1: 160, dur: 0.1, gain: 0.18 })
     a._tone({ type: 'sine', f0: 150, f1: 60, dur: 0.3, gain: 0.24, delay: 0.04 })
   },
+  // ── Weapon families (original synth voices) ───────────────────────────────
+  // A spinner biting: a short grind with a bright metallic ring on top.
+  impact_spinner: (a, o) => {
+    const f = Math.max(0, Math.min(1, o?.frac ?? 0.05)), g = 0.12 + 0.2 * Math.sqrt(f)
+    a._noise({ dur: 0.12, gain: g * 0.8, hp: 1800 })
+    a._tone({ type: 'sawtooth', f0: 520, f1: 240, dur: 0.12, gain: g * 0.35 })
+    a._tone({ type: 'triangle', f0: 2100, f1: 1700, dur: 0.22, gain: g * 0.3, delay: 0.01 })
+  },
+  // A saw on metal: a hiss of hot sparks, high and thin.
+  impact_saw: (a) => { a._noise({ dur: 0.16, gain: 0.16, hp: 3600 }); a._tone({ type: 'sawtooth', f0: 1400, f1: 1100, dur: 0.14, gain: 0.05 }) },
+  // A flipper or forks taking the weight: a pneumatic thunk.
+  impact_lift: (a) => { a._noise({ dur: 0.08, gain: 0.22, lp: 900 }); a._tone({ type: 'sine', f0: 110, f1: 70, dur: 0.22, gain: 0.3 }); a._noise({ dur: 0.12, gain: 0.08, hp: 2500, delay: 0.04 }) },
+  // The emphasis under a critical hit: a deep boom with a ring on it.
+  impact_slam: (a, o) => {
+    const f = Math.max(0, Math.min(1, o?.frac ?? 0.1)), g = 0.22 + 0.15 * Math.sqrt(f)
+    a._tone({ type: 'sine', f0: 95, f1: 32, dur: 0.6, gain: g })
+    a._noise({ dur: 0.18, gain: g * 0.7, lp: 1200 })
+    a._tone({ type: 'triangle', f0: 1300, f1: 1150, dur: 0.5, gain: g * 0.18, delay: 0.02 })
+  },
+  // A robot landing after a flip: a body hitting the floor.
+  landing_thud: (a, o) => { const k = Math.max(0, Math.min(1, o?.frac ?? 0.4)); a._tone({ type: 'sine', f0: 80 + 30 * k, f1: 38, dur: 0.3, gain: 0.22 + 0.15 * k }); a._noise({ dur: 0.09, gain: 0.14 + 0.1 * k, lp: 700 }) },
+  // A weapon giving out: a motor grinding down, then a clatter.
+  weapon_fail: (a) => {
+    a._tone({ type: 'sawtooth', f0: 340, f1: 45, dur: 0.7, gain: 0.16 })
+    a._noise({ dur: 0.25, gain: 0.16, hp: 1600, delay: 0.05 })
+    a._tone({ type: 'triangle', f0: 900, f1: 420, dur: 0.1, gain: 0.12, delay: 0.45 })
+  },
+  // Into a replay: a soft low swell, so slow motion is announced, not sprung.
+  cine_whoosh: (a) => { a._noise({ dur: 0.5, gain: 0.08, lp: 600 }); a._tone({ type: 'sine', f0: 60, f1: 120, dur: 0.5, gain: 0.08 }) },
+  // A robot going into a pit: a falling tone.
+  pit_fall: (a) => { a._tone({ type: 'sine', f0: 420, f1: 70, dur: 0.9, gain: 0.18 }); a._noise({ dur: 0.3, gain: 0.08, lp: 900, delay: 0.5 }) },
+
   // End of the match. A low, flat, two-stage horn — a boxing bell would be
   // charming and wrong; this is the sound a match clock makes.
   ko_horn: (a) => {

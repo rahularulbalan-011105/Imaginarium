@@ -28,7 +28,11 @@ function saveControls(c) { try { localStorage.setItem(CTRL_KEY, JSON.stringify(c
 // multiplier they own rather than a constant we chose. 0 turns it off entirely
 // and nothing else about the fight changes.
 const FX_KEY = 'arena.fx'
-const DEFAULT_FX = { shake: 1, audio: true, reducedMotion: false, hints: true }
+// cinematics: instant replays of big hits (Practice) and the final blow.
+// effects: 'standard' | 'reduced' — how much spark and flash a hit draws.
+// Someone who asked their system for reduced motion starts with replays off.
+const prefersStill = () => { try { return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches } catch (_) { return false } }
+const DEFAULT_FX = { shake: prefersStill() ? 0 : 1, audio: true, reducedMotion: prefersStill(), hints: true, cinematics: !prefersStill(), effects: 'standard' }
 function loadFx() {
   try {
     const s = JSON.parse(localStorage.getItem(FX_KEY))

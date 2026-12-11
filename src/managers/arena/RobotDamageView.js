@@ -252,6 +252,9 @@ export class RobotDamageView {
 
   part(robotId, mesh) { return this._views.get(robotId)?.parts.find(p => p.mesh === mesh) ?? null }
 
+  /** Every part mesh of a robot (what a replay has to record to redraw it). */
+  meshesOf(robotId) { return (this._views.get(robotId)?.parts || []).map(p => p.mesh) }
+
   // ── Hit localization ────────────────────────────────────────────────────────
   // `point` = where the combat system registered the hit (physics box / blast
   // centre), `dir` = unit travel direction. Returns the part + exact surface

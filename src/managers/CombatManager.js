@@ -68,6 +68,9 @@ import { CONTACT_WEAPONS } from '../combat/contactWeapons.js'
 import { GRAVITY as ARENA_GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, drive, ramDamage, stepRecover, traction, upright } from '../combat/robotDynamics.js'
 import { predict, yawOf } from '../net/predict.js'
 import { physicsDebug } from './physics/CombatPhysicsDebug.js'
+import { CinematicDirector } from './arena/CinematicDirector.js'
+import { CINEMATIC, pickDecisive, rankOf } from '../combat/cinematics.js'
+import { getCurrentQuality } from '../utils/devicePerformance.js'
 
 // The opening: both robots shown, then 3-2-1. A rematch goes straight to 3-2-1.
 const INTRO_MS = 2200
@@ -137,6 +140,9 @@ class CombatManager {
     this._enemyId = null
     this._mouse = { primary: false, secondary: false }
     this._effects = new CombatEffectsManager()
+    this._director = new CinematicDirector()   // instant replays (arena/CinematicDirector.js)
+    this._cineWant = null                       // a critical hit waiting for its aftermath to be recorded
+    this._finalWant = null                      // the match-winning replay, likewise
     this._ai = new ArenaAIController()
     this._config = null        // { ids, difficulty, stock } — what startArena was asked for (rematch)
     this._stockIds = null      // transient stock-opponent part ids (removed on stop)
@@ -407,7 +413,7 @@ class CombatManager {
           this._critAt = performance.now()
           useCombatStore.getState().callout('CRITICAL HIT!', 'hit')
         }
-        if (result.destroyed) { this._effects.onDestroyed(id); this._checkWin() }
+        if (result.destroyed) { this._director.note({ type: 'ko', targetId: id }); this._effects.onDestroyed(id); this._checkWin() }
       },
     })
 
@@ -544,6 +550,7 @@ class CombatManager {
     })
 
     this._attachReplay()          // if this start was a replay, take the wheel
+    this._beginCinematics()
 
     this._last = performance.now()
     this._startAt = this._last
@@ -678,6 +685,7 @@ class CombatManager {
       if (rank <= (seen[k] ?? 0)) continue
       seen[k] = rank
       if (word === 'Detached') continue            // already said by the part breaking off
+      if (word === 'Disabled') this._onWeaponBroken(robotId, w)
       const who = robotId === this._playerId ? 'Your' : `${this._actors[robotId]?.name || 'Enemy'}'s`
       useCombatStore.getState().notify(word === 'Damaged' ? `${who} weapon damaged!` : word === 'Critical' ? `${who} weapon: critical damage!` : `${who} weapon disabled!`)
     }
@@ -793,7 +801,7 @@ class CombatManager {
       const id = this._netMap?.[rs.id], a = this._actors[id]
       if (!a) continue
       Object.assign(a, { armor: rs.armor, core: rs.core, armorMax: rs.max?.[0] ?? a.armorMax, coreMax: rs.max?.[1] ?? a.coreMax, heat: rs.heat, stability: rs.stability, staggered: !!rs.staggered, overheated: !!rs.overheated, powerDown: !!rs.powerDown })
-      if (rs.state === 'destroyed' && a.state !== 'destroyed') { a.state = 'destroyed'; this._effects.onDestroyed(id) }
+      if (rs.state === 'destroyed' && a.state !== 'destroyed') { a.state = 'destroyed'; this._director.note({ type: 'ko', targetId: id }); this._effects.onDestroyed(id) }
       contactWeapons.rigs(id).forEach((rig, i) => {
         const w = rs.w?.[i]
         if (!w) return
@@ -912,6 +920,8 @@ class CombatManager {
       useCombatStore.getState().sync({ cameraMode: arenaCameraManager.mode })
     }
     this._updateAim()
+    this._director.record(dt)
+    this._checkFinalReplay()
   }
 
   // Our own robot, drawn where our keys are about to put it (net/predict.js).
@@ -1154,6 +1164,7 @@ class CombatManager {
 
   // ── Per-frame simulation ────────────────────────────────────────────────────
   step() {
+    if (this._director.playing) { this._stepCinematic(); return }
     if (!this._active) { if (this._over) this._stepAftermath(); return }
     const now = performance.now()
     if (this._paused && !this._net) { this._last = now; return }
@@ -1321,6 +1332,9 @@ class CombatManager {
     arenaCameraManager.update(dt)
     arenaEnvironment.update(sceneManager.camera)
     this._effects.step(dt)
+    // 5. Remember this frame for instant replays; start one a big hit earned.
+    this._director.record(dt)
+    if (this._cineWant && this._director.now >= this._cineWant.at) { const w = this._cineWant; this._cineWant = null; this._startCritical(w.evt) }
     if (arenaCameraManager.mode !== this._lastCamMode) {
       this._lastCamMode = arenaCameraManager.mode
       useCombatStore.getState().sync({ cameraMode: arenaCameraManager.mode })
@@ -1476,6 +1490,8 @@ class CombatManager {
     arenaCameraManager.update(dt)
     arenaEnvironment.update(sceneManager.camera)
     this._effects.step(dt)
+    this._director.record(dt)
+    this._checkFinalReplay()
   }
 
   _drive(body, r, input) {
@@ -1705,6 +1721,7 @@ class CombatManager {
       const body = physicsManager.getBody(r.bodyId)
       if (!body || !isRingOut(body.translation(), this.plan)) continue
       a.ringedOut = true
+      this._director.markPit(r.id)
       if (a.state !== 'destroyed') { a.state = 'destroyed'; this._effects.onDestroyed?.(r.id) }
       useCombatStore.getState().patchActor(r.id, { state: a.state })
       useCombatStore.getState().notify(`${a.name} went into the pit`)
@@ -1733,6 +1750,7 @@ class CombatManager {
       }
       if (a.koFor >= limit) {
         a.state = 'destroyed'
+        this._director.note({ type: 'ko', targetId: r.id })
         useCombatStore.getState().patchActor(r.id, { state: a.state, koLeft: null })
         this._effects.onDestroyed?.(r.id)
       }
@@ -1898,10 +1916,9 @@ class CombatManager {
       'ko')
     arenaCameraManager.setDirector(false)
     contactWeapons.quietAll()
-    if (winner && !useGameStore.getState().fx?.reducedMotion) {
-      const b = physicsManager.getBody(winner.bodyId)?.translation()
-      if (b) arenaCameraManager.cinematic({ x: b.x * 0.8, y: 1.5, z: b.z * 0.8, radius: 9 + Math.max(...this.plan.robots.map(r => r.l)), height: 4 + Math.max(...this.plan.robots.map(r => r.l)) * 0.5 })
-    }
+    // The winning moment gets its replay first (if there was one to show),
+    // then the winner is revealed and the result sheet comes up.
+    if (!this._scheduleFinalReplay(method, winner)) this._revealWinner(winner)
 
     // Keep the replay. Every match is recorded, so nobody has to remember to
     // press record before the one fight worth watching again.
@@ -1919,6 +1936,155 @@ class CombatManager {
     this._heldActions?.clear()
     this._active = false   // combat frozen; UI shows the result
     this._over = true      // …but the aftermath (physics + effects) keeps playing
+  }
+
+  // ── Instant replays ─────────────────────────────────────────────────────────
+  // CinematicDirector records the last ten seconds and plays moments back from
+  // that recording. These hooks decide WHEN: a big hit in a local match, and
+  // the moment that won any match. Nothing here changes what happened.
+
+  _beginCinematics() {
+    const fx = useGameStore.getState().fx || {}
+    const q = getCurrentQuality()?.effects || 'medium'
+    const reduced = fx.effects === 'reduced'
+    // Graphics profile + "Fewer effects" set how much glitter a hit draws —
+    // never the damage, the physics or the result.
+    this._effects.setDetail({ scale: reduced ? 0.5 : q === 'low' ? 0.6 : q === 'high' ? 1.25 : 1, lights: !reduced && q !== 'low', waves: true, trails: !reduced })
+    const moving = [], meshes = []
+    for (const r of this._robots) {
+      const root = r.movers[0]?.mesh
+      for (const rig of contactWeapons.rigs(r.id)) for (const p of rig.moving) if (p.mesh) { moving.push({ mesh: p.mesh, robotMesh: root }); meshes.push(p.mesh) }
+      for (const mv of r.movers) meshes.push(mv.mesh)
+      meshes.push(...this._effects.trackedMeshes(r.id))
+    }
+    this._effects.configureTrails(sceneManager.scene, moving)
+    this._cineWant = this._finalWant = null
+    if (this._player) { this._director.clear(); return }       // watching a saved replay: nothing to record
+    this._director.begin({
+      robots: this._robots.map(r => ({ id: r.id, root: r.movers[0]?.mesh, radius: r.radius || 2, height: (r.half?.y || 1) * 2 })),
+      meshes, effects: this._effects, camera: arenaCameraManager, plan: this.plan,
+      reducedMotion: !!fx.reducedMotion,
+      onEvent: (e) => this._onCineEvent(e),
+      onState: (st) => useCombatStore.getState().sync({ cinematic: st }),
+    })
+    this._effects.onImpact((e) => this._onCineEvent(this._director.note(e)))
+  }
+
+  /** Every graded moment: a title if it earned one, a replay if it earned one. */
+  _onCineEvent(e) {
+    if (!e) return
+    if (e.type === 'land') this._effects.onLanding(e.targetId, e.point, e.speed)
+    if (e.type === 'pit') arenaAudio.play('pit_fall', { minGap: 0.5 })
+    const store = useCombatStore.getState()
+    if (e.title && (e.rank ?? 0) >= CINEMATIC.replayMinRank && performance.now() - (store.impactTitle?.at || 0) > 1500) {
+      store.sync({ impactTitle: { text: e.title, at: performance.now() } })
+    }
+    // A local match only: online, nobody can be made to stop and watch while
+    // the other player keeps fighting. The moment is still in the recording,
+    // and the winning one is replayed for both when the match is over.
+    const fx = useGameStore.getState().fx
+    if (this._net || !this._active || fx?.cinematics === false || this._cineWant || store.status !== 'fighting') return
+    if (!this._director.canReplay(e)) return
+    this._cineWant = { evt: e, at: e.t + CINEMATIC.critical.after * 0.8 }   // let the reaction be recorded first
+  }
+
+  _startCritical(evt) {
+    if (!this._active || this._net || this._paused || useCombatStore.getState().status !== 'fighting') return
+    this._cineAt = performance.now()
+    this._releaseInput()
+    arenaAudio.stopMove(); arenaAudio.releaseAll()
+    // The match is held still underneath: no input, no AI, no physics, no clock.
+    this._director.playCritical(evt, () => {
+      this._pausedFor += performance.now() - this._cineAt
+      this._last = performance.now()
+      this._releaseInput()
+    })
+  }
+
+  _stepCinematic() {
+    const now = performance.now()
+    let dt = (now - this._last) / 1000
+    this._last = now
+    if (dt <= 0) return
+    if (dt > 0.05) dt = 0.05
+    this._director.step(dt)
+    arenaCameraManager.update(dt)
+    arenaEnvironment.update(sceneManager.camera)
+    sceneManager.requestRender()
+  }
+
+  /** A weapon was just destroyed (not merely unpowered): its failure, and the moment. */
+  _onWeaponBroken(robotId, w) {
+    const a = this._actors[robotId]
+    if (!a || a.state === 'destroyed' || a.powerDown || (w.health ?? 0) > 0.001) return
+    const rig = contactWeapons.rigs(robotId).find(r => r.slot === w.slot)
+    const mesh = rig?.moving.find(p => p.mesh && p.mesh.visible)?.mesh || rig?.moving[0]?.mesh
+    this._effects.onWeaponBroken(robotId, mesh)
+    const P = mesh?.getWorldPosition(new THREE.Vector3())
+    const last = this._director.lastHitOn(robotId)
+    this._onCineEvent(this._director.note({
+      type: 'hit', targetId: robotId, attackerId: last?.attackerId ?? null, family: last?.family ?? null,
+      rank: rankOf('destructive'), level: 'destructive', title: 'WEAPON BROKEN!', weaponBroke: true,
+      point: P ? { x: P.x, y: P.y, z: P.z } : last?.point, normal: { x: 0, y: 1, z: 0 }, dir: last?.dir,
+    }))
+  }
+
+  /**
+   * After the bell: if the match was won by a blow or a fall, wait a moment so
+   * the aftermath is recorded too, then replay it. Returns false when there is
+   * nothing to replay (time, judges, a forfeit, replays turned off).
+   */
+  _scheduleFinalReplay(method, winner) {
+    const key = /PIT|RING/.test(method || '') ? 'pit' : /KNOCKOUT/.test(method || '') ? 'knockout' : null
+    const loser = winner ? this._robots.find(r => r.id !== winner.id) : null
+    if (!key || !winner || !loser || this._player || useGameStore.getState().fx?.cinematics === false || !this._director.buffer) return false
+    if (this._director.playing) this._director.skip()       // a critical replay gives way to the final one
+    this._cineWant = null
+    this._finalWant = { at: this._director.now + (key === 'pit' ? 1.6 : 2.2), key, winner, loser, title: key === 'pit' ? 'PIT ELIMINATION!' : 'KNOCKOUT!' }
+    useCombatStore.getState().sync({ cinematic: { kind: 'pending' } })
+    return true
+  }
+
+  _checkFinalReplay() {
+    const W = this._finalWant
+    if (!W || this._director.now < W.at) return
+    this._finalWant = null
+    const B = this._director.buffer
+    const d = B && pickDecisive(B.events, { winnerId: W.winner.id, loserId: W.loser.id, method: W.key, start: B.start, end: B.end })
+    const ok = d && this._director.playFinal(d, { winnerId: W.winner.id, loserId: W.loser.id, title: W.title }, () => this._revealWinner(W.winner))
+    this.lastFinal = d ? { kind: d.kind, focusT: d.focusT, cause: d.cause?.type ?? null, attackerId: d.cause?.attackerId ?? null, played: !!ok } : { kind: W.key, played: false }
+    if (!ok) { useCombatStore.getState().sync({ cinematic: null }); this._revealWinner(W.winner) }
+  }
+
+  /** The winner, as it is now (dents, missing parts and all), then the result. */
+  _revealWinner(winner) {
+    useCombatStore.getState().sync({ cinematic: null })
+    if (!winner || useGameStore.getState().fx?.reducedMotion || !this.plan) return
+    const b = (physicsManager.getBody(winner.bodyId) || winner.body)?.translation?.()
+    if (b) arenaCameraManager.cinematic({ x: b.x * 0.8, y: 1.5, z: b.z * 0.8, radius: 9 + Math.max(...this.plan.robots.map(r => r.l)), height: 4 + Math.max(...this.plan.robots.map(r => r.l)) * 0.5 })
+  }
+
+  /** Skip whatever replay is showing (or about to). The result never changes. */
+  skipCinematic() {
+    if (this._director.playing) { this._director.skip(); return }
+    if (this._finalWant) { const w = this._finalWant; this._finalWant = null; this._revealWinner(w.winner) }
+  }
+
+  /** Developer view of the replay system (hidden from players). */
+  cinematicStats() {
+    return { director: this._director.stats(), effects: this._effects.stats(), lastImpact: this._effects.lastImpact, lastFinal: this.lastFinal ?? null }
+  }
+
+  /**
+   * Developer preview: draw an impact of a family and severity on the enemy,
+   * with no damage, no impulse and no event — to judge how it looks.
+   */
+  previewImpact({ family = 'spinner-v', rank = 3 } = {}) {
+    const r = this._robots.find(x => x.id === this._enemyId) || this._robots[1]
+    const b = r && (physicsManager.getBody(r.bodyId) || r.body)?.translation?.()
+    if (!b) return false
+    this._effects.replayImpact({ type: 'hit', family, rank, frac: 0.1, point: { x: b.x, y: b.y + 0.5, z: b.z }, normal: { x: 0, y: 0.3, z: -1 }, dir: { x: 0, y: 0, z: 1 } })
+    return true
   }
 
   // Compute a subtle VISUAL-ONLY chassis lean from motion: acceleration lean
@@ -1996,6 +2162,11 @@ class CombatManager {
     this._keys.clear()
     this._mouse.primary = this._mouse.secondary = false
     this._onKeyDown = (e) => {
+      // During a replay, Esc / Space / Enter skip it and nothing else is read.
+      if (this._director.playing || this._finalWant) {
+        if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); this.skipCinematic() }
+        return
+      }
       if (e.key === 'Escape') { if (this._active && !e.repeat) { e.preventDefault(); this.togglePause() } return }
       // B — Broadcast View. Skipped if the player has bound `b` to driving:
       // their own keybinding always wins over a convenience hotkey.
@@ -2237,6 +2408,9 @@ class CombatManager {
     // Broadcast View never outlives the match it was turned on for.
     this._broadcast = false
     this.aim.visible = false; this.aim.impactVisible = false
+    // An instant replay puts its meshes back before the editor's are restored.
+    this._director.clear()
+    this._cineWant = this._finalWant = null
     arenaCameraManager.cinematic(null)
     // Restore the shared camera + tear down arena camera/effects/audio.
     arenaCameraManager.stop()
@@ -2305,3 +2479,5 @@ function makeActorSnapshot(a) {
 }
 
 export const combatManager = new CombatManager()
+
+if (import.meta.env?.DEV && typeof window !== 'undefined') { window.__combat = combatManager; window.__damage = damageManager }

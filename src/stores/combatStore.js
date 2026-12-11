@@ -84,6 +84,8 @@ export const useCombatStore = create((set) => ({
   // when the arena is replaying rather than fighting.
   lastReplayId: null,
   replay: null,        // { playing, t, duration, speed, name } while playing back
+  cinematic: null,     // { kind: 'critical'|'final', title, progress, speed } while an instant replay plays
+  impactTitle: null,   // { text, at } — the last big-moment title ("CRITICAL HIT!"), shown briefly
   // Test arena: the dummy's setup plus the live DPS / accuracy readout.
   practice: null,
   difficulty: 'normal',
@@ -137,7 +139,7 @@ export const useCombatStore = create((set) => ({
   reset: () => set({
     arenaActive: false, status: 'idle', message: '', winnerTeam: null, actors: {},
     playerId: null, enemyId: null, hitMarkerAt: 0, cameraMode: 'default',
-    paused: false, elapsed: 0, remaining: 180, result: null, notices: [], replay: null, practice: null,
+    paused: false, elapsed: 0, remaining: 180, result: null, notices: [], replay: null, practice: null, cinematic: null, impactTitle: null,
     // Broadcast View is a per-match presentation choice, not a saved setting:
     // leaving the arena always puts the normal player HUD back.
     broadcast: false, ticker: [],

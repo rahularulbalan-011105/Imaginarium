@@ -127,6 +127,49 @@ export class ArenaCameraManager {
   /** A slow look round a point (intro / result). null hands the view back. */
   cinematic(shot) { this._cine = shot ? { ...shot, t: 0 } : null }
 
+  /**
+   * A replay's camera: stand at `pos`, look at `target`. `cut` jumps there
+   * (a camera cut between angles); otherwise it eases over `blend` seconds.
+   * `orbit` (rad/s) and `dolly` (share of the distance per second) add a slow
+   * move while it holds. null hands the camera back to the game, field of view
+   * included.
+   */
+  shot(s) {
+    if (!s) {
+      if (this._cut && this._camera && this._cut.fov0 && this._camera.fov !== this._cut.fov0) { this._camera.fov = this._cut.fov0; this._camera.updateProjectionMatrix() }
+      this._cut = null
+      return
+    }
+    const cam = this._camera
+    if (!cam) return
+    const prev = this._cut
+    const P = new THREE.Vector3(s.pos.x, s.pos.y, s.pos.z), T = new THREE.Vector3(s.target.x, s.target.y, s.target.z)
+    this._cut = {
+      pos: P, target: T, fov: s.fov ?? cam.fov, blend: s.cut ? 0 : (s.blend ?? 0.45), orbit: s.orbit || 0, dolly: s.dolly || 0,
+      fov0: prev?.fov0 ?? cam.fov,
+      look: prev?.look?.clone() ?? (s.cut ? T.clone() : cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(P.distanceTo(T)).add(cam.position)),
+    }
+    if (s.cut) { cam.position.copy(P); this._cut.look.copy(T); cam.lookAt(T); if (cam.fov !== this._cut.fov) { cam.fov = this._cut.fov; cam.updateProjectionMatrix() } }
+  }
+
+  get shooting() { return !!this._cut }
+
+  _stepShot(dt) {
+    const c = this._cut, cam = this._camera
+    if (c.orbit) { const off = c.pos.clone().sub(c.target).applyAxisAngle(_UP, c.orbit * dt); c.pos.copy(c.target).add(off) }
+    if (c.dolly) c.pos.lerp(c.target, Math.min(0.5, c.dolly * dt))
+    const k = c.blend > 0 ? 1 - Math.exp(-dt / (c.blend / 3)) : 1
+    cam.position.lerp(c.pos, k)
+    c.look.lerp(c.target, k)
+    cam.lookAt(c.look)
+    if (Math.abs(cam.fov - c.fov) > 0.05) { cam.fov += (c.fov - cam.fov) * k; cam.updateProjectionMatrix() }
+    this.shake.update(dt)
+    if (this.shake.active) {
+      const off = this.shake.positionOffset
+      cam.position.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), off.x).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), off.y)
+    }
+  }
+
   // Called each frame from CombatManager.step BEFORE effects.
   /**
    * Point the camera at a different robot — how a spectator (or someone
@@ -142,7 +185,9 @@ export class ArenaCameraManager {
   }
 
   update(dt) {
-    if (!this._active || !this._playerId) return
+    if (!this._active) return
+    if (this._cut) { this._stepShot(dt); return }
+    if (!this._playerId) return
     if (this._cine) {
       const c = this._cine
       c.t += dt
@@ -234,6 +279,8 @@ export class ArenaCameraManager {
       }
     }
     this._saved = null
+    this._cut = null
+    this._cine = null
     this._playerId = null
     this._director = false
     this._manual = false
@@ -241,6 +288,7 @@ export class ArenaCameraManager {
   }
 }
 
+const _UP = new THREE.Vector3(0, 1, 0)
 const REF_ROBOT_SIZE = 4.2   // su — the robot size the camera modes were tuned on
 
 // How far to stand back from a robot. Its whole outline counts, so a long robot

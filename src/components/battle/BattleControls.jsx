@@ -4,6 +4,7 @@ import { CONTACT_WEAPONS } from '../../combat/contactWeapons.js'
 import { weaponById, WEAPON_THUMB_DIR } from '../../combat/weaponCatalogue.js'
 import { BASE_LABELS, battleKeys, conflicts, keyFor, keyLabel, modeFor, modesFor, normKey, rejectKey } from '../../combat/battleControls.js'
 import { arenaAudio } from '../../managers/arena/ArenaAudio.js'
+import { arenaCameraManager } from '../../managers/arena/ArenaCameraManager.js'
 import FrontPicker from './FrontPicker.jsx'
 import { B, btnStyle } from './battleTheme.js'
 
@@ -57,8 +58,9 @@ export default function BattleControls({ rootId = null, weapons = [], onClose })
   }, [rec])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const setOption = (k, v) => {
-    if (k === 'reducedMotion') setFx({ reducedMotion: v, shake: v ? 0 : 1 })
+    if (k === 'reducedMotion') setFx({ reducedMotion: v, shake: v ? 0 : 1, ...(v ? { cinematics: false } : {}) })
     else setFx({ [k]: v })
+    if (k === 'reducedMotion' || k === 'shake') arenaCameraManager.shake?.setScale(useGameStore.getState().fx?.shake ?? 1)
     if (k === 'audio') arenaAudio.setEnabled(v)
   }
 
@@ -118,11 +120,20 @@ export default function BattleControls({ rootId = null, weapons = [], onClose })
           </section>
         </div>
         <div style={{ borderTop: `1px solid ${B.line}`, marginTop: 12, paddingTop: 12, display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', fontSize: 13 }}>
-          {[['audio', 'Sound'], ['reducedMotion', 'Less camera movement'], ['hints', 'Show key hints']].map(([k, l]) => (
+          {[['audio', 'Sound'], ['reducedMotion', 'Less camera movement'], ['hints', 'Show key hints'], ['cinematics', 'Instant replays']].map(([k, l]) => (
             <label key={k} style={{ display: 'flex', gap: 7, alignItems: 'center', cursor: 'pointer' }}>
-              <input type="checkbox" checked={!!fx[k]} onChange={e => setOption(k, e.target.checked)} />{l}
+              <input type="checkbox" checked={k === 'cinematics' ? fx[k] !== false : !!fx[k]} onChange={e => setOption(k, e.target.checked)} />{l}
             </label>
           ))}
+          <label style={{ display: 'flex', gap: 7, alignItems: 'center', cursor: 'pointer' }}>
+            <input type="checkbox" checked={fx.effects === 'reduced'} onChange={e => setOption('effects', e.target.checked ? 'reduced' : 'standard')} />Fewer effects
+          </label>
+          <label style={{ display: 'flex', gap: 7, alignItems: 'center' }}>Camera shake
+            <select value={String(fx.shake ?? 1)} onChange={e => setOption('shake', Number(e.target.value))} aria-label="Camera shake"
+              style={{ background: B.panel, color: B.text, border: `1px solid ${B.line}`, borderRadius: 6, padding: '3px 6px' }}>
+              <option value="1">On</option><option value="0.5">Reduced</option><option value="0">Off</option>
+            </select>
+          </label>
           <button style={{ ...btnStyle(), padding: '8px 12px', fontSize: 13, marginLeft: 'auto' }} onClick={() => { resetBattleKeys(); setMsg('') }}>Reset all keys</button>
         </div>
       </div>

@@ -463,6 +463,55 @@ function PauseOverlay() {
 }
 
 // The call first (KNOCK OUT!), then the sheet.
+// ── Instant replay ───────────────────────────────────────────────────────────
+// Letterbox bars, a small "Instant replay" tag, the title, the playback speed
+// and a progress line. Skip is the only button, so nothing gets in the way.
+function CinematicOverlay({ cine }) {
+  if (!cine || cine.kind === 'pending') return null
+  const final = cine.kind === 'final'
+  const bar = { position: 'absolute', left: 0, right: 0, height: '9vh', background: '#000' }
+  return (
+    <div data-testid="cinematic" style={{ position: 'absolute', inset: 0 }}>
+      <div style={{ ...bar, top: 0 }} />
+      <div style={{ ...bar, bottom: 0 }} />
+      <div style={{ position: 'absolute', top: 'calc(9vh + 14px)', left: 18, display: 'flex', gap: 8, alignItems: 'center' }}>
+        <span style={{ width: 9, height: 9, borderRadius: 9, background: '#EF4444' }} />
+        <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: '.12em', color: '#fff' }}>INSTANT REPLAY</span>
+        {cine.speed < 0.99 && <span style={{ fontSize: 12, fontWeight: 700, color: '#F97316' }}>{cine.speed}×</span>}
+      </div>
+      {cine.title && (
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 'calc(9vh + 34px)', textAlign: 'center', fontSize: final ? 'clamp(30px, 5vw, 60px)' : 'clamp(22px, 3.4vw, 40px)', fontWeight: 900, color: '#F97316', textShadow: '0 3px 0 #5A2604, 0 6px 20px rgba(0,0,0,.7)', letterSpacing: '.02em' }}>{cine.title}</div>
+      )}
+      <div style={{ position: 'absolute', left: '20%', right: '20%', bottom: 'calc(9vh + 16px)', height: 3, borderRadius: 3, background: 'rgba(255,255,255,.2)' }}>
+        <div style={{ width: `${Math.round((cine.progress || 0) * 100)}%`, height: '100%', borderRadius: 3, background: '#F97316' }} />
+      </div>
+      <button data-hud-ui data-testid="skip-replay" onClick={() => combatManager.skipCinematic()}
+        style={{ position: 'absolute', right: 18, bottom: 'calc(9vh + 8px)', pointerEvents: 'auto', ...btn('rgba(0,0,0,.6)', true), border: '1px solid rgba(255,255,255,.3)' }}>
+        Skip replay ⏭
+      </button>
+    </div>
+  )
+}
+
+// A short line under the clock for a big hit ("CRITICAL HIT!"). It never
+// covers the arena and goes by itself.
+function ImpactBanner() {
+  const t = useCombatStore((s) => s.impactTitle)
+  const [show, setShow] = useState(null)
+  useEffect(() => {
+    if (!t) return
+    setShow(t)
+    const id = setTimeout(() => setShow(null), 1400)
+    return () => clearTimeout(id)
+  }, [t])
+  if (!show) return null
+  return (
+    <div data-testid="impact-title" style={{ position: 'absolute', top: 96, left: 0, right: 0, textAlign: 'center', fontSize: 22, fontWeight: 900, color: '#F97316', textShadow: '0 2px 0 #5A2604, 0 4px 14px rgba(0,0,0,.7)', letterSpacing: '.04em' }}>
+      {show.text || show}
+    </div>
+  )
+}
+
 function Result({ result }) {
   const ko = /KNOCKOUT|RING|PIT/.test(result.method || '')
   const [sheetOn, setSheetOn] = useState(!ko)
@@ -795,6 +844,7 @@ export default function CombatHUD() {
   const result = useCombatStore((s) => s.result)
   const broadcast = useCombatStore((s) => s.broadcast)
   const keys = useGameStore((s) => s.controls.p1)
+  const cine = useCombatStore((s) => s.cinematic)
   if (!arenaActive) return null
 
   const list = Object.values(actors)
@@ -811,17 +861,18 @@ export default function CombatHUD() {
         <BroadcastHUD player={player} enemy={enemy} remaining={remaining} practice={practice} replay={replay} />
         {status === 'loading' && <div style={bannerStyle}>Deploying…</div>}
         {paused && status !== 'over' && <PauseOverlay />}
-        {status === 'over' && result && <Result result={result} />}
+        <CinematicOverlay cine={cine} />
+        {status === 'over' && result && !cine && <Result result={result} />}
       </div>
     )
   }
 
   return (
     <div data-theme="dark" style={{ position: 'absolute', inset: 0, zIndex: Z_HUD, pointerEvents: 'none', userSelect: 'none' }}>
-      {!replay && <BattleHud player={player} enemy={enemy} remaining={remaining} status={status} paused={paused} practice={practice} />}
+      {!replay && !(cine && cine.kind !== 'pending') && <BattleHud player={player} enemy={enemy} remaining={remaining} status={status} paused={paused} practice={practice} />}
 
       {/* Crosshair on the real aim point (only while fighting and not paused) */}
-      <Crosshair active={fighting && !paused && !replay && !!player?.weaponName} />
+      <Crosshair active={fighting && !paused && !replay && !cine && !!player?.weaponName} />
 
       {/* Player overheat vignette */}
       {player?.overheated && (
@@ -834,10 +885,12 @@ export default function CombatHUD() {
       {status === 'loading' && <div style={bannerStyle}>Building the arena…</div>}
       {combatManager.online && <OnlineStatus />}
 
-      <Notices />
+      {!cine && <Notices />}
+      {!cine && <ImpactBanner />}
+      <CinematicOverlay cine={cine} />
 
-      {paused && status !== 'over' && <PauseOverlay />}
-      {status === 'over' && result && <Result result={result} />}
+      {paused && status !== 'over' && !cine && <PauseOverlay />}
+      {status === 'over' && result && !cine && <Result result={result} />}
     </div>
   )
 }
