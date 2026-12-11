@@ -108,3 +108,57 @@ describe('jointSummary (load vs torque)', () => {
     expect(weak.speed).toBeLessThan(okSummary.speed)
   })
 })
+
+// ── Material: motor housing changes MASS only ─────────────────────────────────
+import { housingMassDelta, getMassForObject } from '../../src/managers/physics/MassCalculator.js'
+import { materialWeightPatch, materialSelectable } from '../../src/combat/buildMaterials.js'
+import { MATERIALS } from '../../src/managers/physics/robotics/materials.js'
+import { gearSpecs } from '../../src/utils/gearMotor.js'
+
+describe('motor material (housing)', () => {
+  const bo = (material) => ({ id: 'm', type: 'motor_bo', gearRatio: 48, physics: material ? { material } : undefined })
+  it('plastic / unset weighs exactly the catalogue mass; heavier materials add shell volume × Δdensity', () => {
+    const base = getMassForObject(bo())
+    expect(getMassForObject(bo('plastic'))).toBeCloseTo(base, 9)
+    const al = getMassForObject(bo('aluminium')), fe = getMassForObject(bo('iron'))
+    expect(al).toBeGreaterThan(base)
+    expect(fe).toBeGreaterThan(al)
+    expect(fe - base).toBeCloseTo(housingMassDelta('motor_bo', 'iron'), 9)
+    expect(housingMassDelta('motor_bo', 'aluminium')).toBeCloseTo(24e-6 * (MATERIALS.aluminium.density - MATERIALS.plastic.density), 9)
+    expect(housingMassDelta('box', 'iron')).toBe(0)                        // not a motor
+  })
+  it('motors and servos can now be given a material; boards still cannot', () => {
+    for (const t of ['motor_bo', 'motor_dc', 'servo']) expect(materialSelectable(t)).toBe(true)
+    expect(materialSelectable('arduino')).toBe(false)
+  })
+  it('choosing a material drops a typed mass override so density × volume governs', () => {
+    const o = { id: 'm', type: 'motor_bo', physics: { mass: 0.5, material: 'plastic' } }
+    expect('mass' in materialWeightPatch(o, 'iron').physics).toBe(false)
+    expect(effectiveMass({ ...o, ...materialWeightPatch(o, 'iron') })).toBeGreaterThan(effectiveMass({ id: 'm', type: 'motor_bo' }))
+    const p = { ...o, ...physicsPatch(o, { material: 'aluminium' }) }
+    expect(p.physics.mass).toBeUndefined(); expect(p.physics.material).toBe('aluminium')
+    expect(physicsPatch(o, { material: 'aluminium', weightKg: 1.5 }).physics.mass).toBe(1.5)   // an explicit weight chosen with it wins
+  })
+  it('rated rpm and torque never change with material', () => {
+    const rated = (m) => driveRating(bo(m))
+    expect(rated('iron')).toEqual(rated('plastic'))
+    expect(rated('aluminium')).toEqual(rated(undefined))
+    expect(rated('iron').rpm).toBeCloseTo(gearSpecs(48).rpm)
+    expect(rated('iron').stallNm).toBeCloseTo(gearSpecs(48).stallNm)
+    const servo = (m) => ({ id: 's', type: 'servo', physics: m ? { material: m } : undefined, position: { x: 0, y: 0, z: 0 } })
+    const ctx = (s) => ({ objects: [s], memberIds: [s.id], attachments: {}, bonds: [], massOf: effectiveMass, gravity: 9.81 })
+    expect(jointSummary(servo('iron'), ctx(servo('iron'))).rated).toEqual(jointSummary(servo(), ctx(servo())).rated)
+  })
+  it('heavier housing → heavier robot and joint load → less effective speed, same rating', () => {
+    const body = { id: 'b', type: 'box', position: { x: 0, y: 0, z: 0 }, physics: { mass: 0.2 } }
+    const mk2 = (m) => ({ id: 'bo', type: 'motor_bo', gearRatio: 48, physics: m ? { material: m } : undefined, position: { x: 1, y: 0, z: 0 } })
+    const run = (m) => { const mo = mk2(m); return jointSummary(mo, { objects: [body, mo], memberIds: ['b', 'bo'], attachments: {}, bonds: [{ parentId: 'b', childId: 'bo' }], massOf: effectiveMass, gravity: 9.81, rollingFriction: 0.015, driveMotors: 1 }) }
+    const plastic = run(), iron = run('iron')
+    expect(iron.totalKg).toBeGreaterThan(plastic.totalKg)
+    expect(iron.loadKg).toBeGreaterThan(plastic.loadKg)
+    expect(iron.loadNm).toBeGreaterThan(plastic.loadNm)
+    expect(iron.speed).toBeLessThanOrEqual(plastic.speed)
+    expect(iron.rated).toEqual(plastic.rated)
+    expect(iron.torqueNm).toBe(plastic.torqueNm)
+  })
+})

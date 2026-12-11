@@ -19,9 +19,14 @@ export function weightOptionOf(obj) {
   return WEIGHT_OPTIONS.find((w) => Math.abs(w.kg - m) <= w.kg * 0.005) ?? null
 }
 
-/** Patch for obj.physics: new part weight and/or motor (undefined = leave alone). Also drops the retired speedLevel. */
-export function physicsPatch(obj, { weightKg, motor } = {}) {
+/**
+ * Patch for obj.physics: new part weight, motor and/or material (undefined = leave alone).
+ * Choosing a material drops a typed mass override unless a weight is chosen with it, so the
+ * part then weighs material density × volume. Also drops the retired speedLevel.
+ */
+export function physicsPatch(obj, { weightKg, motor, material } = {}) {
   const { speedLevel, ...phys } = obj?.physics ?? {}   // eslint-disable-line no-unused-vars
+  if (material != null) { phys.material = material; if (weightKg == null) delete phys.mass }
   if (weightKg != null) phys.mass = weightKg
   if (motor != null) phys.motor = motor
   return { physics: phys }

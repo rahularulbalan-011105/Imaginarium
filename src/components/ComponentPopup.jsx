@@ -14,6 +14,7 @@ import { motorMassDelta } from '../utils/motors.js'
 import { buildAssemblies } from '../utils/robotAssembly.js'
 import { wheelWorldRadius } from '../utils/wheels.js'
 import { jointSummary } from '../utils/jointLoad.js'
+import { comIndicator } from '../managers/ComIndicator.js'
 import { MOTORS, MOTOR_IDS, motorHostOf, motorOf } from '../utils/motors.js'
 import { WEIGHT_OPTIONS, weightOptionOf, physicsPatch } from '../utils/componentSpec.js'
 
@@ -89,14 +90,15 @@ const fmtKg = (kg) => `${(Math.round(kg * 100) / 100).toString().replace(/(\.\d)
 const fmtNum = (v) => (v >= 100 ? String(Math.round(v)) : v >= 10 ? v.toFixed(1) : v.toFixed(2))
 
 /** Real-data context for the motor summary, with the pending weight / motor applied. */
-function summaryContext(obj, host, pendKg, pendMotor) {
+function summaryContext(obj, host, pend) {
   const { objects } = useSceneStore.getState()
   const attachments = useElectronicsStore.getState().attachments ?? {}
   const { gravity, rollingFriction } = usePhysicsStore.getState()
+  // The scene as it WOULD be after Apply: pending weight / material on this part, pending motor on its host.
   const patched = objects.map((o) => {
     let p = o
-    if (o.id === obj.id && pendKg != null) p = { ...p, physics: { ...p.physics, mass: pendKg } }
-    if (o.id === host.id && pendMotor != null) p = { ...p, physics: { ...p.physics, motor: pendMotor } }
+    if (o.id === obj.id) p = { ...p, ...physicsPatch(p, { weightKg: pend.kg }) }
+    if (o.id === host.id) p = { ...p, ...physicsPatch(p, { motor: pend.motor }) }
     return p
   })
   const asm = buildAssemblies().find((a) => a.memberIds.includes(host.id))
@@ -109,7 +111,7 @@ function summaryContext(obj, host, pendKg, pendMotor) {
     const mesh = objectManager.getMesh(wheel.id)
     ctx.wheelRadiusM = wheelWorldRadius(wheel, mesh ? mesh.getWorldScale(new THREE.Vector3()) : wheel.scale) / 100
   }
-  return ctx
+  return { ctx, host: patched.find((o) => o.id === host.id) ?? host }
 }
 
 function MotorIcon({ on, tone }) {
@@ -167,10 +169,9 @@ function ComponentPopup() {
   const host = obj ? motorHostOf(obj, objectsAll, attachments) : null
 
   // ── placement ─────────────────────────────────────────────────────────────
-  // The card must never sit on the model. It is placed beside the WHOLE robot
-  // (the selected part's assembly), on whichever side / corner of the viewport
-  // covers the least of it; it follows the camera, and can be dragged away
-  // (a dragged card stays where it was put until another part is selected).
+  // Always on the RIGHT of the 3D view, directly under the View Cube (never over
+  // it), whichever part is selected. It can be dragged away; a dragged card
+  // stays where it was put until another part is selected.
   const manual = useRef(null)
   useEffect(() => { manual.current = null }, [id])
 
@@ -178,79 +179,29 @@ function ComponentPopup() {
     if (!visible) return
     const el = ref.current
     if (!el) return
-    const asm = buildAssemblies().find((a) => a.memberIds.includes(id))
-    const meshes = (asm && asm.memberIds.length > 1 ? asm.memberIds : [id]).map((m) => objectManager.getMesh(m)).filter(Boolean)
-    const box = new THREE.Box3(), tmp = new THREE.Box3(), v = new THREE.Vector3()
-    const lastC = new THREE.Matrix4(), lastP = new THREE.Matrix4(), lastM = new THREE.Matrix4()
-    let raf = 0, lastKey = '', cached = false, prevPick = null
-
-    const screenRect = (b, pr, cam) => {
-      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, front = false
-      for (let i = 0; i < 8; i++) {
-        v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).project(cam)
-        if (v.z < 1) front = true
-        const sx = ((v.x + 1) / 2) * pr.width, sy = ((1 - v.y) / 2) * pr.height
-        x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy)
-      }
-      return { x0, x1, y0, y1, front }
-    }
-    const overlap = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0))
-
+    let raf = 0, lastKey = ''
     const tick = () => {
       raf = requestAnimationFrame(tick)
-      const cam = sceneManager.camera, parent = el.offsetParent, own = objectManager.getMesh(id)
-      if (!cam || !parent || !own) { el.style.visibility = 'hidden'; return }
+      const parent = el.offsetParent
+      if (!parent) return
       const pr = parent.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight
-      if (manual.current) {                                     // dragged by the user
-        const m = manual.current
-        const left = Math.max(MARGIN, Math.min(m.x, pr.width - w - MARGIN)), top = Math.max(MARGIN, Math.min(m.y, pr.height - h - MARGIN))
-        el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`; el.style.visibility = 'visible'
-        return
-      }
-      own.updateWorldMatrix(true, false)
-      const key = `${pr.width}|${pr.height}|${w}|${h}`
-      if (cached && lastM.equals(own.matrixWorld) && lastC.equals(cam.matrixWorld) && lastP.equals(cam.projectionMatrix) && key === lastKey) return
-      lastM.copy(own.matrixWorld); lastC.copy(cam.matrixWorld); lastP.copy(cam.projectionMatrix); lastKey = key; cached = true
-
-      box.makeEmpty()
-      for (const m of meshes) { m.updateWorldMatrix(true, false); box.union(tmp.setFromObject(m)) }
-      const R = screenRect(box, pr, cam)                         // whole robot on screen
-      const S = screenRect(tmp.setFromObject(own), pr, cam)      // the selected part
-      const clampX = (x) => Math.max(MARGIN, Math.min(x, pr.width - w - MARGIN))
-      const clampY = (y) => Math.max(MARGIN, Math.min(y, pr.height - h - MARGIN))
-      // Keep-out: the View Cube (top-right) and its toggle must never be covered.
-      const kEl = el.offsetParent.querySelector('[data-viewcube]')
-      const kb = kEl?.getBoundingClientRect()
-      const K = kb ? { x0: kb.left - pr.left - 8, x1: kb.right - pr.left + 8, y0: kb.top - pr.top - 4, y1: kb.bottom - pr.top + 4 } : null
-      const rect = (c) => ({ x0: c[0], x1: c[0] + w, y0: c[1], y1: c[1] + h })
-      const cy = clampY((S.y0 + S.y1) / 2 - h / 2)
-      const cands = {
-        right:  [clampX(R.x1 + GAP), cy], left: [clampX(R.x0 - GAP - w), cy],
-        partR:  [clampX(S.x1 + GAP), cy], partL: [clampX(S.x0 - GAP - w), cy],
-        topR:   [pr.width - w - MARGIN, MARGIN], topL: [MARGIN, MARGIN],
-        botR:   [pr.width - w - MARGIN, pr.height - h - MARGIN], botL: [MARGIN, pr.height - h - MARGIN],
-      }
-      // A spot under the View Cube slides down to just below it.
-      if (K) for (const c of Object.values(cands)) if (overlap(rect(c), K) > 0) c[1] = clampY(K.y1 + 4)
-      const scoreOf = (c) => overlap(rect(c), R) * 4 + overlap(rect(c), S) * 8 + (K ? overlap(rect(c), K) * 20 : 0)
-        + Math.hypot(c[0] + w / 2 - (S.x0 + S.x1) / 2, c[1] + h / 2 - (S.y0 + S.y1) / 2) * 0.05   // closer to the part is nicer
-      // The right-hand side is the home position: take the first right-side spot that
-      // leaves the robot and the View Cube clear, then the left side; only if every spot
-      // covers something, the least-covering one.
-      const clear = (c) => overlap(rect(c), R) <= 0.04 * w * h && (!K || overlap(rect(c), K) === 0)
-      const ORDER = ['right', 'partR', 'topR', 'botR', 'left', 'partL', 'topL', 'botL']
-      let best = ORDER.find((k) => clear(cands[k]))
-      if (!best) { let bs = Infinity; for (const k of ORDER) { const sc = scoreOf(cands[k]); if (sc < bs) { bs = sc; best = k } } }
-      // Hysteresis: while orbiting, keep the previous spot as long as it is still clear.
-      if (prevPick && prevPick !== best && clear(cands[prevPick]) && ORDER.indexOf(prevPick) < 4) best = prevPick
-      const [left, top] = cands[best]
+      const kb = parent.querySelector('[data-viewcube]')?.getBoundingClientRect()   // the cube grows when its menu opens
+      const m = manual.current
+      const key = `${pr.width}|${pr.height}|${w}|${h}|${kb ? Math.round(kb.bottom) : 0}|${m ? `${m.x},${m.y}` : ''}`
+      if (key === lastKey) return
+      lastKey = key
+      let left, top
+      if (m) { left = m.x; top = m.y }
+      else { left = pr.width - w - MARGIN - 4; top = (kb ? kb.bottom - pr.top : 0) + 6 }
+      left = Math.max(MARGIN, Math.min(left, pr.width - w - MARGIN))
+      if (!m) { el.style.maxHeight = `${Math.max(160, pr.height - top - MARGIN)}px`; top = Math.max(MARGIN, Math.min(top, pr.height - Math.min(h, pr.height - top - MARGIN) - MARGIN)) }
+      else { el.style.maxHeight = `${pr.height - MARGIN * 2}px`; top = Math.max(MARGIN, Math.min(top, pr.height - h - MARGIN)) }
       el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`
-      el.style.visibility = R.front || S.front ? 'visible' : 'hidden'
-      prevPick = best
+      el.style.visibility = 'visible'
     }
     tick()
     return () => cancelAnimationFrame(raf)
-  }, [visible, id, pendKg, pendMotor, !!host, objectsAll])
+  }, [visible, id, pendKg, pendMotor, !!host])
 
   const startDrag = (e) => {
     if (e.button !== 0 || e.target.closest('button')) return
@@ -272,7 +223,7 @@ function ComponentPopup() {
 
   const sum = useMemo(() => {
     if (!obj || !host || !visible) return null
-    try { return jointSummary(pendMotor != null ? { ...host, physics: { ...host.physics, motor: pendMotor } } : host, summaryContext(obj, host, pendKg, pendMotor)) } catch { return null }
+    try { const { ctx, host: h } = summaryContext(obj, host, { kg: pendKg, motor: pendMotor }); return jointSummary(h, ctx) } catch { return null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [obj, host, visible, pendKg, pendMotor, objectsAll, attachments])
 
@@ -282,16 +233,19 @@ function ComponentPopup() {
   const close = () => { setPendKg(null); setPendMotor(null); setDismissedId(id) }
   const apply = () => {
     if (dirty) {
-      // Weight belongs to this part; the motor belongs to the part that holds it (a wheel's host).
+      // Weight and material belong to this part (a material choice makes the part weigh density × volume);
+      // the motor belongs to the part that holds it (a wheel's host). One undo step.
       if (pendKg != null) updateObject(id, physicsPatch(obj, { weightKg: pendKg }))
       if (pendMotor != null && host) {
-        const fresh = useSceneStore.getState().objects.find((o) => o.id === host.id) ?? host   // after the weight write above
+        const fresh = useSceneStore.getState().objects.find((o) => o.id === host.id) ?? host   // after the write above
         updateObject(host.id, physicsPatch(fresh, { motor: pendMotor }))
       }
       snapshot('Part properties')
+      comIndicator.update()
       sceneManager.requestRender()
     }
-    setPendKg(null); setPendMotor(null); setDismissedId(id)
+    // Stay open: the new weight, load and performance are shown straight away.
+    setPendKg(null); setPendMotor(null)
   }
 
   return (
@@ -354,12 +308,13 @@ function ComponentPopup() {
           {sum && (
             <div style={{ marginTop: 8, background: CARD_BG, borderRadius: 10, padding: '6px 10px', fontSize: 12 }} aria-live="polite">
               {[
+                ...(sum.rated?.ratio ? [['Gearbox', `1:${sum.rated.ratio}${sum.rated.efficiency ? ` · η ${Math.round(sum.rated.efficiency * 100)} %` : ''}`]] : []),
                 ['Speed', `${fmtNum(sum.speed)} ${sum.unit}`],
                 ['Torque', `${fmtNum(sum.torqueNm)} N·m`],
-                ['Total joint load', `${fmtNum(sum.loadKg)} kg · ${fmtNum(sum.loadNm)} N·m`],
+                ['Robot weight', `${fmtNum(sum.totalKg)} kg`],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between" style={{ lineHeight: 1.5 }}>
-                  <span style={{ color: MUTED }}>{k}</span><span style={{ fontWeight: 600, color: sum.weak && k !== 'Speed' ? '#B91C1C' : INK }}>{v}</span>
+                  <span style={{ color: MUTED }}>{k}</span><span style={{ fontWeight: 600, color: sum.weak && k === 'Torque' ? '#B91C1C' : INK }}>{v}</span>
                 </div>
               ))}
             </div>
