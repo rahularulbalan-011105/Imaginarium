@@ -22,6 +22,7 @@ import ModeCards from './ModeCards.jsx'
 import { isMode, DEFAULT_MODE } from '../../combat/battleModes.js'
 import { BALANCE } from '../../combat/battleBalance.js'
 import { B, btnStyle } from './battleTheme.js'
+import { ARENA_THEMES, arenaTheme, setArenaTheme } from '../../managers/arena/arenaTheme.js'
 
 const recall = (k, d) => { try { return localStorage.getItem(k) || d } catch { return d } }
 const keep = (k, v) => { try { localStorage.setItem(k, v) } catch { /* private mode */ } }
@@ -73,6 +74,7 @@ function Lobby() {
   const [difficulty, setDifficulty] = useState(() => recall('arena.difficulty', 'normal'))
   const [foe, setFoe] = useState(() => recall('arena.opponent', 'vertical-spinner'))
   const [mode, setMode] = useState(() => { const m = recall('arena.mode', DEFAULT_MODE); return isMode(m) ? m : DEFAULT_MODE })
+  const [theme, setTheme] = useState(() => arenaTheme())
   const [controls, setControls] = useState(false)
   const [friend, setFriend] = useState(() => !!(onlineAvailable() && (onlineBattle.constructor.codeFromUrl?.() || useOnlineStore.getState().room?.code || lastRoom())))
 
@@ -153,6 +155,7 @@ function Lobby() {
           <Pills label="Opponent" testid="foe" value={foe} onChange={v => { setFoe(v); keep('arena.opponent', v) }} options={OPPONENTS.map(o => [o.id, o.name, o.hint])} />
           <Pills label="Difficulty" testid="level" value={difficulty} onChange={v => { setDifficulty(v); keep('arena.difficulty', v) }}
             options={[['easy', 'Easy', 'Slow reactions'], ['normal', 'Normal'], ['hard', 'Hard']]} />
+          <Pills label="Arena look" testid="theme" value={theme} onChange={v => { setTheme(v); setArenaTheme(v) }} options={ARENA_THEMES} />
           <div style={{ fontSize: 13, color: B.dim }} data-testid="adaptive-arena">{Math.round(BALANCE.matchSeconds / 60)}-minute match. The arena is sized to fit both robots.</div>
           {battleError && <div role="alert" style={{ fontSize: 14, color: '#FECACA' }}>{battleError}</div>}
           <div style={{ display: 'grid', gap: 10, marginTop: 'auto' }}>

@@ -31,6 +31,7 @@ import { storageManager } from './StorageManager.js'
 import { trackEvent } from '../utils/utmTracking.js'
 import { arenaCameraManager } from './arena/ArenaCameraManager.js'
 import { arenaEnvironment } from './arena/ArenaEnvironment.js'
+import { arenaTheme } from './arena/arenaTheme.js'
 import { CombatEffectsManager } from './arena/CombatEffectsManager.js'
 import { ArenaAIController } from './arena/ArenaAIController.js'
 import { arenaAudio } from './arena/ArenaAudio.js'
@@ -2334,6 +2335,7 @@ class CombatManager {
     arenaEnvironment.build({
       scene: sceneManager.scene, renderer: sceneManager.renderer, camera: sceneManager.camera, grid: sceneManager.grid, axes: sceneManager.axes,
       half: H, wallH, wallT, pitSize, pitInner, pits, pitDepth: Math.max(16, -this.plan.catchY * 0.8), spawns: this.plan.spawns, robots: this.plan.robots,
+      theme: arenaTheme(),   // looks only — the physics above is identical for every theme
     })
     this._arena = arenaEnvironment.group
   }
