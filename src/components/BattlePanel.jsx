@@ -24,6 +24,7 @@ import { checkConnectivity } from '../managers/iceConfig.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { rateRobot, ratingHeadline, RATING_ORDER, RATING_LABEL, RATING_ICON } from '../combat/robotRating.js'
 import { battleReadiness, FIX_TARGET } from '../combat/battleReady.js'
+import { BASE_LABELS, battleKeys, keyLabel } from '../combat/battleControls.js'
 import { onlineBattle } from '../managers/net/onlineBattle.js'
 const OnlineBattleClass = onlineBattle.constructor
 
@@ -188,19 +189,57 @@ const LEVEL_UI = {
 // being removed, because it is what keeps a match fair.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// A 1–5 bar. Shape and a number carry the meaning, never colour alone (§25).
+// Plain numeric stat row (no bar). The value is the robot's own rating.
 function RatingBar({ k, r }) {
   return (
     <div className="flex items-center gap-2" title={r.why} data-testid={`rating-${k}`}>
       <span className="w-4 text-center text-[11px]" aria-hidden="true">{RATING_ICON[k]}</span>
-      <span className="text-[11px] w-14" style={{ color: 'rgb(var(--g-300))' }}>{RATING_LABEL[k]}</span>
-      <span className="flex gap-[3px]" role="img" aria-label={`${RATING_LABEL[k]} ${r.value} out of 5`}>
-        {[1, 2, 3, 4, 5].map(i => (
-          <span key={i} className="w-3 h-[7px] rounded-sm"
-            style={{ background: i <= r.value ? 'rgb(var(--a-500))' : 'rgb(var(--g-700))' }} />
-        ))}
-      </span>
-      <span className="text-[10px] tabular-nums" style={{ color: 'rgb(var(--g-500))' }}>{r.value}/5</span>
+      <span className="flex-1 text-[11px]" style={{ color: 'rgb(var(--g-300))' }}>{RATING_LABEL[k]}</span>
+      <span className="text-[12px] font-semibold tabular-nums" style={{ color: 'rgb(var(--g-100))' }}
+        aria-label={`${RATING_LABEL[k]} ${r.value}`}>{r.value}</span>
+    </div>
+  )
+}
+
+// One shortcut row: label left, key chip right.
+function KeyRow({ label, value }) {
+  return (
+    <div className="flex items-center justify-between gap-2 min-w-0">
+      <span className="text-[11px] truncate" style={{ color: 'rgb(var(--g-300))' }}>{label}</span>
+      <kbd className="shrink-0 min-w-[2.25rem] text-center px-2 py-1 rounded-md border text-[11px] font-semibold"
+        style={{ borderColor: 'rgb(var(--g-700))', background: 'rgb(var(--g-800) / 0.6)', color: 'rgb(var(--g-100))' }}>{value}</kbd>
+    </div>
+  )
+}
+
+// Read-only key reference, two columns; follows the player's saved key bindings.
+function ControlsCard() {
+  const controls = useGameStore(s => s.controls)
+  const k = battleKeys(controls)
+  const left = [
+    [BASE_LABELS.up, keyLabel(k.up)], [BASE_LABELS.down, keyLabel(k.down)],
+    [BASE_LABELS.left, keyLabel(k.left)], [BASE_LABELS.right, keyLabel(k.right)],
+    [BASE_LABELS.A, keyLabel(k.A)], null, ['Pick a weapon', '1 – 4'],
+  ]
+  const right = [
+    [BASE_LABELS.B, keyLabel(k.B)], [BASE_LABELS.C, keyLabel(k.C)],
+    [BASE_LABELS.recover, keyLabel(k.recover)], [BASE_LABELS.camera, keyLabel(k.camera)],
+    ['Which way is forward', '1 – 4'], null, ['Menu', 'Esc'],
+  ]
+  const col = (rows) => (
+    <div className="flex flex-col gap-1.5 min-w-0">
+      {rows.map((r, i) => r ? <KeyRow key={i} label={r[0]} value={r[1]} /> : <div key={i} className="h-3 hidden sm:block" aria-hidden="true" />)}
+    </div>
+  )
+  return (
+    <div className="rounded-xl border p-3 flex flex-col gap-2.5" data-testid="controls-card"
+      style={{ borderColor: 'rgb(var(--g-700))', background: 'rgb(var(--g-800) / 0.4)' }}>
+      <div className="text-sm font-bold flex items-center gap-1.5" style={{ color: 'rgb(var(--g-100))' }}>
+        <span aria-hidden="true">🎮</span> Controls
+      </div>
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-x-4 gap-y-1.5">
+        {col(left)}{col(right)}
+      </div>
     </div>
   )
 }
@@ -308,6 +347,8 @@ function BattleHome({ candidates, playerId, setPlayerId, assessed, onPractice, o
         </div>
       </div>
 
+      <ControlsCard />
+
       {/* ── Play ────────────────────────────────────────────────────────────── */}
       <div className="flex flex-col gap-1.5">
         {/* Two modes, same arena. The only difference is who the other robot
@@ -315,26 +356,7 @@ function BattleHome({ candidates, playerId, setPlayerId, assessed, onPractice, o
         <BigAction icon="🤖" title="Battle the Bot" testid="play-practice"
           onClick={onPractice} disabled={!canStart}
           sub="Fight a training bot in the arena" />
-        <BigAction icon="🤝" title="Battle a Friend" testid="play-friend" onClick={() => setFriend(true)}
-          sub="Same arena — your friend's robot instead of the bot" />
       </div>
-
-      {/* §8 Weapon Workshop: a direct route to the weapons category in the
-          existing library, not a second copy of it here. */}
-      <button onClick={() => { setPanel('electronics'); window.setTimeout(() => {
-        document.querySelector('[data-testid="battle-weapons-toggle"]')?.click()
-        document.getElementById('battle-weapons')?.scrollIntoView({ block: 'start' })
-      }, 180) }} data-testid="open-weapon-workshop"
-        className="w-full text-left rounded-xl px-3 py-2.5 border transition-colors flex items-center gap-2.5"
-        style={{ borderColor: 'rgb(var(--g-700))', background: 'rgb(var(--g-800) / 0.6)' }}>
-        <span className="text-lg leading-none" aria-hidden="true">⚔</span>
-        <span className="flex-1 min-w-0">
-          <span className="block text-sm font-bold leading-tight" style={{ color: 'rgb(var(--g-100))' }}>Weapon Workshop</span>
-          <span className="block text-[10px] leading-snug" style={{ color: 'rgb(var(--g-400))' }}>
-            Explore 12 weapon designs and bolt one on
-          </span>
-        </span>
-      </button>
 
       <button onClick={onControls} data-testid="configure-controls"
         className="self-start text-[11px] underline" style={{ color: 'rgb(var(--g-400))' }}>
