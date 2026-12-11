@@ -45,6 +45,7 @@ const CONTROLLER_TYPES = /^(arduino|subo|esp32)$/
 /**
  * @param data   a parsed Constructa project JSON (the preset)
  * @param opts.targetRootId  the robot to attach to; null = drop it in free
+ * @param opts.dropAt        {x,z} — a free (unmounted) weapon is centred there (drag-and-drop)
  * @param opts.label         name prefix for the imported parts
  * @param opts.skipControllers  leave out boards the target already has
  * @returns { ok, ids, rootId, warnings, pins } or { ok: false, reason }
@@ -102,6 +103,8 @@ export function mergePresetParts(data, opts = {}) {
   // must never re-apply it, or a weapon shrinks a little every session.
   const s = Number.isFinite(opts.scale) ? opts.scale : WEAPON_IMPORT_SCALE
   const pivot = centroid(parts)
+  // Dropped on the 3D view: centre the weapon on the drop point (height keeps its resting value).
+  if (opts.dropAt && !(opts.mountFrame && targetRootId)) { place.dx = opts.dropAt.x - pivot.x; place.dz = opts.dropAt.z - pivot.z }
 
   const copies = parts.map((o) => {
     const c = JSON.parse(JSON.stringify(o))

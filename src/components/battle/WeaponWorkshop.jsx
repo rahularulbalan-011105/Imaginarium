@@ -23,8 +23,11 @@ import {
 } from '../../combat/weaponCatalogue.js'
 import { mountFrameFor } from '../../utils/weaponMount.js'
 import { mergePresetIntoScene } from '../../utils/mergePreset.js'
+import * as THREE from 'three'
 import { useSceneStore } from '../../stores/sceneStore.js'
-import { robotOptions } from '../../utils/robotAssembly.js'
+import { robotOptions, buildAssemblies } from '../../utils/robotAssembly.js'
+import { objectManager } from '../../managers/ObjectManager.js'
+import { usePlacement, cancelPlacement } from '../../managers/placement.js'
 import { trackEvent } from '../../utils/utmTracking.js'
 
 const BASE = import.meta.env.BASE_URL
@@ -48,15 +51,54 @@ function StatusChip({ status }) {
   )
 }
 
+/** The robot (assembly) whose footprint contains the ground point, or null. */
+function robotAtPoint(pt) {
+  const box = new THREE.Box3(), tmp = new THREE.Box3()
+  for (const a of buildAssemblies()) {
+    box.makeEmpty()
+    for (const id of a.memberIds) { const m = objectManager.getMesh(id); if (m) { m.updateWorldMatrix(true, false); box.union(tmp.setFromObject(m)) } }
+    if (!box.isEmpty() && pt.x >= box.min.x && pt.x <= box.max.x && pt.z >= box.min.z && pt.z <= box.max.z) return a.rootId
+  }
+  return null
+}
+
+/**
+ * Drag-and-drop: drop a weapon card on the 3D view. Dropped on a robot it is
+ * bolted onto that robot (like "Add to Robot"); dropped on empty floor it
+ * stands there as a free weapon. Same merge path as the button — one undo step.
+ */
+async function dropWeapon(w, pt) {
+  try {
+    const res = await fetch(presetUrl(w.model.file))
+    if (!res.ok) throw new Error(`could not load the weapon (HTTP ${res.status})`)
+    const data = await res.json()
+    const target = robotAtPoint(pt)
+    const frame = target ? mountFrameFor(target) : null
+    const out = mergePresetIntoScene(data, { label: w.name, weaponId: w.id, ...(target && frame ? { targetRootId: target, mountFrame: frame } : { dropAt: pt }) })
+    if (!out.ok) { console.warn('[weapon drop]', out.reason); return null }
+    trackEvent('weapon_added', { weapon: w.id, variant: 'model', how: 'drag' })
+    return { id: out.rootId, placed: true }
+  } catch (e) { console.warn('[weapon drop]', e); return null }
+}
+
 function WeaponCard({ w, onOpen }) {
+  const dragProps = {
+    draggable: true,
+    title: 'Drag onto the 3D view to drop it in — onto a robot to bolt it on',
+    onDragStart: (e) => {
+      usePlacement.setState({ pending: { key: `weapon:${w.id}`, label: w.name, create: (pt) => dropWeapon(w, pt) } })
+      try { e.dataTransfer.setData('text/plain', w.name); e.dataTransfer.effectAllowed = 'copy' } catch { /* ignore */ }
+    },
+    onDragEnd: (e) => { if (e.dataTransfer?.dropEffect === 'none') cancelPlacement() },
+  }
   return (
-    <button onClick={() => onOpen(w)} data-testid={`weapon-card-${w.id}`}
+    <button onClick={() => onOpen(w)} data-testid={`weapon-card-${w.id}`} {...dragProps}
       className="text-left rounded-xl border overflow-hidden transition-transform hover:-translate-y-[1px] focus:outline-none focus-visible:ring-2"
       style={{ borderColor: 'rgb(var(--g-700))', background: 'rgb(var(--g-800) / 0.5)' }}>
       {/* The supplied render, on a light bench so a dark metal weapon reads in
           both themes. */}
       <span className="block aspect-[4/3] w-full" style={{ background: '#F4F7F5' }}>
-        <img src={thumbUrl(w.model.thumb)} alt={w.name} loading="lazy"
+        <img src={thumbUrl(w.model.thumb)} alt={w.name} loading="lazy" draggable={false}
           className="w-full h-full object-contain" />
       </span>
       <span className="block p-2">
@@ -207,7 +249,7 @@ export default function WeaponWorkshop() {
           Battle Weapons
         </div>
         <div className="text-[10px] leading-snug" style={{ color: 'rgb(var(--g-500))' }}>
-          {WEAPONS_CATALOGUE.length} designs. Tap one to see what it does.
+          {WEAPONS_CATALOGUE.length} designs. Tap one to see what it does, or drag it onto the 3D view.
         </div>
       </div>
 
