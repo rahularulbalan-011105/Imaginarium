@@ -46,6 +46,25 @@ const ELEC_MASS = {
   caster: 0.015,  // ball caster
 }
 
+// ── Motors: housing material ─────────────────────────────────────────────────
+// A motor's mass is its INTERNALS (windings, magnets, gears, bearings — fixed)
+// plus its HOUSING, a shell of the chosen material:
+//     mass = ELEC_MASS − V_shell·ρ_plastic  +  V_shell·ρ_material
+// ELEC_MASS is the catalogue (plastic-housed) weight, so a motor left on plastic
+// weighs exactly what it always did; aluminium / iron housings add
+// V_shell·(ρ − ρ_plastic). V_shell is the volume of housing material (cm³),
+// from the catalogue outline of each motor. Rated rpm and torque are untouched:
+// material changes MASS only (see utils/motors.js, utils/gearMotor.js).
+const SHELL_CM3 = { motor_bo: 24, motor: 30, motor_dc: 22, dc_motor: 22, motor_enc: 9, servo: 5, servo_cr: 3 }
+export const shellVolumeM3 = (type) => (SHELL_CM3[type] ?? 0) * 1e-6
+const RHO_PLASTIC = MATERIALS.plastic.density
+/** Extra kg of a motor's housing vs the plastic one (0 for plastic / unset / non-motors). */
+export function housingMassDelta(type, materialKey) {
+  const v = shellVolumeM3(type)
+  const rho = MATERIALS[materialKey]?.density
+  return v > 0 && rho > 0 ? v * (rho - RHO_PLASTIC) : 0
+}
+
 // Returns geometry volume in m³, using scene-unit scale (scale.x etc. = dimensionless
 // multiplier applied to the base geometry defined in geometryFactory.js).
 // Base sizes: box/rectprism=2×2×2, sphere r=1, cylinder r=1 h=2, cone r=1 h=2,
@@ -169,7 +188,7 @@ function baseVolumeSU3(type) {
 onPartsRegistered((p) => { if (!(p.type in ELEC_MASS)) ELEC_MASS[p.type] = p.spec.mass_kg })
 
 export function getMass(type, scale, material) {
-  if (type in ELEC_MASS) return ELEC_MASS[type]
+  if (type in ELEC_MASS) return ELEC_MASS[type] + housingMassDelta(type, material)
   const density = (MATERIALS[material]?.density > 0 ? MATERIALS[material].density : null) ?? DENSITY[material] ?? DENSITY.default
   const base = type !== 'plane' && !String(type).startsWith('weapon_') ? baseVolumeSU3(type) : 0
   if (base > 0) return Math.max(0.001, base * Math.abs((scale?.x ?? 1) * (scale?.y ?? 1) * (scale?.z ?? 1)) * SCENE_TO_M ** 3 * density)
@@ -186,7 +205,7 @@ export function getMass(type, scale, material) {
 export function getMassForObject(o) {
   if (!o) return 0.001
   if (o.type === 'note') return 0          // an annotation, not a body
-  if (o.type in ELEC_MASS) return ELEC_MASS[o.type]
+  if (o.type in ELEC_MASS) return ELEC_MASS[o.type] + housingMassDelta(o.type, o.physics?.material)
   const density = densityOf(o)
   // Weapons keep their tuned block estimate (combat classes are balanced on it).
   if (o.type !== 'plane' && !String(o.type).startsWith('weapon_')) {

@@ -18,7 +18,7 @@ import { loadGLTFFromFile, loadSTLFromFile, flattenToGeometry } from '../utils/m
 import { storeImportedGeometry } from '../managers/ObjectManager.js'
 import { svgTextToGeometry } from '../utils/svgImport.js'
 import { trackEvent } from '../utils/utmTracking.js'
-import { BUILD_MATERIALS, BUILD_MATERIAL_KEYS, materialPatch, materialSelectable } from '../combat/buildMaterials.js'
+import { BUILD_MATERIALS, BUILD_MATERIAL_KEYS, materialPatch, materialWeightPatch, materialSelectable } from '../combat/buildMaterials.js'
 
 // Battle chassis presets. Four are a plain box at a combat-useful footprint —
 // the proportions ARE the design choice (a long robot is hard to spin, a wide
@@ -112,6 +112,15 @@ function Pips({ n, label }) {
 function MaterialPicker() {
   const chosen = useUiStore(s => s.buildMaterial)
   const setChosen = useUiStore(s => s.setBuildMaterial)
+  const { snapshot } = useHistory()
+  // Choosing a material also re-makes the part that is selected: its weight becomes
+  // material density × its volume (a motor's housing; its rated rpm/torque stay).
+  const choose = (k) => {
+    setChosen(k)
+    const st = useSceneStore.getState()
+    const sel = st.objects.find((o) => o.id === st.selectedId)
+    if (sel && !st.secondaryId && materialSelectable(sel)) { st.updateObject(sel.id, materialWeightPatch(sel, k)); snapshot('Material') }
+  }
   return (
     <div className="px-2 pt-3" data-testid="material-picker">
       <div className="text-[9px] uppercase tracking-wider mb-1.5 font-semibold text-gray-400">
@@ -125,7 +134,7 @@ function MaterialPicker() {
             <button
               key={k}
               data-testid={`build-mat-${k}`}
-              onClick={() => setChosen(k)}
+              onClick={() => choose(k)}
               aria-pressed={on}
               title={`${m.label} — ${m.blurb}. ${m.hint}`}
               className={`flex flex-col items-center gap-1 py-2 px-1 rounded-lg border transition-colors ${

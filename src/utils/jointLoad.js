@@ -12,10 +12,14 @@
 //                rpm of the chosen motor × (1 − load/torque) → wheel surface
 //                speed. These are the same models the simulation runs.
 //
+// Rated rpm / torque come only from the motor's own spec (gearbox ratio and
+// efficiency, motor choice); the part's MATERIAL changes mass, so it only
+// reaches the result through the load.
+//
 // `ctx.massOf(o)` supplies each part's mass (so the popup can preview a pending
 // weight / motor without touching the store).
 // ─────────────────────────────────────────────────────────────────────────────
-import { driveRating, rollingLoadNm, loadFactor, DEFAULT_WHEEL_RADIUS_M } from './gearMotor.js'
+import { driveRating, rollingLoadNm, loadFactor, hasGearbox, ratioOf, GEAR_RATIOS, DEFAULT_WHEEL_RADIUS_M } from './gearMotor.js'
 import { motorSpeedMul, motorTorqueMul, motorOf, isMotorPart } from './motors.js'
 import { SERVO_PRESETS, DEFAULT_SERVO_PRESET } from '../managers/physics/robotics/ServoActuator.js'
 
@@ -60,7 +64,10 @@ export function jointSummary(host, ctx) {
     const loadNm = (carriedKg + bodyShareKg) * g * (armSU / SU_PER_M)
     const lf = loadFactor(torqueNm, loadNm)
     const omega = preset.maxVelocity * motorSpeedMul(host) * lf
-    return { speed: (omega * 180) / Math.PI, unit: '°/S', torqueNm, loadNm, loadKg, motorKg, weak: torqueNm < loadNm, stalled: lf <= 0 }
+    return {
+      speed: (omega * 180) / Math.PI, unit: '°/S', torqueNm, loadNm, loadKg, motorKg, totalKg, weak: torqueNm < loadNm, stalled: lf <= 0,
+      rated: { speed: (preset.maxVelocity * motorSpeedMul(host) * 180) / Math.PI, unit: '°/S', torqueNm, ratio: null, efficiency: preset.efficiency },
+    }
   }
 
   const rating = driveRating(host)
@@ -69,5 +76,11 @@ export function jointSummary(host, ctx) {
   const loadNm = rollingLoadNm({ massKg: totalKg, gravity: g, rollingFriction: ctx.rollingFriction ?? 0.015, wheelRadiusM: r, driveMotors })
   const lf = loadFactor(rating.stallNm, loadNm)
   const rpm = rating.rpm * lf
-  return { speed: ((rpm * 2 * Math.PI) / 60) * r * SU_PER_M, unit: 'SU/S', torqueNm: rating.stallNm, loadNm, loadKg, motorKg, weak: rating.stallNm < loadNm, stalled: lf <= 0 }
+  const ratio = hasGearbox(host) ? ratioOf(host) : null
+  return {
+    speed: ((rpm * 2 * Math.PI) / 60) * r * SU_PER_M, unit: 'SU/S', torqueNm: rating.stallNm, loadNm, loadKg, motorKg, totalKg,
+    weak: rating.stallNm < loadNm, stalled: lf <= 0, rpm,
+    // Datasheet values of the chosen motor: material never changes these.
+    rated: { speed: rating.rpm, unit: 'rpm', torqueNm: rating.stallNm, ratio, efficiency: ratio ? GEAR_RATIOS.find((g) => g.ratio === ratio)?.efficiency ?? null : null },
+  }
 }

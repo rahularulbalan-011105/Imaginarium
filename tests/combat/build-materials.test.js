@@ -97,7 +97,8 @@ describe('backward compatibility', () => {
 
 describe('which parts may change material', () => {
   it('allows the structural shapes people build chassis and armour from', () => {
-    for (const t of ['box', 'cylinder', 'sphere', 'wedge', 'csg', 'model', 'text', 'gear', 'bolt']) {
+    for (const t of ['box', 'cylinder', 'sphere', 'wedge', 'csg', 'model', 'text', 'gear', 'bolt',
+                     'servo', 'servo_cr', 'motor_bo', 'motor_dc', 'motor_enc']) {   // motors: housing material (mass only)
       expect(materialSelectable(t), t).toBe(true)
     }
   })
@@ -105,7 +106,7 @@ describe('which parts may change material', () => {
   // Spec §6: an "aluminium Arduino" is meaningless, and a plastic battery is a
   // weight loophole rather than a design choice.
   it('refuses components with a fixed physical definition', () => {
-    for (const t of ['arduino', 'subo', 'esp32', 'servo', 'motor_bo', 'motor_dc', 'led',
+    for (const t of ['arduino', 'subo', 'esp32', 'led',
                      'ultrasonic', 'ir_sensor', 'oled', 'buzzer', 'weapon_autocannon', 'weapon_flame']) {
       expect(materialSelectable(t), t).toBe(false)
     }

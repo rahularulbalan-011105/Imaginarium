@@ -112,14 +112,17 @@ export function effectiveBuildMaterial(obj) {
 }
 
 // ── Which parts may have their material changed ─────────────────────────────
-// A battery, a board, a motor or a sensor is a manufactured object with a fixed
-// physical definition: "aluminium Arduino" is meaningless, and letting a player
-// make a battery out of plastic to save weight is a loophole, not a choice.
+// A battery, a board or a sensor is a manufactured object with a fixed physical
+// definition: "aluminium Arduino" is meaningless, and letting a player make a
+// battery out of plastic to save weight is a loophole, not a choice.
+// MOTORS and servos are the exception: their HOUSING can be plastic, aluminium
+// or iron. That changes their mass only — rated rpm and torque stay the
+// datasheet's (MassCalculator.housingMassDelta).
 // Weapons carry their own mass from the weapon registry for the same reason.
 //
 // Everything else — the shapes people actually build a chassis and armour from —
 // is selectable.
-const FIXED_TYPES = /^(arduino|subo|esp32|servo|motor_bo|motor_dc|motor|led|buzzer|oled|ultrasonic|ir_sensor|gas_sensor|ldr|dht11|color_sensor|free_wheels|weapon_)/
+const FIXED_TYPES = /^(arduino|subo|esp32|led|buzzer|oled|ultrasonic|ir_sensor|gas_sensor|ldr|dht11|color_sensor|free_wheels|weapon_)/
 
 export function materialSelectable(typeOrObj) {
   const t = typeof typeOrObj === 'string' ? typeOrObj : typeOrObj?.type
@@ -148,4 +151,17 @@ export function materialMixOf(objects) {
     if (m) mix[m.key] = (mix[m.key] || 0) + 1
   }
   return mix
+}
+
+/**
+ * Like materialPatch, but for CHOOSING a material on an existing part: any typed
+ * mass override is dropped, so the part weighs what its material and volume say
+ * (otherwise the old override would hide the change).
+ */
+export function materialWeightPatch(obj, key) {
+  const physics = { ...(obj?.physics || {}) }
+  delete physics.mass
+  if (key && BUILD_MATERIALS[key]) physics.material = key
+  else delete physics.material
+  return { physics: Object.keys(physics).length ? physics : undefined }
 }
