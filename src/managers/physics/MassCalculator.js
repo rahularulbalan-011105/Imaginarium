@@ -4,6 +4,7 @@ import { MATERIALS } from './robotics/materials.js'
 import { objectManager } from '../ObjectManager.js'
 import { createGeometry } from '../../utils/geometryFactory.js'
 import { onPartsRegistered } from '../../parts/registry.js'
+import { motorMassDelta } from '../../utils/motors.js'
 
 // kg/m³
 const DENSITY = { plastic: 1200, metal: 7800, rubber: 1200, default: 1000 }
@@ -206,7 +207,8 @@ export function getMassForObject(o) {
  */
 export function effectiveMass(o) {
   const m = o?.physics?.mass
-  return Number.isFinite(m) && m > 0 ? m : getMassForObject(o)
+  // + the chosen motor's weight (utils/motors.js; 0 for the Standard and for non-motor parts)
+  return Math.max(0.001, (Number.isFinite(m) && m > 0 ? m : getMassForObject(o)) + motorMassDelta(o))
 }
 
 /**
@@ -221,8 +223,9 @@ export const ARENA_UNIT_M = 0.05
 export const ARENA_MASS_SCALE = (ARENA_UNIT_M / SCENE_TO_M) ** 3
 export function combatMass(o) {
   const m = o?.physics?.mass
-  if (Number.isFinite(m) && m > 0) return m
-  if (!o || o.type in ELEC_MASS) return getMassForObject(o)
+  const d = motorMassDelta(o)
+  if (Number.isFinite(m) && m > 0) return Math.max(0.001, m + d)
+  if (!o || o.type in ELEC_MASS) return Math.max(0.001, getMassForObject(o) + d)
   return getMassForObject(o) * ARENA_MASS_SCALE
 }
 export function combatTotalMass(objects) { return objects.reduce((sum, o) => sum + combatMass(o), 0) }

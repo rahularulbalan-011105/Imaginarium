@@ -36,6 +36,7 @@ import SurfaceAttachPrompt from './SurfaceAttachPrompt.jsx'
 import ExtrudePanel from './ExtrudePanel.jsx'
 import ViewGizmo from './ViewGizmo.jsx'
 import SelectionInspector from './SelectionInspector.jsx'
+import ComponentPopup from './ComponentPopup.jsx'
 import DragReadout from './DragReadout.jsx'
 import { handlesManager, useHandleDrag, noResize } from '../managers/HandlesManager.js'
 import * as edit from '../managers/editActions.js'
@@ -48,7 +49,6 @@ import { WORKSPACE_PANELS } from './shell/nav.js'
 import CombatHUD from './combat/CombatHUD.jsx'
 import { frontIndicator } from '../managers/FrontIndicator.js'
 import { comIndicator } from '../managers/ComIndicator.js'
-import BuilderStatsCard from './BuilderStatsCard.jsx'
 import { buildAssemblies } from '../utils/robotAssembly.js'
 import DrivePanel from './DrivePanel.jsx'
 import { useHistory } from '../hooks/useHistory.js'
@@ -1350,6 +1350,7 @@ export default function Viewport() {
 
       {/* Selection inspector (Tinkercad-style shape card) under the view cube */}
       {!arenaActive && !WORKSPACE_PANELS.has(activePanel) && <SelectionInspector />}
+      {!arenaActive && !WORKSPACE_PANELS.has(activePanel) && <ComponentPopup />}
 
       {!toolBusy && !arenaActive && <DimensionOverlay />}
       <NotesOverlay />
@@ -1367,9 +1368,8 @@ export default function Viewport() {
         </div>
       )}
 
-      {/* Live builder read-out for the selected robot (editor only — it hides
-          itself during simulation and battle). */}
-      <BuilderStatsCard />
+      {/* BuilderStatsCard (Battle Bot read-out) removed from the viewport on request;
+          the component file is kept so it can be mounted again. */}
 
       {/* BattleBot Arena HUD — lives INSIDE the viewport so it never covers the
           header, the right panel or the status bar. */}

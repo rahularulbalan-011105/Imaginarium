@@ -22,7 +22,7 @@ import { autoBlueprintForObjects } from '../robot/autoBlueprint.js'
 import { resolveRobotConfig } from './physics/robotics/config.js'
 import { frontFromView, inferForward } from './physics/robotics/forwardAxis.js'
 import { servoWiring, servoWiringIssues, engineIssue, makeIssue } from './physics/robotics/diagnosis.js'
-import { sideSpeedScale, rollingLoadNm, loadFactor, gearSpecs, ratioOf, hasGearbox, DEFAULT_WHEEL_RADIUS_M } from '../utils/gearMotor.js'
+import { sideSpeedScale, rollingLoadNm, loadFactor, driveRating, hasGearbox, DEFAULT_WHEEL_RADIUS_M } from '../utils/gearMotor.js'
 import { reportIssue, clearIssues } from './simIssues.js'
 import { sceneManager } from './SceneManager.js'
 import { getCurrentQuality } from '../utils/devicePerformance.js'
@@ -1267,18 +1267,18 @@ class DriveManager {
     simulationManager.motorLoad = {}
     for (const id of new Set([...this._leftIds, ...this._rightIds])) {
       const m = byId.get(id)
-      if (hasGearbox(m)) simulationManager.motorLoad[id] = loadFactor(gearSpecs(ratioOf(m)).stallNm, loadOf(m))
+      if (hasGearbox(m)) simulationManager.motorLoad[id] = loadFactor(driveRating(m).stallNm, loadOf(m))
     }
     this._drive.speedScaleLeft  = L.scale
     this._drive.speedScaleRight = R.scale
     const worst = Math.min(L.worst, R.worst)
     clearIssues('cad:gear')
     if (worst <= 0) {
-      reportIssue(makeIssue('cad', 'cad:gear-stall', 'The BO motors are too weak for this robot — they stall',
+      reportIssue(makeIssue('cad', 'cad:gear-stall', 'The drive motors are too weak for this robot — they stall',
         `The robot weighs ${massKg.toFixed(2)} kg. Its rolling load needs more torque than these gearboxes give, so the wheels can't turn.`,
-        'Select a BO motor → Properties → Gearbox: pick a stronger ratio (1:120 or 1:220), or make the robot lighter.'))
+        'Select a motor → pick a stronger Motor (High-torque / Geared turbo) or, for a BO motor, a higher Gearbox ratio (1:120 / 1:220) — or make the robot lighter.'))
     } else if (worst < 0.5) {
-      reportIssue(makeIssue('cad', 'cad:gear-slow', 'The BO motors are struggling with this robot’s weight',
+      reportIssue(makeIssue('cad', 'cad:gear-slow', 'The drive motors are struggling with this robot’s weight',
         `Under a ${massKg.toFixed(2)} kg robot they run at only ${Math.round(worst * 100)} % of their no-load speed.`,
         'Select a BO motor → Properties → Gearbox: a higher ratio (1:120 / 1:220) trades speed for torque.', 'warning'))
     }
