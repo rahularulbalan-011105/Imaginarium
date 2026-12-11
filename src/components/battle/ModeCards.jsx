@@ -1,5 +1,8 @@
-import { MODES, MODE_IDS } from '../../combat/battleModes.js'
+import { MODES, MODE_IDS as ALL_MODE_IDS } from '../../combat/battleModes.js'
 import { B } from './battleTheme.js'
+
+// Only the Ultimate Battle is offered for now; the other modes stay in battleModes.js.
+const MODE_IDS = ALL_MODE_IDS.filter(id => id === 'COMBINED')
 
 // A small top view of each arena: the floor, and the pits when there are some.
 function ArenaIcon({ id, color }) {
@@ -37,12 +40,12 @@ export default function ModeCards({ value, onChange, picks = null, disabled = fa
         return (
           <button key={id} role="radio" aria-checked={on} tabIndex={on || (!value && i === 0) ? 0 : -1} disabled={disabled}
             data-testid={`mode-${id}`} onClick={() => onChange(id)} onKeyDown={(e) => move(e, i)}
-            style={{ textAlign: 'left', padding: 10, borderRadius: 12, cursor: disabled ? 'default' : 'pointer', background: on ? '#2A1A0E' : B.raised, color: B.text, border: `2px solid ${on ? B.orange : B.line}`, display: 'flex', flexDirection: 'column', gap: 6, opacity: disabled && !on ? 0.55 : 1, outlineOffset: 2 }}>
+            style={{ textAlign: 'left', padding: '12px 16px', cursor: disabled ? 'default' : 'pointer', color: B.text, border: 0, position: 'relative', clipPath: 'polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px))', background: on ? `repeating-linear-gradient(115deg, transparent 0 12px, ${B.orange}14 12px 14px), linear-gradient(135deg, ${B.orange}33, #1A130D)` : B.raised, boxShadow: on ? `inset 4px 0 0 ${B.orange}` : 'none', display: 'flex', flexDirection: 'column', gap: 6, opacity: disabled && !on ? 0.55 : 1, outlineOffset: 2 }}>
             <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <ArenaIcon id={id} color={on ? B.orange : '#C9D1D9'} />
-              {on && <span style={{ fontSize: 12, fontWeight: 800, color: B.orange }}>✓ Picked</span>}
+              {on && <span style={{ fontSize: 10, fontWeight: 900, letterSpacing: '.2em', textTransform: 'uppercase', color: '#1A0B02', background: B.orange, padding: '3px 8px', transform: 'skewX(-14deg)' }}>Selected</span>}
             </span>
-            <b style={{ fontSize: 15 }}>{m.name}</b>
+            <b style={{ fontSize: 22, fontStyle: 'italic', textTransform: 'uppercase', letterSpacing: '.01em' }}>{m.name}</b>
             <span style={{ fontSize: 12.5, color: B.dim, lineHeight: 1.35 }}>{m.short}</span>
             {picks?.[id]?.length > 0 && <span style={{ fontSize: 12, fontWeight: 700, color: B.teal }}>{picks[id].join(' and ')} picked this</span>}
           </button>

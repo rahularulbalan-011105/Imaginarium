@@ -120,7 +120,9 @@ export function rateRobot(assessed, armor = null) {
         : 'Well protected.',
   }
 
-  return { speed, strength, defence }
+  // The raw numbers behind the ratings, for screens that show values rather than 1–5.
+  const numbers = { topSpeed: top, damagePerSecond: dps, mass }
+  return { speed, strength, defence, numbers }
 }
 
 /** The three in display order, for a simple map in the UI. */

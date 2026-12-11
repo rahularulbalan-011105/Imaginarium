@@ -10,6 +10,7 @@ import { ensureModels, cloneModel } from '../../utils/modelLoader.js'
 import { weaponById, WEAPON_PRESET_DIR } from '../../combat/weaponCatalogue.js'
 import { partRole } from '../../combat/contactWeapons.js'
 import { B } from './battleTheme.js'
+import { makePlatform } from './stageFx.js'
 
 const PRIMITIVE = /^(box|sphere|cylinder|cone|torus|tetrahedron|octahedron|dodecahedron|wedge|.*pyramid.*|.*prism.*|capsule)$/
 
@@ -47,7 +48,7 @@ async function buildSent(robot) {
 
 // The player's real robot on a turntable: the editor's own geometry and
 // materials, drawn by a second small renderer that is thrown away on close.
-export default function RobotPreview({ robotId = null, robot = null, color = B.orange, front = null }) {
+export default function RobotPreview({ robotId = null, robot = null, color = B.orange, front = null, label = 'Your robot', duel = false }) {
   const host = useRef(null), angle = useRef(0.5)
   useEffect(() => {
     const el = host.current
@@ -107,15 +108,11 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
       tag.renderOrder = 5
       turn.add(tag)
     }
-    const geo = new THREE.CylinderGeometry(r * 1.05, r * 1.15, r * 0.14, 64), mat = new THREE.MeshStandardMaterial({ color: 0x242b33, roughness: 0.5, metalness: 0.6 })
-    const ringG = new THREE.TorusGeometry(r * 1.06, r * 0.012, 8, 96), ringM = new THREE.MeshBasicMaterial({ color })
-    own.push(geo, mat, ringG, ringM)
-    const base = new THREE.Mesh(geo, mat); base.position.y = -r * 0.075
-    const ring = new THREE.Mesh(ringG, ringM); ring.rotation.x = Math.PI / 2
+    const stage = makePlatform(r, new THREE.Color(color).getHex(), own, 0x2dd4bf)
     const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(3, 6, 4)
     const warm = new THREE.DirectionalLight(0xf97316, 1.6); warm.position.set(-5, 2, -3)
     const cool = new THREE.DirectionalLight(0x2dd4bf, 1.1); cool.position.set(5, 2, -4)
-    scene.add(turn, base, ring, key, warm, cool, new THREE.HemisphereLight(0xdfe8ff, 0x20242a, 1.1))
+    scene.add(turn, stage.group, key, warm, cool, new THREE.HemisphereLight(0xdfe8ff, 0x20242a, 1.1))
 
     const cam = new THREE.PerspectiveCamera(34, 1, 0.1, r * 30)
     const size = () => {
@@ -134,7 +131,12 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
     turn.rotation.y = angle.current
     const tick = (t) => {
       raf = requestAnimationFrame(tick)
-      if (!still) turn.rotation.y += Math.min(0.05, Math.max(0, t - last) / 1000) * 0.45
+      const dt = Math.min(0.05, Math.max(0, t - last) / 1000)
+      if (!still) {
+        if (duel) { turn.rotation.y = 0.5 + Math.sin(t / 1000 * 0.5) * 0.45; inner.position.y = -box.min.y + Math.sin(t / 1000 * 2) * r * 0.025 }   // sways toward the rival, hovers
+        else turn.rotation.y += dt * 0.45
+      }
+      stage.update(dt, t / 1000, still)
       last = t
       angle.current = turn.rotation.y
       renderer.render(scene, cam)
@@ -148,6 +150,6 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
     if (dead) stop()
     })()
     return () => { dead = true; stop?.() }
-  }, [robotId, robot, front])   // eslint-disable-line react-hooks/exhaustive-deps
-  return <div ref={host} style={{ position: 'absolute', inset: 0 }} aria-label="Your robot" role="img" />
+  }, [robotId, robot, front, duel])   // eslint-disable-line react-hooks/exhaustive-deps
+  return <div ref={host} style={{ position: 'absolute', inset: 0 }} aria-label={label} role="img" />
 }

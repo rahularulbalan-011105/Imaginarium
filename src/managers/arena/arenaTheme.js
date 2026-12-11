@@ -5,11 +5,8 @@ export const ARENA_THEMES = [
   ['industrial', 'Steel Hall', 'The original dark steel arena'],
 ]
 export const DEFAULT_ARENA_THEME = 'minimal'
-const KEY = 'arena.theme'
 
-export function arenaTheme() {
-  try { const t = localStorage.getItem(KEY); return ARENA_THEMES.some(([id]) => id === t) ? t : DEFAULT_ARENA_THEME } catch { return DEFAULT_ARENA_THEME }
-}
-export function setArenaTheme(id) {
-  try { localStorage.setItem(KEY, id) } catch { /* private mode */ }
-}
+// Studio White is the only look offered, for every match — including players who
+// once saved Steel Hall. (To bring a picker back, read localStorage 'arena.theme' here.)
+export function arenaTheme() { return DEFAULT_ARENA_THEME }
+export function setArenaTheme() { /* one look only */ }
