@@ -119,7 +119,7 @@ function RoundOther({ obj }) {
       const c = out.boundingBox.getCenter(new THREE.Vector3())
       out.translate(-c.x, -c.y, -c.z)
       addCSGObject(`${obj.name} rounded`, out.toJSON(), obj.color,
-        { x: obj.position.x + c.x, y: obj.position.y + c.y, z: obj.position.z + c.z }, { x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 })
+        { x: obj.position.x + c.x, y: obj.position.y + c.y, z: obj.position.z + c.z }, { x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 }, undefined, obj)
       removeObject(obj.id)
       recordSnapshot('Edges')
     } catch (e) {

@@ -7,6 +7,7 @@ import { useRigidStore } from '../../stores/rigidStore.js'
 import { useSceneStore } from '../../stores/sceneStore.js'
 import { PART_STATE, MOUNT_STATE, PART_TUNE, ROLE_TOUGHNESS, CRITICAL_KINDS, criticalOf, criticalStateOf, driveStateOf, isWeaponObject, mountStateAt, mountTransfer, partCaps, partHealthOf, roleOf, shieldOf } from '../../combat/partRules.js'
 import { armorMaterialOf } from '../../combat/armorSides.js'
+import { MeshDeformer } from './MeshDeformer.js'
 
 // The numbers live in combat/partRules.js, shared with the battle server.
 export { PART_STATE, MOUNT_STATE, CRITICAL_KINDS }
@@ -47,7 +48,7 @@ export { PART_STATE, MOUNT_STATE, CRITICAL_KINDS }
 // armour plate soaks most of a hit, a weapon or drive unit takes it itself,
 // electronics pass armour damage straight to the core). Blasts load every part
 // in their radius once, by distance (blast). Wear shows on the part's own
-// materials (scorch tint, rougher), plus smoke / arcing / glowing breaches.
+// surface (dents, cracks, scrapes in its own material), plus smoke / arcing / glowing breaches.
 //
 // Parts vs mounts: every non-root part hangs on its parent by a MOUNT — the
 // Robot-Builder bond, anchored where the two parts meet. Hitting a part damages
@@ -68,10 +69,8 @@ const TUNE = {
   ...PART_TUNE,
   weaponBreakoff: true,      // a weapon whose mount fails really comes off (and can no longer fire)
   blastShare: 0.18,          // a blast loads every OTHER part in its radius by this × falloff²
-  tintSoot: 0x231f1c, tintMax: 0.55, tintRough: 0.35,   // progressive scorch / wear on a part's own materials
   looseMax: 36,              // live debris bodies; past this the oldest SETTLED piece is frozen in place
   settleSpeed: 0.25, settleTime: 1,                     // su/s, s — a resting piece goes to sleep
-  maxDecals: 48,             // impact marks per robot (oldest are recycled)
   clusterRadius: 0.75,       // su — hits this close together wear the surface down
   tiltK: 170, tiltC: 13, tiltMax: 0.13,     // chassis rock spring (rad)
   dipK: 220, dipC: 16, dipMax: 0.22,        // suspension dip (su)
@@ -103,6 +102,18 @@ export class RobotDamageView {
     this._orig = new Map()       // material → its original look (wear tint / glow are undone from this)
     this._host = null
     this._t = 0
+    this.deform = new MeshDeformer()   // real dents + cracks on the parts' own geometry (visual only)
+    this.clock = null                  // () => match time (the replay clock); else our own
+    this._showAt = null                // a replay showing damage as it was at this time
+  }
+
+  /** Match time used to stamp dents and cracks (the same clock replays use). */
+  now() { return this.clock?.() ?? this._t }
+
+  /** Show dents and cracks as they were at match time t (a replay), or live (null). */
+  showAt(t) {
+    this._showAt = t
+    this.deform.update(t ?? this.now())
   }
 
   // host: { getActor(id), onDetach(robotId, mesh, part), onEvent(name, data) }
@@ -175,6 +186,10 @@ export class RobotDamageView {
         })
       }
       if (!parts.some(p => p.isRoot) && parts.length) parts[0].isRoot = true
+      for (const p of parts) p._robotId = robot.id
+      // Every part draws with its own battle copy of its material, which carries the
+      // surface damage (compiled now, at the start, not on the first blow).
+      for (const p of parts) this.deform.adopt(p)
       // Mounts: one per non-root part, from the Robot-Builder bond that carries it.
       const byId0 = new Map(parts.map(p => [p.id, p]))
       const rootPart = parts.find(p => p.isRoot)
@@ -227,7 +242,6 @@ export class RobotDamageView {
         tilt: { x: 0, z: 0, vx: 0, vz: 0, rx: 0, rz: 0 },     // rx/rz = rest pose (wreck lean)
         dip: { y: 0, v: 0, rest: 0 },
         push: new THREE.Vector3(), pushVel: new THREE.Vector3(),
-        decals: [],
         smokeIn: 0, sparkIn: rand(1, 2), heatIn: 0,
         dead: null,
       }
@@ -303,10 +317,18 @@ export class RobotDamageView {
     }
     if (info.glow) { part.glow = Math.min(1, part.glow + info.glow.amount); part.glowColor.setHex(info.glow.color) }
 
-    // The mark goes exactly where the hit landed, lying on that surface.
+    // The part's own surface gives where it was hit: a real dent (and, once the
+    // part is far enough gone, a crack). Visual only — no collider changes.
+    let bent = false
+    if (info.surface !== false && part.state !== PART_STATE.DETACHED && info.kind !== 'heat' && info.kind !== 'burnTick') {
+      bent = this.deform.hit(part, info, this.now())
+    }
+
+    // The surface mark (a round's crater, fire soot…) goes exactly where the hit
+    // landed, into that part's own material. The dent itself is real geometry.
     if (info.mark && (!info.soot || this._t >= part.nextSoot)) {
       if (info.soot) part.nextSoot = this._t + 0.3
-      this._mark(view, part, point, normal, info.mark.type, info.mark.size)
+      this._mark(view, part, point, normal, info.mark.type, info.mark.size, dir)
       if (info.mark.type === 'bullet') this._wear(view, part, point, normal)
     }
     // Loose parts rattle whenever the robot takes a hit.
@@ -344,7 +366,6 @@ export class RobotDamageView {
     const changed = next > part.state
     if (changed) {
       part.state = next
-      if (next === PART_STATE.SEVERE) this._mark(view, part, point, normal, 'hot', 0.4)   // exposed, glowing damage
     }
     let wrecked = false
     if (!part.wrecked && !part.isRoot && f >= 1) {
@@ -354,7 +375,7 @@ export class RobotDamageView {
       this._fx.flash(point, { size: 0.6, color: 0xffd9a0, life: 0.08 })
       this._fx.sparks(point, normal, { count: 18, speed: 11, spread: 1.1, color: 0xffc46a, life: 0.35 })
       this._fx.debris(point, normal, { count: 3, speed: 5, size: 0.1, life: 1 })
-      this._mark(view, part, point, normal, 'hot', 0.55)
+      this.deform.wreck(part, point, normal, null, this.now(), view.robot.id)
       this._host.onEvent('part_wrecked', { robotId: view.robot.id, part, pos: point })
     }
     this._setTint(part, part.wrecked ? 1 : Math.min(1, f))
@@ -364,14 +385,13 @@ export class RobotDamageView {
   // Scorch / wear on the part's OWN materials (colour toward soot, rougher),
   // proportional to how much of its integrity is gone. Restored by clear().
   _setTint(part, k) {
+    // How worn the part is (0..1), for the battle report / tests only. Its
+    // materials are NOT darkened as a whole any more (a part was washed toward
+    // soot from its overall health — damage now shows where it happened).
     if (k - part.tint < 0.02) return
     part.tint = k
-    const soot = _c.setHex(TUNE.tintSoot)
-    for (const r of this._partMats(part)) {
-      if (r.col != null) r.m.color.setHex(r.col).lerp(soot, k * TUNE.tintMax)
-      if (r.rough != null) r.m.roughness = r.rough + (1 - r.rough) * k * TUNE.tintRough
-    }
   }
+
 
   // The materials one part draws with — each recorded ONCE with its original
   // values (a material shared between parts is restored exactly).
@@ -437,6 +457,7 @@ export class RobotDamageView {
       if (!p || p.state === PART_STATE.DETACHED) continue
       const d = p.cap * (1 - left)
       if (d > p.damage + 1e-6) { p.damage = d; this._condition(view, p, p.mesh.getWorldPosition(new THREE.Vector3()), UP) }
+      this.deform.ensureWear(p, 1 - left, this.now())
     }
     for (const id of wrecked) {
       const p = view.byId.get(id)
@@ -495,7 +516,7 @@ export class RobotDamageView {
       this._fx.flash(anchor, { size: 0.35, color: 0xbfe4ff, life: 0.06 })
       this._fx.sparks(anchor, out, { count: 12, speed: 9, spread: 1.1, color: 0xa8d8ff, life: 0.25, size: 0.05 })
       this._fx.debris(anchor, out, { count: 2, speed: 4, size: 0.08, life: 0.9, up: 3 })
-      this._mark(view, m.parent, anchor, out, 'hot', 0.55)
+      this._mark(view, m.parent, anchor, out, 'torn', 0.45)
       m.sparkIn = 0.3
     }
     events.push({ part, state: next, failed: next === MOUNT_STATE.FAILED })
@@ -507,11 +528,13 @@ export class RobotDamageView {
     return true
   }
 
-  // One impact mark on `part` at a world point, lying on the surface (normal).
-  _mark(view, part, point, normal, type, size) {
-    if (view.decals.length >= TUNE.maxDecals) this._fx.releaseDecal(view.decals.shift())
-    view.decals.push(this._fx.decal(part.mesh, point, normal, { type, size }))
+  // One PERMANENT surface mark on `part` at a world point, drawn in that part's
+  // own material (MeshDeformer.mark): a round's crater, worn metal, soot from
+  // fire, a torn mounting point. Never recycled; a full part consolidates.
+  _mark(view, part, point, normal, type, size, dir = null) {
+    return this.deform.mark(part, point, normal, type, size, this.now(), dir)
   }
+
 
   // Repeated ballistic hits on the same spot wear the surface down: a chipped
   // patch once a few rounds cluster, then a deeper, exposed one.
@@ -529,7 +552,6 @@ export class RobotDamageView {
     } else if (near >= 6 && patch && patch.level === 1) {
       patch.level = 2
       this._mark(view, part, point, normal, 'wear', 1.45)
-      this._mark(view, part, point, normal, 'hot', 0.32)
     }
   }
 
@@ -766,6 +788,7 @@ export class RobotDamageView {
   // ── Per-frame (called AFTER CombatManager placed the meshes) ───────────────
   step(dt) {
     this._t += dt
+    if (this._showAt == null) this.deform.update(this.now())
     for (const view of this._views.values()) this._stepView(view, dt)
     this._stepLoose(dt)
   }
@@ -1055,7 +1078,7 @@ export class RobotDamageView {
     const view = this._views.get(robotId)
     if (!view) return null
     return {
-      dead: !!view.dead, decals: view.decals.length,
+      dead: !!view.dead, decals: this.deform.marks(robotId).length,
       tilt: Math.hypot(view.tilt.x, view.tilt.z),
       parts: view.parts.map(p => ({
         id: p.id, name: p.name, material: p.material, isRoot: p.isRoot, isWeapon: p.isWeapon, role: p.role, critical: p.critical, breakable: p.breakable, side: p.side, mass: +p.mass.toFixed(3), health: +this.partHealth(p).toFixed(3),
@@ -1064,14 +1087,16 @@ export class RobotDamageView {
         wear: p.wear.map(w => w.level),
         mount: p.mount ? { state: p.mount.state, damage: +p.mount.damage.toFixed(1), cap: +p.mount.cap.toFixed(1), parent: p.mount.parent.id, anchor: p.state === PART_STATE.DETACHED ? null : p.mesh.localToWorld(new THREE.Vector3().copy(p.mount.aChild)).toArray() } : null,
       })),
-      marks: view.decals.map(d => { d.updateWorldMatrix(true, false); const e = d.matrixWorld.elements; const n = new THREE.Vector3(e[8], e[9], e[10]).normalize(); return { type: d.userData.markType, pos: [e[12], e[13], e[14]], normal: n.toArray(), host: d.parent?.userData.id ?? null } }),
+      marks: this.deform.marks(robotId),
     }
   }
 
   get looseCount() { return this._loose.length }
 
   clear() {
-    for (const view of this._views.values()) for (const d of view.decals) this._fx.releaseDecal(d)
+    // Every dented mesh gets its original geometry back (editor, project, next match).
+    this.deform.clear()
+    this._showAt = null
     // Every material back exactly as it was (wear tint, roughness, glow).
     for (const r of this._orig.values()) {
       if (r.hex != null) { r.m.emissive.setHex(r.hex); r.m.emissiveIntensity = r.i }

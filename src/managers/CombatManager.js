@@ -840,9 +840,19 @@ class CombatManager {
   netHit(evt) {
     const id = this._netMap?.[evt.target], src = this._netMap?.[evt.source], a = this._actors[id]
     if (!this._active || !a) return
-    const p = evt.at || this._robots.find(r => r.id === id)?.body.translation()
+    const body = this._robots.find(r => r.id === id)?.body
+    // Prefer the hit in the struck robot's own frame (server `lp`/`ld`), placed on
+    // this screen's pose of that robot: both players then see the dent, crack and
+    // scratch in the same spot on the robot. Fall back to the world point.
+    let at = evt.at, dir = evt.dir
+    if (evt.lp && body) {
+      const c = body.translation(), q = body.rotation(), Q = new THREE.Quaternion(q.x, q.y, q.z, q.w)
+      at = new THREE.Vector3(evt.lp.x, evt.lp.y, evt.lp.z).applyQuaternion(Q).add(new THREE.Vector3(c.x, c.y, c.z))
+      if (evt.ld) dir = new THREE.Vector3(evt.ld.x, evt.ld.y, evt.ld.z).applyQuaternion(Q)
+    }
+    const p = at || body?.translation()
     this._effects.onHit(id, new THREE.Vector3(p.x, p.y, p.z), { armorDealt: evt.armor, coreDealt: evt.core }, {
-      damageType: evt.dtype === 'kinetic' ? null : evt.dtype, sourceId: src, weaponKey: evt.weapon, crit: evt.crit, hitPoint: evt.at, hitDir: evt.dir, impact: (evt.armor || 0) + (evt.core || 0),
+      damageType: evt.dtype === 'kinetic' ? null : evt.dtype, sourceId: src, weaponKey: evt.weapon, crit: evt.crit, hitPoint: at, hitDir: dir, impact: (evt.armor || 0) + (evt.core || 0), seedPoint: evt.at,
     }, { armorBreak: false, isPlayerTarget: id === this._playerId })
     if (src === this._playerId && id !== src) useCombatStore.getState().sync({ hitMarkerAt: performance.now() })
   }
@@ -1219,7 +1229,7 @@ class CombatManager {
       // does nothing of its own — no drive, no guns, no righting itself.
       if (r.recover) { stepRecover(body, r, now); contactWeapons.snap(r.id); input = { fwd: 0, turn: 0 } }
       if (a.powerDown) input = { fwd: 0, turn: 0, primary: false, secondary: false, flip: false }
-      this._drive(body, r, input)
+      this._drive(body, r, input, dt)
       // Keep it on its wheels (or let it go over), then honour a flip request.
       const tilt = this._upright(r, body, dt, now)
       r.tilt = tilt
@@ -1495,7 +1505,7 @@ class CombatManager {
     this._checkFinalReplay()
   }
 
-  _drive(body, r, input) {
+  _drive(body, r, input, dt) {
     // Stagger (stability), overheat (heat) and slows (status) throttle control.
     const actor = this._actors[r.id]
     const auth = stabilitySystem.authority(actor)
@@ -1516,6 +1526,7 @@ class CombatManager {
     drive(body, r, { fwd: input.fwd * (input.fwd < 0 ? REVERSE_SCALE : 1), turn: input.turn }, {
       maxSpeed, accel: (r.stats?.accelGain ?? ACCEL_GAIN) * authority,
       turn: baseTurn * driveMul, turnGain: TURN_GAIN * authority, pull: pull * baseTurn * 0.45,
+      dt, hold: authority,
     })
   }
 
@@ -1950,15 +1961,16 @@ class CombatManager {
     const reduced = fx.effects === 'reduced'
     // Graphics profile + "Fewer effects" set how much glitter a hit draws —
     // never the damage, the physics or the result.
-    this._effects.setDetail({ scale: reduced ? 0.5 : q === 'low' ? 0.6 : q === 'high' ? 1.25 : 1, lights: !reduced && q !== 'low', waves: true, trails: !reduced })
-    const moving = [], meshes = []
+    this._effects.setDetail({ scale: reduced ? 0.5 : q === 'low' ? 0.6 : q === 'high' ? 1.25 : 1, lights: !reduced && q !== 'low', waves: true, deform: reduced || q === 'low' ? 'low' : q === 'high' ? 'high' : 'balanced' })
+    this._effects.setClock(() => (this._director.buffer ? this._director.now : null))
+    // Weapons draw as their own model only: no motion trail or sweep overlay
+    // (the old MotionTrails ribbon read as a white disc on every spinner).
+    const meshes = []
     for (const r of this._robots) {
-      const root = r.movers[0]?.mesh
-      for (const rig of contactWeapons.rigs(r.id)) for (const p of rig.moving) if (p.mesh) { moving.push({ mesh: p.mesh, robotMesh: root }); meshes.push(p.mesh) }
+      for (const rig of contactWeapons.rigs(r.id)) for (const p of rig.moving) if (p.mesh) meshes.push(p.mesh)
       for (const mv of r.movers) meshes.push(mv.mesh)
       meshes.push(...this._effects.trackedMeshes(r.id))
     }
-    this._effects.configureTrails(sceneManager.scene, moving)
     this._cineWant = this._finalWant = null
     if (this._player) { this._director.clear(); return }       // watching a saved replay: nothing to record
     this._director.begin({
@@ -2087,6 +2099,40 @@ class CombatManager {
     this._effects.replayImpact({ type: 'hit', family, rank, frac: 0.1, point: { x: b.x, y: b.y + 0.5, z: b.z }, normal: { x: 0, y: 0.3, z: -1 }, dir: { x: 0, y: 0, z: 1 } })
     return true
   }
+
+  /**
+   * Dev only: preview battle damage on a robot under the arena lights, with no
+   * gameplay effect. kind: 'scratch' | 'dent' | 'crack' | 'pit' | 'soot' |
+   * 'particles'; severity 0..1; side: where on the robot ('front' | 'back' |
+   * 'left' | 'right' | 'top'), in the robot's own frame; who: 'enemy' | 'player'.
+   * Start a practice match with the material to see (startArena(..., {practice:{material}})).
+   */
+  previewDamage({ kind = 'crack', severity = 0.5, side = 'front', who = 'enemy', offset = [0, 0] } = {}) {
+    const r = who === 'player' ? this._robots.find(x => x.id === this._playerId) : (this._robots.find(x => x.id === this._enemyId) || this._robots[1])
+    const body = r && (physicsManager.getBody(r.bodyId) || r.body)
+    if (!body) return null
+    const tr = body.translation(), ro = body.rotation()
+    const q = new THREE.Quaternion(ro.x, ro.y, ro.z, ro.w)
+    const SIDES = { front: [0, 0, 1], back: [0, 0, -1], left: [1, 0, 0], right: [-1, 0, 0], top: [0, 1, 0] }
+    const out = new THREE.Vector3(...(SIDES[side] || SIDES.front)).applyQuaternion(q)
+    const across = new THREE.Vector3(0, 1, 0).cross(out); if (across.lengthSq() < 1e-4) across.set(1, 0, 0).applyQuaternion(q); across.normalize()
+    const up = new THREE.Vector3().crossVectors(out, across).normalize()
+    const centre = new THREE.Vector3(tr.x, tr.y, tr.z).addScaledVector(across, offset[0]).addScaledVector(up, offset[1])
+    const view = this._effects?._damage
+    const loc = view?.locate(r.id, centre.clone().addScaledVector(out, (r.radius || 3) * 2), out.clone().negate())
+    if (!loc?.surface) return null
+    if (kind === 'particles') {
+      this._effects.replayImpact({ type: 'hit', family: 'spinner-v', rank: Math.round(1 + severity * 3), frac: 0.02 + severity * 0.2, point: loc.point, normal: loc.normal, dir: out.clone().negate() })
+      return { part: loc.part.name }
+    }
+    const travel = across.clone().addScaledVector(out, -0.3).normalize()
+    const f = view.deform.preview(loc.part, kind, loc.point, loc.normal, kind === 'scratch' ? travel : out.clone().negate(), severity, view.now())
+    view.deform.update(view.now())
+    return f ? { part: loc.part.name, material: loc.part.material, point: loc.point.toArray() } : null
+  }
+
+  /** Dev only: hide (true) / show (false) every dent and surface mark — compare damaged with undamaged. */
+  compareDamage(hidden = true) { this._effects?._damage?.deform.setHidden(hidden); return !!hidden }
 
   // Compute a subtle VISUAL-ONLY chassis lean from motion: acceleration lean
   // (nose dips accelerating, rocks back braking), turn/lateral weight-shift (bank
@@ -2482,4 +2528,4 @@ function makeActorSnapshot(a) {
 
 export const combatManager = new CombatManager()
 
-if (import.meta.env?.DEV && typeof window !== 'undefined') { window.__combat = combatManager; window.__damage = damageManager }
+if (import.meta.env?.DEV && typeof window !== 'undefined') { window.__combat = combatManager; window.__damage = damageManager; window.__arenaCam = arenaCameraManager; window.__gameStore = useGameStore }

@@ -233,6 +233,8 @@ export class CinematicDirector {
       m.quaternion.set(_out[3], _out[4], _out[5], _out[6])
       m.visible = _out[7] > 0.5
     }
+    // Dents and cracks as they were at t (so they press in and run at replay speed).
+    this._effects.damageAt?.(t)
   }
 
   // Robot centre at the replay's current moment (its root as it is drawn now).
@@ -260,7 +262,7 @@ export class CinematicDirector {
     else { phase = 'aftermath'; style = 'aftermath' }
     if (phase !== P.phase) {
       P.phase = phase
-      const s = chooseShot({ focus, a, b, ra: a.r, rb: b.r, half, style, fov: style === 'impact' ? 38 : 46 })
+      const s = chooseShot({ focus, a, b, ra: a.r, rb: b.r, half, style, fov: style === 'impact' ? 38 : 46, normal: style === 'impact' ? P.focus?.normal : null })
       P.shotInfo = { phase, angle: +s.angle.toFixed(2), elev: +s.elev.toFixed(2), blocked: s.blocked }
       this._camera.shot({ pos: s.pos, target: s.target, fov: s.fov, cut: true, orbit: still ? 0 : (style === 'impact' ? 0.16 : 0.06), dolly: still ? 0 : style === 'impact' ? 0.05 : 0 })
     } else if (phase === 'aftermath') {
@@ -291,6 +293,7 @@ export class CinematicDirector {
     this._saved = null
     this.playing = null
     this._effects.hushParticles()
+    this._effects.damageAt?.(null)
     this._camera.shot(null)
     arenaAudio.setDuck(1)
     this._onState?.(null)

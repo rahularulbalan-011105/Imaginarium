@@ -248,8 +248,11 @@ export function segmentHitsSphere(p, q, c, r) {
  *   ra, rb   their radii (half their longest reach)
  *   half     the arena's half-width; the walls are at ±half
  *   style    'impact' (close), 'overview' (wide), 'aftermath' (on the target), 'low'
+ *   normal   optional outward normal of the struck surface: close shots then
+ *            prefer angles in FRONT of it, so the dent / crack forming is seen
+ *            face-on rather than edge-on
  */
-export function chooseShot({ focus, a, b, ra = 2, rb = 2, half = 26, style = 'impact', fov = 42 }) {
+export function chooseShot({ focus, a, b, ra = 2, rb = 2, half = 26, style = 'impact', fov = 42, normal = null }) {
   let d = { x: b.x - a.x, y: 0, z: b.z - a.z }
   if (len2(d) < 1e-6) d = { x: 1, y: 0, z: 0 }
   const n = Math.sqrt(len2(d)); d = { x: d.x / n, y: 0, z: d.z / n }
@@ -261,6 +264,8 @@ export function chooseShot({ focus, a, b, ra = 2, rb = 2, half = 26, style = 'im
   // Side views first: they show the gap closing and both robots at once.
   const angles = [Math.PI / 2, -Math.PI / 2, Math.PI / 3, -Math.PI / 3, (2 * Math.PI) / 3, -(2 * Math.PI) / 3, Math.PI / 6, -Math.PI / 6]
   const wall = 1.2
+  const nl0 = normal ? Math.hypot(normal.x, normal.y || 0, normal.z) : 0
+  const faceN = nl0 > 1e-6 ? { x: normal.x / nl0, y: (normal.y || 0) / nl0, z: normal.z / nl0 } : null
   let best = null
   for (const th of angles) {
     for (const e of elevs) {
@@ -273,7 +278,11 @@ export function chooseShot({ focus, a, b, ra = 2, rb = 2, half = 26, style = 'im
         if (len2(sub(pos, a)) < (ra + 1) ** 2 || len2(sub(pos, b)) < (rb + 1) ** 2) continue
         // Looking through one robot to see the other hides the moment.
         const blocked = segmentHitsSphere(pos, b, a, ra * 0.7) || segmentHitsSphere(pos, a, b, rb * 0.7)
-        const score = Math.abs(Math.sin(th)) * 2 + (shrink === 1 ? 0.6 : shrink === 0.8 ? 0.3 : 0) - (blocked ? 3 : 0) - Math.abs(e - elevs[0]) * 0.4
+        let score = Math.abs(Math.sin(th)) * 2 + (shrink === 1 ? 0.6 : shrink === 0.8 ? 0.3 : 0) - (blocked ? 3 : 0) - Math.abs(e - elevs[0]) * 0.4
+        if (faceN && style !== 'overview') {
+          const facing = (h.x * faceN.x + h.z * faceN.z) * Math.cos(e) + Math.sin(e) * faceN.y
+          score += facing > 0.15 ? 2.6 * facing : -2
+        }
         if (!best || score > best.score) best = { pos, target: { x: target.x, y: target.y, z: target.z }, fov, score, angle: th, elev: e, blocked }
         break
       }

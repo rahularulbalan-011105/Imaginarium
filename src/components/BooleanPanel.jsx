@@ -126,7 +126,7 @@ export default function BooleanPanel({ selectedId, secondaryId }) {
       // Record flat union members (while the sources are still live) so this
       // union can be de-unioned later. Only meaningful for a true union.
       const unionMembers = op === 'union' ? buildUnionMembers(objA, objB) : null
-      const csg = addCSGObject(name, result.geometryJSON, result.color, result.position, undefined, undefined, unionMembers)
+      const csg = addCSGObject(name, result.geometryJSON, result.color, result.position, undefined, undefined, unionMembers, [objA, objB])
 
       if (op === 'union' && aHole && bHole) useSceneStore.getState().updateObject(csg.id, { isHole: true })
 

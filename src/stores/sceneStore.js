@@ -12,6 +12,7 @@ import { getPart, partDefaults } from '../parts/registry.js'
 import { shapeDefaults } from '../utils/shapes3d.js'
 import { useToolsStore } from './toolsStore.js'
 import { placeOnWorkplane } from '../utils/workplane.js'
+import { inheritedMaterial, materialSelectable, BUILD_MATERIALS } from '../combat/buildMaterials.js'
 
 // Default object names for parts whose type id isn't their real name.
 // Names match what the library calls the part (a Cube is Cube_1, not Box_1).
@@ -160,6 +161,13 @@ export const useSceneStore = create((set, get) => ({
         updatedAt: new Date().toISOString(),
       },
     }
+    // Every new SHAPE is built from the material chosen in Design → "Build
+    // with" — however it was added (library card, number keys, MCP add_part).
+    // Mechanical parts, weapons and electronics keep their fixed definitions.
+    const buildKey = useUiStore.getState().buildMaterial
+    if (!isElectronics && !isWeapon && !isMech && !part && materialSelectable(type) && BUILD_MATERIALS[buildKey]) {
+      obj.physics = { material: buildKey }
+    }
     if (overrides) Object.assign(obj, overrides, { id: obj.id, type })
     // Mecanum wheels are numbered per hand (MecanumA_1, MecanumB_1 …) — the hand matters when building.
     if (obj.wheelStyle === 'mecanum' && !overrides?.name) {
@@ -235,7 +243,9 @@ export const useSceneStore = create((set, get) => ({
 
   // Add a CSG result object (stores serialized geometry). unionMembers (optional)
   // records the flat leaf members so a union can be de-unioned later.
-  addCSGObject: (name, geometryJSON, color, position, rotation, scale, unionMembers) => {
+  // from (optional): the part(s) it was made from — the result keeps their build
+  // material (inheritedMaterial), so cutting an iron plate leaves an iron plate.
+  addCSGObject: (name, geometryJSON, color, position, rotation, scale, unionMembers, from) => {
     const obj = {
       id: uuidv4(),
       name,
@@ -247,6 +257,7 @@ export const useSceneStore = create((set, get) => ({
       material: 'standard',
       visible: true,
       geometryJSON,
+      ...inheritedMaterial(from),
       ...(Array.isArray(unionMembers) && unionMembers.length ? { unionMembers } : {}),
       metadata: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
     }
@@ -306,6 +317,7 @@ export const useSceneStore = create((set, get) => ({
       visible: true,
       geometryJSON: res.geometryJSON,
       isHole: aHole && bHole,
+      ...inheritedMaterial(a, b),
       groupMembers: members,
       ...(unionMembers?.length ? { unionMembers } : {}),
       metadata: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },

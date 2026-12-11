@@ -6,7 +6,6 @@ import { arenaAudio } from './ArenaAudio.js'
 import { physicsManager } from '../physics/PhysicsManager.js'
 import { getWeapon } from '../../combat/weaponRegistry.js'
 import { classifyImpact, weaponFamily, titleFor } from '../../combat/cinematics.js'
-import { MotionTrails } from './MotionTrails.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CombatEffectsManager — the single orchestration seam for arena combat feedback.
@@ -65,6 +64,7 @@ const SEVERITY_SHAKE = { light: 0, normal: 0, heavy: 0.06, critical: 0.16, destr
 //   saw        a narrow stream of small hot sparks — scraping, not a bang
 //   flipper / lifter  sparks driven upward and dust off the floor
 //   jaw / grabber     a crunch: chunks and a short tight burst
+const SCRATCH_FAMILIES = new Set(['spinner-v', 'spinner-h', 'saw', 'ram'])
 const FAMILY_SOUND = { 'spinner-v': 'impact_spinner', 'spinner-h': 'impact_spinner', striker: 'impact_heavy', saw: 'impact_saw', flipper: 'impact_lift', lifter: 'impact_lift', jaw: 'clank', grabber: 'clank' }
 
 export class CombatEffectsManager {
@@ -81,16 +81,25 @@ export class CombatEffectsManager {
     this._lastDir = new Map()   // targetId → last hit direction (for the death fall)
     this._shakeLeft = SHAKE_PER_FRAME
     this._cue = null
-    this._trails = new MotionTrails()
     this._onImpact = null       // CinematicDirector: every graded impact, for replays
     this.lastImpact = null      // dev/test: the most recent impact description
   }
 
   /** How much glitter (graphics profile + "Fewer effects"). Never changes a result. */
-  setDetail(detail) { this._hits.setDetail(detail); this._trails.enabled = detail.trails !== false }
+  setDetail(detail) {
+    this._hits.setDetail(detail)
+    this._damage.deform.setDetail(detail.deform || 'balanced')
+  }
 
-  /** The moving weapon parts that get a motion trail. */
-  configureTrails(scene, parts) { this._trails.configure(scene, parts) }
+  /** The match clock (the same one the replay buffer records against). */
+  setClock(fn) { this._damage.clock = fn }
+
+  /** Show dents and cracks as they were at match time t; null = live. */
+  damageAt(t) { this._damage.showAt(t) }
+
+  /** Developer view of the visible-damage system. */
+  deformStats() { return { ...this._damage.deform.stats } }
+
 
   /** Where graded impacts are reported (the replay director). */
   onImpact(fn) { this._onImpact = fn }
@@ -131,19 +140,38 @@ export class CombatEffectsManager {
         fx.sparks(P, N, { count: Math.round(6 * s), speed: 9, spread: 0.5, color: 0xffcf8a, life: 0.2 })
         fx.debris(P, N, { count: Math.round(3 * s), speed: 4, size: 0.1, life: 0.9, up: 3 })
         break
+      case 'ram':
+        // A wedge / ram dragging over the other robot: a low fan of streaks thrown
+        // forward along the push and off to the side, plus a little floor dust.
+        fx.sparks(P, N, { count: Math.round(9 * s), speed: 17, spread: 0.3, bias: _v.copy(dir).multiplyScalar(0.7).addScaledVector(side, 0.45), color: 0xffd08a, life: 0.3, size: 0.04, grav: 0.8 })
+        if (rank >= 1) fx.smoke(_v.set(P.x, 0.15, P.z), { size: 0.35, rise: 0.4, life: 0.5, color: 0x8b8378, opacity: 0.18, grow: 2.2 })
+        break
     }
   }
 
   /** The big-impact layer every family shares once a hit is heavy or worse. */
   _severityFx(P, N, rank, size = 2, scale = 1) {
-    if (rank < 2) return
     const fx = this._hits
+    // Layer 1 (normal and up): slow glowing embers that hang and fall after the
+    // first burst — what makes a spark shower read as hot metal, not glitter.
+    if (rank >= 1) fx.sparks(P, N, { count: 2 + rank * 3, speed: 4.5, spread: 1, color: 0xff8a2a, life: 0.85, size: 0.055, grav: 0.55, drag: 1.4 })
+    if (rank < 2) return
+    // Layer 2 (heavy and up): a white-hot instant burst of fast, thin streaks and
+    // small bright metal fragments, under the shockwave and the impact light.
+    fx.sparks(P, N, { count: 6 + rank * 4, speed: 27, spread: 0.5, color: 0xfffbe8, life: 0.16, size: 0.028, grav: 0.3 })
+    fx.debris(P, N, { count: rank - 1, speed: 8, size: 0.07, color: 0xa7adb5, life: 0.9, up: 4 })
     fx.shockwave(P, N, { radius: (size * 0.9 + rank * 0.8) * scale, life: 0.28 + rank * 0.05 })
     fx.light(P, { intensity: 25 + rank * 18, distance: 5 + size * 2, life: 0.1 + rank * 0.03 })
     if (rank >= 3) {
       fx.flash(P, { size: (0.9 + rank * 0.2) * scale, color: 0xfff2d8, life: 0.12 })
       fx.sparks(P, N, { count: 10 + rank * 4, speed: 18, spread: 1.1, color: 0xffe0a0, life: 0.45, size: 0.05 })
       fx.debris(P, N, { count: 2 + rank, speed: 9, size: 0.14, life: 1.3 })
+    }
+    if (rank >= 4) {
+      // Destructive: something structural gave way — a second, wider, slower
+      // shower and heavier broken fragments.
+      fx.sparks(P, N, { count: 18, speed: 13, spread: 1.4, color: 0xffc070, life: 0.6, size: 0.05, grav: 0.8 })
+      fx.debris(P, N, { count: 4, speed: 10, size: 0.2, color: 0x5a5f67, life: 1.6, up: 9 })
     }
   }
 
@@ -306,6 +334,16 @@ export class CombatEffectsManager {
     const hot = crit ? 0xfff2a0 : 0xffc879
     _bias.copy(dir).reflect(N)                                   // ricochet direction
     const info = { dealt: impact, kind, dir, point: P, normal: N, kick: 0, rock: 0 }
+    // For the dent / crack this leaves: how hard, by what, and a seed every screen
+    // shares (the server's hit point is the same on both).
+    info.frac = frac
+    info.family = weaponFamily(evt?.weaponKey, type)
+    info.rank = classifyImpact({ frac, armorBreak, destroyed: !!result?.destroyed }).rank
+    // Dragging contact leaves a permanent scratch along the travel: blades,
+    // spinners, rams/wedges and a round that glanced off.
+    info.scratch = SCRATCH_FAMILIES.has(info.family) || !!evt?.ricochet || kind === 'collision'
+    const sp = evt?.seedPoint || evt?.hitPoint
+    info.key = sp ? `${Math.round(sp.x * 100)},${Math.round(sp.y * 100)},${Math.round(sp.z * 100)}` : `${Math.round(P.x * 100)},${Math.round(P.z * 100)}`
     // A grazing round glanced off: a bright streak along the surface, a scratch
     // instead of a hole (its reduced damage was already applied upstream).
     if (evt?.ricochet && (kind === 'kinetic' || kind === 'pellet')) {
@@ -398,7 +436,7 @@ export class CombatEffectsManager {
     const fam = weaponFamily(evt?.weaponKey, type)
     const partBroke = !!res?.detached || (res?.mounts ?? []).some(m => m.failed)
     const sev = classifyImpact({ frac, partBroke, armorBreak, destroyed: !!result?.destroyed })
-    if (fam && fam !== 'gun' && fam !== 'ram') this._familyFx(fam, P, N, dir, sev.rank)
+    if (fam && fam !== 'gun') this._familyFx(fam, P, N, dir, sev.rank)
     this._severityFx(P, N, sev.rank, robot?.radius || 2)
     if (fam && FAMILY_SOUND[fam]) arenaAudio.play(FAMILY_SOUND[fam], { minGap: 0.09, level, frac })
     if (sev.rank >= 3) arenaAudio.play('impact_slam', { minGap: 0.4, frac })
@@ -495,7 +533,7 @@ export class CombatEffectsManager {
     if (e.type === 'land') { this.onLanding(null, P, e.speed || 30, { quiet: !sound }); return }
     fx.flash(P, { size: (0.35 + 0.12 * e.rank) * M.flash, life: 0.07 })
     fx.sparks(P, N, { count: Math.max(3, Math.round((6 + e.rank * 3) * M.sparks)), speed: 12 * M.sparkSpeed, spread: 1, color: M.color || 0xffc46a, life: 0.3 })
-    if (e.family && e.family !== 'gun' && e.family !== 'ram') this._familyFx(e.family, P, N, dir, e.rank)
+    if (e.family && e.family !== 'gun') this._familyFx(e.family, P, N, dir, e.rank)
     this._severityFx(P, N, e.rank, 2)
     if (e.partBroke) fx.debris(P, dir, { count: 6, speed: 7, size: 0.14, life: 1.3 })
     if (!sound) return
@@ -531,11 +569,11 @@ export class CombatEffectsManager {
     this._addShake(robotId === this._playerId ? 0.18 : 0.06)
   }
 
-  /** Particles and trails only — a replay steps these, at its own speed. */
-  stepParticles(dt) { this._hits.step(dt); this._trails.step(dt) }
+  /** Particles only — a replay steps these, at its own speed. */
+  stepParticles(dt) { this._hits.step(dt) }
 
   /** Put away live particles (a replay is about to draw its own). */
-  hushParticles() { this._hits.hush(); this._trails.reset() }
+  hushParticles() { this._hits.hush() }
 
   /** Every mesh the damage model poses for this robot (the replay records them). */
   trackedMeshes(robotId) { return this._damage.meshesOf?.(robotId) || [] }
@@ -558,7 +596,6 @@ export class CombatEffectsManager {
     this._shakeLeft = SHAKE_PER_FRAME
     this._damage.step(dt)
     this._hits.step(dt)
-    this._trails.step(dt)
     this._numbers.update(this._camera, this._canvas)
   }
 
@@ -583,13 +620,12 @@ export class CombatEffectsManager {
   partsStatus(robotId) { return this._damage.partsStatus(robotId) }
 
   // Dev/test introspection.
-  stats() { return { ...this._hits.stats(), loose: this._damage.looseCount, trails: this._trails.count } }
+  stats() { return { ...this._hits.stats(), loose: this._damage.looseCount } }
   partState(robotId) { return this._damage.snapshot(robotId) }
 
   clear() {
     this._damage.clear()
     this._hits.clear()
-    this._trails.clear()
     this._numbers.clear()
     arenaAudio.clear()
     this._lastDir.clear()

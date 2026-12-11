@@ -53,7 +53,7 @@ export default function FilletPanel({ obj }) {
         z: obj.position.z + center.z,
       }
 
-      addCSGObject(`${obj.name}_filleted`, result.toJSON(), obj.color, newPos, { x:0, y:0, z:0 }, { x:1, y:1, z:1 })
+      addCSGObject(`${obj.name}_filleted`, result.toJSON(), obj.color, newPos, { x:0, y:0, z:0 }, { x:1, y:1, z:1 }, undefined, obj)
       removeObject(obj.id)
       snapshot()
     } catch (e) {

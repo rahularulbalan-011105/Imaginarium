@@ -149,3 +149,18 @@ export function materialMixOf(objects) {
   }
   return mix
 }
+
+/**
+ * The physics patch a part MADE FROM other parts keeps (Combine, group, cut
+ * holes, extrude, fillet, round, slice). Only the build material carries over —
+ * a mass override or collider choice described the old shape, not the new one.
+ * The first solid source with a material wins (in a subtract that is the solid
+ * being cut, never the hole); with none set the result stays unset, exactly as
+ * before. Returns {} or { physics: { material } }, ready to spread into a part.
+ */
+export function inheritedMaterial(...sources) {
+  const list = sources.flat().filter(Boolean)
+  const pick = list.find(o => !o.isHole && buildMaterialOf(o)) || list.find(o => buildMaterialOf(o))
+  const m = buildMaterialOf(pick)
+  return m ? { physics: { material: m.key } } : {}
+}

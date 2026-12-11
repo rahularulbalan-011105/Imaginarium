@@ -17,6 +17,7 @@ import { cutHoles } from '../utils/holeCut.js'
 import { watertightOf } from '../utils/sealSeams.js'
 import { makeHole, shapeFields, holeSpan, holeMargin } from '../utils/holeShapes.js'
 import { isShapeType } from '../components/selectionKinds.js'
+import { inheritedMaterial } from '../combat/buildMaterials.js'
 
 const scene = () => useSceneStore.getState()
 const ui = () => useUiStore.getState()
@@ -208,6 +209,7 @@ export async function applyHoles(targetId = ui().holeTargetId, { only = null, la
     scale: { x: 1, y: 1, z: 1 },
     color,
     material: target.material ?? 'standard',
+    ...inheritedMaterial(target),
     visible: true,
     isHole: false,
     geometryJSON: geo.toJSON(),

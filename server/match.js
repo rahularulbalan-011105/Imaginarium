@@ -403,6 +403,7 @@ export class Match {
       maxSpeed: s.maxSpeed * auth.move * heatSystem.moveMult(actor) * statusEffectSystem.moveMult(actor) * mul,
       accel: (s.accelGain ?? ACCEL_GAIN) * authority, turn: s.turnRate * auth.turn * mul, turnGain: TURN_GAIN * authority,
       pull: ds.units ? (ds.right - ds.left) * s.turnRate * 0.45 : 0,
+      dt: STEP, hold: authority,
     })
   }
 
@@ -413,6 +414,11 @@ export class Match {
     const c = r.body.translation(), q = r.body.rotation(), x = p.x - c.x, y = p.y - c.y, z = p.z - c.z
     const tx = 2 * (-q.y * z + q.z * y), ty = 2 * (-q.z * x + q.x * z), tz = 2 * (-q.x * y + q.y * x)
     return { x: x + q.w * tx - q.y * tz + q.z * ty, y: y + q.w * ty - q.z * tx + q.x * tz, z: z + q.w * tz - q.x * ty + q.y * tx }
+  }
+
+  localDir(r, d) {
+    const c = r.body.translation()
+    return this.local(r, { x: c.x + d.x, y: c.y + d.y, z: c.z + d.z })
   }
 
   partAt(r, p) { return r?.parts && p ? r.parts.nearest(this.local(r, p)) : null }
@@ -436,6 +442,11 @@ export class Match {
       // NOT `kind`: that is the event's own kind ('damage'), and overwriting it hid
       // every online hit from the players' screens.
       dtype: evt.damageType || null, part: evt.partId || null, source: evt.sourceId || null, weapon: evt.weaponKey || null, at: pt(evt.hitPoint), dir: pt(evt.hitDir),
+      // The same hit in the struck robot's own frame: each screen places it on
+      // its own drawing of that robot, so both show the dent / crack / scratch in
+      // the same spot (the world point alone lands on two slightly different
+      // interpolated poses). Optional — older clients use `at`/`dir`.
+      lp: evt.hitPoint ? pt(this.local(r, evt.hitPoint)) : null, ld: evt.hitDir ? pt(this.localDir(r, evt.hitDir)) : null,
     })
     if (r.parts && evt.hitPoint && evt.damageType !== 'burn') {
       const part = evt.partId || this.partAt(r, evt.hitPoint)?.id

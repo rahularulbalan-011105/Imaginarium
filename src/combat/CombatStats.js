@@ -37,6 +37,27 @@ export function classForMass(kg) {
 }
 
 // Compute the stat block for the assembly rooted at `rootId`.
+// Floor friction per 60 Hz step, per kg: robotDynamics DRIVE_MU (0.85) × GRAVITY
+// (196.2) / 60. A literal, not an import — importing robotDynamics here closes
+// an import cycle on the server. tests/combat/heavy-drive.test.js keeps them equal.
+export const DRIVE_FRICTION_STEP = 0.85 * 196.2 / 60
+const accelFor = (mass, drive) => clamp((0.66 - mass * 0.01) * drive.accel, 0.3, 0.95)
+
+/**
+ * Top speed, as the robot really drives it. The drive now cancels floor
+ * friction (robotDynamics.drive), so whatever this returns is reached. Light
+ * and mid robots keep the speed they used to settle at once friction had taken
+ * its share (the old target minus friction ÷ accel); heavy ones, which friction
+ * used to stop completely, get a slow floor that keeps falling gently with mass
+ * — 4.5 su/s at 15 kg, ~3.9 at 35 kg, 3 at 70 kg and up. Never stuck.
+ */
+export function topSpeed(mass, drive = { speed: 1, accel: 1 }) {
+  const loss = DRIVE_FRICTION_STEP
+  const old  = clamp((20 - mass * 0.7) * drive.speed, 6, 26) - loss / accelFor(mass, drive)
+  const slow = clamp(5 - mass * 0.03, 3, 5) * drive.speed
+  return Math.min(26, Math.max(old, slow))
+}
+
 export function computeRobotStats(rootId) {
   const byId = new Map(useSceneStore.getState().objects.map(o => [o.id, o]))
   const objs = assemblyMembers(rootId).map(id => byId.get(id)).filter(Boolean)
@@ -61,8 +82,8 @@ export function computeRobotStats(rootId) {
     // noticeably faster than before (responsive steering while keeping weight).
     // The drivetrain then scales all three: wheel size, tread grip and gearing
     // (wheelSpec.js). An unconfigured robot gets 1.0 and is unchanged.
-    maxSpeed:  clamp((20 - mass * 0.7) * drive.speed, 6, 26),      // su/s
-    accelGain: clamp((0.66 - mass * 0.01) * drive.accel, 0.3, 0.95),
+    maxSpeed:  topSpeed(mass, drive),                               // su/s — the speed it really reaches
+    accelGain: accelFor(mass, drive),
     turnRate:  clamp((5.4 - mass * 0.09) * drive.turn, 2.2, 7.2),  // rad/s target yaw rate
     drive,                                              // { wheels, configured, speed, accel, turn, grip }
     // Resistances (0..1): heavier robots resist knockback + explosions (Stage 4+).
@@ -132,7 +153,7 @@ export function builderStats(rootId) {
       // against, so the bar falls back to the Standard cap as a reference —
       // otherwise the weight bar would read empty however heavy the robot is.
       weight:    { value: stats.mass,     frac: clamp(budget.massFrac || stats.mass / DEFAULT_BUDGET.massKg, 0, 1), unit: 'kg', over: budget.over.includes('mass') },
-      speed:     { value: stats.maxSpeed, frac: norm(stats.maxSpeed, 6, 26),  unit: 'su/s' },
+      speed:     { value: stats.maxSpeed, frac: norm(stats.maxSpeed, 3, 22),  unit: 'su/s' },
       armor:     { value: stats.armorMax, frac: armorScore,                   unit: 'HP' },
       power:     { value: dps,            frac: norm(dps, 0, 90),             unit: 'dps', over: budget.over.includes('points') },
       stability: { value: Math.round(stability * 100), frac: stability,       unit: '%' },

@@ -107,13 +107,15 @@ export async function spawnStockOpponent(kind = 'brawler', at = { x: 60, z: 60 }
   const scene = useSceneStore.getState()
   if (spec.weapon) await loadWeaponModel(spec.weapon)
 
-  const ch = scene.addObject('box', { x: at.x, y: spec.chassis.y, z: at.z })
+  // `physics: undefined`: the opponent is built to its own spec — never from the
+  // material the player picked in Design → "Build with" (that is for their parts).
+  const ch = scene.addObject('box', { x: at.x, y: spec.chassis.y, z: at.z }, { physics: undefined })
   scene.updateObject(ch.id, { name: spec.name, color: spec.color, transient: 'arena', scale: { ...spec.chassis } })
   await meshReady(ch.id)
   const ids = [ch.id]
 
   for (const p of spec.plates) {
-    const pl = scene.addObject('box', { x: at.x + p.off[0], y: spec.chassis.y + p.off[1], z: at.z + p.off[2] })
+    const pl = scene.addObject('box', { x: at.x + p.off[0], y: spec.chassis.y + p.off[1], z: at.z + p.off[2] }, { physics: undefined })
     scene.updateObject(pl.id, {
       name: `${spec.name} plate`, color: p.color, transient: 'arena',
       scale: { x: p.scale[0], y: p.scale[1], z: p.scale[2] },

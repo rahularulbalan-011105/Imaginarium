@@ -56,6 +56,7 @@ function ExtrudePanel() {
         result.geometryJSON,
         result.color,
         result.position,
+        undefined, undefined, undefined, sourceObj,
       )
       removeObject(sourceObjectId)
       removeObject(extrudeObjectId)

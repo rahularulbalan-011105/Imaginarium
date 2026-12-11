@@ -11,7 +11,8 @@ import * as THREE from 'three'
 //   smoke   – small pool of soft puffs (need per-puff opacity)
 //   flashes – brief additive impact flashes
 //   rings   – ground shockwave rings (blasts)
-//   decals  – scorch / dent marks stuck to a robot part (runtime only)
+//   (permanent surface damage is NOT here: it is drawn inside each part's own
+//    material — MeshDeformer + damageShader.js — and never expires)
 // All objects are tagged userData.isArena and never raycast.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -43,8 +44,6 @@ export class HitEffects {
     this._smoke = []; this._smokeLive = []
     this._flashPool = []; this._flashes = []
     this._ringPool = []; this._rings = []
-    this._decalPool = []
-    this._decalGeo = null
     this._wavePool = []; this._waves = []
     this._lights = []            // { light, t, life, peak } — a fixed pool, made on first use
     // How much of each effect to draw: 1 = all of it. Low graphics and "Fewer
@@ -240,40 +239,6 @@ export class HitEffects {
     L.t = 0; L.life = life; L.peak = intensity
   }
 
-  // Impact mark stuck to `host` (a robot part's root mesh) exactly at a world
-  // point, lying ON the surface: its plane is oriented by the surface normal and
-  // lifted a hair off it (plus polygon offset) so it never z-fights or floats.
-  // `type` picks the look (see MARKS); all marks of a type share ONE material.
-  // Returns the decal; give it back with releaseDecal().
-  decal(host, worldPos, normal, { type = 'bullet', size = 0.3 } = {}) {
-    let d = this._decalPool.pop()
-    if (!d) {
-      d = new THREE.Mesh(this._decalGeo || (this._decalGeo = new THREE.PlaneGeometry(1, 1)), this._markMaterial(type))
-      d.userData.isArena = true; d.userData.isCombatDecal = true
-      d.raycast = noRaycast
-      d.matrixAutoUpdate = false
-    }
-    d.material = this._markMaterial(type)
-    d.userData.markType = type
-    // Broad worn patches sit under the individual hits; glow sits on top.
-    d.renderOrder = type === 'wear' || type === 'scorch' || type === 'soot' ? 1 : type === 'hot' ? 3 : 2
-    const lift = type === 'wear' || type === 'scorch' || type === 'soot' ? 0.008 : type === 'hot' ? 0.02 : 0.014
-    // World pose → host-local matrix (host may be non-uniformly scaled).
-    _q.setFromUnitVectors(_Z, normal)
-    _q.multiply(_qRoll.setFromAxisAngle(_Z, Math.random() * Math.PI * 2))
-    _m.compose(_v.copy(worldPos).addScaledVector(normal, lift), _q, _s.set(size, size, size))
-    host.updateWorldMatrix(true, false)
-    d.matrix.copy(host.matrixWorld).invert().multiply(_m)
-    d.matrixWorldNeedsUpdate = true
-    host.add(d)
-    return d
-  }
-
-  releaseDecal(d) {
-    d.removeFromParent()
-    this._decalPool.push(d)
-  }
-
   // Soft round falloff shared by smoke + flash sprites.
   _softTexture() {
     if (this._softTex) return this._softTex
@@ -289,26 +254,6 @@ export class HitEffects {
     g.fillRect(0, 0, n, n)
     this._softTex = new THREE.CanvasTexture(cv)
     return this._softTex
-  }
-
-  // One shared material per mark type (never one per hit).
-  _markMaterial(type) {
-    if (!this._markMats) this._markMats = {}
-    let m = this._markMats[type]
-    if (!m) {
-      const draw = MARKS[type] || MARKS.bullet
-      const n = 128, cv = document.createElement('canvas')
-      cv.width = cv.height = n
-      draw(cv.getContext('2d'), n)
-      const tex = new THREE.CanvasTexture(cv)
-      tex.colorSpace = THREE.SRGBColorSpace
-      m = this._markMats[type] = new THREE.MeshBasicMaterial({
-        map: tex, transparent: true, depthWrite: false, toneMapped: false,
-        polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-        blending: type === 'hot' ? THREE.AdditiveBlending : THREE.NormalBlending,
-      })
-    }
-    return m
   }
 
   // ── Per-frame ───────────────────────────────────────────────────────────────
@@ -438,13 +383,10 @@ export class HitEffects {
     for (const m of this._flashPool) drop(m)
     for (const r of this._rings) drop(r.mesh, true)
     for (const m of this._ringPool) drop(m, true)
-    for (const d of this._decalPool) d.removeFromParent()
-    for (const m of Object.values(this._markMats || {})) { m.map?.dispose(); m.dispose() }
-    this._markMats = null
-    this._decalGeo?.dispose(); this._softTex?.dispose()
-    this._decalGeo = this._softTex = null
+    this._softTex?.dispose()
+    this._softTex = null
     this._smoke = []; this._smokeLive = []; this._flashes = []; this._flashPool = []
-    this._rings = []; this._ringPool = []; this._decalPool = []
+    this._rings = []; this._ringPool = []
     for (const w of this._waves) drop(w.mesh, true)
     for (const m of this._wavePool) drop(m, true)
     this._waves = []; this._wavePool = []
@@ -471,113 +413,5 @@ export class HitEffects {
   }
 }
 
-// ── Impact mark painters (canvas → shared texture per type) ───────────────────
-// Each reads on BOTH light and dark hulls: a dark pit/soot plus a bright
-// bare-metal or glowing element.
-function rng(seed) { let x = seed; return () => { x = (x * 16807) % 2147483647; return (x & 0xffff) / 0xffff } }
-function blob(g, x, y, r, fill) { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill() }
-function haze(g, n, r0, r1, rgb, a0) {
-  const gr = g.createRadialGradient(n / 2, n / 2, r0 * n, n / 2, n / 2, r1 * n)
-  gr.addColorStop(0, `rgba(${rgb},${a0})`); gr.addColorStop(1, `rgba(${rgb},0)`)
-  g.fillStyle = gr; g.fillRect(0, 0, n, n)
-}
-const MARKS = {
-  // Bullet strike: a punched hole with a ragged lip of bare metal where the
-  // paint chipped, and a faint powder burn around it.
-  bullet(g, n) {
-    const r = rng(7), c = n / 2
-    haze(g, n, 0.1, 0.5, '6,6,8', 0.6)
-    // ragged chipped lip: uneven grey arcs, not a full ring
-    for (let i = 0; i < 9; i++) {
-      const a0 = r() * Math.PI * 2, len = 0.35 + r() * 0.7, rad = n * (0.17 + r() * 0.035)
-      const v = 135 + r() * 70 | 0
-      g.strokeStyle = `rgba(${v},${v + 4},${v + 10},${0.55 + r() * 0.35})`
-      g.lineWidth = n * (0.018 + r() * 0.03)
-      g.beginPath(); g.arc(c + (r() - 0.5) * n * 0.02, c + (r() - 0.5) * n * 0.02, rad, a0, a0 + len); g.stroke()
-    }
-    for (let i = 0; i < 6; i++) {                         // a few flakes thrown outward
-      const a = r() * Math.PI * 2, d = n * (0.24 + r() * 0.1), v = 120 + r() * 60 | 0
-      blob(g, c + Math.cos(a) * d, c + Math.sin(a) * d, n * (0.012 + r() * 0.018), `rgba(${v},${v},${v + 8},0.7)`)
-    }
-    blob(g, c, c, n * 0.15, 'rgba(0,0,0,1)')              // the hole
-    blob(g, c - n * 0.035, c - n * 0.03, n * 0.045, 'rgba(30,31,36,1)')
-  },
-  // Blast scorch: broad irregular char with radial streaks.
-  scorch(g, n) {
-    const r = rng(19), c = n / 2
-    haze(g, n, 0.02, 0.5, '6,6,7', 0.9)
-    g.strokeStyle = 'rgba(4,4,5,0.5)'
-    for (let i = 0; i < 26; i++) {
-      const a = r() * Math.PI * 2, l = n * (0.25 + r() * 0.23)
-      g.lineWidth = n * (0.01 + r() * 0.025)
-      g.beginPath(); g.moveTo(c + Math.cos(a) * n * 0.08, c + Math.sin(a) * n * 0.08); g.lineTo(c + Math.cos(a) * l, c + Math.sin(a) * l); g.stroke()
-    }
-    for (let i = 0; i < 10; i++) { const a = r() * Math.PI * 2, d = n * (0.1 + r() * 0.2); blob(g, c + Math.cos(a) * d, c + Math.sin(a) * d, n * 0.02, 'rgba(190,120,60,0.55)') }
-  },
-  // Dent from a heavy blow: a shadowed hollow with a worn rim and scrapes.
-  dent(g, n) {
-    const r = rng(31), c = n / 2
-    haze(g, n, 0.0, 0.46, '8,8,10', 0.72)
-    g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = n * 0.05
-    g.beginPath(); g.arc(c, c, n * 0.33, Math.PI * 0.05, Math.PI * 1.1); g.stroke()
-    g.strokeStyle = 'rgba(170,175,184,0.6)'; g.lineWidth = n * 0.02
-    g.beginPath(); g.arc(c, c, n * 0.345, Math.PI * 1.2, Math.PI * 1.85); g.stroke()
-    for (let i = 0; i < 9; i++) {
-      const v = 120 + r() * 70 | 0
-      g.strokeStyle = `rgba(${v},${v + 3},${v + 8},${0.35 + r() * 0.35})`
-      g.lineWidth = n * (0.006 + r() * 0.01)
-      const y = c + (r() - 0.5) * n * 0.5, x0 = c - n * (0.1 + r() * 0.25)
-      g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + n * (0.15 + r() * 0.3), y + (r() - 0.5) * n * 0.08); g.stroke()
-    }
-  },
-  // Flame soot: soft brown-black staining.
-  soot(g, n) {
-    const r = rng(43), c = n / 2
-    haze(g, n, 0.0, 0.5, '18,11,7', 0.55)
-    for (let i = 0; i < 14; i++) { const a = r() * Math.PI * 2, d = n * r() * 0.3; blob(g, c + Math.cos(a) * d, c + Math.sin(a) * d, n * (0.03 + r() * 0.06), 'rgba(8,5,3,0.22)') }
-  },
-  // Worn-down patch where several rounds landed: paint scoured off to dull
-  // metal, pitted, with stress cracks.
-  wear(g, n) {
-    const r = rng(57), c = n / 2
-    haze(g, n, 0.0, 0.5, '10,10,12', 0.78)
-    for (let i = 0; i < 46; i++) {
-      const a = r() * Math.PI * 2, d = n * Math.sqrt(r()) * 0.38, light = r() < 0.4
-      const v = 95 + r() * 60 | 0
-      blob(g, c + Math.cos(a) * d, c + Math.sin(a) * d, n * (0.008 + r() * 0.02), light ? `rgba(${v},${v + 3},${v + 9},0.55)` : 'rgba(0,0,0,0.75)')
-    }
-    g.strokeStyle = 'rgba(0,0,0,0.6)'
-    for (let i = 0; i < 7; i++) {                        // stress cracks
-      let x = c + (r() - 0.5) * n * 0.2, y = c + (r() - 0.5) * n * 0.2, a = r() * Math.PI * 2
-      g.lineWidth = n * 0.011; g.beginPath(); g.moveTo(x, y)
-      for (let k = 0; k < 5; k++) { a += (r() - 0.5) * 1.2; x += Math.cos(a) * n * 0.075; y += Math.sin(a) * n * 0.075; g.lineTo(x, y) }
-      g.stroke()
-    }
-  },
-  // Torn-off mounting point: a scorched socket ringed by ripped, dull metal.
-  torn(g, n) {
-    const r = rng(71), c = n / 2
-    haze(g, n, 0.05, 0.5, '6,6,8', 0.85)
-    g.fillStyle = 'rgba(128,132,142,0.92)'
-    g.beginPath()
-    for (let i = 0; i <= 26; i++) {
-      const a = (i / 26) * Math.PI * 2, d = n * (i % 2 ? 0.19 + r() * 0.04 : 0.25 + r() * 0.1)
-      g[i ? 'lineTo' : 'moveTo'](c + Math.cos(a) * d, c + Math.sin(a) * d)
-    }
-    g.closePath(); g.fill()
-    g.strokeStyle = 'rgba(200,204,212,0.55)'; g.lineWidth = n * 0.012
-    for (let i = 0; i < 8; i++) { const a = r() * Math.PI * 2; g.beginPath(); g.moveTo(c + Math.cos(a) * n * 0.18, c + Math.sin(a) * n * 0.18); g.lineTo(c + Math.cos(a) * n * (0.24 + r() * 0.08), c + Math.sin(a) * n * (0.24 + r() * 0.08)); g.stroke() }
-    blob(g, c, c, n * 0.17, 'rgba(0,0,0,1)')
-    for (let i = 0; i < 4; i++) { const a = r() * Math.PI * 2; blob(g, c + Math.cos(a) * n * 0.08, c + Math.sin(a) * n * 0.08, n * 0.028, 'rgba(58,61,70,1)') }   // sheared bolts
-  },
-  // Glowing hot spot (additive).
-  hot(g, n) {
-    const gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2)
-    gr.addColorStop(0, 'rgba(255,214,150,1)'); gr.addColorStop(0.25, 'rgba(255,122,31,0.8)'); gr.addColorStop(0.6, 'rgba(200,50,10,0.3)'); gr.addColorStop(1, 'rgba(120,20,0,0)')
-    g.fillStyle = gr; g.fillRect(0, 0, n, n)
-  },
-}
-
 const _cTmp = new THREE.Color()
-const _qRoll = new THREE.Quaternion()
 function rand(m) { return (Math.random() - 0.5) * 2 * m }

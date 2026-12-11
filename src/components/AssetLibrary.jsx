@@ -6,7 +6,7 @@ import MechanicalLibrary from './MechanicalLibrary.jsx'
 import CodeLibrary from './CodeLibrary.jsx'
 import { useRef, useState } from 'react'
 import { v4 as uuidv4 } from 'uuid'
-import { useSceneStore } from '../stores/sceneStore.js'
+import { useSceneStore, selectedIdsOf } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useAssetStore } from '../stores/assetStore.js'
 import { useHistory } from '../hooks/useHistory.js'
@@ -112,6 +112,25 @@ function Pips({ n, label }) {
 function MaterialPicker() {
   const chosen = useUiStore(s => s.buildMaterial)
   const setChosen = useUiStore(s => s.setBuildMaterial)
+  const { snapshot } = useHistory()
+  // The picker sets what NEW parts are made of. Parts already in the scene keep
+  // theirs — so when some are selected, offer to change those too (the mass on
+  // the robot card follows each part's own material, not this picker).
+  const toChange = useSceneStore((st) => {
+    const ids = new Set(selectedIdsOf(st))
+    return st.objects
+      .filter(o => ids.has(o.id) && materialSelectable(o) && o.physics?.material !== chosen)
+      .map(o => o.id).join(',')
+  })
+  const ids = toChange ? toChange.split(',') : []
+  const applyToSelected = () => {
+    const { objects, updateObject } = useSceneStore.getState()
+    for (const id of ids) {
+      const o = objects.find(x => x.id === id)
+      if (o) updateObject(id, materialPatch(o, chosen))
+    }
+    snapshot()
+  }
   return (
     <div className="px-2 pt-3" data-testid="material-picker">
       <div className="text-[9px] uppercase tracking-wider mb-1.5 font-semibold text-gray-400">
@@ -149,6 +168,15 @@ function MaterialPicker() {
       <div className="text-[9px] text-gray-500 mt-1 leading-snug">
         New parts are built from this. Heavier materials are tougher but harder to get moving.
       </div>
+      {ids.length > 0 && (
+        <button
+          data-testid="build-mat-apply-selected"
+          onClick={applyToSelected}
+          className="ui-btn w-full mt-1.5 text-[10px]"
+        >
+          Make the {ids.length === 1 ? 'selected part' : `${ids.length} selected parts`} {BUILD_MATERIALS[chosen]?.label}
+        </button>
+      )}
     </div>
   )
 }

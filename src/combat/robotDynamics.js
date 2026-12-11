@@ -84,10 +84,27 @@ export function traction(body, r, now) {
   return r.gripped ? 0.35 : 1
 }
 
-/** Drive toward the asked-for speed and turn rate. Local +Z is forward. */
-export function drive(body, r, input, { maxSpeed, accel, turn, turnGain, pull = 0 }) {
+/**
+ * Chassis (0.9) on arena floor (0.8), Rapier's default Average rule. The body
+ * slides on its hull, so this friction brakes it every step.
+ */
+export const DRIVE_MU = 0.85
+
+/**
+ * Drive toward the asked-for speed and turn rate. Local +Z is forward.
+ *
+ * The push also carries the floor friction it must overcome (μ·g·dt per kg,
+ * along the commanded direction, scaled by how much grip the robot has). Both
+ * the push and friction grow with mass, but the speed-error term shrinks as
+ * robots get heavier, so without this every robot above ~17 kg could not start
+ * moving at all. With it the robot settles at maxSpeed, so the stat is its real
+ * top speed: a heavy robot is slow, never stuck. dt = the time this push covers
+ * (one browser frame, one server tick).
+ */
+export function drive(body, r, input, { maxSpeed, accel, turn, turnGain, pull = 0, dt = 1 / 60, hold = 1 }) {
   const f = axisOf(body.rotation(), 0, 0, 1), v = body.linvel(), m = r.mass || body.mass()
-  body.applyImpulse({ x: (f.x * input.fwd * maxSpeed - v.x) * m * accel, y: 0, z: (f.z * input.fwd * maxSpeed - v.z) * m * accel }, true)
+  const ff = input.fwd ? Math.sign(input.fwd) * Math.min(1, Math.abs(input.fwd)) * DRIVE_MU * GRAVITY * Math.min(dt, 1 / 20) * m * hold : 0
+  body.applyImpulse({ x: (f.x * input.fwd * maxSpeed - v.x) * m * accel + f.x * ff, y: 0, z: (f.z * input.fwd * maxSpeed - v.z) * m * accel + f.z * ff }, true)
   const want = -input.turn * turn + input.fwd * pull
   body.applyTorqueImpulse({ x: 0, y: (want - body.angvel().y) * (r.inertiaY || m) * turnGain, z: 0 }, true)
 }

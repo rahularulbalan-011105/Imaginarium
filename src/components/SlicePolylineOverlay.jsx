@@ -109,7 +109,7 @@ export default function SlicePolylineOverlay({ containerRef }) {
       const keep = { isHole: !!base?.isHole, material: base?.material ?? 'standard' }
       openGap(res.pieceA.position, res.pieceB.position, screenPts, sceneManager.camera)
       for (const [suffix, piece] of [['A', res.pieceA], ['B', res.pieceB]]) {
-        const made = addCSGObject(`${name}_${suffix}`, piece.geometryJSON, piece.color, piece.position)
+        const made = addCSGObject(`${name}_${suffix}`, piece.geometryJSON, piece.color, piece.position, undefined, undefined, undefined, base)
         useSceneStore.getState().updateObject(made.id, keep)
       }
       removeObject(base.id)
