@@ -7,7 +7,7 @@ import { NAV, locatePanel, defaultPanelOf } from './nav.js'
 // Remembers the last panel used under each parent, so returning to CAD lands
 // on the same tab the user left (session-only, module scope).
 const lastPanelOf = {}
-const RAIL_ICON = { cad: 'cad', elec: 'electronics', code: 'code' }
+const RAIL_ICON = { cad: 'cad', elec: 'electronics', code: 'code', battle: 'battle' }
 
 /** Level-1 navigation: the five parents. Always visible, narrow. */
 function NavRail() {
