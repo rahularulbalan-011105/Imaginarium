@@ -24,7 +24,7 @@ function ArenaIcon({ id, color }) {
  * Choose your Battle: three cards, one picked. `picks` (online) = who picked
  * which, e.g. { COMBINED: ['You'], PIT_ELIMINATION: ['Ben'] }.
  */
-export default function ModeCards({ value, onChange, picks = null, disabled = false }) {
+export default function ModeCards({ value, onChange, picks = null, disabled = false, compact = false }) {
   const move = (e, i) => {
     const k = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
     if (!k || disabled) return
@@ -40,14 +40,28 @@ export default function ModeCards({ value, onChange, picks = null, disabled = fa
         return (
           <button key={id} role="radio" aria-checked={on} tabIndex={on || (!value && i === 0) ? 0 : -1} disabled={disabled}
             data-testid={`mode-${id}`} onClick={() => onChange(id)} onKeyDown={(e) => move(e, i)}
-            style={{ textAlign: 'left', padding: '12px 16px', cursor: disabled ? 'default' : 'pointer', color: B.text, border: 0, position: 'relative', clipPath: 'polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px))', background: on ? `repeating-linear-gradient(115deg, transparent 0 12px, ${B.orange}14 12px 14px), linear-gradient(135deg, ${B.orange}33, #1A130D)` : B.raised, boxShadow: on ? `inset 4px 0 0 ${B.orange}` : 'none', display: 'flex', flexDirection: 'column', gap: 6, opacity: disabled && !on ? 0.55 : 1, outlineOffset: 2 }}>
-            <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <ArenaIcon id={id} color={on ? B.orange : '#C9D1D9'} />
-              {on && <span style={{ fontSize: 10, fontWeight: 900, letterSpacing: '.2em', textTransform: 'uppercase', color: '#1A0B02', background: B.orange, padding: '3px 8px', transform: 'skewX(-14deg)' }}>Selected</span>}
-            </span>
-            <b style={{ fontSize: 22, fontStyle: 'italic', textTransform: 'uppercase', letterSpacing: '.01em' }}>{m.name}</b>
-            <span style={{ fontSize: 12.5, color: B.dim, lineHeight: 1.35 }}>{m.short}</span>
-            {picks?.[id]?.length > 0 && <span style={{ fontSize: 12, fontWeight: 700, color: B.teal }}>{picks[id].join(' and ')} picked this</span>}
+            style={{ textAlign: 'left', padding: '12px 16px', cursor: disabled ? 'default' : 'pointer', color: B.text, border: 0, position: 'relative', clipPath: 'polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px))', background: on ? `repeating-linear-gradient(115deg, transparent 0 12px, ${B.orange}14 12px 14px), linear-gradient(135deg, ${B.orange}33, #1A130D)` : B.raised, boxShadow: on ? `inset 4px 0 0 ${B.orange}` : 'none', display: 'flex', flexDirection: compact ? 'row' : 'column', alignItems: compact ? 'center' : 'stretch', gap: compact ? 12 : 6, ...(compact && { padding: '8px 16px' }), opacity: disabled && !on ? 0.55 : 1, outlineOffset: 2 }}>
+            {compact ? (
+              <>
+                <ArenaIcon id={id} color={on ? B.orange : '#C9D1D9'} />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <b style={{ display: 'block', fontSize: 17, fontStyle: 'italic', textTransform: 'uppercase' }}>{m.name}</b>
+                  <span style={{ display: 'block', fontSize: 12, color: B.dim, lineHeight: 1.35 }}>{m.short}</span>
+                  {picks?.[id]?.length > 0 && <span style={{ display: 'block', fontSize: 12, fontWeight: 700, color: B.teal }}>{picks[id].join(' and ')} picked this</span>}
+                </span>
+                {on && <span aria-hidden="true" style={{ fontSize: 18, fontWeight: 900, color: B.orange }}>✓</span>}
+              </>
+            ) : (
+              <>
+                <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <ArenaIcon id={id} color={on ? B.orange : '#C9D1D9'} />
+                  {on && <span style={{ fontSize: 10, fontWeight: 900, letterSpacing: '.2em', textTransform: 'uppercase', color: '#1A0B02', background: B.orange, padding: '3px 8px', transform: 'skewX(-14deg)' }}>Selected</span>}
+                </span>
+                <b style={{ fontSize: 22, fontStyle: 'italic', textTransform: 'uppercase', letterSpacing: '.01em' }}>{m.name}</b>
+                <span style={{ fontSize: 12.5, color: B.dim, lineHeight: 1.35 }}>{m.short}</span>
+                {picks?.[id]?.length > 0 && <span style={{ fontSize: 12, fontWeight: 700, color: B.teal }}>{picks[id].join(' and ')} picked this</span>}
+              </>
+            )}
           </button>
         )
       })}

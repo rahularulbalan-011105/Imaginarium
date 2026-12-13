@@ -14,6 +14,7 @@
 import { C2S, S2C, PHASE, RATES, PROTOCOL_VERSION, DEFAULT_SERVER_URL, normalizeRoomCode } from '../../net/protocol.js'
 import { serializeRobot } from '../../net/serializeRobot.js'
 import { useOnlineStore } from '../../stores/onlineStore.js'
+import { recordResult } from './battleRecord.js'
 
 const here = typeof location !== 'undefined' ? location.hostname : ''
 const LOCAL = here === 'localhost' || here === '127.0.0.1'
@@ -95,6 +96,8 @@ class OnlineBattle {
     s.on(S2C.cancelled, (p) => useOnlineStore.getState().set({ error: p?.message || 'The battle did not start.' }))
     s.on(S2C.finished, (res) => {
       this.stopInput()
+      const them = useOnlineStore.getState().room?.players?.find(x => x.playerId !== this.you)?.playerId
+      recordResult(res, { me: this.you, them, code: this.code })     // before the store, so the room redraws with it
       useOnlineStore.getState().set({ result: res })
       this.onFinished?.(res)
     })
