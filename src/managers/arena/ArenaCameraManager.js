@@ -59,8 +59,9 @@ export class ArenaCameraManager {
 
   get shakeRef() { return this.shake }
 
-  activate({ camera, orbitControls, playerRobot, view = 1 }) {
+  activate({ camera, orbitControls, playerRobot, view = 1, robotIds = [] }) {
     this._view = view
+    this._robotIds = robotIds
     this._camera = camera
     this._controls = orbitControls
     this._playerId = playerRobot?.bodyId ?? playerRobot?.id ?? null
@@ -199,7 +200,10 @@ export class ArenaCameraManager {
     this._stepDirector(dt)
     const body = physicsManager.getBody(this._playerId)
     if (!body) return
-    this._rig.update(dt, body)
+    // The opponent = whichever fighter is not being followed (also right for a
+    // spectator or replay that switched robots with follow()).
+    const foeId = (this._robotIds || []).find(id => id !== this._playerId)
+    this._rig.update(dt, body, foeId ? physicsManager.getBody(foeId) : null)
     // Shake: positional jitter + small pitch/yaw on top of the settled pose
     // (never a roll — we only rotateX/rotateY in camera-local space).
     this.shake.update(dt)

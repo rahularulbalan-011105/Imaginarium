@@ -40,6 +40,7 @@
     "three-bvh-csg": "^0.0.18",
     "three-mesh-bvh": "^0.9.10",
     "three-stdlib": "^2.29.9",
+    "three.quarks": "0.16.0",
     "uuid": "^10.0.0",
     "zustand": "^5.0.0"
   },

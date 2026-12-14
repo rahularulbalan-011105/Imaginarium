@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SheetEffects } from './SheetEffects.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HitEffects — pooled, capped 3D combat VFX primitives for the arena.
@@ -11,6 +12,8 @@ import * as THREE from 'three'
 //   smoke   – small pool of soft puffs (need per-puff opacity)
 //   flashes – brief additive impact flashes
 //   rings   – ground shockwave rings (blasts)
+//   sheet   – dust clouds, burning parts and floor-scrape sparks, played from the
+//             sprite sheets in public/assets/vfx (SheetEffects.js)
 //   (permanent surface damage is NOT here: it is drawn inside each part's own
 //    material — MeshDeformer + damageShader.js — and never expires)
 // All objects are tagged userData.isArena and never raycast.
@@ -21,7 +24,6 @@ const MAX_DEBRIS = 120
 const MAX_SMOKE = 44
 const MAX_FLASH = 14
 const MAX_RINGS = 4
-const MAX_WAVES = 6          // impact shockwaves (oriented to the struck surface)
 const MAX_LIGHTS = 2         // brief impact lights: real lights are expensive, so two at most
 const FLOOR_Y = 0.05
 const GRAVITY = 42           // su/s² for sparks — light, so they read at arena scale
@@ -39,28 +41,30 @@ const noRaycast = () => {}
 export class HitEffects {
   constructor() {
     this._scene = null
+    this.sheet = new SheetEffects()
     this._sparks = null; this._sparkData = []; this._sparkLive = 0
     this._debris = null; this._debrisData = []; this._debrisLive = 0
     this._smoke = []; this._smokeLive = []
     this._flashPool = []; this._flashes = []
     this._ringPool = []; this._rings = []
-    this._wavePool = []; this._waves = []
     this._lights = []            // { light, t, life, peak } — a fixed pool, made on first use
     // How much of each effect to draw: 1 = all of it. Low graphics and "Fewer
     // effects" turn it down; it never changes what happened, only how much
-    // glitter shows it. `lights` / `waves` switch the expensive extras.
-    this.detail = { scale: 1, lights: true, waves: true }
+    // glitter shows it. `lights` switches the expensive extra.
+    this.detail = { scale: 1, lights: true }
   }
 
-  setDetail({ scale = 1, lights = true, waves = true } = {}) {
-    this.detail = { scale: Math.max(0.2, Math.min(1.5, scale)), lights, waves }
+  setDetail({ scale = 1, lights = true, quality = null } = {}) {
+    if (quality) this.sheet.setQuality(quality)
+    this.detail = { scale: Math.max(0.2, Math.min(1.5, scale)), lights }
     if (!lights) for (const L of this._lights) { L.light.visible = false; L.t = L.life }
   }
 
   _n(count) { return count <= 0 ? 0 : Math.max(1, Math.round(count * this.detail.scale)) }
 
-  configure(scene) {
+  configure(scene, view = {}) {
     this._scene = scene
+    this.sheet.configure(scene, view)
     if (this._sparks) return this
     // Sparks: unit box stretched into a streak per instance.
     this._sparks = new THREE.InstancedMesh(
@@ -196,28 +200,6 @@ export class HitEffects {
     this._rings.push({ mesh, t: 0, life, radius })
   }
 
-  // A shockwave from a heavy impact: a thin ring that grows out of the struck
-  // surface, facing along its normal, and fades. Cosmetic only — it pushes
-  // nothing and hurts nothing.
-  shockwave(pos, normal, { radius = 3, color = 0xffd9a0, life = 0.32, opacity = 0.7 } = {}) {
-    if (!this.detail.waves || this._waves.length >= MAX_WAVES) return
-    let mesh = this._wavePool.pop()
-    if (!mesh) {
-      mesh = new THREE.Mesh(
-        new THREE.RingGeometry(0.86, 1, 48),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
-      )
-      mesh.userData.isArena = true; mesh.raycast = noRaycast; mesh.frustumCulled = false
-      this._scene.add(mesh)
-    }
-    mesh.position.copy(pos)
-    // RingGeometry lies in XY: turn its +Z to the surface normal.
-    mesh.quaternion.setFromUnitVectors(_Z, _v.copy(normal).normalize())
-    mesh.material.color.setHex(color)
-    mesh.visible = true
-    this._waves.push({ mesh, t: 0, life, radius, op: opacity })
-  }
-
   // A brief real light at a big impact, so the hull around it lights up for a
   // moment. Two at most; the oldest is reused.
   light(pos, { color = 0xffb35c, intensity = 40, distance = 8, life = 0.12 } = {}) {
@@ -258,6 +240,7 @@ export class HitEffects {
 
   // ── Per-frame ───────────────────────────────────────────────────────────────
   step(dt) {
+    this.sheet.step(dt)
     // Sparks.
     let n = this._sparkLive
     for (let i = 0; i < n; i++) {
@@ -347,16 +330,6 @@ export class HitEffects {
       r.mesh.material.opacity = 0.55 * (1 - k)
     }
 
-    // Shockwaves.
-    for (let i = this._waves.length - 1; i >= 0; i--) {
-      const w = this._waves[i]
-      w.t += dt
-      const k = w.t / w.life
-      if (k >= 1) { w.mesh.visible = false; this._wavePool.push(w.mesh); this._waves.splice(i, 1); continue }
-      w.mesh.scale.setScalar(w.radius * (0.12 + 0.88 * (1 - (1 - k) * (1 - k))))
-      w.mesh.material.opacity = w.op * (1 - k) * (1 - k)
-    }
-
     // Impact lights: a fast rise is implicit (they start at peak), then out.
     for (const L of this._lights) {
       if (L.t >= L.life) continue
@@ -369,10 +342,11 @@ export class HitEffects {
 
   // Live object counts (dev/debug + tests).
   stats() {
-    return { sparks: this._sparkLive, debris: this._debrisLive, smoke: this._smokeLive.length, flashes: this._flashes.length, rings: this._rings.length, waves: this._waves.length, lights: this._lights.filter(L => L.t < L.life).length }
+    return { sparks: this._sparkLive, debris: this._debrisLive, smoke: this._smokeLive.length, flashes: this._flashes.length, rings: this._rings.length, lights: this._lights.filter(L => L.t < L.life).length, ...this.sheet.stats() }
   }
 
   clear() {
+    this.sheet.clear()
     const drop = (m, geo = false) => { if (geo) m.geometry?.dispose(); m.material?.dispose?.(); m.removeFromParent() }
     for (const im of [this._sparks, this._debris]) if (im) { im.geometry.dispose(); im.material.dispose(); im.removeFromParent(); im.dispose?.() }
     this._sparks = this._debris = null
@@ -387,9 +361,6 @@ export class HitEffects {
     this._softTex = null
     this._smoke = []; this._smokeLive = []; this._flashes = []; this._flashPool = []
     this._rings = []; this._ringPool = []
-    for (const w of this._waves) drop(w.mesh, true)
-    for (const m of this._wavePool) drop(m, true)
-    this._waves = []; this._wavePool = []
     for (const L of this._lights) { L.light.removeFromParent(); L.light.dispose?.() }
     this._lights = []
   }
@@ -399,6 +370,7 @@ export class HitEffects {
    * moment it shows). Pooled objects stay pooled; nothing is freed.
    */
   hush() {
+    this.sheet.hush()
     this._sparkLive = 0; if (this._sparks) this._sparks.count = 0
     this._debrisLive = 0; if (this._debris) this._debris.count = 0
     for (const p of this._smokeLive) { p.mesh.visible = false; this._smoke.push(p.mesh) }
@@ -407,8 +379,6 @@ export class HitEffects {
     this._flashes = []
     for (const r of this._rings) { r.mesh.visible = false; this._ringPool.push(r.mesh) }
     this._rings = []
-    for (const w of this._waves) { w.mesh.visible = false; this._wavePool.push(w.mesh) }
-    this._waves = []
     for (const L of this._lights) { L.t = L.life; L.light.visible = false; L.light.intensity = 0 }
   }
 }

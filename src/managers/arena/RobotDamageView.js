@@ -8,6 +8,8 @@ import { useSceneStore } from '../../stores/sceneStore.js'
 import { PART_STATE, MOUNT_STATE, PART_TUNE, ROLE_TOUGHNESS, CRITICAL_KINDS, criticalOf, criticalStateOf, driveStateOf, isWeaponObject, mountStateAt, mountTransfer, partCaps, partHealthOf, roleOf, shieldOf } from '../../combat/partRules.js'
 import { armorMaterialOf } from '../../combat/armorSides.js'
 import { MeshDeformer } from './MeshDeformer.js'
+import { GRAVITY } from '../../combat/robotDynamics.js'
+import { VFX, overheatTargets } from '../../combat/vfxRules.js'
 
 // The numbers live in combat/partRules.js, shared with the battle server.
 export { PART_STATE, MOUNT_STATE, CRITICAL_KINDS }
@@ -114,6 +116,8 @@ export class RobotDamageView {
   showAt(t) {
     this._showAt = t
     this.deform.update(t ?? this.now())
+    this._fx.sheet.replayTo(t)
+    if (t != null) for (const view of this._views.values()) this._burn(view, t)
   }
 
   // host: { getActor(id), onDetach(robotId, mesh, part), onEvent(name, data) }
@@ -161,6 +165,7 @@ export class RobotDamageView {
           // decides how a hit on it looks and sounds — steel rings and throws
           // sparks, plastic cracks and throws shards, and a player should be
           // able to tell which one they just hit without reading a number.
+          group: obj?.weaponAssembly || id,   // a weapon overheats once, not once per tooth
           name: obj?.name || type || 'part',
           material: armorMaterialOf(obj),
           toughness: ROLE_TOUGHNESS[role] ?? 1,
@@ -183,6 +188,8 @@ export class RobotDamageView {
           mount: null,
           loose: null,
           size,
+          burnSince: null,                  // match time its smoke and fire began (null = not burning)
+          ...localBounds(mesh, meshes),     // centre + half size in its own frame, to find its upper side
         })
       }
       if (!parts.some(p => p.isRoot) && parts.length) parts[0].isRoot = true
@@ -242,7 +249,7 @@ export class RobotDamageView {
         tilt: { x: 0, z: 0, vx: 0, vz: 0, rx: 0, rz: 0 },     // rx/rz = rest pose (wreck lean)
         dip: { y: 0, v: 0, rest: 0 },
         push: new THREE.Vector3(), pushVel: new THREE.Vector3(),
-        smokeIn: 0, sparkIn: rand(1, 2), heatIn: 0,
+        heatIn: 0, burnIn: 0, burning: [],
         dead: null,
       }
       // What holds what: the robot's links (combat/structure.js), the same ones the
@@ -371,7 +378,7 @@ export class RobotDamageView {
     if (!part.wrecked && !part.isRoot && f >= 1) {
       part.wrecked = wrecked = true
       // The unit dies where it was hit: a burst of sparks, a glowing breach,
-      // and from now on it smokes (step) and does nothing (partHealth = 0).
+      // and from now on it burns (_burn) and does nothing (partHealth = 0).
       this._fx.flash(point, { size: 0.6, color: 0xffd9a0, life: 0.08 })
       this._fx.sparks(point, normal, { count: 18, speed: 11, spread: 1.1, color: 0xffc46a, life: 0.35 })
       this._fx.debris(point, normal, { count: 3, speed: 5, size: 0.1, life: 1 })
@@ -603,7 +610,7 @@ export class RobotDamageView {
       q.sag = null
       q.kick.set(0, 0, 0); q.kickVel.set(0, 0, 0)
       q.loose = {
-        bodyId, halfY: half.y, t: 0, landed: false, smokeIn: 0, still: 0, settled: false, frozen: false,
+        bodyId, halfY: half.y, reach: Math.max(half.x, half.z), mass: all.reduce((n, q) => n + (q.mass || 0), 0) || 0.35, peak: 0, t: 0, landed: false, still: 0, settled: false, frozen: false,
         follower: i > 0, held,
         q0: q0.clone().multiply(m.getWorldQuaternion(new THREE.Quaternion())),
         off: m.getWorldPosition(new THREE.Vector3()).sub(center),
@@ -772,7 +779,7 @@ export class RobotDamageView {
     const queue = view.parts.filter(p => !p.isRoot && p.state !== PART_STATE.DETACHED && p.mount && p.breakable &&
       (p.mount.state >= MOUNT_STATE.WEAKENED || p.wrecked))
       .sort((a, b) => depth(a) - depth(b))
-    view.dead = { t: 0, next: 0.1, queue, pops: [0.28, 0.6, 1.05], dir: d, emberFor: 6 }
+    view.dead = { t: 0, next: 0.1, queue, pops: [0.28, 0.6, 1.05], dir: d }
     // The machine gives out: it slumps over and drops on its suspension.
     view.tilt.rx = d.z * rand(0.07, 0.12); view.tilt.rz = -d.x * rand(0.07, 0.12)
     view.tilt.vx += d.z * 2.2; view.tilt.vz += -d.x * 2.2
@@ -782,7 +789,6 @@ export class RobotDamageView {
     this._fx.flash(at, { size: 1.0, color: 0xffd9a0, life: 0.1 })
     this._fx.sparks(at, UP, { count: 30, speed: 16, spread: 1.1, color: 0xffc46a, life: 0.5 })
     this._fx.debris(at, d, { count: 9, speed: 9, size: 0.17, life: 1.5 })
-    this._fx.smoke(at, { size: 0.9, rise: 2.4, life: 1.5, color: 0x70747b, opacity: 0.5 })
   }
 
   // ── Per-frame (called AFTER CombatManager placed the meshes) ───────────────
@@ -791,6 +797,46 @@ export class RobotDamageView {
     if (this._showAt == null) this.deform.update(this.now())
     for (const view of this._views.values()) this._stepView(view, dt)
     this._stepLoose(dt)
+    if (this._showAt == null) for (const view of this._views.values()) { this._pickBurning(view, dt); this._burn(view, null) }
+  }
+
+  // ── Overheat: which parts burn, and where the smoke leaves them ────────────
+  // Health alone decides (combat/vfxRules.js), and health is the same on both
+  // players' screens, so both see the same part burning without being told.
+  _pickBurning(view, dt) {
+    view.burnIn -= dt
+    if (view.burnIn > 0) return
+    view.burnIn = 0.2
+    const actor = this._host?.getActor(view.robot.id)
+    if (!actor) return
+    const max = (actor.armorMax || 0) + (actor.coreMax || 0)
+    const robot = max ? (Math.max(0, actor.armor) + Math.max(0, actor.core)) / max : 1
+    const lit = new Set(view.burning.map(b => b.part.id))
+    view.burning = overheatTargets(view.parts, { max: this._fx.sheet.budget.smokePerRobot, robot, lit }).map(t => ({ part: view.byId.get(t.id), level: t.level }))
+    for (const b of view.burning) b.part.burnSince ??= this.now()
+  }
+
+  // Every frame, on the part as it is drawn now: on the robot, lying loose on the
+  // floor, upside down — and, in a replay, where it was then (t = replay time).
+  _burn(view, t) {
+    const R = view.robot.radius || 2, O = VFX.overheat
+    for (const { part: p, level } of view.burning) {
+      if (!p.mesh.parent || !p.mesh.visible || (t != null && t < p.burnSince)) continue
+      p.mesh.updateWorldMatrix(true, false)
+      const e = p.mesh.matrixWorld.elements
+      _v.copy(p.mid).applyMatrix4(p.mesh.matrixWorld)
+      // The side that faces up now, whichever it was when the robot was built.
+      let best = -1, at = 0, long = 0
+      for (let i = 0; i < 3; i++) {
+        const half = p.ext.getComponent(i), up = Math.abs(e[i * 4 + 1]) * half, l = Math.hypot(e[i * 4], e[i * 4 + 1], e[i * 4 + 2]) * half
+        if (up > best) { best = up; at = i }
+        long = Math.max(long, l)
+      }
+      const s = (e[at * 4 + 1] < 0 ? -1 : 1) * p.ext.getComponent(at) * 0.85
+      _v.x += e[at * 4] * s; _v.y += e[at * 4 + 1] * s; _v.z += e[at * 4 + 2] * s
+      if (_v.y < -1) continue                                     // down a pit
+      this._fx.sheet.burn(p.id, _v, clamp(long * 2 * O.height, O.minRadii * R, O.maxRadii * R), level)
+    }
   }
 
   _stepView(view, dt) {
@@ -842,85 +888,25 @@ export class RobotDamageView {
       }
       this._stepGlow(p, dt)
     }
-    // Badly damaged parts smoulder where they were hit — wrecked ones heavily,
-    // severe working units (weapons / drive) lightly, severe plates now and
-    // then; damaged electronics arc. Bounded per tick.
-    view.partSmokeIn = (view.partSmokeIn ?? 0.5) - dt
-    if (view.partSmokeIn <= 0) {
-      view.partSmokeIn = 0.35
-      view.smokeTick = (view.smokeTick ?? 0) + 1
-      let n = 0
-      for (const p of view.parts) {
-        if (p.state === PART_STATE.DETACHED || n >= 6) continue
-        const working = p.role === 'weapon' || p.role === 'drive'
-        if (p.wrecked) {
-          n++; this._fx.smoke(this._emitPoint(p, _v), { size: 0.32, rise: 2.2, life: 1, color: 0x5f636a, opacity: 0.4, grow: 1.8 })
-        } else if (p.state === PART_STATE.SEVERE && (working || view.smokeTick % 3 === 0)) {
-          n++; this._fx.smoke(this._emitPoint(p, _v), { size: 0.22, rise: 1.8, life: 0.8, color: 0x7a7e85, opacity: 0.28, grow: 1.6 })
-        }
-        if (p.role === 'electronics' && p.state >= PART_STATE.DAMAGED && Math.random() < (p.wrecked ? 0.5 : 0.22)) {
-          this._emitPoint(p, _v)
-          this._fx.sparks(_v, UP, { count: 5, speed: 6, spread: 1.3, color: 0xa8d8ff, life: 0.16, size: 0.05 })
-          this._fx.flash(_v, { size: 0.18, color: 0xbfe4ff, life: 0.04 })
-        }
-      }
-    }
-
-    // Failing mounts show it: arcing at the joint, more as they get worse.
-    for (const p of view.parts) {
+    // A mount about to give way can be heard (it is also seen: the part hangs and rattles).
+    if (!view.dead) for (const p of view.parts) {
       const m = p.mount
-      if (!m || p.state === PART_STATE.DETACHED || m.state < MOUNT_STATE.WEAKENED) continue
+      if (!m || p.state === PART_STATE.DETACHED || m.state !== MOUNT_STATE.CRITICAL) continue
       m.sparkIn -= dt
       if (m.sparkIn > 0) continue
-      const crit = m.state === MOUNT_STATE.CRITICAL
-      m.sparkIn = crit ? rand(0.35, 0.9) : rand(1.5, 2.8)
-      p.mesh.localToWorld(_v.copy(m.aChild))
-      this._fx.sparks(_v, UP, { count: crit ? 6 : 4, speed: 6, spread: 1.2, color: 0xa8d8ff, life: 0.18, size: 0.05 })
-      if (crit) {
-        this._fx.flash(_v, { size: 0.2, color: 0xbfe4ff, life: 0.05 })
-        if (Math.random() < 0.5) this._fx.smoke(_v, { size: 0.2, rise: 1.6, life: 0.7, color: 0x9a9ea6, opacity: 0.25, grow: 1.8 })
-        if (!view.dead) this._host.onEvent('zap', { robotId: robot.id, pos: _v })
-      }
+      m.sparkIn = rand(0.6, 1.4)
+      this._host.onEvent('zap', { robotId: robot.id, pos: p.mesh.localToWorld(_v.copy(m.aChild)) })
     }
 
     if (view.dead) { this._stepDeath(view, dt); return }
 
-    // ── Damage shown from the REAL combat state ──
-    const coreFrac = actor.coreMax ? actor.core / actor.coreMax : 1
-    const exposed = actor.armor <= 0
-    if (coreFrac < 0.6) {
-      view.smokeIn -= dt
-      if (view.smokeIn <= 0) {
-        const heavy = coreFrac < 0.3
-        view.smokeIn = heavy ? 0.13 : 0.42
-        const w = this._worst(view)
-        if (w) this._fx.smoke(this._emitPoint(w, _v), heavy
-          ? { size: 0.55, rise: 2.6, life: 1.3, color: 0x6e7279, opacity: 0.46 }
-          : { size: 0.36, rise: 2, life: 1, color: 0x9a9ea6, opacity: 0.3 })
-      }
-    }
-    if (exposed) {
-      view.sparkIn -= dt
-      if (view.sparkIn <= 0) {
-        view.sparkIn = rand(1.1, 2.6) * (coreFrac < 0.3 ? 0.45 : 1)
-        const hurt = view.parts.filter(p => p.state !== PART_STATE.DETACHED && p.last)
-        const p = hurt.length ? hurt[Math.floor(Math.random() * hurt.length)] : null
-        if (p) {
-          this._emitPoint(p, _v)
-          this._fx.sparks(_v, UP, { count: 6, speed: 7, spread: 1.2, color: 0xa8d8ff, life: 0.18, size: 0.055 })
-          this._fx.flash(_v, { size: 0.22, color: 0xbfe4ff, life: 0.05 })
-          this._host.onEvent('zap', { robotId: robot.id, pos: _v })
-        }
-      }
-    }
-    // Overheat (existing heat state): the weapons cook.
+    // Weapon heat (existing heat state): overheated weapons glow.
     if (actor.overheated) {
       view.heatIn -= dt
       if (view.heatIn <= 0) {
         view.heatIn = 0.22
         for (const p of view.parts) {
           if (!p.isWeapon || p.state === PART_STATE.DETACHED) continue
-          this._fx.smoke(p.mesh.localToWorld(_v.copy(p.top)), { size: 0.22, rise: 2.6, life: 0.7, color: 0x9a9da3, opacity: 0.22, grow: 1.6 })
           p.glow = Math.min(0.7, p.glow + 0.25); p.glowColor.setHex(0xff5a14)
         }
       }
@@ -960,25 +946,8 @@ export class RobotDamageView {
       const p = view.parts.filter(x => x.state !== PART_STATE.DETACHED)
       const at = this._emitPoint(p[Math.floor(Math.random() * p.length)] || root, _v)
       this._fx.flash(at, { size: 0.7, color: 0xffb060, life: 0.09 })
-      this._fx.sparks(at, UP, { count: 12, speed: 11, spread: 1, color: 0xffb648, life: 0.35 })
       this._fx.debris(at, UP, { count: 3, speed: 5, size: 0.12, life: 1.1 })
       this._host.onEvent('pop', { robotId: view.robot.id, pos: at })
-    }
-    // The wreck burns down: thick smoke + embers at first, a thin column later.
-    view.smokeIn -= dt
-    if (view.smokeIn <= 0) {
-      const hot = d.t < d.emberFor
-      view.smokeIn = hot ? 0.15 : 0.45
-      const at = this._emitPoint(this._worst(view) || root, _v)
-      this._fx.smoke(at, hot
-        ? { size: 0.65, rise: 3, life: 1.6, color: 0x5c6067, opacity: 0.5 }
-        : { size: 0.42, rise: 2, life: 1.3, color: 0x8a8e96, opacity: 0.28 })
-      if (hot) {
-        // A small flickering fire inside the hull, with rising embers.
-        const k = 1 - d.t / d.emberFor
-        this._fx.flash(at, { size: 0.28 + 0.3 * k * Math.random(), color: 0xff7a1f, life: 0.16 })
-        this._fx.sparks(at, UP, { count: 2, speed: 3.5, spread: 0.8, color: 0xff7a22, life: 0.7, size: 0.05, grav: -0.12, drag: 1.2 })
-      }
     }
   }
 
@@ -1001,17 +970,15 @@ export class RobotDamageView {
       }
       if (L.follower) continue
       L.t += dt
-      if (L.t < 1.6) {                                       // trails a little smoke as it flies
-        L.smokeIn -= dt
-        if (L.smokeIn <= 0) { L.smokeIn = 0.09; this._fx.smoke(_v.set(bp.x, bp.y, bp.z), { size: 0.24, rise: 0.8, life: 0.55, color: 0x8a8e96, opacity: 0.3, grow: 1.6 }) }
-      }
       if (!L.landed && L.t > 0.12 && bp.y <= L.halfY + 0.45) {
         L.landed = true
         _v.set(bp.x, 0.1, bp.z)
-        this._fx.sparks(_v, UP, { count: 7, speed: 6, spread: 1.1, color: 0xffc46a, life: 0.22 })
-        this._fx.smoke(_v, { size: 0.45, rise: 0.6, life: 0.6, color: 0x6b6f76, opacity: 0.22 })
+        // Something big or fast enough raises dust; a splinter does not.
+        const D = VFX.dust.debris, r = Math.max(L.halfY, L.reach), fall = Math.sqrt(2 * GRAVITY * Math.max(0, L.peak - bp.y))   // from how high it fell: the same at any frame rate
+        if (fall >= D.minSpeed && r * 2 >= D.minSize) this._fx.sheet.dust(_v, fall > D.minSpeed * 2 ? 'heavy' : 'normal', r, { pair: p.id })
         this._host.onEvent('clank', { pos: _v })
       }
+      if (!L.landed) L.peak = Math.max(L.peak, bp.y)
       // Settled debris: once it has been at rest for a moment its body sleeps
       // (Rapier wakes it if something hits it again).
       if (L.landed && !L.settled) {
@@ -1093,6 +1060,18 @@ export class RobotDamageView {
 
   get looseCount() { return this._loose.length }
 
+  /** Pieces lying or sliding around on their own bodies, for the floor sparks. */
+  loosePieces() {
+    const out = []
+    for (const p of this._loose) {
+      const L = p.loose
+      if (L.follower || L.held || L.frozen || L.settled) continue
+      // `material` null = a part nobody gave one; a weapon's own parts are metal.
+      out.push({ key: `d${p.id}`, bodyId: L.bodyId, mass: L.mass, radius: Math.max(L.halfY, L.reach), material: p.material || (p.isWeapon ? 'iron' : null) })
+    }
+    return out
+  }
+
   clear() {
     // Every dented mesh gets its original geometry back (editor, project, next match).
     this.deform.clear()
@@ -1110,4 +1089,16 @@ export class RobotDamageView {
     this._host = null
     this._t = 0
   }
+}
+
+// A part's own extent in its own frame (its drawn meshes only), so its upper side
+// can be found however it lies.
+function localBounds(mesh, meshes) {
+  const inv = new THREE.Matrix4().copy(mesh.matrixWorld).invert(), box = new THREE.Box3(), one = new THREE.Box3(), m = new THREE.Matrix4()
+  for (const c of meshes) {
+    if (!c.geometry.boundingBox) c.geometry.computeBoundingBox()
+    if (c.geometry.boundingBox && !c.geometry.boundingBox.isEmpty()) box.union(one.copy(c.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(inv, c.matrixWorld)))
+  }
+  if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5))
+  return { mid: box.getCenter(new THREE.Vector3()), ext: box.getSize(new THREE.Vector3()).multiplyScalar(0.5) }
 }

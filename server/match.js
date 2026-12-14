@@ -42,7 +42,7 @@ import { envelopeOf, planArena, planOverPit } from '../src/combat/arenaPlan.js'
 import { modeOf, verdict } from '../src/combat/battleModes.js'
 import { koSecondsFor } from '../src/combat/battleBalance.js'
 import { stanceRatio } from '../src/combat/massProperties.js'
-import { GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, chassisDesc, drive, ramDamage, stepRecover, tiltOf, traction, upright, reshapeChassis } from '../src/combat/robotDynamics.js'
+import { GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, chassisDesc, drive, markNear, ramDamage, stepRecover, tiltOf, traction, upright, reshapeChassis } from '../src/combat/robotDynamics.js'
 import { WeaponUnit } from '../src/combat/weaponUnit.js'
 import { WeaponPhysics } from '../src/combat/weaponPhysics.js'
 import { PartModel } from '../src/combat/partModel.js'
@@ -50,6 +50,8 @@ import { structureLinks, weaponGroupOf, remainingBox } from '../src/combat/struc
 import { useSceneStore } from '../src/stores/sceneStore.js'
 import { useRigidStore } from '../src/stores/rigidStore.js'
 import { useElectronicsStore } from '../src/stores/electronicsStore.js'
+import { ContactSense, isBlade, touchPoint } from '../src/combat/contactFx.js'
+import { armorMaterialOf } from '../src/combat/armorSides.js'
 import { Guns } from './guns.js'
 
 const STEP = 1 / RATES.physicsHz, TICK_MS = 1000 / RATES.physicsHz
@@ -173,19 +175,23 @@ export class Match {
     this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 })
     this.world.timestep = SUBSTEP
     // The same floor, pits and walls the editor's arena is built from.
+    const floors = [], walls = []
     const block = (c, h, groups) => this.world.createCollider(RAPIER.ColliderDesc.cuboid(h.x, h.y, h.z)
       .setTranslation(c.x, c.y, c.z).setFriction(0.8).setRestitution(0.2).setCollisionGroups(groups))
     const { half: H, pitInner, catchY, wallH, wallT } = this.plan
-    for (const s of this.plan.pits ? [...floorSlabs(H, pitInner), catchSlab(H, catchY)] : [solidFloor(H)]) block(s.center, s.half, GROUPS.floor)
+    for (const s of this.plan.pits ? floorSlabs(H, pitInner) : [solidFloor(H)]) floors.push(block(s.center, s.half, GROUPS.floor))
+    if (this.plan.pits) { const s = catchSlab(H, catchY); block(s.center, s.half, GROUPS.floor) }
     for (const d of [-H, H]) {
-      block({ x: 0, y: wallH / 2, z: d }, { x: H, y: wallH / 2, z: wallT / 2 }, GROUPS.wall)
-      block({ x: d, y: wallH / 2, z: 0 }, { x: wallT / 2, y: wallH / 2, z: H }, GROUPS.wall)
+      walls.push(block({ x: 0, y: wallH / 2, z: d }, { x: H, y: wallH / 2, z: wallT / 2 }, GROUPS.wall))
+      walls.push(block({ x: d, y: wallH / 2, z: 0 }, { x: wallT / 2, y: wallH / 2, z: H }, GROUPS.wall))
     }
     this.robots = new Map()
     let i = 0
     for (const id of this.actors.keys()) this.robots.set(id, this._robot(id, i++))
     this.byHandle = new Map([...this.robots.values()].map(r => [r.body.handle, r.id]))
     this.events = new RAPIER.EventQueue(true)
+    // Reads contacts for the players' effects (dust, scrape sparks). Never changes the fight.
+    this.sense = new ContactSense({ world: this.world, floors, walls, gravity: GRAVITY, substep: SUBSTEP })
     this.guns = new Guns(this)
   }
 
@@ -214,6 +220,9 @@ export class Match {
       r.parts = new PartModel({ specs: m.body.parts, objects: byId, rootId: robot.rootId, structure: m.stats.structureMax, mass, links })
       r.solidIds = new Set(m.body.parts.filter(b => !weaponGroupOf(byId)(b.id)).map(b => b.id))
     }
+    r.matOf = new Map(robot.parts.map(p => [p.id, armorMaterialOf(p)]))
+    const own = new Map(robot.parts.map(p => [p.id, p]))
+    r.blades = (m.body?.parts || []).filter(b => isBlade(own.get(b.id))).map(b => ({ key: `b${b.id}`, id: b.id, c: b.c, h: b.h, material: r.matOf.get(b.id) }))
     r.units = (m.body?.weapons || []).map((w) => {
       const u = new WeaponUnit(w.weaponId)
       const frames = Object.fromEntries(Object.entries(w.frames).map(([k, t]) => [k, new Matrix4().fromArray(t)]))
@@ -294,6 +303,7 @@ export class Match {
     }
     this.tick++
     this.activeMs += TICK_MS
+    markNear([...this.robots.values()].map(r => [r, r.body.translation()]))   // wheelRoll leaves contact alone
     for (const [id, actor] of this.actors) {
       const r = this.robots.get(id)
       if (now - this.heard.get(id) > STALE_INPUT_MS) this.clearInput(id)
@@ -328,6 +338,7 @@ export class Match {
       for (const r of all) for (const u of r.units) u.pre(SUBSTEP, this.power(r, u))
       this.world.step(this.events)
       this.collisions(live, now)
+      for (const h of this.sense.wallHits(all, now)) if (live && this.live) this.reliable(EVENT.bump, { target: h.id, at: pt(h.point), dir: pt(h.normal), speed: round(h.speed) })
       for (const r of all) r.gripped = false
       for (const r of all) {
         for (const u of r.units) {
@@ -442,6 +453,7 @@ export class Match {
       // NOT `kind`: that is the event's own kind ('damage'), and overwriting it hid
       // every online hit from the players' screens.
       dtype: evt.damageType || null, part: evt.partId || null, source: evt.sourceId || null, weapon: evt.weaponKey || null, at: pt(evt.hitPoint), dir: pt(evt.hitDir),
+      ...(evt.fxPoint ? { cp: pt(evt.fxPoint) } : {}),
       // The same hit in the struck robot's own frame: each screen places it on
       // its own drawing of that robot, so both show the dent / crack / scratch in
       // the same spot (the world point alone lands on two slightly different
@@ -499,10 +511,13 @@ export class Match {
       const [hit, from] = Math.hypot(va.x, va.z) >= Math.hypot(vb.x, vb.z) ? [B, A] : [A, B]
       const p = hit.body.translation(), q = from.body.translation(), n = Math.hypot(p.x - q.x, p.z - q.z) || 1
       const d = { x: (p.x - q.x) / n, y: 0, z: (p.z - q.z) / n }
+      // Where they really touch, for the picture. `hitPoint` (which side was struck)
+      // is the rule's own point and stays as it is.
+      const fxPoint = touchPoint(this.world, A.body, B.body)
       const strike = (t, s, k, dir) => {
         const c = t.body.translation()
         this.damage.apply({
-          targetId: t.id, sourceId: s.id, damageType: 'collision', hitDir: dir, hitPoint: { x: c.x - dir.x * t.radius, y: c.y, z: c.z - dir.z * t.radius },
+          targetId: t.id, sourceId: s.id, damageType: 'collision', hitDir: dir, fxPoint, hitPoint: { x: c.x - dir.x * t.radius, y: c.y, z: c.z - dir.z * t.radius },
           amounts: { armor: Math.round(dmg * k), stability: Math.round(dmg * (k === 1 ? 0.6 : 0.3)), heat: Math.round(dmg * (k === 1 ? 0.5 : 0.35)) },
         })
       }
@@ -579,6 +594,13 @@ export class Match {
     this.emit('finished', this.result)
   }
 
+  /** Weapons sliding on the floor right now, for the sparks: key, point in the robot's frame, way they fly, strength. */
+  scraping(r) {
+    if (!this.live || this.actors.get(r.id).ringedOut) return {}
+    const list = this.sense.scrapes(r, r.units, (slot, role) => r.matOf.get(r.units[slot].partIds[role]) || 'iron', r.blades.filter(b => !r.lost.has(b.id)))
+    return list.length ? { sc: list.map(s => { const p = this.local(r, s.point); return [s.key, r2(p.x), r2(p.y), r2(p.z), r2(s.dir.x), r2(s.dir.z), r2(s.k)] }) } : {}
+  }
+
   snapshot() {
     const robots = []
     for (const [id, r] of this.robots) {
@@ -596,6 +618,7 @@ export class Match {
         // Every part that has taken damage, by how much of it is left (0..1): the
         // whole damage picture, so a reconnect or a missed event still shows it.
         ...(r.parts ? (() => { const ph = {}; for (const q of r.parts.parts) { const k = r.parts.integrity(q.id); if (k < 0.995 && !r.lost.has(q.id)) ph[q.id] = r2(k) } return Object.keys(ph).length ? { ph } : {} })() : {}),
+        ...this.scraping(r),
         seq: this.inputs.get(id).seq,
       })
     }

@@ -18,6 +18,7 @@
 //         impact_steel / impact_aluminium / impact_plastic   (material clangs),
 //         armor_break, part_break, part_snap, zap, clank, explosion,
 //         overheat, overheat_warn, ko_horn, destruction,
+//         count_beep, count_go, victory, defeat, scrape,
 //         move (looping servo hum).
 // The AudioContext is created lazily and resumed on the first user gesture
 // (the arena launch button click), per browser autoplay policy.
@@ -161,7 +162,7 @@ class ArenaAudio {
     const scale = opts.gain ?? (opts.level ? 0.7 + 0.15 * opts.level : 1)
     const peak = Math.max(0.0001, s.gain * scale)
     g.gain.setValueAtTime(peak, t)
-    src.connect(g).connect(this._master)
+    src.connect(g).connect(this._bus || this._master)
     const off = s.offset || 0
     const dur = Math.min(s.dur ?? buf.duration, buf.duration - off)
     const rel = Math.min(s.release ?? 0.05, dur * 0.5)
@@ -255,10 +256,35 @@ class ArenaAudio {
     const gap = opts.minGap ?? 0.03
     if (this._lastPlay[event] && now - this._lastPlay[event] < gap) return
     this._lastPlay[event] = now
-    // A real sample if we have one, the synth voice if we don't.
-    try { if (this._sample(event, opts)) return } catch (_) { /* fall through */ }
-    const gen = GENERATORS[event]
-    if (gen) { try { gen(this, opts) } catch (_) {} }
+    // Positioned: this sound's voices go through their own panner + distance
+    // gain (from opts.at, or the emitter the current hit set).
+    this._bus = this._spatial(opts.at || this._emit)
+    try {
+      // A real sample if we have one, the synth voice if we don't.
+      try { if (this._sample(event, opts)) return } catch (_) { /* fall through */ }
+      const gen = GENERATORS[event]
+      if (gen) { try { gen(this, opts) } catch (_) {} }
+    } finally { this._bus = null }
+  }
+
+  /** The camera sounds are heard from (left/right + distance). */
+  setListener(camera) { this._listener = camera || null }
+  /** Where the sounds about to play come from; null = not positioned. */
+  emitAt(p) { this._emit = p ? { x: p.x, y: p.y, z: p.z } : null }
+
+  // One short-lived stereo panner + gain for a positioned sound. Panning is
+  // kept within ±0.75 and the far fall-off gentle: a fight is ~60 units wide
+  // and an impact across the arena must still be heard.
+  _spatial(at) {
+    const cam = this._listener
+    if (!at || !cam || !this._ctx?.createStereoPanner) return null
+    const pan = spatialPan(at, cam)
+    if (!pan) return null
+    const p = this._ctx.createStereoPanner(); p.pan.value = pan.pan
+    const g = this._ctx.createGain(); g.gain.value = pan.gain
+    p.connect(g).connect(this._master)
+    setTimeout(() => { try { g.disconnect() } catch (_) {} }, 4000)   // every voice here is under 2 s
+    return p
   }
 
   // Looping servo/motor hum while the player moves (volume tracks speed 0..1).
@@ -319,7 +345,7 @@ class ArenaAudio {
     g.gain.setValueAtTime(0.0001, t)
     g.gain.exponentialRampToValueAtTime(gain, t + 0.005)
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-    osc.connect(g).connect(this._master)
+    osc.connect(g).connect((this._bus || this._master))
     osc.start(t); osc.stop(t + dur + 0.02)
   }
 
@@ -333,9 +359,26 @@ class ArenaAudio {
     const src = ctx.createBufferSource(); src.buffer = buf
     const filt = ctx.createBiquadFilter(); filt.type = hp ? 'highpass' : 'lowpass'; filt.frequency.value = hp || lp
     const g = ctx.createGain(); g.gain.value = gain
-    src.connect(filt).connect(g).connect(this._master)
+    src.connect(filt).connect(g).connect((this._bus || this._master))
     src.start(t)
   }
+}
+
+/**
+ * Left/right and loudness of a sound at world point `at`, heard from `cam`
+ * (a THREE camera). Pure; exported for tests. Returns { pan, gain }.
+ */
+export function spatialPan(at, cam) {
+  const m = cam.matrixWorldInverse?.elements
+  if (!m) return null
+  // Camera-space position (column-major 4x4).
+  const x = m[0] * at.x + m[4] * at.y + m[8] * at.z + m[12]
+  const y = m[1] * at.x + m[5] * at.y + m[9] * at.z + m[13]
+  const z = m[2] * at.x + m[6] * at.y + m[10] * at.z + m[14]
+  const d = Math.hypot(x, y, z)
+  const pan = Math.max(-0.75, Math.min(0.75, Math.atan2(x, -z) / (Math.PI / 2) * 0.75))
+  const gain = Math.max(0.45, Math.min(1, 1.25 - d / 60))
+  return { pan: Number.isFinite(pan) ? pan : 0, gain }
 }
 
 // event → generator. Swap any of these for sample playback later.
@@ -450,6 +493,25 @@ const GENERATORS = {
 
   // End of the match. A low, flat, two-stage horn — a boxing bell would be
   // charming and wrong; this is the sound a match clock makes.
+  // Match flow. The countdown is three short identical beeps and a higher,
+  // longer one on GO, so a player who is not looking at the numbers still
+  // knows when to move. Victory rises, defeat falls; a draw is just the horn.
+  count_beep: (a) => { a._tone({ type: 'sine', f0: 880, dur: 0.12, gain: 0.22 }); a._tone({ type: 'triangle', f0: 1760, dur: 0.06, gain: 0.05 }) },
+  count_go:   (a) => { a._tone({ type: 'sine', f0: 1320, dur: 0.42, gain: 0.26 }); a._tone({ type: 'triangle', f0: 2640, dur: 0.2, gain: 0.07 }) },
+  victory: (a) => {
+    for (const [f, d] of [[523, 0], [659, 0.13], [784, 0.26], [1047, 0.39]]) a._tone({ type: 'triangle', f0: f, dur: d === 0.39 ? 0.7 : 0.16, gain: 0.2, delay: d })
+    a._tone({ type: 'sine', f0: 262, dur: 1.0, gain: 0.14, delay: 0.39 })
+  },
+  defeat: (a) => {
+    for (const [f, d] of [[392, 0], [349, 0.2], [311, 0.4]]) a._tone({ type: 'triangle', f0: f, dur: d === 0.4 ? 0.75 : 0.22, gain: 0.19, delay: d })
+    a._tone({ type: 'sine', f0: 98, f1: 82, dur: 1.1, gain: 0.16, delay: 0.4 })
+  },
+  // Metal dragged over metal: a band of filtered noise, no ring (that is a clang).
+  scrape: (a, o) => {
+    const f = Math.max(0, Math.min(1, o?.frac ?? 0.05))
+    a._noise({ dur: 0.22 + f * 0.25, gain: 0.08 + f * 0.12, hp: 2200 })
+    a._noise({ dur: 0.18, gain: 0.05, lp: 900 })
+  },
   ko_horn: (a) => {
     a._tone({ type: 'sawtooth', f0: 165, dur: 0.55, gain: 0.26 })
     a._tone({ type: 'sawtooth', f0: 110, dur: 0.55, gain: 0.3, delay: 0.005 })

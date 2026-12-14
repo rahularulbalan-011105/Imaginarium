@@ -15,7 +15,7 @@ import { weaponManager } from './WeaponManager.js'
 import { projectileManager } from '../combat/ProjectileManager.js'
 import { explosionSystem } from '../combat/ExplosionSystem.js'
 import { getWeapon, weaponForType, isWeaponType } from '../combat/weaponRegistry.js'
-import { armorProfile, sideOfHit, SIDES } from '../combat/armorSides.js'
+import { armorMaterialOf, armorProfile, sideOfHit, SIDES } from '../combat/armorSides.js'
 import { computeMassProperties, comHeightFraction, stanceRatio } from '../combat/massProperties.js'
 import { floorSlabs, catchSlab, solidFloor, isRingOut } from '../combat/arenaLayout.js'
 import { envelopeOf, planArena, planOverPit, steerClear } from '../combat/arenaPlan.js'
@@ -66,7 +66,8 @@ const UP = new THREE.Vector3(0, 1, 0)
 import { contactWeapons, weaponFrames } from './ContactWeaponManager.js'
 import { actionsForKey, battleKeys, modeFor, normKey } from '../combat/battleControls.js'
 import { CONTACT_WEAPONS } from '../combat/contactWeapons.js'
-import { GRAVITY as ARENA_GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, drive, ramDamage, stepRecover, traction, upright } from '../combat/robotDynamics.js'
+import { ContactSense, isBlade, touchPoint } from '../combat/contactFx.js'
+import { GRAVITY as ARENA_GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, drive, markNear, ramDamage, stepRecover, traction, upright } from '../combat/robotDynamics.js'
 import { predict, yawOf } from '../net/predict.js'
 import { physicsDebug } from './physics/CombatPhysicsDebug.js'
 import { CinematicDirector } from './arena/CinematicDirector.js'
@@ -517,10 +518,11 @@ class CombatManager {
     arenaCameraManager.activate({
       camera: sceneManager.camera, orbitControls: sceneManager.orbitControls,
       playerRobot: this._robots[0], view: plan.view,
+      robotIds: this._robots.map(r => r.bodyId ?? r.id),   // the camera keeps the opponent in view
     })
     this._effects.configure({
       scene: sceneManager.scene, camera: sceneManager.camera,
-      canvas: sceneManager.renderer?.domElement, shake: arenaCameraManager.shake,
+      canvas: sceneManager.renderer?.domElement, renderer: sceneManager.renderer, shake: arenaCameraManager.shake,
       getRobot: (id) => this._robots.find(r => r.id === id),
       getActor: (id) => this._actors[id], playerId: this._playerId, robots: this._robots,
       onDetach: (robotId, mesh, part, piece) => this._onPartDetached(robotId, mesh, part, piece),
@@ -550,6 +552,7 @@ class CombatManager {
       playerId: this._playerId, enemyId: this._enemyId, cameraMode: arenaCameraManager.mode,
     })
 
+    this._beginSense()
     this._attachReplay()          // if this start was a replay, take the wheel
     this._beginCinematics()
 
@@ -623,7 +626,7 @@ class CombatManager {
   _stepIntro(now, dt) {
     if (now > this._introEnd - COUNT_MS) arenaCameraManager.cinematic(null)
     const n = Math.ceil((this._introEnd - now) / 1000)
-    if (n !== this._introN && n <= 3 && n >= 1) { this._introN = n; arenaAudio.play('reload') }
+    if (n !== this._introN && n <= 3 && n >= 1) { this._introN = n; arenaAudio.play('count_beep', { minGap: 0.5 }) }
     this._stepWorld(dt, now, false)
     for (const r of this._robots) {
       const body = physicsManager.getBody(r.bodyId)
@@ -639,6 +642,7 @@ class CombatManager {
     this._introN = 0
     this._startAt = now
     this._pausedFor = 0
+    arenaAudio.play('count_go')
     arenaAudio.play('ko_horn')
     useCombatStore.getState().sync({ status: 'fighting', fightAt: now })
   }
@@ -796,7 +800,7 @@ class CombatManager {
     buf.push({ t: snap.t, robots: Object.fromEntries(snap.robots.map(r => [this._netMap?.[r.id], r])) })
     if (buf.length > 60) buf.shift()
     const store = useCombatStore.getState(), remaining = Math.ceil((snap.remaining ?? 0) / 1000)
-    if (snap.phase === 'active' && store.status === 'intro') store.sync({ status: 'fighting', fightAt: now })
+    if (snap.phase === 'active' && store.status === 'intro') { store.sync({ status: 'fighting', fightAt: now }); arenaAudio.play('count_go'); arenaAudio.play('ko_horn') }
     if (remaining !== store.remaining) { store.sync({ remaining }); arenaEnvironment.setClock(remaining) }
     for (const rs of snap.robots) {
       const id = this._netMap?.[rs.id], a = this._actors[id]
@@ -852,9 +856,15 @@ class CombatManager {
     }
     const p = at || body?.translation()
     this._effects.onHit(id, new THREE.Vector3(p.x, p.y, p.z), { armorDealt: evt.armor, coreDealt: evt.core }, {
-      damageType: evt.dtype === 'kinetic' ? null : evt.dtype, sourceId: src, weaponKey: evt.weapon, crit: evt.crit, hitPoint: at, hitDir: dir, impact: (evt.armor || 0) + (evt.core || 0), seedPoint: evt.at,
+      damageType: evt.dtype === 'kinetic' ? null : evt.dtype, sourceId: src, weaponKey: evt.weapon, crit: evt.crit, hitPoint: at, hitDir: dir, impact: (evt.armor || 0) + (evt.core || 0), seedPoint: evt.at, fxPoint: evt.cp || null,
     }, { armorBreak: false, isPlayerTarget: id === this._playerId })
     if (src === this._playerId && id !== src) useCombatStore.getState().sync({ hitMarkerAt: performance.now() })
+  }
+
+  /** The server saw a robot hit a wall hard. */
+  netBump(evt) {
+    const id = this._netMap?.[evt.target]
+    if (this._active && id && evt.at) this._effects.onWallHit(id, evt.at, evt.speed)
   }
 
   /** A gun went off, or a rocket landed. */
@@ -883,6 +893,12 @@ class CombatManager {
   // Online, this screen simulates nothing. Both robots are drawn from the
   // server's word, a tenth of a second behind, so both players see one fight.
   _stepNet(dt, now) {
+    // The online countdown beeps too (the server sets when the bell rings).
+    const st = useCombatStore.getState()
+    if (st.status === 'intro' && st.countdownAt) {
+      const n = Math.ceil((st.countdownAt + COUNT_MS - now) / 1000)
+      if (n !== this._introN && n <= 3 && n >= 1) { this._introN = n; arenaAudio.play('count_beep', { minGap: 0.5 }) }
+    } else this._introN = 0
     const still = this._paused || !this._active || useCombatStore.getState().status !== 'fighting'
     const input = still ? { fwd: 0, turn: 0 } : this._readPlayerInput()
     if (this._active) this._net.sendInput?.({ ...input, aim: this._aiming ? this.aimPoint : null })
@@ -915,6 +931,16 @@ class CombatManager {
           }
         })
         this._poseMeshes(r, p, q)
+        // Weapons scraping the floor, as the server saw them at this moment. One
+        // snapshot is used once, so when they stop coming the sparks stop too.
+        const s = k < 0.5 ? a : b
+        if (s.sc && s !== r.scraped) {
+          r.scraped = s
+          for (const [key, x, y, z, dx, dz, kk] of s.sc) {
+            const at = new THREE.Vector3(x, y, z).applyQuaternion(q)
+            this._effects.onScrape(r.id, key, { x: p.x + at.x, y: 0, z: p.z + at.z }, { x: dx, z: dz }, kk)
+          }
+        }
       }
       let spin = 0
       for (const r of this._robots) for (const rig of contactWeapons.rigs(r.id)) if (rig.channels.spin) spin = Math.max(spin, rig.channels.spin.speed / rig.channels.spin.c.max)
@@ -922,6 +948,7 @@ class CombatManager {
     }
     physicsManager.step(dt)                // loose parts fall; nothing else moves here
     physicsManager.drainContactEvents(() => {})
+    this._senseFloor(dt, 1 / 60)
     arenaCameraManager.update(dt)
     arenaEnvironment.update(sceneManager.camera)
     weaponManager.stepVFX(dt)
@@ -1204,6 +1231,8 @@ class CombatManager {
     // 1. Compute this frame's input per robot: the player robot from WASD + mouse,
     // the enemy from the AI controller, any extras idle. Then drive.
     const fireInputs = {}
+    // Who is up against whom (robotDynamics.wheelRoll leaves those alone).
+    markNear(this._robots.map(r => [r, physicsManager.getBody(r.bodyId)?.translation() || { x: 1e9, z: 1e9 }]))
     this._robots.forEach((r) => {
       const a = this._actors[r.id]
       if (a.state === 'destroyed') { fireInputs[r.id] = { primary: false, secondary: false }; return }
@@ -1530,6 +1559,42 @@ class CombatManager {
     })
   }
 
+  // Reads contacts for the dust and the floor sparks (combat/contactFx.js). It only
+  // looks: no force, no damage.
+  _beginSense() {
+    this._sense = null
+    this._senseIn = 0
+    const world = physicsManager.world, col = (id) => physicsManager.getBody(id)?.collider(0)
+    if (!world) return
+    const ids = this._wallIds.filter(id => physicsManager.getBody(id)?.numColliders())
+    const isWall = (id) => id.startsWith('arena_wall_'), top = (id) => physicsManager.getBody(id).translation().y
+    this._sense = new ContactSense({ world, gravity: ARENA_GRAVITY, floors: ids.filter(id => !isWall(id) && top(id) > -3).map(col), walls: ids.filter(isWall).map(col) })
+    const objs = new Map(useSceneStore.getState().objects.map(o => [o.id, o]))
+    for (const r of this._robots) {
+      r.blades = (r.boxes || []).filter(b => isBlade(objs.get(b.id))).map(b => ({ key: `b${b.id}`, id: b.id, c: b.c, h: b.h, material: armorMaterialOf(objs.get(b.id)) }))
+      r.weaponMaterial = contactWeapons.rigs(r.id).map(rig => Object.fromEntries(rig.parts.map(p => [p.role, armorMaterialOf(objs.get(p.id)) || 'iron'])))
+    }
+  }
+
+  // Thirty times a second: which metal is dragging on the floor. Online the robots'
+  // own come from the server; only loose pieces are this screen's.
+  _senseFloor(dt, substep) {
+    if (!this._sense || (this._senseIn -= dt) > 0) return
+    this._senseIn = 1 / 30
+    this._sense.substep = substep
+    if (!this._net) for (const r of this._robots) {
+      const body = physicsManager.getBody(r.bodyId)
+      if (!body || body.translation().y < -1) continue
+      const blades = r.blades?.length ? r.blades.filter(b => this._effects.attached(r.id, b.id)) : []
+      const units = contactWeapons.rigs(r.id).map(rig => rig.unit)
+      for (const s of this._sense.scrapes({ id: r.id, body, mass: r.mass || 1 }, units, (slot, role) => r.weaponMaterial[slot]?.[role] || 'iron', blades)) this._effects.onScrape(r.id, s.key, s.point, s.dir, s.k)
+    }
+    for (const L of this._effects.loosePieces()) {
+      const body = physicsManager.getBody(L.bodyId), s = body && this._sense.looseScrape(body, L.mass, L.material)
+      if (s) this._effects.onScrape('loose', L.key, s.point, s.dir, s.k, L.radius)
+    }
+  }
+
   // One frame of physics, in steps short enough that a fast arm cannot pass
   // through anything. `live` false = nothing can hurt anyone yet, or any more.
   _stepWorld(dt, now, live) {
@@ -1541,7 +1606,9 @@ class CombatManager {
       physicsManager.step(h)
       physicsManager.drainContactEvents((a, b, started) => { if (live && started) this._resolveImpact(a, b, now) })
       contactWeapons.post(now, live)
+      if (this._sense) for (const hit of this._sense.wallHits(this._robots.map(r => ({ id: r.id, body: physicsManager.getBody(r.bodyId) })), now)) if (live) this._effects.onWallHit(hit.id, hit.point, hit.speed)
     }
+    this._senseFloor(dt, h)
     physicsDebug.update(sceneManager.scene, this.plan, this._robots)
   }
 
@@ -1638,6 +1705,9 @@ class CombatManager {
     const mb = this._robots.find(r => r.id === idB)?.mass || 1
     const dmg = ramDamage(closing, ma, mb)
     if (dmg <= 0) return
+    // Where they really touch, for the dust. Which side was hit stays the rule's own.
+    const bodyA = physicsManager.getBody(idA), bodyB = physicsManager.getBody(idB)
+    const fxPoint = physicsManager.world && bodyA && bodyB ? touchPoint(physicsManager.world, bodyA, bodyB) : null
 
     // Faster mover is the aggressor: defender takes full, aggressor takes chip damage.
     // Damage enters as armor-type (funnel spills overflow into core) + some stability.
@@ -1658,12 +1728,12 @@ class CombatManager {
     damageManager.apply({
       targetId: defender, sourceId: aggressor, damageType: 'collision',
       amounts: { armor: dmg, stability: Math.round(dmg * 0.6), heat: Math.round(dmg * 0.5) },
-      hitPoint: atDef, hitDir: into,
+      hitPoint: atDef, hitDir: into, fxPoint,
     })
     damageManager.apply({
       targetId: aggressor, sourceId: defender, damageType: 'collision',
       amounts: { armor: Math.round(dmg * 0.3), stability: Math.round(dmg * 0.3), heat: Math.round(dmg * 0.35) },
-      hitPoint: atAgg, hitDir: into ? { x: -into.x, y: 0, z: -into.z } : null,
+      hitPoint: atAgg, hitDir: into ? { x: -into.x, y: 0, z: -into.z } : null, fxPoint,
     })
   }
 
@@ -1876,6 +1946,7 @@ class CombatManager {
     const elapsed = Math.floor((performance.now() - this._startAt - this._pausedFor) / 1000)
     const winner = winnerId ? this._robots.find(r => r.id === winnerId) : null
     const outcome = !winner ? 'draw' : winner.id === this._playerId ? 'victory' : 'defeat'
+    arenaAudio.play(outcome === 'draw' ? 'ko_horn' : outcome, { minGap: 1 })
 
     const stats = {}
     for (const id in this._stats) {
@@ -1961,7 +2032,7 @@ class CombatManager {
     const reduced = fx.effects === 'reduced'
     // Graphics profile + "Fewer effects" set how much glitter a hit draws —
     // never the damage, the physics or the result.
-    this._effects.setDetail({ scale: reduced ? 0.5 : q === 'low' ? 0.6 : q === 'high' ? 1.25 : 1, lights: !reduced && q !== 'low', waves: true, deform: reduced || q === 'low' ? 'low' : q === 'high' ? 'high' : 'balanced' })
+    this._effects.setDetail({ quality: reduced ? 'low' : q, scale: reduced ? 0.5 : q === 'low' ? 0.6 : q === 'high' ? 1.25 : 1, lights: !reduced && q !== 'low', deform: reduced || q === 'low' ? 'low' : q === 'high' ? 'high' : 'balanced' })
     this._effects.setClock(() => (this._director.buffer ? this._director.now : null))
     // Weapons draw as their own model only: no motion trail or sweep overlay
     // (the old MotionTrails ribbon read as a white disc on every spinner).
@@ -2463,6 +2534,7 @@ class CombatManager {
     // Restore the shared camera + tear down arena camera/effects/audio.
     arenaCameraManager.stop()
     this._effects.clear()
+    this._sense = null
     arenaAudio.clear()
     this._introEnd = 0
     contactWeapons.clear()

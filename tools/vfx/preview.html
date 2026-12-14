@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- Battle VFX preview. Dev only: `npm run dev`, then open <base>/tools/vfx/preview.html
+     It is not an input of the production build. It plays the same SpriteSheets /
+     SheetEffects code the battle uses. -->
+<html lang="en"><head><meta charset="utf-8"><title>Battle VFX preview</title>
+<style>
+  body{margin:0;font:13px system-ui;display:flex;height:100vh;color:#222}
+  #side{width:300px;padding:14px;overflow:auto;border-right:1px solid #ddd;box-sizing:border-box}
+  #view{flex:1;position:relative} canvas{display:block}
+  label{display:block;margin:9px 0 2px;color:#555} input[type=range],select{width:100%} button{margin:4px 4px 0 0;padding:5px 10px}
+  #sheet{width:100%;border:1px solid #ddd;margin-top:6px;background:#888} pre{white-space:pre-wrap;font-size:11px;color:#555}
+</style></head><body>
+<div id="side">
+  <label>Effect</label><select id="key"></select>
+  <button id="play">Play</button><button id="stop">Stop</button><button id="pause">Pause</button>
+  <label><input type="checkbox" id="loop" checked> Play again when it ends</label>
+  <label>Impact strength <span id="kV"></span></label><input type="range" id="k" min="0" max="1" step="0.01" value="0.7">
+  <label>Size of the robot (su) <span id="rV"></span></label><input type="range" id="r" min="0.5" max="6" step="0.1" value="2.5">
+  <label>Playback speed <span id="sV"></span></label><input type="range" id="s" min="0.05" max="2" step="0.05" value="1">
+  <label>Opacity <span id="oV"></span></label><input type="range" id="o" min="0" max="1" step="0.05" value="1">
+  <label>Height above the floor <span id="yV"></span></label><input type="range" id="y" min="0" max="5" step="0.1" value="0">
+  <label>Left / right <span id="xV"></span></label><input type="range" id="x" min="-8" max="8" step="0.1" value="0">
+  <label>Spark direction (degrees) <span id="aV"></span></label><input type="range" id="a" min="0" max="360" step="5" value="180">
+  <label>Frame <span id="fV"></span></label><input type="range" id="f" min="-1" max="89" step="1" value="-1">
+  <label>Background</label><select id="bg"><option value="#f4f4f4">White arena</option><option value="#1c1f26">Dark arena</option><option value="#8a8f98">Grey</option></select>
+  <label>Frame layout</label><canvas id="sheet"></canvas><pre id="info"></pre>
+</div><div id="view"></div>
+<script type="module" src="./preview.js"></script>
+</body></html>

@@ -39,7 +39,10 @@ export class WeaponPhysics {
   constructor({ R, world, body, weaponId, def, frames, mass, index = 0 }) {
     Object.assign(this, { R, world, body, def, weaponId, frames, mass, index })
     this.arms = []; this.fixed = []; this.spinners = []; this._live = []
-    for (const role of def.fixed) for (const h of this._points(role)) this._solid(h, body, this.fixed, GROUPS.mount(index), def.kind === 'jaw' ? 0.08 : 0.5)
+    // Every hull with what it is (role), its corners and what moves it, so the
+    // visual effects can tell which part is on the floor (combat/contactFx.js).
+    this.solids = []
+    for (const role of def.fixed) for (const h of this._points(role)) this._solid(h, body, this.fixed, GROUPS.mount(index), def.kind === 'jaw' ? 0.08 : 0.5, 0, { role })
     const inner = def.groups.find(x => x.inner)
     for (const grp of def.groups) {
       if (grp.inner) continue
@@ -63,7 +66,7 @@ export class WeaponPhysics {
     return out
   }
 
-  _collider(points, body, into, groups, friction, mass, at = null) {
+  _collider(points, body, into, groups, friction, mass, at = null, tag = null) {
     const desc = this.R.ColliderDesc.convexHull(flat(points))
     if (!desc) return null
     desc.setFriction(friction).setFrictionCombineRule(this.R.CoefficientCombineRule.Min).setRestitution(0).setCollisionGroups(groups)
@@ -71,10 +74,11 @@ export class WeaponPhysics {
     if (mass > 0) desc.setMass(mass); else desc.setDensity(0)
     const col = this.world.createCollider(desc, body)
     into.push(col)
+    if (tag) this.solids.push({ col, points, r: points.reduce((n, p) => Math.max(n, p.length()), 0), ...tag })
     return col
   }
 
-  _solid(points, body, into, groups, friction, mass = 0) { return this._collider(points, body, into, groups, friction, mass) }
+  _solid(points, body, into, groups, friction, mass = 0, tag = null) { return this._collider(points, body, into, groups, friction, mass, null, tag) }
 
   _hinge(grp, role) {
     const F = this.frames[role]
@@ -86,15 +90,16 @@ export class WeaponPhysics {
 
   // Solid from any angle: the hull swept once round its axle. A bar is different:
   // standing still it is only a bar, and only at speed does it fill the circle.
-  _spinner(grp, roles, body, into, groups, mass = 0) {
+  _spinner(grp, roles, body, into, groups, mass = 0, arm = null) {
     const bar = this.def.sweep === false
     for (const role of roles) {
       const { pivot, axis } = this._hinge(grp, role)
+      const tag = { role, arm, spin: { channel: grp.channel, axis, pivot } }
       for (const h of this._points(role)) {
         const rel = h.map(p => p.sub(pivot)), pts = []
         for (let i = 0; i < 16; i++) for (const p of rel) pts.push(p.clone().applyAxisAngle(axis, (i / 16) * Math.PI * 2))
-        const disc = this._collider(pts, body, into, groups, 0.4, mass, pivot)
-        const col = bar && this._collider(rel, body, into, groups, 0.4, mass, pivot)
+        const disc = this._collider(pts, body, into, groups, 0.4, mass, pivot, tag)
+        const col = bar && this._collider(rel, body, into, groups, 0.4, mass, pivot, tag)
         if (col && disc) { disc.setEnabled(false); this._live.push({ col, disc, axis, channel: grp.channel, at: 0, fast: false }) }
       }
     }
@@ -105,7 +110,7 @@ export class WeaponPhysics {
     const hinge = grp.split ? { ...grp, pivot: [grp.pivot[0], grp.pivot[1], grp.pivot[2] * side], sign: grp.sign * side } : grp
     const { pivot, axis } = this._hinge(hinge, roles[0])
     const c = this.def.channels[grp.channel], start = c.type === 'strike' ? c.rest : c.start
-    const hulls = roles.filter(r => !inner?.parts.includes(r)).flatMap(r => this._points(r, grp.split ? side : 0))
+    const hulls = roles.filter(r => !inner?.parts.includes(r)).flatMap(r => this._points(r, grp.split ? side : 0).map(h => Object.assign(h, { role: r })))
     const blades = inner ? inner.parts.filter(r => this.frames[r]) : []
     const armMass = Math.max(0.15, this.mass * 0.08) / Math.max(1, hulls.length + blades.length)
     let L = 0.5
@@ -115,8 +120,8 @@ export class WeaponPhysics {
     arm.body = this.world.createRigidBody(this.R.RigidBodyDesc.dynamic().setCcdEnabled(true).setCanSleep(false).setGravityScale(0).setAngularDamping(0.2))
     this._place(arm, start)
     const friction = this.def.kind === 'flipper' || this.def.kind === 'lifter' ? 0.12 : 0.6
-    for (const h of hulls) this._solid(h, arm.body, arm.colliders, GROUPS.arm(this.index), friction, armMass)
-    if (blades.length) this._spinner(inner, blades, arm.body, arm.colliders, GROUPS.arm(this.index), armMass)
+    for (const h of hulls) this._solid(h, arm.body, arm.colliders, GROUPS.arm(this.index), friction, armMass, { role: h.role, arm })
+    if (blades.length) this._spinner(inner, blades, arm.body, arm.colliders, GROUPS.arm(this.index), armMass, arm)
 
     arm.joint = this.world.createImpulseJoint(this.R.JointData.revolute(pivot, pivot, axis), this.body, arm.body, true)
     arm.joint.setContactsEnabled(false)
@@ -202,6 +207,7 @@ export class WeaponPhysics {
   dropMoving() {
     for (const a of this.arms) this.world.removeRigidBody(a.body)
     for (const c of this.spinners) this.world.removeCollider(c, true)
+    this.solids = this.solids.filter(s => this.fixed.includes(s.col))
     this.arms = []; this.spinners = []; this._live = []
   }
 
@@ -209,12 +215,12 @@ export class WeaponPhysics {
   dropAll() {
     this.dropMoving()
     for (const c of this.fixed) if (this.world.getCollider?.(c.handle)) this.world.removeCollider(c, true)
-    this.fixed = []
+    this.fixed = []; this.solids = []
   }
 
   /** The fixed half's hulls go with the robot's body; only arms need removing. */
   dispose() {
     for (const a of this.arms) this.world.removeRigidBody(a.body)
-    this.arms = []; this.fixed = []; this.spinners = []; this._live = []
+    this.arms = []; this.fixed = []; this.spinners = []; this._live = []; this.solids = []
   }
 }

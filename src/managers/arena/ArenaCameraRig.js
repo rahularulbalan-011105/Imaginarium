@@ -119,7 +119,7 @@ export class ArenaCameraRig {
   }
 
   // Advance one frame. `body` = player Rapier body; returns nothing (writes camera).
-  update(dt, body) {
+  update(dt, body, foe = null) {
     if (!this._camera || !body) return
     this._blend(dt)
     const p = this._p
@@ -147,11 +147,19 @@ export class ArenaCameraRig {
     if (p.orbit) targetYaw = this._orbitYaw
     else if (p.followYaw) targetYaw = robotYaw
     else targetYaw = Math.PI
+
+    // Keep the opponent in the picture. In the follow modes the rig swings
+    // toward the opponent as it leaves the frame (more the further out it is),
+    // nudges the look point toward the middle of the two and pulls the arm
+    // back a little. Driving is robot-relative, so this never changes controls.
+    const fr = foeFraming(foe, P, robotYaw, p, this._camera)
+    if (fr && p.followYaw && !p.orbit) targetYaw = lerpAngle(robotYaw, fr.toFoe, fr.swing)
+    this._foeW = smoothDampScalar(this._foeW || 0, fr ? fr.weight : 0, this._foeWState || (this._foeWState = { v: 0 }), 0.35, dt)
     this._yaw = smoothDampAngle(this._yaw, targetYaw, this._yawState, p.orbit ? 0.05 : 0.16, dt)
 
     // Speed-scaled arm + FOV ("sprint" widens view, pulls back a little).
     const speedK = Math.min(1, speed / 14)
-    const armWanted = (p.distance + speedK * 5) * k
+    const armWanted = (p.distance + speedK * 5) * k + (fr && !p.orbit ? fr.pullBack * k : 0)
     const fovWanted = p.fov + speedK * 7
 
     // Spring arm collision: cast from follow point toward the ideal camera pos.
@@ -208,6 +216,12 @@ export class ArenaCameraRig {
       const aheadSpeed = _ahead.length()
       if (aheadSpeed > 0.5) lookAt.addScaledVector(_ahead.divideScalar(aheadSpeed), Math.min(aheadSpeed, 14) * p.lookAhead)
     }
+    if (fr && !p.orbit && this._foeW > 0.001) {
+      // A third of the way toward the opponent at most: the player stays the subject.
+      const F = foe.translation()
+      lookAt.x += (F.x - P.x) * 0.33 * this._foeW
+      lookAt.z += (F.z - P.z) * 0.33 * this._foeW
+    }
     smoothDampVec3(this._look, lookAt, this._lookState, 0.14, dt, this._look)
 
     // FOV ease.
@@ -233,6 +247,35 @@ export class ArenaCameraRig {
   // Where the camera ended up (for shake to add its offset on top).
   get position() { return this._camera?.position }
   get lookTarget() { return this._look }
+}
+
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+const lerpAngle = (a, b, t) => a + wrapA(b - a) * t
+
+/**
+ * How to frame the opponent. Exported for tests. Returns null when there is
+ * nothing to frame (no opponent, or it is right on top of the player).
+ *   toFoe     heading from the player to the opponent
+ *   swing     0..0.7: share of the way to turn the rig from the robot's heading
+ *             toward the opponent — 0 while the opponent is comfortably inside
+ *             the frame, rising as it nears the edge and goes behind
+ *   weight    0..1: how much the look point should lean toward the opponent
+ *   pullBack  extra arm length (scene units, before robot-size scaling)
+ */
+export function foeFraming(foe, P, robotYaw, p, camera) {
+  if (!foe) return null
+  const F = foe.translation()
+  const dx = F.x - P.x, dz = F.z - P.z, d = Math.hypot(dx, dz)
+  if (!(d > 1)) return null
+  const toFoe = Math.atan2(dx, dz), off = Math.abs(wrapA(toFoe - robotYaw))
+  const aspect = camera?.aspect || 16 / 9
+  const halfH = Math.atan(Math.tan(THREE.MathUtils.degToRad(p.fov || 60) / 2) * aspect)
+  const inside = halfH * 0.55
+  const t = THREE.MathUtils.clamp((off - inside) / (Math.PI - inside), 0, 1)
+  const swing = 0.7 * t * t * (3 - 2 * t)
+  const weight = THREE.MathUtils.clamp(1.6 - d / 25, 0, 1)   // near: frame both; far across the arena: let the player lead
+  const pullBack = Math.min(6, d * 0.18) * Math.max(t, weight * 0.35)
+  return { toFoe, swing, weight, pullBack }
 }
 
 // Collision arm should snap IN fast (avoid clipping) but restore OUT slowly.

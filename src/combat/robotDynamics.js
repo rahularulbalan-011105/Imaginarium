@@ -103,6 +103,7 @@ export const DRIVE_MU = 0.85
  */
 export function drive(body, r, input, { maxSpeed, accel, turn, turnGain, pull = 0, dt = 1 / 60, hold = 1 }) {
   const f = axisOf(body.rotation(), 0, 0, 1), v = body.linvel(), m = r.mass || body.mass()
+  r.driving = Math.abs(input.fwd || 0) > 0.05 || Math.abs(input.turn || 0) > 0.05   // wheelRoll: only its own drive
   const ff = input.fwd ? Math.sign(input.fwd) * Math.min(1, Math.abs(input.fwd)) * DRIVE_MU * GRAVITY * Math.min(dt, 1 / 20) * m * hold : 0
   body.applyImpulse({ x: (f.x * input.fwd * maxSpeed - v.x) * m * accel + f.x * ff, y: 0, z: (f.z * input.fwd * maxSpeed - v.z) * m * accel + f.z * ff }, true)
   const want = -input.turn * turn + input.fwd * pull
@@ -118,10 +119,73 @@ export function drive(body, r, input, { maxSpeed, accel, turn, turnGain, pull = 
 export function upright(body, r, dt, now, { k, c, min }) {
   const q = body.rotation(), tilt = tiltOf(q)
   if (tilt > TIP_ANGLE || now < (r.carriedUntil || 0) || airborne(body, r.half)) return tilt
+  if (r.driving && !r.near && now >= (r.slipUntil || 0)) wheelRoll(body, r, dt)
+  r.driving = false   // drive() sets it again next step
   const assist = Math.max(min, (1 - r.comFrac) * Math.min(1, 0.55 + 0.45 * r.stance))
   const up = axisOf(q, 0, 1, 0), w = body.angvel(), I = (r.tipInertia || r.mass) * assist * dt
   body.applyTorqueImpulse({ x: (-up.z * k - w.x * c) * I, y: 0, z: (up.x * k - w.z * c) * I }, true)
   return tilt
+}
+
+/**
+ * The roll a robot's WHEELS put on it, in place of the roll its hull makes.
+ *
+ * The body slides on its hull, so while it turns the floor's full sliding
+ * friction (μ·m·g) acts at the floor, under a drive that pushes at the centre:
+ * that is a roll torque no wheeled robot has, and it put a cube on its side in
+ * half a second of steering. Wheels only take the sideways force the turn
+ * actually needs (m·v·ω, toward the centre of the turn), so: cancel the hull's
+ * friction torque, add the real cornering torque. A tall, narrow robot taking a
+ * fast turn still rolls; a hit, a lift or a fall is untouched (the caller skips
+ * this while the robot is knocked loose, carried, in the air, or up against the
+ * other robot, where every push, lift and flip keeps the physics it always had).
+ * Also the trip on a hard start: the same floor friction under a drive pushing
+ * at the centre pitched a tall robot onto its nose.
+ */
+export function wheelRoll(body, r, dt) {
+  const p = body.translation(), v = body.linvel(), w = body.angvel(), m = r.mass || body.mass()
+  const com = body.worldCom ? body.worldCom() : p
+  const h = Math.max(0, com.y - lowestY(body, r.half))
+  // Wheels on a level floor only: once something is tipping the robot (a
+  // flipper, forks, a hit, a kerb) its own physics takes over, untouched.
+  const tilt = tiltOf(body.rotation()), level = 1 - Math.min(1, Math.max(0, (tilt - 0.15) / 0.2))
+  if (h <= 0 || level <= 0) return
+  // Torque of a force F at the floor under the centre, r = (0,-h,0): r×F = (-h·Fz, 0, h·Fx).
+  // The hull's slide over the floor (its rocking is the robot tipping, which
+  // is left to the physics).
+  const sx = v.x, sz = v.z, slip = Math.hypot(sx, sz)
+  let tx = 0, tz = 0
+  if (slip > 1e-3) {
+    // Sliding friction F = -f·ŝ; add the opposite of its torque.
+    const f = DRIVE_MU * GRAVITY * m * dt * Math.min(1, slip / 0.5), Fx = -f * sx / slip, Fz = -f * sz / slip
+    tx += h * Fz
+    tz -= h * Fx
+  }
+  // The real cornering force at the floor, toward the turn's centre: m·(ω × v).
+  const Cx = m * w.y * v.z * dt, Cz = -m * w.y * v.x * dt
+  tx += -h * Cz
+  tz += h * Cx
+  body.applyTorqueImpulse({ x: tx * level, y: 0, z: tz * level }, true)
+}
+
+/**
+ * Flag robots that are up against another one (r.near), so wheelRoll leaves
+ * pushing, lifting and flipping alone. entries = [[r, position], ...].
+ */
+export function markNear(entries) {
+  for (const [r] of entries) r.near = false
+  for (let i = 0; i < entries.length; i++) for (let j = i + 1; j < entries.length; j++) {
+    const [a, pa] = entries[i], [b, pb] = entries[j]
+    // radius is the chassis only; weapons reach about a chassis further.
+    if (Math.hypot(pa.x - pb.x, pa.z - pb.z) < ((a.radius || 3) + (b.radius || 3)) * 2.5) a.near = b.near = true
+  }
+}
+
+/** Height of the robot's lowest corner. */
+function lowestY(body, half) {
+  const q = body.rotation(), p = body.translation()
+  const a = axisOf(q, 1, 0, 0).y, b = axisOf(q, 0, 1, 0).y, c = axisOf(q, 0, 0, 1).y
+  return p.y - (Math.abs(a) * half.x + Math.abs(b) * half.y + Math.abs(c) * half.z)
 }
 
 // ── Ramming ─────────────────────────────────────────────────────────────────

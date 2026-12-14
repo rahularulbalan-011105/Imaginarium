@@ -131,6 +131,7 @@ class OnlineArena {
     this._seen = evt.seq
     if (evt.kind === EVENT.damage) combatManager.netHit(evt)
     else if (evt.kind === EVENT.weapon || evt.kind === 'blast') combatManager.netShot(evt)
+    else if (evt.kind === EVENT.bump) combatManager.netBump(evt)
   }
 
   /** Out of the room altogether. */

@@ -100,6 +100,7 @@ export const EVENT = {
   detach: 'detach',
   weapon: 'weapon',
   destroyed: 'destroyed',
+  bump: 'bump',                    // a robot arrived hard against a wall (effects only)
 }
 
 // ── Input ───────────────────────────────────────────────────────────────────
