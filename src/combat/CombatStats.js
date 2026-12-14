@@ -128,8 +128,8 @@ export function builderStats(rootId) {
   return {
     stats, budget, armor,
     bars: {
-      // With an uncapped ruleset (Open) there is no mass cap to measure
-      // against, so the bar falls back to the Standard cap as a reference —
+      // With no mass cap (Open, Standard) there is nothing to measure
+      // against, so the bar falls back to a reference weight —
       // otherwise the weight bar would read empty however heavy the robot is.
       weight:    { value: stats.mass,     frac: clamp(budget.massFrac || stats.mass / DEFAULT_BUDGET.massKg, 0, 1), unit: 'kg', over: budget.over.includes('mass') },
       speed:     { value: stats.maxSpeed, frac: norm(stats.maxSpeed, 6, 26),  unit: 'su/s' },

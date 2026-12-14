@@ -35,7 +35,8 @@ describe('rulesets', () => {
   // below what an ordinary build weighs would block every robot out of the box.
   it('defaults to a ruleset roomy enough for an ordinary build', () => {
     expect(DEFAULT_RULESET).toBe('standard')
-    expect(RULESETS.standard.caps.massKg).toBeGreaterThan(RULESETS.heavyweight.caps.massKg)
+    expect(RULESETS.standard.caps.massKg).toBe(null)
+    expect(checkCaps({ mass: 500, points: 1, parts: 1, weapons: 0, weaponKinds: {}, wheels: 0, motors: 0 }, RULESETS.standard.caps).legal).toBe(true)
   })
 
   it('the weight classes get progressively heavier', () => {
@@ -169,7 +170,7 @@ describe('the caps', () => {
   })
 
   it('reports every violation at once, not just the first', () => {
-    const v = checkCaps({ ...base, mass: 99, weapons: 9, parts: 99 }, caps())
+    const v = checkCaps({ ...base, mass: 99, weapons: 9, parts: 99 }, caps({ massKg: 60 }))
     expect(v.violations.length).toBeGreaterThanOrEqual(3)
   })
 
@@ -252,7 +253,7 @@ describe('capacity meters', () => {
   })
 
   it('shows one meter per cap the ruleset actually sets', () => {
-    const m = capacityMeters(verdict())
+    const m = capacityMeters(verdict({ massKg: 60 }))
     expect(m.map(x => x.key)).toEqual(['mass', 'points', 'weapons', 'parts', 'wheels'])
     expect(m.find(x => x.key === 'mass').text).toBe('30 kg / 60 kg')
   })
@@ -263,7 +264,7 @@ describe('capacity meters', () => {
   })
 
   it('marks a meter over its cap and never fills past full', () => {
-    const m = capacityMeters({ ...verdict(), mass: 200 }).find(x => x.key === 'mass')
+    const m = capacityMeters({ ...verdict({ massKg: 60 }), mass: 200 }).find(x => x.key === 'mass')
     expect(m.over).toBe(true)
     expect(m.frac).toBe(1)
   })

@@ -8,7 +8,7 @@ import { combatManager } from '../managers/CombatManager.js'
 import { robotOptions, assemblyMembers } from '../utils/robotAssembly.js'
 import { useCombatStore } from '../stores/combatStore.js'
 import { assessMatch } from '../combat/arenaReadiness.js'
-import { RULESETS, RULESET_KEYS, capacityMeters } from '../combat/fairnessRules.js'
+import { RULESETS } from '../combat/fairnessRules.js'
 import { SIDES as ARMOUR_SIDES } from '../combat/armorSides.js'
 import { storageManager } from '../managers/StorageManager.js'
 import { isReplayBundle, replayFileName } from '../combat/replay.js'
@@ -21,9 +21,6 @@ import { frontIndicator } from '../managers/FrontIndicator.js'
 import { arenaCameraManager } from '../managers/arena/ArenaCameraManager.js'
 import { arenaAudio } from '../managers/arena/ArenaAudio.js'
 import { checkConnectivity } from '../managers/iceConfig.js'
-import { useUiStore } from '../stores/uiStore.js'
-import { rateRobot, ratingHeadline, RATING_ORDER, RATING_LABEL, RATING_ICON } from '../combat/robotRating.js'
-import { battleReadiness, FIX_TARGET } from '../combat/battleReady.js'
 import { BASE_LABELS, battleKeys, keyLabel } from '../combat/battleControls.js'
 import { onlineBattle } from '../managers/net/onlineBattle.js'
 const OnlineBattleClass = onlineBattle.constructor
@@ -182,24 +179,10 @@ const LEVEL_UI = {
 // ─────────────────────────────────────────────────────────────────────────────
 // Battle home (spec §26) — the DEFAULT face of the Battle section.
 //
-// What a child wants here is: is my robot ready, what is it like, and let me
-// play. Everything technical — rulesets, capacity meters, points, weight
-// classes, front-axis, opponent JSON, the pre-flight list — still exists and
-// still gates the match; it has moved into "Advanced setup" below rather than
-// being removed, because it is what keeps a match fair.
+// What a child wants here is to see the keys and play. Everything technical —
+// robot and opponent choice, the pre-flight list — lives in "Advanced setup"
+// below, and the rules there still gate the match.
 // ─────────────────────────────────────────────────────────────────────────────
-
-// Plain numeric stat row (no bar). The value is the robot's own rating.
-function RatingBar({ k, r }) {
-  return (
-    <div className="flex items-center gap-2" title={r.why} data-testid={`rating-${k}`}>
-      <span className="w-4 text-center text-[11px]" aria-hidden="true">{RATING_ICON[k]}</span>
-      <span className="flex-1 text-[11px]" style={{ color: 'rgb(var(--g-300))' }}>{RATING_LABEL[k]}</span>
-      <span className="text-[12px] font-semibold tabular-nums" style={{ color: 'rgb(var(--g-100))' }}
-        aria-label={`${RATING_LABEL[k]} ${r.value}`}>{r.value}</span>
-    </div>
-  )
-}
 
 // One shortcut row: label left, key chip right.
 function KeyRow({ label, value }) {
@@ -265,18 +248,10 @@ function BigAction({ icon, title, sub, onClick, disabled, primary, testid, note 
   )
 }
 
-function BattleHome({ candidates, playerId, setPlayerId, assessed, onPractice, onControls, canStart }) {
-  const setPanel = useUiStore(s => s.setActivePanel)
+function BattleHome({ onPractice, onControls, canStart }) {
   const [friend, setFriend] = useState(false)
   // Someone who followed an invite link lands straight in the room.
   useEffect(() => { if (OnlineBattleClass.codeFromUrl?.()) setFriend(true) }, [])
-  const ready = useMemo(() => battleReadiness(assessed), [assessed])
-  const ratings = useMemo(
-    () => (assessed?.stats ? rateRobot(assessed, assessed.armor) : null),
-    [assessed])
-  const headline = ratings ? ratingHeadline(ratings) : null
-  const fix = FIX_TARGET[ready.fix]
-
   // After every hook, never before: a conditional return above them is skipped
   // on the renders that take it and React tears the panel down with "rendered
   // fewer hooks than expected".
@@ -289,63 +264,6 @@ function BattleHome({ candidates, playerId, setPlayerId, assessed, onPractice, o
         <div className="text-[11px]" style={{ color: 'rgb(var(--g-400))' }}>Build it. Battle it.</div>
       </div>
       <BigAction icon="⚔" title="Enter Battle Lobby" testid="open-lobby" primary onClick={() => useGameStore.getState().sync({ lobbyOpen: true })} sub="See your robot, pick an opponent, set your keys" />
-
-      {/* ── Your robot ──────────────────────────────────────────────────────── */}
-      <div className="rounded-xl border p-3 flex flex-col gap-2"
-        style={{ borderColor: 'rgb(var(--g-700))', background: 'rgb(var(--g-800) / 0.4)' }}>
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-sm font-bold truncate" style={{ color: 'rgb(var(--g-100))' }}>
-              {assessed?.name || 'No robot yet'}
-            </div>
-            {headline && <div className="text-[10px]" style={{ color: 'rgb(var(--g-400))' }}>{headline}</div>}
-          </div>
-          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 flex items-center gap-1"
-            data-testid="ready-badge"
-            style={ready.blocking
-              ? { background: '#450a0a', color: '#fca5a5' }
-              : ready.fix === 'none' ? { background: '#052e16', color: '#86efac' } : { background: '#422006', color: '#fcd34d' }}>
-            <span aria-hidden="true">{ready.blocking ? '✖' : ready.fix === 'none' ? '✓' : '!'}</span>
-            {ready.blocking ? 'Not ready' : ready.fix === 'none' ? 'Ready' : 'Could be better'}
-          </span>
-        </div>
-
-        {/* More than one robot in the scene: let them choose, simply. */}
-        {candidates.length > 1 && (
-          <select value={playerId || ''} onChange={e => setPlayerId(e.target.value)}
-            data-testid="home-robot-select"
-            className="w-full bg-gray-800 border border-gray-600/50 rounded px-2 py-1 text-[11px] text-slate-800">
-            {candidates.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        )}
-
-        {ratings && (
-          <div className="flex flex-col gap-1 mt-0.5">
-            {RATING_ORDER.map(k => <RatingBar key={k} k={k} r={ratings[k]} />)}
-          </div>
-        )}
-
-        {/* ONE thing to do next, not a list of warnings (§26). */}
-        <div className="rounded-lg px-2 py-1.5 text-[11px] leading-snug" data-testid="ready-message"
-          style={{ background: 'rgb(var(--g-900) / 0.6)', color: ready.fix === 'none' ? '#86efac' : 'rgb(var(--g-300))' }}>
-          <div className="font-semibold">{ready.headline}</div>
-          {ready.detail && <div className="mt-0.5" style={{ color: 'rgb(var(--g-400))' }}>{ready.detail}</div>}
-        </div>
-
-        <div className="flex gap-1.5">
-          <button onClick={() => setPanel('library')} data-testid="edit-robot"
-            className="flex-1 py-1.5 rounded-lg text-[11px] font-semibold bg-gray-800 border border-gray-600/50 hover:border-gray-500">
-            🔧 Edit Robot
-          </button>
-          {fix && ready.fix !== 'build' && (
-            <button onClick={() => setPanel(fix.panel)} data-testid="fix-it"
-              className="flex-1 py-1.5 rounded-lg text-[11px] font-semibold border"
-              style={{ borderColor: 'rgb(var(--a-500))', color: 'rgb(var(--a-400))' }}>
-              {fix.label}
-            </button>
-          )}
-        </div>
-      </div>
 
       <ControlsCard />
 
@@ -412,7 +330,6 @@ function ArenaSetup({ candidates }) {
   }, [candidates, playerId, opponentId])
 
   const ruleset = useCombatStore(s => s.ruleset)
-  const setRuleset = useCombatStore(s => s.setRuleset)
   // An imported opponent is judged against the same ruleset, from its JSON —
   // it never enters the scene, so assessRobot cannot see it.
   const match = useMemo(
@@ -575,7 +492,6 @@ function ArenaSetup({ candidates }) {
   const pr = match.player
   const level = LEVEL_UI[match.level]
   const rs = RULESETS[ruleset] || RULESETS.standard
-  const meters = capacityMeters(pr?.fairness)
   // The pre-flight checklist. Each line is a yes/no a competitor can act on,
   // in the order they would check them, and the last one is the gate itself.
   const preflight = [
@@ -593,10 +509,6 @@ function ArenaSetup({ candidates }) {
           competition machinery, which still runs and still gates the match —
           it is just no longer the first thing a 10-year-old meets (§24). */}
       <BattleHome
-        candidates={candidates}
-        playerId={playerId}
-        setPlayerId={setPlayerId}
-        assessed={pr}
         canStart={canStart}
         onPractice={start}
         onControls={() => setAdvOpen(true)}
@@ -607,7 +519,7 @@ function ArenaSetup({ candidates }) {
         style={{ borderColor: 'rgb(var(--g-700))', background: 'rgb(var(--g-800) / 0.3)' }}
         aria-expanded={advOpen}>
         <span className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: 'rgb(var(--g-400))' }}>
-          ⚙ Advanced setup — rules, opponent, replays
+          ⚙ Advanced setup — opponent, replays
         </span>
         <span className="text-[10px]" style={{ color: 'rgb(var(--g-500))' }}>{advOpen ? '▾' : '▸'}</span>
       </button>
@@ -615,41 +527,6 @@ function ArenaSetup({ candidates }) {
       {!advOpen ? null : (
       <>
       <div className="text-[10px] text-indigo-300 uppercase tracking-wider font-semibold">🤖 BattleBot Arena</div>
-
-      {/* ── Ruleset ───────────────────────────────────────────────────────────
-          The competition the match is run under. Changing it re-judges both
-          robots immediately, so a cap is never a surprise at the start line. */}
-      <div className="rounded-lg border border-gray-700/50 bg-gray-800/40 p-2" data-testid="ruleset-picker">
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[10px] uppercase tracking-wider text-gray-400">Ruleset</span>
-          <span className="text-[9px]" style={{ color: pr?.fairness?.legal === false ? '#f87171' : '#86efac' }}>
-            {playerId ? (pr?.fairness?.legal === false ? '✖ illegal build' : '✓ compliant') : ''}
-          </span>
-        </div>
-        <select value={ruleset} onChange={e => setRuleset(e.target.value)} data-testid="ruleset-select"
-          className="w-full bg-gray-800 border border-gray-600/50 rounded text-xs text-slate-800 px-2 py-1.5 focus:outline-none">
-          {RULESET_KEYS.map(k => <option key={k} value={k}>{RULESETS[k].label}</option>)}
-        </select>
-        <div className="text-[9px] mt-1 leading-snug" style={{ color: 'rgb(var(--g-500))' }}>{rs.hint}</div>
-        {/* Live capacity against this ruleset — the same meters the builder card
-            shows, so the lobby and the editor never disagree. */}
-        {meters.length > 0 && (
-          <div className="grid grid-cols-2 gap-x-2 gap-y-1 mt-1.5" data-testid="capacity-meters">
-            {meters.map(m => (
-              <div key={m.key} className="flex items-center gap-1.5" title={`${m.label}: ${m.text}`}>
-                <span className="text-[9px] w-10 shrink-0" style={{ color: 'rgb(var(--g-500))' }}>{m.label}</span>
-                <span className="flex-1 h-[3px] rounded-sm overflow-hidden" style={{ background: 'rgb(var(--g-800))' }}>
-                  <span className="block h-full rounded-sm" style={{
-                    width: `${Math.round(m.frac * 100)}%`,
-                    background: m.over ? '#ef4444' : m.frac > 0.85 ? '#f59e0b' : '#38bdf8',
-                  }} />
-                </span>
-                <span className="text-[9px] font-semibold tabular-nums shrink-0" style={{ color: m.over ? '#f87171' : 'rgb(var(--g-300))' }}>{m.text}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
 
       {/* Your robot */}
       <div className="flex items-end gap-1">
@@ -677,7 +554,7 @@ function ArenaSetup({ candidates }) {
               shows, so nothing is a surprise at the start line. */}
           {pr.budget && (
             <div className="grid grid-cols-3 gap-1 text-[10px]">
-              <Stat label="weight" value={`${pr.budget.mass.toFixed(1)}/${pr.budget.cap.massKg} kg`} />
+              <Stat label="weight" value={`${pr.budget.mass.toFixed(1)}${Number.isFinite(pr.budget.cap.massKg) ? `/${pr.budget.cap.massKg}` : ''} kg`} />
               <Stat label="points" value={`${pr.budget.points}/${pr.budget.cap.points}`} />
               <Stat label="armour" value={pr.armor
                 ? (ARMOUR_SIDES.filter(sd => pr.armor.sides[sd].plates > 0).length
