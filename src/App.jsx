@@ -56,6 +56,7 @@ import { trackEvent } from './utils/utmTracking.js'
 import { loadCSG } from './utils/csgLib.js'
 import * as edit from './managers/editActions.js'
 import { hasGearbox, gearSpeedFactor, ratioOf } from './utils/gearMotor.js'
+import { motorSpeedMul } from './utils/motors.js'
 import DialogHost from './components/ui/dialog.jsx'
 
 const SHAPE_KEYS = { '1': 'cylinder', '2': 'cone', '3': 'box', '4': 'sphere', '5': 'tetrahedron', '6': 'pyramid', '7': 'pentpyramid', '8': 'octahedron', '9': 'dodecahedron', '0': 'rectprism' }
@@ -234,7 +235,8 @@ function AppEditor() {
         const objs = useSceneStore.getState().objects
         for (const [id, speed] of Object.entries(speeds)) {
           const o = objs.find(x => x.id === id)
-          objectManager.animateMotor(id, hasGearbox(o) ? speed * gearSpeedFactor(ratioOf(o)) : speed)
+          const gearboxSpeed = hasGearbox(o) ? gearSpeedFactor(ratioOf(o)) : 1
+          objectManager.animateMotor(id, speed * gearboxSpeed * motorSpeedMul(o) * (simulationManager.motorLoad[id] ?? 1))
         }
         for (const [id, brightness] of Object.entries(simulationManager.ledBrightness)) {
           objectManager.animateLed(id, brightness)

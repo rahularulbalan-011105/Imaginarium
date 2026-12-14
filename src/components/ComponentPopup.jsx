@@ -17,6 +17,7 @@ import { jointSummary } from '../utils/jointLoad.js'
 import { comIndicator } from '../managers/ComIndicator.js'
 import { MOTORS, MOTOR_IDS, motorHostOf, motorOf } from '../utils/motors.js'
 import { WEIGHT_OPTIONS, weightOptionOf, physicsPatch } from '../utils/componentSpec.js'
+import { BUILD_MATERIALS, BUILD_MATERIAL_KEYS, DEFAULT_BUILD_MATERIAL, buildMaterialOf, materialSelectable, materialWeightPatch } from '../combat/buildMaterials.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ComponentPopup — the floating properties card that opens next to the selected
@@ -97,7 +98,10 @@ function summaryContext(obj, host, pend) {
   // The scene as it WOULD be after Apply: pending weight / material on this part, pending motor on its host.
   const patched = objects.map((o) => {
     let p = o
-    if (o.id === obj.id) p = { ...p, ...physicsPatch(p, { weightKg: pend.kg }) }
+    if (o.id === obj.id) {
+      if (pend.material) p = { ...p, ...materialWeightPatch(p, pend.material) }
+      p = { ...p, ...physicsPatch(p, { weightKg: pend.kg }) }
+    }
     if (o.id === host.id) p = { ...p, ...physicsPatch(p, { motor: pend.motor }) }
     return p
   })
@@ -155,12 +159,14 @@ function ComponentPopup() {
 
   const [pendKg, setPendKg] = useState(null)
   const [pendMotor, setPendMotor] = useState(null)
+  const [pendMaterial, setPendMaterial] = useState(null)
   const [dismissedId, setDismissedId] = useState(null)
+  const [applied, setApplied] = useState(false)   // "Applied ✓" until the next choice
   const ref = useRef(null)
   const id = obj?.id
 
   // A new selection starts clean: pending choices belong to ONE part.
-  useEffect(() => { setPendKg(null); setPendMotor(null); setDismissedId(null) }, [id])
+  useEffect(() => { setPendKg(null); setPendMotor(null); setPendMaterial(null); setDismissedId(null); setApplied(false) }, [id])
 
   const visible = !!obj && !multi && !simActive && !inspectorOpen && dismissedId !== id && obj.visible !== false
   const attachments = useElectronicsStore((s) => s.attachments)
@@ -201,7 +207,7 @@ function ComponentPopup() {
     }
     tick()
     return () => cancelAnimationFrame(raf)
-  }, [visible, id, pendKg, pendMotor, !!host])
+  }, [visible, id, pendKg, pendMotor, pendMaterial, !!host])
 
   const startDrag = (e) => {
     if (e.button !== 0 || e.target.closest('button')) return
@@ -217,25 +223,28 @@ function ComponentPopup() {
 
   // Part weight = the part itself (the motor's weight is shown on the Motor cards).
   const savedKg = obj ? effectiveMass(obj) - motorMassDelta(obj) : 0
-  const shownKg = pendKg ?? savedKg
+  const materialKg = obj && pendMaterial != null ? effectiveMass(materialWeightPatch(obj, pendMaterial)) - motorMassDelta(obj) : savedKg
+  const shownKg = pendKg ?? materialKg
   const weightSel = pendKg != null ? (WEIGHT_OPTIONS.find((w) => w.kg === pendKg) ?? null) : weightOptionOf(obj)
   const motorSel = host ? (pendMotor ?? motorOf(host).id) : null
+  const materialSel = pendMaterial ?? buildMaterialOf(obj)?.key ?? DEFAULT_BUILD_MATERIAL
 
   const sum = useMemo(() => {
     if (!obj || !host || !visible) return null
-    try { const { ctx, host: h } = summaryContext(obj, host, { kg: pendKg, motor: pendMotor }); return jointSummary(h, ctx) } catch { return null }
+    try { const { ctx, host: h } = summaryContext(obj, host, { kg: pendKg, motor: pendMotor, material: pendMaterial }); return jointSummary(h, ctx) } catch { return null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [obj, host, visible, pendKg, pendMotor, objectsAll, attachments])
+  }, [obj, host, visible, pendKg, pendMotor, pendMaterial, objectsAll, attachments])
 
   if (!visible) return null
 
-  const dirty = pendKg != null || pendMotor != null
-  const close = () => { setPendKg(null); setPendMotor(null); setDismissedId(id) }
+  const dirty = pendKg != null || pendMotor != null || pendMaterial != null
+  const close = () => { setPendKg(null); setPendMotor(null); setPendMaterial(null); setDismissedId(id) }
   const apply = () => {
     if (dirty) {
       // Weight and material belong to this part (a material choice makes the part weigh density × volume);
       // the motor belongs to the part that holds it (a wheel's host). One undo step.
-      if (pendKg != null) updateObject(id, physicsPatch(obj, { weightKg: pendKg }))
+      if (pendMaterial != null && materialSelectable(obj)) updateObject(id, materialWeightPatch(useSceneStore.getState().objects.find((o) => o.id === id) ?? obj, pendMaterial))
+      if (pendKg != null) updateObject(id, physicsPatch(useSceneStore.getState().objects.find((o) => o.id === id) ?? obj, { weightKg: pendKg }))
       if (pendMotor != null && host) {
         const fresh = useSceneStore.getState().objects.find((o) => o.id === host.id) ?? host   // after the write above
         updateObject(host.id, physicsPatch(fresh, { motor: pendMotor }))
@@ -243,9 +252,10 @@ function ComponentPopup() {
       snapshot('Part properties')
       comIndicator.update()
       sceneManager.requestRender()
+      setApplied(true)
     }
     // Stay open: the new weight, load and performance are shown straight away.
-    setPendKg(null); setPendMotor(null)
+    setPendKg(null); setPendMotor(null); setPendMaterial(null)
   }
 
   return (
@@ -275,6 +285,27 @@ function ComponentPopup() {
         <CubeIcon color={obj.color || '#3B82F6'} />
         <span style={{ fontSize: 15, fontWeight: 700 }}>{partLabel(obj)}</span>
       </div>
+
+      {materialSelectable(obj) && (
+        <>
+          <div style={{ fontSize: 15, fontWeight: 700, marginTop: 10 }}>Material</div>
+          <div role="radiogroup" aria-label="Part material" className="grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, marginTop: 7 }}>
+            {BUILD_MATERIAL_KEYS.map((k) => {
+              const m = BUILD_MATERIALS[k], on = materialSel === k
+              return (
+                <button key={k} type="button" role="radio" aria-checked={on} data-testid={`part-material-${k}`}
+                  title={`${m.label}: ${m.blurb}. ${m.hint}`} onClick={() => setPendMaterial(k === (buildMaterialOf(obj)?.key ?? DEFAULT_BUILD_MATERIAL) ? null : k)}
+                  className="flex flex-col items-center justify-center rounded-xl transition-colors"
+                  style={{ minWidth: 0, minHeight: 66, padding: '5px 3px', gap: 3, background: on ? ORANGE_BG : CARD_BG, border: `1.5px solid ${on ? ORANGE : 'transparent'}`, cursor: 'pointer' }}>
+                  <span style={{ width: 18, height: 18, borderRadius: 5, background: m.swatch, border: '1px solid rgba(15,23,42,.18)' }} />
+                  <span style={{ fontSize: 11.5, fontWeight: 600, color: on ? ORANGE : '#374151', lineHeight: 1.1 }}>{m.label}</span>
+                  <span style={{ fontSize: 10, color: MUTED, lineHeight: 1.1 }}>{m.blurb}</span>
+                </button>
+              )
+            })}
+          </div>
+        </>
+      )}
 
       {/* Weight */}
       <div className="flex items-center" style={{ marginTop: 10, gap: 10 }}>
@@ -331,8 +362,8 @@ function ComponentPopup() {
       <div style={{ borderTop: `1px solid ${LINE}`, marginTop: 10, paddingTop: 10 }} className="grid grid-cols-2" >
         <button type="button" onClick={close} className="rounded-xl"
           style={{ height: 38, marginRight: 5, background: '#fff', border: `1px solid ${LINE}`, fontSize: 14, fontWeight: 600, color: '#374151' }}>Cancel</button>
-        <button type="button" onClick={apply} className="rounded-xl"
-          style={{ height: 38, marginLeft: 5, background: ORANGE, color: '#fff', fontSize: 14, fontWeight: 700, border: 'none', opacity: dirty ? 1 : 0.9 }}>Apply</button>
+        <button type="button" onClick={apply} disabled={!dirty} className="rounded-xl" aria-live="polite"
+          style={{ height: 38, marginLeft: 5, background: ORANGE, color: '#fff', fontSize: 14, fontWeight: 700, border: 'none', opacity: dirty || applied ? 1 : 0.5, cursor: dirty ? 'pointer' : 'default' }}>{!dirty && applied ? 'Applied ✓' : 'Apply'}</button>
       </div>
     </div>
   )

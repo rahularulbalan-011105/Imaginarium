@@ -1,7 +1,7 @@
 // Motor choice: the MOTORS table, its effect on speed / torque / mass / power, and the joint-load summary.
 import { describe, it, expect } from 'vitest'
 import { WEIGHT_OPTIONS, weightOptionOf, physicsPatch } from '../../src/utils/componentSpec.js'
-import { MOTORS, MOTOR_IDS, motorOf, motorMassDelta, motorHostOf, isMotorPart, motorPowerMul } from '../../src/utils/motors.js'
+import { MOTORS, MOTOR_IDS, motorOf, motorMassDelta, motorHostOf, isMotorPart, motorPowerMul, gaitPace } from '../../src/utils/motors.js'
 import { sideSpeedScale, driveRating } from '../../src/utils/gearMotor.js'
 import { jointSummary } from '../../src/utils/jointLoad.js'
 import { effectiveMass } from '../../src/managers/physics/MassCalculator.js'
@@ -45,6 +45,18 @@ describe('part weight', () => {
     expect('speedLevel' in p.physics).toBe(false)
     expect(weightOptionOf(p).id).toBe('heavy')
     expect(WEIGHT_OPTIONS.map((w) => w.kg)).toEqual([0.5, 1.0, 1.5, 2.0])
+  })
+
+  it('each weight and selected motor is stored together on the real component and survives project serialization', () => {
+    for (const [index, weight] of WEIGHT_OPTIONS.entries()) for (const motor of MOTOR_IDS) {
+      const source = { id: `drive-${index}-${motor}`, type: 'motor_bo', physics: { collider: 'auto', motor: 'standard' } }
+      const configured = { ...source, ...physicsPatch(source, { weightKg: weight.kg, motor }) }
+      const reopened = JSON.parse(JSON.stringify(configured))
+      expect(reopened.physics.mass).toBe(weight.kg)
+      expect(reopened.physics.motor).toBe(motor)
+      expect(weightOptionOf(reopened).id).toBe(weight.id)
+      expect(driveRating(reopened).rpm).toBeCloseTo(driveRating({ ...source, physics: { ...source.physics, motor } }).rpm)
+    }
   })
 })
 
@@ -160,5 +172,24 @@ describe('motor material (housing)', () => {
     expect(iron.speed).toBeLessThanOrEqual(plastic.speed)
     expect(iron.rated).toEqual(plastic.rated)
     expect(iron.torqueNm).toBe(plastic.torqueNm)
+  })
+})
+
+describe('motor section and walking pace', () => {
+  it('a wheel MODEL (or any part) on a turning motor edits that motor; a part on a servo horn does not', () => {
+    const m = { id: 'm', type: 'motor_bo' }, model = { id: 'w', type: 'model' }
+    const s = { id: 's', type: 'servo' }, leg = { id: 'l', type: 'box' }
+    expect(motorHostOf(model, [m, model], { w: 'm' })).toBe(m)
+    expect(motorHostOf(model, [m, model], {})).toBeNull()
+    expect(motorHostOf(leg, [s, leg], { l: 's' })).toBeNull()
+  })
+  it('pace follows the leg servos’ motor speed, within what each kind of walker can hold', () => {
+    const of = (motor) => MOTORS[motor].speed
+    expect(gaitPace([of('standard'), of('standard')], 4)).toBe(1)
+    expect(gaitPace([of('turbo')], 4)).toBeCloseTo(1.4)
+    expect(gaitPace([of('micro')], 4)).toBe(1.5)
+    expect(gaitPace([of('hightorque')], 4)).toBe(0.75)          // a slow trot tips over
+    expect(gaitPace([of('hightorque')], 2)).toBeCloseTo(0.45)   // a biped must slow right down
+    expect(gaitPace([], 4)).toBe(1)
   })
 })
