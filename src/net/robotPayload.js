@@ -21,6 +21,7 @@
 // server never builds it: collisions use the measured boxes.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { MOTORS } from '../utils/motors.js'
 import { ROBOT_SCHEMA_VERSION, LIMITS } from './protocol.js'
 import { buildMaterial } from '../combat/buildMaterials.js'
 import { isWeaponType } from '../combat/weaponRegistry.js'
@@ -121,6 +122,12 @@ export function sanitizeRobotPayload(payload) {
     // this server has not got should still be able to play.
     const mat = raw.physics?.material
     if (typeof mat === 'string' && mat.length < 24 && buildMaterial(mat)) p.physics = { material: mat }
+    // The chosen motor, only if it is one of ours: it sets the battle speed.
+    const motor = raw.physics?.motor
+    if (typeof motor === 'string' && Object.hasOwn(MOTORS, motor)) p.physics = { ...p.physics, motor }
+
+    const casing = raw.physics?.casing
+    if (casing === 'aluminium' || casing === 'iron') p.physics = { ...p.physics, casing }
 
     clean.push(p)
   }

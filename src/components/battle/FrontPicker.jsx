@@ -21,5 +21,5 @@ export default function FrontPicker({ rootId, style, onTurned }) {
     frontIndicator.flash(rootId)
     recordSnapshot('Robot front')
   }
-  return <button style={{ ...btnStyle(), ...style }} data-testid="turn-front" data-front={front} onClick={turn}>{live ? '↻ Turn front (restarts the fight)' : '↻ Turn front'}</button>
+  return <button style={{ ...btnStyle(), ...style }} data-testid="turn-front" data-front={front} onClick={turn}>{live ? 'Turn front (restarts the fight)' : 'Turn front'}</button>
 }

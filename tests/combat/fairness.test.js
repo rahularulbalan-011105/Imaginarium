@@ -253,7 +253,7 @@ describe('capacity meters', () => {
 
   it('shows one meter per cap the ruleset actually sets', () => {
     const m = capacityMeters(verdict())
-    expect(m.map(x => x.key)).toEqual(['mass', 'points', 'weapons', 'parts', 'wheels'])
+    expect(m.map(x => x.key)).toEqual(['mass', 'weapons', 'parts', 'wheels'])
     expect(m.find(x => x.key === 'mass').text).toBe('30 kg / 60 kg')
   })
 

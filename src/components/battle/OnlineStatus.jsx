@@ -29,7 +29,7 @@ export default function OnlineStatus() {
   return (
     <>
       <div data-testid="net-dot" style={{ position: 'absolute', top: 62, left: '50%', transform: 'translateX(-50%)', fontSize: 12, color: off || slow ? '#FDE68A' : B.teal, textShadow: '0 1px 3px #000' }}>
-        {off ? '○ Reconnecting' : slow ? '◐ Slow connection' : '● Online'}
+        {off ? 'Reconnecting' : slow ? 'Slow connection' : 'Online'}
       </div>
       {big && (
         <div data-testid="net-banner" role="status" style={{ position: 'absolute', top: '34%', left: '50%', transform: 'translate(-50%,-50%)', background: 'rgba(16,19,23,.9)', borderRadius: 14, padding: '18px 28px', textAlign: 'center', color: B.text }}>

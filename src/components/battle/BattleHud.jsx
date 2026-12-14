@@ -8,6 +8,7 @@ import { actionsOf } from '../../combat/contactWeapons.js'
 import { battleKeys, keyFor, keyLabel } from '../../combat/battleControls.js'
 import { weaponById, WEAPON_THUMB_DIR } from '../../combat/weaponCatalogue.js'
 import { B, btnStyle } from './battleTheme.js'
+import { DamageMap, HitLine } from './BattleExtras.jsx'
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const shade = '0 1px 3px rgba(0,0,0,.9)'
@@ -27,8 +28,9 @@ function Fighter({ a, right, color, tag }) {
         <div style={{ width: `${f * 100}%`, background: color, transition: 'width 160ms ease-out' }} />
       </div>
       <div style={{ fontSize: 12, marginTop: 3, color: '#FDE68A', minHeight: 16, textShadow: shade }}>
-        {a.state === 'destroyed' ? 'Out' : a.powerDown ? 'No power' : a.overheated ? 'Overheated' : a.staggered ? 'Dazed' : ''}
+        {a.state === 'destroyed' ? 'Out' : a.powerDown ? 'No power' : a.overheated ? 'Overheated' : a.staggered ? 'Dazed' : combatManager.faultOf(a.id)}
       </div>
+      <HitLine id={a.id} />
     </div>
   )
 }
@@ -44,7 +46,7 @@ function WeaponHealth({ live }) {
     <div data-testid="weapon-health" data-state={word} style={{ marginTop: 3 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
         <span style={{ color: B.dim }}>Weapon</span>
-        <span style={{ color: STATE_COLOR[word], fontWeight: 700 }}>{word === 'Ready' ? '' : '⚠ '}{word}{word !== 'Detached' && word !== 'Disabled' ? ` ${Math.round(h * 100)}%` : ''}</span>
+        <span style={{ color: STATE_COLOR[word], fontWeight: 700 }}>{word}{word !== 'Detached' && word !== 'Disabled' ? ` ${Math.round(h * 100)}%` : ''}</span>
       </div>
       <div role="meter" aria-label="Weapon durability" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(h * 100)}
         style={{ height: 4, background: B.raised, borderRadius: 2 }}><div style={{ width: `${h * 100}%`, height: '100%', borderRadius: 2, background: STATE_COLOR[word], transition: 'width 300ms ease' }} /></div>
@@ -58,7 +60,7 @@ function WeaponCard({ player }) {
   const controls = useGameStore(s => s.controls)
   const slots = combatManager.mountedSlots()
   const cur = slots[slot] || slots[0]
-  if (!cur) return <div style={{ color: B.dim, fontSize: 13, textShadow: shade }}>No weapon: ram, or right-click to hit</div>
+  if (!cur) return <div style={{ color: B.dim, fontSize: 13, textShadow: shade }}>No weapon: you can only ram</div>
   const live = player.contact?.find(c => c.slot === cur.slot)
   const w = cur.weaponId ? weaponById(cur.weaponId) : null
   return (
@@ -183,6 +185,7 @@ export default function BattleHud({ player: me, enemy: foe, remaining, status, p
       {(fighting || status === 'intro') && !paused && player && (
         <div style={{ position: 'absolute', bottom: 16, left: 20, right: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 }}>
           <div>
+            <DamageMap parts={player.parts} />
             {hints && (
               <div style={{ display: 'flex', gap: 14, marginBottom: 10, fontSize: 13, color: B.text, textShadow: shade, flexWrap: 'wrap' }}>
                 <span><Key>{[k.up, k.left, k.down, k.right].map(keyLabel).join(' ')}</Key> Drive</span>

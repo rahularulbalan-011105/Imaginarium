@@ -1,27 +1,26 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { objectManager } from '../managers/ObjectManager.js'
 import { useSceneStore, selectedIdsOf } from '../stores/sceneStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
-import { usePhysicsStore } from '../stores/physicsStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 import { sceneManager } from '../managers/SceneManager.js'
-import { objectManager } from '../managers/ObjectManager.js'
-import { effectiveMass, getMassForObject } from '../managers/physics/MassCalculator.js'
+import { combatMass, combatTotalMass, isCatalogueWeight } from '../managers/physics/MassCalculator.js'
+import { BUILD_MATERIALS, BUILD_MATERIAL_KEYS, buildMaterialOf } from '../combat/buildMaterials.js'
+import { WEIGHT_LIMIT_KG, fmtWeight } from '../combat/battleSpec.js'
+import { WeightBar } from './WeightMeter.jsx'
 import { getComponentDef } from '../robot/componentRegistry.js'
-import { motorMassDelta } from '../utils/motors.js'
 import { buildAssemblies } from '../utils/robotAssembly.js'
-import { wheelWorldRadius } from '../utils/wheels.js'
-import { jointSummary } from '../utils/jointLoad.js'
 import { comIndicator } from '../managers/ComIndicator.js'
 import { MOTORS, MOTOR_IDS, motorHostOf, motorOf } from '../utils/motors.js'
-import { WEIGHT_OPTIONS, weightOptionOf, physicsPatch } from '../utils/componentSpec.js'
+import { physicsPatch } from '../utils/componentSpec.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ComponentPopup — the floating properties card that opens next to the selected
-// part: name · Part Type · Part weight (4 cards) · Motor (moving parts only:
-// 4 cards + live speed / torque / load summary) · Cancel / Apply.
+// part: name · Part Type · Part weight (3 material cards) · Motor (moving parts only:
+// 4 cards: speed and weight) · Cancel / Apply.
 // There is no speed dial: speed and torque come from the chosen motor
 // (utils/motors.js) and the load it has to move (utils/jointLoad.js).
 //
@@ -53,16 +52,6 @@ function CubeIcon({ size = 20, color = '#3B82F6' }) {
     </svg>
   )
 }
-function WeightIcon({ on, tone }) {
-  const c = on ? ORANGE : '#8A94A6'
-  const fill = on ? '#FDBA74' : ['#CBD5E1', '#B6C0CF', '#A3AFC0', '#8E9BB0'][tone]
-  return (
-    <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden>
-      <path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z" fill={fill} stroke={c} strokeWidth="1" strokeLinejoin="round" />
-      <path d="M12 2.5 20.5 7 12 11.5 3.5 7z" fill="#fff" opacity=".35" />
-    </svg>
-  )
-}
 const LockIcon = () => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={MUTED} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <rect x="5" y="11" width="14" height="9" rx="2" fill={MUTED} stroke="none" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />
@@ -73,45 +62,27 @@ function OptionCard({ on, onClick, icon, label, sub, title }) {
   return (
     <button type="button" role="radio" aria-checked={on} title={title} onClick={onClick}
       className="flex flex-col items-center justify-center rounded-xl transition-colors"
-      style={{
-        height: 62, padding: '4px 2px', gap: 0, minWidth: 0,
-        background: on ? ORANGE_BG : CARD_BG,
-        border: `1.5px solid ${on ? ORANGE : 'transparent'}`,
-        cursor: 'pointer',
-      }}>
-      <span style={{ height: 24, display: 'flex', alignItems: 'center' }}>{icon}</span>
-      <span style={{ fontSize: 12.5, fontWeight: 500, color: on ? ORANGE : '#374151', lineHeight: 1.2 }}>{label}</span>
+      style={{ height: 68, padding: '4px 2px', gap: 2, minWidth: 0, background: on ? ORANGE_BG : CARD_BG, border: `1.5px solid ${on ? ORANGE : 'transparent'}`, cursor: 'pointer' }}>
+      {icon}
+      <span style={{ fontSize: 12.5, fontWeight: 600, color: on ? ORANGE : '#374151', lineHeight: 1.2 }}>{label}</span>
       <span style={{ fontSize: 11, color: on ? ORANGE : MUTED, lineHeight: 1.2 }}>{sub}</span>
     </button>
   )
 }
 
-const fmtKg = (kg) => `${(Math.round(kg * 100) / 100).toString().replace(/(\.\d)$/, '$10')} kg`
-const fmtNum = (v) => (v >= 100 ? String(Math.round(v)) : v >= 10 ? v.toFixed(1) : v.toFixed(2))
+/** A weapon is one part to the player: its pieces change together. */
+const piecesOf = (obj, objects) => {
+  const root = obj.weaponAssembly || (obj.weaponId ? obj.id : null)
+  return root ? objects.filter((o) => o.id === root || o.weaponAssembly === root) : [obj]
+}
 
-/** Real-data context for the motor summary, with the pending weight / motor applied. */
-function summaryContext(obj, host, pend) {
-  const { objects } = useSceneStore.getState()
-  const attachments = useElectronicsStore.getState().attachments ?? {}
-  const { gravity, rollingFriction } = usePhysicsStore.getState()
-  // The scene as it WOULD be after Apply: pending weight / material on this part, pending motor on its host.
-  const patched = objects.map((o) => {
-    let p = o
-    if (o.id === obj.id) p = { ...p, ...physicsPatch(p, { weightKg: pend.kg }) }
-    if (o.id === host.id) p = { ...p, ...physicsPatch(p, { motor: pend.motor }) }
-    return p
-  })
-  const asm = buildAssemblies().find((a) => a.memberIds.includes(host.id))
-  const ctx = {
-    objects: patched, memberIds: asm ? asm.memberIds : [host.id], attachments, gravity, rollingFriction,
-    bonds: Object.values(useRigidStore.getState().bonds ?? {}), massOf: effectiveMass,
-  }
-  const wheel = objects.find((o) => o.type === 'wheel' && attachments[o.id] === host.id)
-  if (wheel) {
-    const mesh = objectManager.getMesh(wheel.id)
-    ctx.wheelRadiusM = wheelWorldRadius(wheel, mesh ? mesh.getWorldScale(new THREE.Vector3()) : wheel.scale) / 100
-  }
-  return { ctx, host: patched.find((o) => o.id === host.id) ?? host }
+/** Make a part out of `key`. Shapes and motor housings re-weigh; catalogue parts scale. */
+function withMaterial(o, key) {
+  if (!key) return o
+  const physics = { ...(o.physics ?? {}), material: key }
+  if (isCatalogueWeight(o)) { if (key === 'plastic') delete physics.casing; else physics.casing = key }
+  else delete physics.mass
+  return { ...o, physics }
 }
 
 function MotorIcon({ on, tone }) {
@@ -125,16 +96,16 @@ function MotorIcon({ on, tone }) {
     </svg>
   )
 }
-function MotorCard({ m, tone, on, onClick }) {
+function MotorCard({ m, tone, on, onClick, weight }) {
   return (
-    <button type="button" role="radio" aria-checked={on} onClick={onClick} title={`${m.label}: speed ×${m.speed}, torque ×${m.torque} of the part's rated motor`}
+    <button type="button" role="radio" aria-checked={on} onClick={onClick} title={`${m.label}: speed ×${m.speed}`}
       className="flex flex-col rounded-xl text-left transition-colors"
       style={{ padding: '6px 8px', gap: 1, minWidth: 0, background: on ? ORANGE_BG : CARD_BG, border: `1.5px solid ${on ? ORANGE : 'transparent'}`, cursor: 'pointer' }}>
       <span className="flex items-center" style={{ gap: 6 }}>
         <MotorIcon on={on} tone={tone} />
         <span className="truncate" style={{ fontSize: 12.5, fontWeight: 700, color: on ? ORANGE : INK }}>{m.label}</span>
       </span>
-      {[['Speed', m.speedText], ['Torque', m.torqueText], ['Weight', m.weightText]].map(([k, v]) => (
+      {[['Speed', m.speedText], ['Weight', weight]].map(([k, v]) => (
         <span key={k} className="flex justify-between" style={{ fontSize: 11, lineHeight: 1.25, color: MUTED }}>
           <span>{k}</span><span style={{ color: on ? ORANGE : '#374151', fontWeight: 500 }}>{v}</span>
         </span>
@@ -153,20 +124,41 @@ function ComponentPopup() {
   useRigidStore((s) => s.bonds)
   const { snapshot } = useHistory()
 
-  const [pendKg, setPendKg] = useState(null)
+  const [pendMat, setPendMat] = useState(null)
   const [pendMotor, setPendMotor] = useState(null)
   const [dismissedId, setDismissedId] = useState(null)
+  const [applied, setApplied] = useState(false)
   const ref = useRef(null)
   const id = obj?.id
+  const before = useRef(null)   // each touched part's physics when the dialog opened, for Undo
 
   // A new selection starts clean: pending choices belong to ONE part.
-  useEffect(() => { setPendKg(null); setPendMotor(null); setDismissedId(null) }, [id])
+  useEffect(() => { setPendMat(null); setPendMotor(null); setDismissedId(null); setApplied(false); before.current = null }, [id])
 
   const visible = !!obj && !multi && !simActive && !inspectorOpen && dismissedId !== id && obj.visible !== false
   const attachments = useElectronicsStore((s) => s.attachments)
   const objectsAll = useSceneStore((s) => s.objects)
   // The part whose motor moves this one (null = it cannot move → no Motor section).
   const host = obj ? motorHostOf(obj, objectsAll, attachments) : null
+
+  // A closed dialog comes back only when that same part is clicked again (the
+  // selection does not change, so nothing else would reopen it).
+  useEffect(() => {
+    if (!dismissedId) return
+    let from = null
+    const down = (e) => { from = e.button === 0 && e.target.tagName === 'CANVAS' ? { x: e.clientX, y: e.clientY } : null }
+    const up = (e) => {
+      const mesh = objectManager.getMesh(dismissedId)
+      if (mesh && from && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 5) {
+        const r = e.target.getBoundingClientRect(), ray = new THREE.Raycaster()
+        ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), sceneManager.camera)
+        if (ray.intersectObject(mesh, true).length) setDismissedId(null)
+      }
+      from = null
+    }
+    window.addEventListener('pointerdown', down, true); window.addEventListener('pointerup', up, true)
+    return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('pointerup', up, true) }
+  }, [dismissedId])
 
   // ── placement ─────────────────────────────────────────────────────────────
   // Always on the RIGHT of the 3D view, directly under the View Cube (never over
@@ -201,7 +193,7 @@ function ComponentPopup() {
     }
     tick()
     return () => cancelAnimationFrame(raf)
-  }, [visible, id, pendKg, pendMotor, !!host])
+  }, [visible, id, pendMat, pendMotor, !!host])
 
   const startDrag = (e) => {
     if (e.button !== 0 || e.target.closest('button')) return
@@ -215,27 +207,54 @@ function ComponentPopup() {
     e.preventDefault()
   }
 
-  // Part weight = the part itself (the motor's weight is shown on the Motor cards).
-  const savedKg = obj ? effectiveMass(obj) - motorMassDelta(obj) : 0
-  const shownKg = pendKg ?? savedKg
-  const weightSel = pendKg != null ? (WEIGHT_OPTIONS.find((w) => w.kg === pendKg) ?? null) : weightOptionOf(obj)
+  // Weight of this part as the battle counts it, now and in each material.
+  const pieces = obj ? piecesOf(obj, objectsAll) : []
+  const weigh = (key) => combatTotalMass(pieces.map((o) => withMaterial(o, key)))
+  const savedMat = buildMaterialOf(obj)?.key ?? null   // none chosen yet: no card lit
+  const matSel = pendMat ?? savedMat
+  const shownKg = obj ? weigh(pendMat) : 0
   const motorSel = host ? (pendMotor ?? motorOf(host).id) : null
 
-  const sum = useMemo(() => {
-    if (!obj || !host || !visible) return null
-    try { const { ctx, host: h } = summaryContext(obj, host, { kg: pendKg, motor: pendMotor }); return jointSummary(h, ctx) } catch { return null }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [obj, host, visible, pendKg, pendMotor, objectsAll, attachments])
+  // The robot's weight now, and as it would be after Apply.
+  const robot = useMemo(() => {
+    if (!obj || !visible) return { now: 0, next: 0 }
+    const asm = buildAssemblies().find((a) => a.memberIds.includes(obj.id))
+    const members = (asm ? asm.memberIds : [obj.id]).map((i) => objectsAll.find((o) => o.id === i)).filter((o) => o && o.type !== 'note')
+    const ids = new Set(piecesOf(obj, objectsAll).map((o) => o.id))
+    const patched = members.map((o) => {
+      let p = ids.has(o.id) ? withMaterial(o, pendMat) : o
+      if (o.id === host?.id && pendMotor != null) p = { ...p, ...physicsPatch(p, { motor: pendMotor }) }
+      return p
+    })
+    return { now: combatTotalMass(members), next: combatTotalMass(patched) }
+  }, [obj, host, visible, pendMat, pendMotor, objectsAll])
 
   if (!visible) return null
 
-  const dirty = pendKg != null || pendMotor != null
-  const close = () => { setPendKg(null); setPendMotor(null); setDismissedId(id) }
+  const dirty = pendMat != null || pendMotor != null
+  const close = () => { setPendMat(null); setPendMotor(null); setDismissedId(id) }
+  // A change that adds weight may not take the robot past the limit.
+  // Only the change that would cross the line is refused: a robot already over can still be edited.
+  const tooHeavy = dirty && robot.now <= WEIGHT_LIMIT_KG && robot.next > WEIGHT_LIMIT_KG
+  const canUndo = !dirty && applied && !!before.current
+  // Cancel drops the choice not yet applied; Undo puts back what Apply changed; else Close.
+  const back = () => {
+    if (dirty) { setPendMat(null); setPendMotor(null); return }
+    if (!canUndo) { close(); return }
+    for (const [partId, physics] of before.current) updateObject(partId, { physics })
+    before.current = null
+    setApplied(false)
+    snapshot('Part properties')
+    comIndicator.update()
+    sceneManager.requestRender()
+  }
   const apply = () => {
-    if (dirty) {
-      // Weight and material belong to this part (a material choice makes the part weigh density × volume);
+    if (dirty && !tooHeavy) {
+      before.current ||= new Map()
+      for (const o of [...pieces, host].filter(Boolean)) if (!before.current.has(o.id)) before.current.set(o.id, o.physics ?? {})
+      // The material belongs to this part (all pieces of a weapon);
       // the motor belongs to the part that holds it (a wheel's host). One undo step.
-      if (pendKg != null) updateObject(id, physicsPatch(obj, { weightKg: pendKg }))
+      if (pendMat != null) for (const o of pieces) updateObject(o.id, { physics: withMaterial(o, pendMat).physics })
       if (pendMotor != null && host) {
         const fresh = useSceneStore.getState().objects.find((o) => o.id === host.id) ?? host   // after the write above
         updateObject(host.id, physicsPatch(fresh, { motor: pendMotor }))
@@ -243,9 +262,10 @@ function ComponentPopup() {
       snapshot('Part properties')
       comIndicator.update()
       sceneManager.requestRender()
+      setApplied(true)
     }
     // Stay open: the new weight, load and performance are shown straight away.
-    setPendKg(null); setPendMotor(null)
+    if (!tooHeavy) { setPendMat(null); setPendMotor(null) }
   }
 
   return (
@@ -280,17 +300,24 @@ function ComponentPopup() {
       <div className="flex items-center" style={{ marginTop: 10, gap: 10 }}>
         <span style={{ fontSize: 15, fontWeight: 700 }}>Part weight</span>
         <span className="flex items-center ml-1" style={{ gap: 7, background: CARD_BG, borderRadius: 10, padding: '6px 12px', fontSize: 13, color: '#374151', fontWeight: 500 }}
-          title="Mass of this part (the motor weighs extra — see Motor)">
-          <LockIcon />{fmtKg(shownKg)}
+          title="What this part adds to your robot">
+          <LockIcon />{fmtWeight(shownKg)}
         </span>
+        {pendMat != null && <span style={{ fontSize: 12, color: MUTED }}>instead of {fmtWeight(weigh(null))}</span>}
       </div>
-      <div role="radiogroup" aria-label="Part weight" className="grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6, marginTop: 7 }}>
-        {WEIGHT_OPTIONS.map((w, i) => (
-          <OptionCard key={w.id} on={weightSel?.id === w.id} icon={<WeightIcon on={weightSel?.id === w.id} tone={i} />}
-            label={w.label} sub={`(${w.kg.toFixed(1)} kg)`} title={`Set this part's mass to ${w.kg} kg`}
-            onClick={() => setPendKg(Math.abs(w.kg - savedKg) < 1e-9 ? null : w.kg)} />
-        ))}
+      <div style={{ fontSize: 15, fontWeight: 700, marginTop: 10 }}>Build with</div>
+      <div role="radiogroup" aria-label="Build with" className="grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, marginTop: 7 }}>
+        {BUILD_MATERIAL_KEYS.map((k) => {
+          const m = BUILD_MATERIALS[k]
+          return (
+            <OptionCard key={k} on={matSel === k} label={m.label} title={`${m.label}: ${m.blurb}. ${m.hint}`}
+              icon={<span style={{ width: 18, height: 18, borderRadius: 4, background: m.swatch, border: '1px solid rgba(0,0,0,.2)' }} />}
+              sub={fmtWeight(weigh(k === savedMat ? null : k))}
+              onClick={() => setPendMat(k === savedMat ? null : k)} />
+          )
+        })}
       </div>
+      <div style={{ fontSize: 11, color: MUTED, marginTop: 4 }}>Heavier is tougher, but slower.</div>
 
       {/* Motor — only parts that move */}
       {host && (
@@ -302,37 +329,22 @@ function ComponentPopup() {
           <div role="radiogroup" aria-label="Motor" className="grid" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, marginTop: 7 }}>
             {MOTOR_IDS.map((k, i) => (
               <MotorCard key={k} m={MOTORS[k]} tone={i} on={motorSel === k}
+                weight={fmtWeight(combatMass({ ...host, physics: { ...host.physics, motor: k } }))}
                 onClick={() => setPendMotor(k === motorOf(host).id ? null : k)} />
             ))}
           </div>
-          {sum && (
-            <div style={{ marginTop: 8, background: CARD_BG, borderRadius: 10, padding: '6px 10px', fontSize: 12 }} aria-live="polite">
-              {[
-                ...(sum.rated?.ratio ? [['Gearbox', `1:${sum.rated.ratio}${sum.rated.efficiency ? ` · η ${Math.round(sum.rated.efficiency * 100)} %` : ''}`]] : []),
-                ['Speed', `${fmtNum(sum.speed)} ${sum.unit}`],
-                ['Torque', `${fmtNum(sum.torqueNm)} N·m`],
-                ['Robot weight', `${fmtNum(sum.totalKg)} kg`],
-              ].map(([k, v]) => (
-                <div key={k} className="flex justify-between" style={{ lineHeight: 1.5 }}>
-                  <span style={{ color: MUTED }}>{k}</span><span style={{ fontWeight: 600, color: sum.weak && k === 'Torque' ? '#B91C1C' : INK }}>{v}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {sum?.weak && (
-            <div role="alert" style={{ marginTop: 8, fontSize: 12, color: '#B91C1C', fontWeight: 500 }}>
-              Motor may be too weak for this load{sum.stalled ? ' — it will stall' : ' — it will move slowly'}.
-            </div>
-          )}
         </>
       )}
 
+      <div style={{ marginTop: 10 }}><WeightBar kg={dirty ? robot.next : robot.now} /></div>
+      {tooHeavy && <div style={{ marginTop: 4, fontSize: 12, color: '#B91C1C', fontWeight: 600 }}>Pick something lighter to apply this change.</div>}
+
       {/* Footer */}
       <div style={{ borderTop: `1px solid ${LINE}`, marginTop: 10, paddingTop: 10 }} className="grid grid-cols-2" >
-        <button type="button" onClick={close} className="rounded-xl"
-          style={{ height: 38, marginRight: 5, background: '#fff', border: `1px solid ${LINE}`, fontSize: 14, fontWeight: 600, color: '#374151' }}>Cancel</button>
-        <button type="button" onClick={apply} className="rounded-xl"
-          style={{ height: 38, marginLeft: 5, background: ORANGE, color: '#fff', fontSize: 14, fontWeight: 700, border: 'none', opacity: dirty ? 1 : 0.9 }}>Apply</button>
+        <button type="button" onClick={back} className="rounded-xl"
+          style={{ height: 38, marginRight: 5, background: '#fff', border: `1px solid ${LINE}`, fontSize: 14, fontWeight: 600, color: '#374151' }}>{dirty ? 'Cancel' : canUndo ? 'Undo' : 'Close'}</button>
+        <button type="button" onClick={apply} disabled={!dirty || tooHeavy} className="rounded-xl"
+          style={{ height: 38, marginLeft: 5, background: ORANGE, color: '#fff', fontSize: 14, fontWeight: 700, border: 'none', opacity: dirty && !tooHeavy ? 1 : 0.45, cursor: dirty && !tooHeavy ? 'pointer' : 'default' }}>{tooHeavy ? 'Too heavy' : applied && !dirty ? 'Applied ✓' : 'Apply'}</button>
       </div>
     </div>
   )

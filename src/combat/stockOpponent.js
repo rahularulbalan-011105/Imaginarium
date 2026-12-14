@@ -92,6 +92,19 @@ async function meshReady(id, maxFrames = 240) {
   return objectManager.getMesh(id) || null
 }
 
+// A spoke and hub on each face, so a turning wheel is seen to turn. The flag
+// tells the arena to roll it (managers/arena/WheelRoll.js).
+function asRoller(mesh) {
+  mesh.userData.roller = true
+  const metal = new THREE.MeshStandardMaterial({ color: 0x9aa1ab, metalness: 0.7, roughness: 0.35 })
+  for (const face of [-1.03, 1.03]) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.08, 0.26), metal)
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.14, 16), metal)
+    spoke.position.y = hub.position.y = face
+    mesh.add(spoke, hub)
+  }
+}
+
 function bond(parentId, childId) {
   const pm = objectManager.getMesh(parentId), cm = objectManager.getMesh(childId)
   if (!pm || !cm) return
@@ -124,6 +137,22 @@ export async function spawnStockOpponent(kind = 'brawler', at = { x: 60, z: 60 }
     await meshReady(pl.id)
     bond(ch.id, pl.id)
     ids.push(pl.id)
+  }
+
+  // Four wheels it stands and drives on. Real parts: a hit can knock one off.
+  const half = spec.chassis
+  const radius = half.y * 1.45, tread = half.y * 0.45
+  const out = Math.max(half.x, ...spec.plates.map(p => Math.abs(p.off[0]) + p.scale[0])) + tread
+  for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const wh = scene.addObject('cylinder', { x: at.x + sx * out, y: spec.chassis.y, z: at.z + sz * half.z * 0.58 })
+    scene.updateObject(wh.id, {
+      name: `${spec.name} wheel`, color: '#17191d', transient: 'arena',
+      scale: { x: radius, y: tread, z: radius }, rotation: { x: 0, y: 0, z: Math.PI / 2 },
+    })
+    const mesh = await meshReady(wh.id)
+    if (mesh) asRoller(mesh)
+    bond(ch.id, wh.id)
+    ids.push(wh.id)
   }
 
   // Weapon on top, nose along +Z like the chassis (the arena fires along facing).

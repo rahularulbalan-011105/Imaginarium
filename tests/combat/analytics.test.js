@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { BattleAnalytics, engineeringTips, makeBattleTelemetry, fmtT } from '../../src/combat/BattleAnalytics.js'
+import { BattleAnalytics, engineeringTips, nextStep, makeBattleTelemetry, fmtT } from '../../src/combat/BattleAnalytics.js'
 
 const hit = (side, armor = 10, core = 0) => [{ armorDealt: armor, coreDealt: core, side }, { sourceId: 'B' }]
 
@@ -179,5 +179,26 @@ describe('engineering tips', () => {
     const lost = tipsFor(clean, { drive: { wheels: 4 } }, null, { won: false, seconds: 10 })
     expect(lost.length).toBeGreaterThan(0)
     expect(won[0].title).not.toBe(lost[0].title)
+  })
+})
+
+describe('the one-line tip on the result screen', () => {
+  const tips = [
+    { level: 'high', key: 'no-shots', fix: 'shots' },
+    { level: 'mid', fix: 'bursts' },
+    { level: 'high', fix: 'plate' },
+  ]
+  it('takes the most serious fix', () => {
+    expect(nextStep(tips, { armed: true })).toBe('plate')
+  })
+  it('does not say a contact weapon never fired', () => {
+    expect(nextStep([tips[0]], { armed: true, won: true })).toMatch(/harder opponent/)
+  })
+  it('asks for a weapon or wheels before anything else', () => {
+    expect(nextStep(tips, { armed: false })).toMatch(/Add a weapon/)
+    expect(nextStep([...tips, { level: 'mid', key: 'no-wheels', fix: 'wheels' }], { armed: false })).toBe('wheels')
+  })
+  it('still says something when there is no report', () => {
+    expect(nextStep(undefined, { armed: true, won: false })).toMatch(/armour/)
   })
 })

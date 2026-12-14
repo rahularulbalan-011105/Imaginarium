@@ -36,6 +36,7 @@ import SurfaceAttachPrompt from './SurfaceAttachPrompt.jsx'
 import ExtrudePanel from './ExtrudePanel.jsx'
 import ViewGizmo from './ViewGizmo.jsx'
 import SelectionInspector from './SelectionInspector.jsx'
+import WeightMeter from './WeightMeter.jsx'
 import ComponentPopup from './ComponentPopup.jsx'
 import DragReadout from './DragReadout.jsx'
 import { handlesManager, useHandleDrag, noResize } from '../managers/HandlesManager.js'
@@ -1284,7 +1285,7 @@ export default function Viewport() {
       )}
 
       <DragReadout />
-      {!simActive && !WORKSPACE_PANELS.has(activePanel) && <TopBar />}
+      {!simActive && !arenaActive && !WORKSPACE_PANELS.has(activePanel) && <TopBar />}
       {!simActive && !surfaceToolActive && !away && <AttachAdjust />}
 
       {/* Mode hints — one quiet toast at the bottom centre, so they never sit
@@ -1351,6 +1352,7 @@ export default function Viewport() {
       {/* Selection inspector (Tinkercad-style shape card) under the view cube */}
       {!arenaActive && !WORKSPACE_PANELS.has(activePanel) && <SelectionInspector />}
       {!arenaActive && !WORKSPACE_PANELS.has(activePanel) && <ComponentPopup />}
+      {!arenaActive && !WORKSPACE_PANELS.has(activePanel) && <WeightMeter />}
 
       {!toolBusy && !arenaActive && <DimensionOverlay />}
       <NotesOverlay />

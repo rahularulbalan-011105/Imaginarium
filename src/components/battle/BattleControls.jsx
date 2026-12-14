@@ -15,7 +15,7 @@ function KeyButton({ label, value, recording, onRecord, clash, onClear, own }) {
     <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
       <button onClick={onRecord} aria-label={`${label}: ${keyLabel(value)}. Change key`}
         style={{ minWidth: 86, padding: '8px 12px', borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: 'pointer', background: recording ? B.orange : B.raised, color: recording ? '#1A0B02' : B.text, border: `1px solid ${clash ? '#F87171' : recording ? B.orange : B.line}` }}>
-        {recording ? 'Press a key' : keyLabel(value)}{clash && !recording ? ' ⚠' : ''}
+        {recording ? 'Press a key' : keyLabel(value)}{clash && !recording ? ' (used twice)' : ''}
       </button>
       {own && <button onClick={onClear} title="Go back to the shared key" aria-label={`Clear ${label} key`} style={{ background: 'none', border: 0, color: B.dim, cursor: 'pointer', fontSize: 16, padding: 4 }}>×</button>}
     </span>
@@ -86,12 +86,12 @@ export default function BattleControls({ rootId = null, weapons = [], onClose })
               </Row>
             ))}
             <Row label="Which way is forward"><FrontPicker rootId={rootId} onTurned={onClose} style={{ padding: '8px 12px', fontSize: 13 }} /></Row>
-            <Row label="Pick a weapon"><span style={{ color: B.dim, fontSize: 13 }}>1 – 4</span></Row>
+            <Row label="Pick a weapon"><span style={{ color: B.dim, fontSize: 13 }}>1 to 4</span></Row>
             <Row label="Menu"><span style={{ color: B.dim, fontSize: 13 }}>Esc</span></Row>
           </section>
           <section>
             <h3 style={{ color: B.teal, fontWeight: 700, fontSize: 14, margin: '6px 0' }}>Weapons on this robot</h3>
-            {!ids.length && <p style={{ color: B.dim, fontSize: 14 }}>No contact weapon yet. Add one from the Weapon Workshop.</p>}
+            {!ids.length && <p style={{ color: B.dim, fontSize: 14 }}>No contact weapon yet. Add one in Design, under Weapons.</p>}
             {ids.map(id => (
               <div key={id} style={{ marginBottom: 12 }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', margin: '4px 0' }}>

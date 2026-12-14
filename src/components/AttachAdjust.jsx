@@ -25,6 +25,15 @@ export default function AttachAdjust() {
   // Split apart, deleted or undone: nothing left to adjust.
   useEffect(() => { if (job && !alive) useAttachAdjust.setState({ job: null }) }, [job, alive])
 
+  // Only an offer: choosing anything else (or nothing) accepts the joint and
+  // takes the button away.
+  useEffect(() => {
+    if (!job) return
+    const check = ({ selectedId }) => { if (selectedId !== job.first && selectedId !== job.second) finishAttachAdjust() }
+    check(useSceneStore.getState())
+    return useSceneStore.subscribe(check)
+  }, [job?.first, job?.second])
+
   // Beside the parts, never over them: clear of the move arrows and size labels.
   // While the card is open it only moves when the VIEW changes, so the arrow
   // buttons don't run away from the pointer as the part slides.

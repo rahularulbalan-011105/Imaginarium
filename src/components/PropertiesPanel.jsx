@@ -35,8 +35,8 @@ import WeaponScalePanel from './battle/WeaponScalePanel.jsx'
 import { WHEEL_SIZES, WHEEL_TREADS, WHEEL_GEARS, wheelOf, isDrivePart } from '../combat/wheelSpec.js'
 import { isWeaponType } from '../combat/weaponRegistry.js'
 import { CRITICAL_KINDS } from '../combat/partRules.js'
-const AUTO_CONTROLLER = /^(arduino|subo|esp32)$/
-const AUTO_MOTOR = /^(motor|motor_bo|motor_dc)$/
+const AUTO_CONTROLLER = /^(arduino|subo|esp32|microbit|attiny85)$/
+const AUTO_MOTOR = /^(motor|motor_bo|motor_dc|motor_enc|servo_cr)$/
 import { WHEEL_DEFAULTS, CASTER_DEFAULTS, WHEEL_TYRE_COLOR, wheelWorldRadius, wheelSpeedFactor } from '../utils/wheels.js'
 import { STEPPER_WIRES, STEPPER_PLUG, MAX_RPM, buildStepperWiring } from '../utils/stepper.js'
 import { ENC_PPR, pulsesPerWheelTurn } from '../utils/encoderMotor.js'
@@ -1433,6 +1433,7 @@ export default function PropertiesPanel() {
                 <button key={k} data-testid={`critical-${k}`} onClick={() => { updateObject(selectedId, { critical: k }); snapshot() }}
                   title={k === 'battery' ? 'Destroy this and the robot loses power — disabled'
                     : k === 'controller' ? 'Destroy this and the robot loses its brain — disabled'
+                    : k === 'driver' ? 'Destroy this and the motors get nothing: disabled'
                     : 'A drive unit: damage cuts speed and steering on its side'}
                   className={`flex-1 py-1 rounded text-[10px] font-semibold border capitalize ${cur === k ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
                   {k}

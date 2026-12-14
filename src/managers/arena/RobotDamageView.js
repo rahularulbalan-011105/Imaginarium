@@ -1,11 +1,13 @@
 import * as THREE from 'three'
+import { Dents } from './Dents.js'
+import { isElectronicsType } from '../../utils/elecTypes.js'
 import { Structure } from '../../combat/structure.js'
 import { expandByRobust } from '../../utils/robustBounds.js'
 import { physicsManager } from '../physics/PhysicsManager.js'
 import { raycastFirst, prepareSurfaceRaycast } from '../../utils/surfaceRaycast.js'
 import { useRigidStore } from '../../stores/rigidStore.js'
 import { useSceneStore } from '../../stores/sceneStore.js'
-import { PART_STATE, MOUNT_STATE, PART_TUNE, ROLE_TOUGHNESS, CRITICAL_KINDS, criticalOf, criticalStateOf, driveStateOf, isWeaponObject, mountStateAt, mountTransfer, partCaps, partHealthOf, roleOf, shieldOf } from '../../combat/partRules.js'
+import { PART_STATE, MOUNT_STATE, PART_TUNE, CRITICAL_KINDS, isTyre, toughnessOf, criticalOf, criticalStateOf, driveStateOf, isWeaponObject, mountStateAt, mountTransfer, partCaps, partHealthOf, roleOf, shieldOf } from '../../combat/partRules.js'
 import { armorMaterialOf } from '../../combat/armorSides.js'
 
 // The numbers live in combat/partRules.js, shared with the battle server.
@@ -99,6 +101,7 @@ export class RobotDamageView {
   constructor(fx) {
     this._fx = fx
     this._views = new Map()      // robotId → view
+    this._dents = new Dents()    // real bending of struck plates; undone by clear()
     this._loose = []             // detached parts (own physics bodies)
     this._orig = new Map()       // material → its original look (wear tint / glow are undone from this)
     this._host = null
@@ -152,7 +155,7 @@ export class RobotDamageView {
           // able to tell which one they just hit without reading a number.
           name: obj?.name || type || 'part',
           material: armorMaterialOf(obj),
-          toughness: ROLE_TOUGHNESS[role] ?? 1,
+          tyre: isTyre(obj), toughness: toughnessOf(obj, role),
           breakable: obj?.breakable !== false,
           side: Math.sign(Math.round((mv.off?.x ?? 0) * 10) / 10),   // robot frame: +x = left of the nose
           mass: 0,
@@ -199,7 +202,7 @@ export class RobotDamageView {
           aChild: p.mesh.worldToLocal(anchor.clone()),
           aParent: parent.mesh.worldToLocal(anchor.clone()),
           outParent: out.clone().applyQuaternion(parent.mesh.getWorldQuaternion(new THREE.Quaternion()).invert()),
-          cap: 1, damage: 0, state: MOUNT_STATE.HEALTHY, sparkIn: 0,
+          cap: 1, damage: 0, state: MOUNT_STATE.HEALTHY,
         }
         parent.children.add(p.id)
       }
@@ -228,7 +231,7 @@ export class RobotDamageView {
         dip: { y: 0, v: 0, rest: 0 },
         push: new THREE.Vector3(), pushVel: new THREE.Vector3(),
         decals: [],
-        smokeIn: 0, sparkIn: rand(1, 2), heatIn: 0,
+        smokeIn: 0,
         dead: null,
       }
       // What holds what: the robot's links (combat/structure.js), the same ones the
@@ -286,7 +289,8 @@ export class RobotDamageView {
   hit(robotId, part, info) {
     const view = this._views.get(robotId)
     if (!view || !part) return null
-    const { dir, point, normal } = info
+    const { dir, normal } = info
+    let { point } = info
     // The part's own structure takes the hit scaled by its role's toughness
     // (a sensor board is more fragile than a chassis plate) — deterministic.
     const pd = (info.dealt || 0) * (part.toughness || 1)
@@ -303,8 +307,14 @@ export class RobotDamageView {
     }
     if (info.glow) { part.glow = Math.min(1, part.glow + info.glow.amount); part.glowColor.setHex(info.glow.color) }
 
+    // Metal gives way under a blow: the surface itself bends.
+    const dented = this._dent(view, point, normal, info)
+    if (dented) point = point.clone().addScaledVector(normal, -dented)   // marks sit in the hollow
+
     // The mark goes exactly where the hit landed, lying on that surface.
-    if (info.mark && (!info.soot || this._t >= part.nextSoot)) {
+    // A painted-on dent or hole would only float over a real one.
+    const painted = info.mark && !(dented && ['dent', 'bullet', 'wear'].includes(info.mark.type))
+    if (painted && (!info.soot || this._t >= part.nextSoot)) {
       if (info.soot) part.nextSoot = this._t + 0.3
       this._mark(view, part, point, normal, info.mark.type, info.mark.size)
       if (info.mark.type === 'bullet') this._wear(view, part, point, normal)
@@ -335,6 +345,26 @@ export class RobotDamageView {
     return { state: part.state, changed, wrecked, detached: part.state === PART_STATE.DETACHED, mounts }
   }
 
+  // Bend the solid (CAD) parts around a blow. Boards, motors, wheels and other
+  // bought parts keep their shape. Returns how deep it went, or 0.
+  _dent(view, point, normal, info) {
+    if (info.surface === false || info.kind === 'heat' || !(info.dealt > 0)) return 0
+    const meshes = []
+    for (const p of view.parts) {
+      if (p.state === PART_STATE.DETACHED || p.role === 'drive' || p.role === 'electronics' || isElectronicsType(p.type)) continue
+      meshes.push(...p.meshes)
+    }
+    if (!meshes.length) return 0
+    // A grinding blade lands many small hits: bend at most a few times a second.
+    if (info.dealt < 15 && this._t - (view.bentAt ?? -1) < 0.25) return 0
+    view.bentAt = this._t
+    const R = view.robot.radius || 2
+    const k = Math.min(1, Math.max(0.2, info.dealt / 30))
+    const depth = R * (0.025 + 0.06 * k)
+    const bent = this._dents.hit(meshes, point, _v.copy(normal).negate(), { radius: R * (0.2 + 0.14 * k), depth, limit: R * 0.13 })
+    return bent ? depth : 0
+  }
+
   // Integrity → state (HEALTHY → DAMAGED → SEVERE), WRECKED once it is used up
   // (the part hangs on but no longer works), and the scorch / wear on its own
   // materials. Deterministic thresholds; states only ever get worse.
@@ -347,7 +377,7 @@ export class RobotDamageView {
       if (next === PART_STATE.SEVERE) this._mark(view, part, point, normal, 'hot', 0.4)   // exposed, glowing damage
     }
     let wrecked = false
-    if (!part.wrecked && !part.isRoot && f >= 1) {
+    if (!part.wrecked && (!part.isRoot || part.critical) && f >= 1) {
       part.wrecked = wrecked = true
       // The unit dies where it was hit: a burst of sparks, a glowing breach,
       // and from now on it smokes (step) and does nothing (partHealth = 0).
@@ -496,7 +526,6 @@ export class RobotDamageView {
       this._fx.sparks(anchor, out, { count: 12, speed: 9, spread: 1.1, color: 0xa8d8ff, life: 0.25, size: 0.05 })
       this._fx.debris(anchor, out, { count: 2, speed: 4, size: 0.08, life: 0.9, up: 3 })
       this._mark(view, m.parent, anchor, out, 'hot', 0.55)
-      m.sparkIn = 0.3
     }
     events.push({ part, state: next, failed: next === MOUNT_STATE.FAILED })
   }
@@ -562,8 +591,8 @@ export class RobotDamageView {
     const rx = center.x - rc.x, rz = center.z - rc.z
     const k = clamp(force, 0.15, 1)
     const light = clamp(Math.sqrt(0.35 / Math.max(0.03, all.reduce((n, q) => n + (q.mass || 0), 0) || 0.35)), 0.45, 1.8)   // ∝ 1/√m (bounded)
-    const speed = (4 + 12 * k) * light
-    const up = (8 + 13 * k) * Math.sqrt(light)
+    const speed = (7 + 16 * k) * light
+    const up = (19 + 24 * k) * Math.sqrt(light)          // thrown high enough to see it go
     body.setLinvel({ x: rv.x + rw.y * rz + dir.x * speed, y: Math.max(0, rv.y) + up, z: rv.z - rw.y * rx + dir.z * speed }, true)
     // Tumble about the axis the impact pushes it over (dir × up), deterministic.
     const spin = clamp((3 + 7 * k) * light, 1.5, 14)
@@ -581,7 +610,7 @@ export class RobotDamageView {
       q.sag = null
       q.kick.set(0, 0, 0); q.kickVel.set(0, 0, 0)
       q.loose = {
-        bodyId, halfY: half.y, t: 0, landed: false, smokeIn: 0, still: 0, settled: false, frozen: false,
+        bodyId, halfY: half.y, t: 0, landed: false, still: 0, settled: false, frozen: false,
         follower: i > 0, held,
         q0: q0.clone().multiply(m.getWorldQuaternion(new THREE.Quaternion())),
         off: m.getWorldPosition(new THREE.Vector3()).sub(center),
@@ -596,7 +625,8 @@ export class RobotDamageView {
     const at = anchor || center
     this._fx.flash(at, { size: 0.7, color: 0xfff0c8, life: 0.09 })
     this._fx.sparks(at, UP, { count: 16, speed: 12, spread: 1, color: 0xffd27a, life: 0.4 })
-    this._fx.debris(at, dir, { count: 5, speed: 6, size: 0.12, life: 1.3 })
+    this._fx.debris(at, dir, { count: 9, speed: 7, size: 0.13, life: 1.3 })
+    this._fx.shower?.(at, UP, { count: 28 })
     if (part.mount) {
       const pm = part.mount.parent
       if (pm.state !== PART_STATE.DETACHED) {
@@ -750,7 +780,7 @@ export class RobotDamageView {
     const queue = view.parts.filter(p => !p.isRoot && p.state !== PART_STATE.DETACHED && p.mount && p.breakable &&
       (p.mount.state >= MOUNT_STATE.WEAKENED || p.wrecked))
       .sort((a, b) => depth(a) - depth(b))
-    view.dead = { t: 0, next: 0.1, queue, pops: [0.28, 0.6, 1.05], dir: d, emberFor: 6 }
+    view.dead = { t: 0, next: 0.1, queue, dir: d, smokeFor: 3.5 }
     // The machine gives out: it slumps over and drops on its suspension.
     view.tilt.rx = d.z * rand(0.07, 0.12); view.tilt.rz = -d.x * rand(0.07, 0.12)
     view.tilt.vx += d.z * 2.2; view.tilt.vz += -d.x * 2.2
@@ -819,87 +849,14 @@ export class RobotDamageView {
       }
       this._stepGlow(p, dt)
     }
-    // Badly damaged parts smoulder where they were hit — wrecked ones heavily,
-    // severe working units (weapons / drive) lightly, severe plates now and
-    // then; damaged electronics arc. Bounded per tick.
-    view.partSmokeIn = (view.partSmokeIn ?? 0.5) - dt
-    if (view.partSmokeIn <= 0) {
-      view.partSmokeIn = 0.35
-      view.smokeTick = (view.smokeTick ?? 0) + 1
-      let n = 0
-      for (const p of view.parts) {
-        if (p.state === PART_STATE.DETACHED || n >= 6) continue
-        const working = p.role === 'weapon' || p.role === 'drive'
-        if (p.wrecked) {
-          n++; this._fx.smoke(this._emitPoint(p, _v), { size: 0.32, rise: 2.2, life: 1, color: 0x5f636a, opacity: 0.4, grow: 1.8 })
-        } else if (p.state === PART_STATE.SEVERE && (working || view.smokeTick % 3 === 0)) {
-          n++; this._fx.smoke(this._emitPoint(p, _v), { size: 0.22, rise: 1.8, life: 0.8, color: 0x7a7e85, opacity: 0.28, grow: 1.6 })
-        }
-        if (p.role === 'electronics' && p.state >= PART_STATE.DAMAGED && Math.random() < (p.wrecked ? 0.5 : 0.22)) {
-          this._emitPoint(p, _v)
-          this._fx.sparks(_v, UP, { count: 5, speed: 6, spread: 1.3, color: 0xa8d8ff, life: 0.16, size: 0.05 })
-          this._fx.flash(_v, { size: 0.18, color: 0xbfe4ff, life: 0.04 })
-        }
-      }
-    }
-
-    // Failing mounts show it: arcing at the joint, more as they get worse.
-    for (const p of view.parts) {
-      const m = p.mount
-      if (!m || p.state === PART_STATE.DETACHED || m.state < MOUNT_STATE.WEAKENED) continue
-      m.sparkIn -= dt
-      if (m.sparkIn > 0) continue
-      const crit = m.state === MOUNT_STATE.CRITICAL
-      m.sparkIn = crit ? rand(0.35, 0.9) : rand(1.5, 2.8)
-      p.mesh.localToWorld(_v.copy(m.aChild))
-      this._fx.sparks(_v, UP, { count: crit ? 6 : 4, speed: 6, spread: 1.2, color: 0xa8d8ff, life: 0.18, size: 0.05 })
-      if (crit) {
-        this._fx.flash(_v, { size: 0.2, color: 0xbfe4ff, life: 0.05 })
-        if (Math.random() < 0.5) this._fx.smoke(_v, { size: 0.2, rise: 1.6, life: 0.7, color: 0x9a9ea6, opacity: 0.25, grow: 1.8 })
-        if (!view.dead) this._host.onEvent('zap', { robotId: robot.id, pos: _v })
-      }
-    }
-
     if (view.dead) { this._stepDeath(view, dt); return }
 
-    // ── Damage shown from the REAL combat state ──
-    const coreFrac = actor.coreMax ? actor.core / actor.coreMax : 1
-    const exposed = actor.armor <= 0
-    if (coreFrac < 0.6) {
-      view.smokeIn -= dt
-      if (view.smokeIn <= 0) {
-        const heavy = coreFrac < 0.3
-        view.smokeIn = heavy ? 0.13 : 0.42
-        const w = this._worst(view)
-        if (w) this._fx.smoke(this._emitPoint(w, _v), heavy
-          ? { size: 0.55, rise: 2.6, life: 1.3, color: 0x6e7279, opacity: 0.46 }
-          : { size: 0.36, rise: 2, life: 1, color: 0x9a9ea6, opacity: 0.3 })
-      }
-    }
-    if (exposed) {
-      view.sparkIn -= dt
-      if (view.sparkIn <= 0) {
-        view.sparkIn = rand(1.1, 2.6) * (coreFrac < 0.3 ? 0.45 : 1)
-        const hurt = view.parts.filter(p => p.state !== PART_STATE.DETACHED && p.last)
-        const p = hurt.length ? hurt[Math.floor(Math.random() * hurt.length)] : null
-        if (p) {
-          this._emitPoint(p, _v)
-          this._fx.sparks(_v, UP, { count: 6, speed: 7, spread: 1.2, color: 0xa8d8ff, life: 0.18, size: 0.055 })
-          this._fx.flash(_v, { size: 0.22, color: 0xbfe4ff, life: 0.05 })
-          this._host.onEvent('zap', { robotId: robot.id, pos: _v })
-        }
-      }
-    }
-    // Overheat (existing heat state): the weapons cook.
+    // Overheat (existing heat state): the weapons glow. No sparks or smoke —
+    // those come only when something is actually hit.
     if (actor.overheated) {
-      view.heatIn -= dt
-      if (view.heatIn <= 0) {
-        view.heatIn = 0.22
-        for (const p of view.parts) {
-          if (!p.isWeapon || p.state === PART_STATE.DETACHED) continue
-          this._fx.smoke(p.mesh.localToWorld(_v.copy(p.top)), { size: 0.22, rise: 2.6, life: 0.7, color: 0x9a9da3, opacity: 0.22, grow: 1.6 })
-          p.glow = Math.min(0.7, p.glow + 0.25); p.glowColor.setHex(0xff5a14)
-        }
+      for (const p of view.parts) {
+        if (!p.isWeapon || p.state === PART_STATE.DETACHED) continue
+        p.glow = Math.min(0.7, p.glow + dt); p.glowColor.setHex(0xff5a14)
       }
     }
   }
@@ -931,30 +888,13 @@ export class RobotDamageView {
         this._detach(view, p, out, 0.55, p.mesh.localToWorld(new THREE.Vector3().copy(p.mount.aChild)))
       }
     }
-    // Secondary failures inside the hull.
-    if (d.pops.length && d.t >= d.pops[0]) {
-      d.pops.shift()
-      const p = view.parts.filter(x => x.state !== PART_STATE.DETACHED)
-      const at = this._emitPoint(p[Math.floor(Math.random() * p.length)] || root, _v)
-      this._fx.flash(at, { size: 0.7, color: 0xffb060, life: 0.09 })
-      this._fx.sparks(at, UP, { count: 12, speed: 11, spread: 1, color: 0xffb648, life: 0.35 })
-      this._fx.debris(at, UP, { count: 3, speed: 5, size: 0.12, life: 1.1 })
-      this._host.onEvent('pop', { robotId: view.robot.id, pos: at })
-    }
-    // The wreck burns down: thick smoke + embers at first, a thin column later.
-    view.smokeIn -= dt
-    if (view.smokeIn <= 0) {
-      const hot = d.t < d.emberFor
-      view.smokeIn = hot ? 0.15 : 0.45
-      const at = this._emitPoint(this._worst(view) || root, _v)
-      this._fx.smoke(at, hot
-        ? { size: 0.65, rise: 3, life: 1.6, color: 0x5c6067, opacity: 0.5 }
-        : { size: 0.42, rise: 2, life: 1.3, color: 0x8a8e96, opacity: 0.28 })
-      if (hot) {
-        // A small flickering fire inside the hull, with rising embers.
-        const k = 1 - d.t / d.emberFor
-        this._fx.flash(at, { size: 0.28 + 0.3 * k * Math.random(), color: 0xff7a1f, life: 0.16 })
-        this._fx.sparks(at, UP, { count: 2, speed: 3.5, spread: 0.8, color: 0xff7a22, life: 0.7, size: 0.05, grav: -0.12, drag: 1.2 })
+    // The wreck smoulders for a few seconds after the blow, then settles.
+    if (d.t < d.smokeFor) {
+      view.smokeIn -= dt
+      if (view.smokeIn <= 0) {
+        view.smokeIn = 0.18 + d.t * 0.12
+        const at = this._emitPoint(this._worst(view) || root, _v)
+        this._fx.smoke(at, { size: 0.55, rise: 2.6, life: 1.4, color: 0x5c6067, opacity: 0.45 * (1 - d.t / d.smokeFor) })
       }
     }
   }
@@ -978,10 +918,6 @@ export class RobotDamageView {
       }
       if (L.follower) continue
       L.t += dt
-      if (L.t < 1.6) {                                       // trails a little smoke as it flies
-        L.smokeIn -= dt
-        if (L.smokeIn <= 0) { L.smokeIn = 0.09; this._fx.smoke(_v.set(bp.x, bp.y, bp.z), { size: 0.24, rise: 0.8, life: 0.55, color: 0x8a8e96, opacity: 0.3, grow: 1.6 }) }
-      }
       if (!L.landed && L.t > 0.12 && bp.y <= L.halfY + 0.45) {
         L.landed = true
         _v.set(bp.x, 0.1, bp.z)
@@ -1072,6 +1008,7 @@ export class RobotDamageView {
 
   clear() {
     for (const view of this._views.values()) for (const d of view.decals) this._fx.releaseDecal(d)
+    this._dents.clear()
     // Every material back exactly as it was (wear tint, roughness, glow).
     for (const r of this._orig.values()) {
       if (r.hex != null) { r.m.emissive.setHex(r.hex); r.m.emissiveIntensity = r.i }

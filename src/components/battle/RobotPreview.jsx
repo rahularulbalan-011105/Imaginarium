@@ -48,7 +48,7 @@ async function buildSent(robot) {
 
 // The player's real robot on a turntable: the editor's own geometry and
 // materials, drawn by a second small renderer that is thrown away on close.
-export default function RobotPreview({ robotId = null, robot = null, color = B.orange, front = null, label = 'Your robot', duel = false }) {
+export default function RobotPreview({ robotId = null, robot = null, color = B.orange, front = null, label = 'Your robot', facing = null }) {
   const host = useRef(null), angle = useRef(0.5)
   useEffect(() => {
     const el = host.current
@@ -99,7 +99,7 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
       const cv = document.createElement('canvas'); cv.width = 160; cv.height = 56
       const cx = cv.getContext('2d')
       cx.fillStyle = color; cx.beginPath(); cx.roundRect(4, 4, 152, 48, 12); cx.fill()
-      cx.fillStyle = '#1A0B02'; cx.font = 'bold 30px system-ui, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('FRONT', 80, 30)
+      cx.fillStyle = '#1A0B02'; cx.font = 'bold 30px system-ui, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('Front', 80, 30)
       const tt = new THREE.CanvasTexture(cv), sm = new THREE.SpriteMaterial({ map: tt, depthTest: false })
       own.push(tt, sm)
       const tag = new THREE.Sprite(sm)
@@ -108,11 +108,10 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
       tag.renderOrder = 5
       turn.add(tag)
     }
-    const stage = makePlatform(r, new THREE.Color(color).getHex(), own, 0x2dd4bf)
+    const stage = makePlatform(r, new THREE.Color(color).getHex(), own)
     const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(3, 6, 4)
-    const warm = new THREE.DirectionalLight(0xf97316, 1.6); warm.position.set(-5, 2, -3)
-    const cool = new THREE.DirectionalLight(0x2dd4bf, 1.1); cool.position.set(5, 2, -4)
-    scene.add(turn, stage.group, key, warm, cool, new THREE.HemisphereLight(0xdfe8ff, 0x20242a, 1.1))
+    const fill = new THREE.DirectionalLight(0xffffff, 0.8); fill.position.set(-5, 3, -3)
+    scene.add(turn, stage.group, key, fill, new THREE.HemisphereLight(0xffffff, 0x8a8880, 1.3))
 
     const cam = new THREE.PerspectiveCamera(34, 1, 0.1, r * 30)
     const size = () => {
@@ -128,15 +127,13 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
     const ro = new ResizeObserver(size); ro.observe(el)
     const still = useGameStore.getState().fx?.reducedMotion
     let raf = 0, last = performance.now()
-    turn.rotation.y = angle.current
+    // Facing a rival: stand still, nose turned towards them.
+    const fixed = facing === null ? null : facing - (nose?.yaw ?? 0)
+    turn.rotation.y = fixed ?? angle.current
     const tick = (t) => {
       raf = requestAnimationFrame(tick)
       const dt = Math.min(0.05, Math.max(0, t - last) / 1000)
-      if (!still) {
-        if (duel) { turn.rotation.y = 0.5 + Math.sin(t / 1000 * 0.5) * 0.45; inner.position.y = -box.min.y + Math.sin(t / 1000 * 2) * r * 0.025 }   // sways toward the rival, hovers
-        else turn.rotation.y += dt * 0.45
-      }
-      stage.update(dt, t / 1000, still)
+      if (!still && fixed === null) turn.rotation.y += dt * 0.45
       last = t
       angle.current = turn.rotation.y
       renderer.render(scene, cam)
@@ -150,6 +147,6 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
     if (dead) stop()
     })()
     return () => { dead = true; stop?.() }
-  }, [robotId, robot, front, duel])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [robotId, robot, front, facing])   // eslint-disable-line react-hooks/exhaustive-deps
   return <div ref={host} style={{ position: 'absolute', inset: 0 }} aria-label={label} role="img" />
 }

@@ -1,10 +1,12 @@
-import { combatTotalMass as totalMass } from '../managers/physics/MassCalculator.js'
+import { combatTotalMass as totalMass, isSolidPart, plasticKg } from '../managers/physics/MassCalculator.js'
+import { effectiveBuildMaterial } from './buildMaterials.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { drivetrainOf } from './wheelSpec.js'
 import { armorProfile, SIDES, BARE_RESIST } from './armorSides.js'
 import { assessBudget, DEFAULT_BUDGET } from './buildBudget.js'
 import { isWeaponType, weaponForType } from './weaponRegistry.js'
+import { battleSpeed, motorSpeedOf, weightFactor } from './battleSpec.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CombatStats — derive a robot's combat stat block from its REAL mass.
@@ -26,7 +28,7 @@ export const ROBOT_CLASSES = ['light', 'medium', 'heavy']
 // RobotDamageView) is sized from the unscaled base (`structureMax`), so parts
 // still fail after a few seconds of focused fire while the robot fights on.
 // Difficulty never touches this (see ArenaAIController TIERS).
-export const HP_SCALE = 2.6
+export const HP_SCALE = 2.2
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 
@@ -36,6 +38,14 @@ export function classForMass(kg) {
   return 'heavy'
 }
 
+// Health comes from what the player BUILT: every CAD block adds HP by its size
+// and its material (plastic ×1, aluminium ×2.5, iron ×4.5 — buildMaterials
+// durability). Electronics, motors and weapons add none. CORE_HP is the robot
+// inside, the same for everyone.
+export const CORE_HP = 120, FRAME_HP = 40, HP_PER_BLOCK_KG = 10, MAX_ARMOR_HP = 900
+export const blockStrength = (objects) =>
+  objects.filter(isSolidPart).reduce((n, o) => n + plasticKg(o) * effectiveBuildMaterial(o).durability, 0)
+
 // Compute the stat block for the assembly rooted at `rootId`.
 export function computeRobotStats(rootId) {
   const byId = new Map(useSceneStore.getState().objects.map(o => [o.id, o]))
@@ -43,13 +53,15 @@ export function computeRobotStats(rootId) {
   const mass = Math.max(0.3, totalMass(objs))          // kg
   const cls  = classForMass(mass)
   const drive = drivetrainOf(rootId)
-  const armorBase = Math.round(clamp(40 + mass * 12, 40, 400))
-  const coreBase  = Math.round(clamp(60 + mass * 8,  60, 300))
+  const motorSpeed = motorSpeedOf(objs)
+  const slow = weightFactor(mass)
+  const armorBase = Math.round(clamp(FRAME_HP + blockStrength(objs) * HP_PER_BLOCK_KG, FRAME_HP, MAX_ARMOR_HP))
+  const coreBase  = CORE_HP
 
   return {
     class: cls,
     mass,                                               // fed to the Rapier body
-    // Health layers: heavier robots carry more armor + core (× match pacing).
+    // Health layers: armour from the blocks, a fixed core (× match pacing).
     armorMax:     Math.round(armorBase * HP_SCALE),
     coreMax:      Math.round(coreBase * HP_SCALE),
     // Component structure budget (unscaled): what mounts / part integrity are
@@ -57,13 +69,13 @@ export function computeRobotStats(rootId) {
     structureMax: armorBase + coreBase,
     heatMax:      100,
     stabilityMax: 100,
-    // Mobility: heavier robots are slower and turn lazier — but all robots turn
-    // noticeably faster than before (responsive steering while keeping weight).
-    // The drivetrain then scales all three: wheel size, tread grip and gearing
-    // (wheelSpec.js). An unconfigured robot gets 1.0 and is unchanged.
-    maxSpeed:  clamp((20 - mass * 0.7) * drive.speed, 6, 26),      // su/s
-    accelGain: clamp((0.66 - mass * 0.01) * drive.accel, 0.3, 0.95),
-    turnRate:  clamp((5.4 - mass * 0.09) * drive.turn, 2.2, 7.2),  // rad/s target yaw rate
+    // Mobility comes from the two things the player chooses: the motor sets the
+    // speed, and every extra kg slows speed, acceleration and turning
+    // (battleSpec.js). Wheel size, tread and gear do not change it.
+    motorSpeed,
+    maxSpeed:  battleSpeed(mass, motorSpeed),            // su/s
+    accelGain: clamp(0.66 * slow, 0.2, 0.95),
+    turnRate:  clamp(5.4 * slow, 2.2, 7.2),              // rad/s target yaw rate
     drive,                                              // { wheels, configured, speed, accel, turn, grip }
     // Resistances (0..1): heavier robots resist knockback + explosions (Stage 4+).
     recoilResist:    clamp(mass / 20, 0.05, 0.9),
@@ -132,7 +144,7 @@ export function builderStats(rootId) {
       // against, so the bar falls back to the Standard cap as a reference —
       // otherwise the weight bar would read empty however heavy the robot is.
       weight:    { value: stats.mass,     frac: clamp(budget.massFrac || stats.mass / DEFAULT_BUDGET.massKg, 0, 1), unit: 'kg', over: budget.over.includes('mass') },
-      speed:     { value: stats.maxSpeed, frac: norm(stats.maxSpeed, 6, 26),  unit: 'su/s' },
+      speed:     { value: stats.maxSpeed, frac: norm(stats.maxSpeed, 0, 45),  unit: 'su/s' },
       armor:     { value: stats.armorMax, frac: armorScore,                   unit: 'HP' },
       power:     { value: dps,            frac: norm(dps, 0, 90),             unit: 'dps', over: budget.over.includes('points') },
       stability: { value: Math.round(stability * 100), frac: stability,       unit: '%' },

@@ -269,7 +269,7 @@ class WeaponManager {
       slots.primaries = ranged.slice(0, -1)
     } else {
       slots.primaries = ranged
-      if (!slots.secondary || slots.secondary.weaponMesh) slots.secondary = this._makeInst(getWeapon('melee'))
+      slots.secondary = null
     }
     slots.primary = slots.primaries[0] || null
   }

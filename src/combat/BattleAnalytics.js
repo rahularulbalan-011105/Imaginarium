@@ -154,7 +154,7 @@ const pct = (v) => `${Math.round(v * 100)}%`
  */
 export function engineeringTips(tel, stats = null, armor = null, ctx = {}) {
   const tips = []
-  const add = (level, title, body) => tips.push({ level, title, body })
+  const add = (level, title, body, fix, key) => tips.push({ level, title, body, fix, key })
 
   // ── Where you were hit ──────────────────────────────────────────────────
   // One side taking most of the damage is the single most actionable thing in
@@ -166,7 +166,10 @@ export function engineeringTips(tel, stats = null, armor = null, ctx = {}) {
     add('high', `Your ${SIDE_LABEL[worstSide].toLowerCase()} took ${pct(worstShare)} of the damage`,
       plated
         ? `It is plated, but it is still where everything lands. Use a tougher material there, or turn faster so it is not the side facing the enemy.`
-        : `That side is bare. Bolt a plate on the ${SIDE_LABEL[worstSide].toLowerCase()} and set its material in Properties → Armour plating.`)
+        : `That side is bare. Bolt a plate on the ${SIDE_LABEL[worstSide].toLowerCase()} and set its material in Properties → Armour plating.`,
+      plated
+        ? `Use a tougher material on your ${SIDE_LABEL[worstSide].toLowerCase()}, where most hits land.`
+        : `Add an armour plate to your ${SIDE_LABEL[worstSide].toLowerCase()}, where most hits land.`)
   }
 
   // ── Balance ─────────────────────────────────────────────────────────────
@@ -174,14 +177,16 @@ export function engineeringTips(tel, stats = null, armor = null, ctx = {}) {
     const high = (stats?.comFrac ?? 0.5) > 0.55
     add('high', `You tipped over ${tel.tipOvers} times`,
       high
-        ? `Your centre of mass sits high. Move heavy parts — steel plates, motors — low and wide, and watch the amber CoM dot while you build.`
-        : `Corner less sharply, or widen the wheelbase so the robot has a longer lever against a roll.`)
+        ? `Your centre of mass sits high. Move heavy parts (steel plates, motors) low and wide, and watch the amber CoM dot while you build.`
+        : `Corner less sharply, or widen the wheelbase so the robot has a longer lever against a roll.`,
+      high ? 'Move heavy parts lower so you stop tipping over.' : 'Set the wheels wider so you stop tipping over.')
   }
 
   // ── Heat ────────────────────────────────────────────────────────────────
   if (tel.overheats >= 2) {
     add('mid', `Your weapon overheated ${tel.overheats} times`,
-      `Fire in bursts instead of holding the trigger — an overheated weapon costs you speed as well as shots.`)
+      `Fire in bursts instead of holding the trigger. An overheated weapon costs you speed as well as shots.`,
+      'Fire in short bursts so your weapon stays cool.')
   }
 
   // ── Structure ───────────────────────────────────────────────────────────
@@ -190,31 +195,52 @@ export function engineeringTips(tel, stats = null, armor = null, ctx = {}) {
     const first = broke.reduce((a, b) => (a.brokeAt ?? 1e9) <= (b.brokeAt ?? 1e9) ? a : b)
     add('high', `${first.name} broke off at ${fmtT(first.brokeAt || 0)}`,
       first.critical
-        ? `That was a critical system — losing it takes you out of the fight. Bury it inside the chassis, or armour the side it sits on.`
-        : `Mount it further inside the robot, or put a plate in front of it. A part bolted to the outside is the first thing to go.`)
+        ? `That was a critical system, and losing it takes you out of the fight. Bury it inside the chassis, or armour the side it sits on.`
+        : `Mount it further inside the robot, or put a plate in front of it. A part bolted to the outside is the first thing to go.`,
+      first.critical
+        ? `Move ${first.name} inside the body. Losing it ends the fight.`
+        : `Protect ${first.name} with a plate. It broke off first.`)
   }
 
   // ── Firepower ───────────────────────────────────────────────────────────
   if (tel.shots > 12 && tel.accuracy != null && tel.accuracy < 35) {
     add('mid', `Only ${tel.accuracy}% of your shots landed`,
-      `Close the distance before firing, or fit a weapon with a wider spread. Missing is the same as having no weapon.`)
+      `Close the distance before firing, or fit a weapon with a wider spread. Missing is the same as having no weapon.`,
+      'Get closer before you fire.')
   }
   if (tel.shots === 0 && (ctx.seconds || 0) > 20) {
     add('high', 'You never fired a shot',
-      `No weapon is mounted, or it never came to bear. Drag a ⚔ weapon from Electronics onto the robot and check it points at your robot's front.`)
+      `No weapon is mounted, or it never came to bear. Add one from Weapons in Design and check it points at your robot's front.`,
+      "Point your weapon at your robot's front and fire when you are close.", 'no-shots')
   }
 
   // ── Drivetrain ──────────────────────────────────────────────────────────
   if ((stats?.drive?.wheels ?? 0) === 0) {
     add('mid', 'This robot has no wheels or motors',
-      `It can be shoved around but it cannot drive. Add motors, then set size, tread and gearing in Properties → Drivetrain.`)
+      `It can be shoved around but it cannot drive. Add motors, then set size, tread and gearing in Properties → Drivetrain.`,
+      'Add motors and wheels so your robot can drive.', 'no-wheels')
   }
 
   if (!tips.length) {
     add('ok', ctx.won ? 'A clean win' : 'Nothing obviously wrong',
       ctx.won
         ? `No side took the brunt, nothing broke off, and you kept your feet. Try a heavier opponent.`
-        : `You were out-fought rather than out-built. Try more armour on the side you were hit most, or a faster drivetrain to control the distance.`)
+        : `You were out-fought rather than out-built. Try more armour on the side you were hit most, or a faster drivetrain to control the distance.`,
+      ctx.won ? 'Nothing broke. Try a harder opponent.' : 'Add armour, or go lighter to be faster.', 'ok')
   }
   return tips
+}
+
+/**
+ * The one line the result screen shows: what to do to the robot next.
+ * `armed` comes from the arena, because contact weapons never "fire a shot".
+ */
+export function nextStep(tips = [], { armed = true, won = false } = {}) {
+  const useful = tips.filter(t => !(armed && t.key === 'no-shots'))
+  const stuck = useful.find(t => t.key === 'no-wheels')
+  if (stuck) return stuck.fix
+  if (!armed) return 'Add a weapon to your robot so you hit harder.'
+  const tip = useful.find(t => t.level === 'high') || useful.find(t => t.level === 'mid')
+  if (tip) return tip.fix
+  return won ? 'Nothing broke. Try a harder opponent.' : 'Add armour, or go lighter to be faster.'
 }

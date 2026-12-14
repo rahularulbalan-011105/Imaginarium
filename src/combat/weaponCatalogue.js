@@ -98,7 +98,7 @@ export const WEAPONS_CATALOGUE = [
   }),
   W('horizontal-bar-spinner', 'Horizontal Bar Spinner', 'spinner', 'model-horizontal-bar-spinner', {
     blurb: 'A long bar that sweeps around flat, keeping enemies away.',
-    behaviour: 'Wide reach — good at hitting whatever comes close.',
+    behaviour: 'Wide reach. Good at hitting whatever comes close.',
     needs: 'A motor to spin it.',
   }),
   W('horizontal-disc-spinner', 'Horizontal Disc Spinner', 'spinner', 'model-horizontal-disc-spinner', {
