@@ -3,11 +3,13 @@ import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './styles/globals.css'
 import { captureUTM } from './utils/utmTracking.js'
+import { initGA4 } from './utils/ga4.js'
 import { loadParts } from './parts/registry.js'
 
 // Record how this visit arrived (?utm_source=…) before the app renders.
 // Backend-free: stored in localStorage, viewable at /utm-dashboard.html.
 captureUTM()
+initGA4()
 
 // The parts catalogue (src/parts/catalog) is its own chunk: fetch it straight
 // away, in parallel with the editor booting, so it is ready by the time anyone
