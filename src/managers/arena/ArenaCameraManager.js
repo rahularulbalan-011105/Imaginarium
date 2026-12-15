@@ -198,12 +198,12 @@ export class ArenaCameraManager {
       return
     }
     this._stepDirector(dt)
-    const body = physicsManager.getBody(this._playerId)
+    const body = physicsManager.viewOf(this._playerId)      // as drawn, or the robot would judder in the frame
     if (!body) return
     // The opponent = whichever fighter is not being followed (also right for a
     // spectator or replay that switched robots with follow()).
     const foeId = (this._robotIds || []).find(id => id !== this._playerId)
-    this._rig.update(dt, body, foeId ? physicsManager.getBody(foeId) : null)
+    this._rig.update(dt, body, foeId ? physicsManager.viewOf(foeId) : null)
     // Shake: positional jitter + small pitch/yaw on top of the settled pose
     // (never a roll — we only rotateX/rotateY in camera-local space).
     this.shake.update(dt)

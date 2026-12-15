@@ -7,15 +7,19 @@ import { balanceRam } from './battleBalance.js'
 
 export const GRAVITY = 196.2        // su/s² (1 su = 5 cm)
 export const SUBSTEP = 1 / 120      // s. Fine enough that a fast arm cannot skip through.
+export const TICK = 1 / 60          // s. One game step = two SUBSTEPs, in the browser and on the server.
 export const TIP_ANGLE = 1.05       // rad (~60°): past this it is going over, unaided
 
 // ── Collision groups ((memberships << 16) | filter) ─────────────────────────
-// bit 0 chassis · 1 debris · 2 floor · 4 walls · 8–15 weapons of robot 0–7
-const CHASSIS = 0x0001, FLOOR = 0x0004, WALL = 0x0010
+// bit 0 chassis · 1 debris · 2 floor · 4 walls · 5 outline · 8–15 weapons of robot 0–7
+const CHASSIS = 0x0001, FLOOR = 0x0004, WALL = 0x0010, OUTLINE = 0x0020
 const g = (m, f) => ((m << 16) | f) >>> 0
 const bit = (i) => 1 << (8 + (i % 8))
 export const GROUPS = {
   chassis: g(CHASSIS, 0xFFFF),
+  // A robot's overall outline: shots and sight lines meet it, nothing solid does,
+  // another robot's outline included (its filter is a bit only a query carries).
+  outline: g(OUTLINE, 0x0040),
   floor: g(FLOOR, 0xFFFF),
   wall: g(WALL, 0xFFFF),
   // A weapon touches every chassis and every OTHER robot's weapons. Its own
@@ -43,19 +47,114 @@ export function chassisDesc(R, half) {
     .setFriction(0.9).setRestitution(0.2)
 }
 
+const K3 = ['x', 'y', 'z']
+const MAX_PIECES = 10
+const union = (a, b) => {
+  const c = {}, h = {}
+  for (const k of K3) { const lo = Math.min(a.c[k] - a.h[k], b.c[k] - b.h[k]), hi = Math.max(a.c[k] + a.h[k], b.c[k] + b.h[k]); c[k] = (lo + hi) / 2; h[k] = (hi - lo) / 2 }
+  return { c, h }
+}
+const vol = (b) => b.h.x * b.h.y * b.h.z
+
+/** The outline of some boxes seen from above, as a convex ring of [x, z]. */
+function footprint(boxes) {
+  const P = boxes.flatMap(b => [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([i, k]) => [b.c.x + i * b.h.x, b.c.z + k * b.h.z])).sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const side = (list) => {
+    const out = []
+    for (const p of list) {
+      while (out.length > 1) { const a = out[out.length - 2], b = out[out.length - 1]; if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 1e-6) break; out.pop() }
+      out.push(p)
+    }
+    out.pop()
+    return out
+  }
+  return [...side(P), ...side([...P].reverse())]
+}
+
 /**
- * Parts came off: the robot's solid shape shrinks to what is left. The old hull
- * stays as an untouchable carrier of the robot's mass (the host lowers that mass
- * itself), and a massless hull of the new size takes over the collisions.
- * `at` = the new box's centre in the body's frame. Returns the new collider.
+ * The boxes a robot is solid in, in its body's frame: first its base (its
+ * outline seen from above, one wheel-edge high), then one box per part you can see. One box
+ * round the whole robot is solid where the robot is empty: robots on their roof,
+ * or lying on each other, were held up by its corners, in mid-air.
+ * `boxes` = [{ c, h }] of the solid parts · `at` = the centre of their outline.
+ * Returns { base: {c,h,points}, parts: [{c,h}] }; no parts = the outline is the shape.
  */
-export function reshapeChassis(R, world, body, old, half, at) {
-  const desc = chassisDesc(R, half).setDensity(0).setTranslation(at.x, at.y, at.z)
-    .setCollisionGroups(GROUPS.chassis).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
-  const col = world.createCollider(desc, body)
-  if (old) { if (old.__shape) world.removeCollider(old, true); else old.setCollisionGroups(0) }
-  col.__shape = true
-  return col
+export function chassisPieces(half, boxes, at = { x: 0, y: 0, z: 0 }) {
+  const c = Math.min(0.8, half.y * 0.7, Math.min(half.x, half.z) * 0.3), floor = at.y - half.y, up = floor + c * 0.75
+  const top = Math.min(at.y + half.y, up + 0.3)
+  let list = []
+  const seen = []
+  for (const b of boxes || []) {
+    const q = { c: {}, h: {} }
+    let ok = true
+    for (const k of K3) {
+      // Inside the outline, and never below the cut-away edge the base already has.
+      const lo = Math.max(b.c[k] - b.h[k], k === 'y' ? up : at[k] - half[k]), hi = Math.min(b.c[k] + b.h[k], at[k] + half[k])
+      if (!(hi - lo > 0.02)) { ok = false; break }
+      q.c[k] = (lo + hi) / 2; q.h[k] = Math.max(0.05, (hi - lo) / 2)
+    }
+    if (ok) seen.push(q)
+    if (ok && q.c.y + q.h.y > top) list.push(q)
+  }
+  list.sort((a, b) => vol(b) - vol(a))
+  const inside = (a, b) => K3.every(k => a.c[k] - a.h[k] >= b.c[k] - b.h[k] - 0.1 && a.c[k] + a.h[k] <= b.c[k] + b.h[k] + 0.1)
+  list = list.filter((a, i) => !list.some((b, j) => j < i && inside(a, b)))
+  // A robot of many small parts: join the pairs that add the least empty space.
+  while (list.length > MAX_PIECES) {
+    let best = Infinity, bi = 0, bj = 1
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const w = vol(union(list[i], list[j])) - vol(list[i]) - vol(list[j]); if (w < best) { best = w; bi = i; bj = j } }
+    const u = union(list[bi], list[bj])
+    list = list.filter((b, i) => i !== bi && i !== bj && !inside(b, u)); list.push(u)
+  }
+  const full = { c: { ...at }, h: { ...half } }
+  // One part that fills the outline (a plain box robot), or nothing known: the outline itself.
+  if (!list.length || (list.length === 1 && list[0].h.x > half.x * 0.97 && list[0].h.z > half.z * 0.97 && list[0].c.y + list[0].h.y > at.y + half.y * 0.97)) return { base: full, parts: [] }
+  const points = [], pull = (v, o) => v - Math.sign(v - o) * Math.min(c, Math.abs(v - o))
+  for (const [x, z] of footprint(seen)) points.push([pull(x, at.x), floor, pull(z, at.z)], [x, up, z], [x, top, z])
+  return { base: { c: { x: at.x, y: (floor + top) / 2, z: at.z }, h: { x: half.x, y: (top - floor) / 2, z: half.z }, points }, parts: list }
+}
+
+/**
+ * Give a robot's body its solid shape (and again, smaller, when parts come off).
+ * The body's first collider only carries the mass; everything here is massless.
+ * Sets r.solid (what can be bumped into) and r.hulls (the same, as boxes).
+ */
+export function fitChassis(R, world, body, r, half, boxes, at) {
+  const { base, parts } = chassisPieces(half, boxes, at)
+  const add = (desc, groups, events = true) => {
+    desc.setDensity(0).setCollisionGroups(groups)
+    if (events) desc.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
+    return world.createCollider(desc, body)
+  }
+  const old = r.solid || [], c = at || { x: 0, y: 0, z: 0 }
+  body.collider(0).setCollisionGroups(0)
+  r.solid = [add(chassisDesc(R, half).setTranslation(c.x, c.y, c.z), parts.length ? GROUPS.outline : GROUPS.chassis, !parts.length)]
+  if (parts.length) {
+    const b = R.ColliderDesc.convexHull(new Float32Array(base.points.flat())) || chassisDesc(R, base.h).setTranslation(base.c.x, base.c.y, base.c.z)
+    r.solid.push(add(b.setFriction(0.9).setRestitution(0.2), GROUPS.chassis))
+    for (const p of parts) r.solid.push(add(R.ColliderDesc.cuboid(p.h.x, p.h.y, p.h.z).setTranslation(p.c.x, p.c.y, p.c.z).setFriction(0.9).setRestitution(0.2), GROUPS.chassis))
+  }
+  for (const o of old) world.removeCollider(o, true)
+  r.hulls = [base, ...parts]
+}
+
+/**
+ * "Two robots have just met", once per meeting however many pieces of them touch:
+ * Rapier reports each pair of pieces on its own. meet() → true for the first.
+ */
+export class Meetings {
+  constructor() { this.pairs = new Map() }
+  meet(world, a, b, h1, h2, started) {
+    const key = a < b ? `${a}|${b}` : `${b}|${a}`, id = h1 < h2 ? `${h1}:${h2}` : `${h2}:${h1}`
+    let set = this.pairs.get(key)
+    if (!started) { set?.delete(id); return false }
+    if (!set) this.pairs.set(key, set = new Map())
+    // A piece that was removed while touching never says goodbye.
+    for (const [k, [x, y]] of set) if (!world.getCollider(x) || !world.getCollider(y)) set.delete(k)
+    set.set(id, [h1, h2])
+    return set.size === 1
+  }
+  clear() { this.pairs.clear() }
 }
 
 // ── Orientation ─────────────────────────────────────────────────────────────
@@ -68,10 +167,20 @@ export function axisOf(q, x, y, z) {
 export const tiltOf = (q) => Math.acos(Math.max(-1, Math.min(1, 1 - 2 * (q.x * q.x + q.z * q.z))))
 
 /** Is the lowest corner clear of the floor? */
-export function airborne(body, half) {
+export const airborne = (body, r) => lowestY(body, r) > 0.4
+
+/** Height of the robot's lowest corner: of its real shape when known (r.hulls), else its outline (r.half). */
+export function lowestY(body, r) {
   const q = body.rotation(), p = body.translation()
-  const a = axisOf(q, 1, 0, 0).y, b = axisOf(q, 0, 1, 0).y, c = axisOf(q, 0, 0, 1).y
-  return p.y - (Math.abs(a) * half.x + Math.abs(b) * half.y + Math.abs(c) * half.z) > 0.4
+  const a = 2 * (q.x * q.y + q.w * q.z), b = 1 - 2 * (q.x * q.x + q.z * q.z), c = 2 * (q.y * q.z - q.w * q.x)
+  const A = Math.abs(a), B = Math.abs(b), C = Math.abs(c)
+  if (!r.hulls) return p.y - (A * r.half.x + B * r.half.y + C * r.half.z)
+  let low = Infinity
+  for (const { c: o, h, points } of r.hulls) {
+    if (points) for (const p of points) low = Math.min(low, a * p[0] + b * p[1] + c * p[2])
+    else low = Math.min(low, a * o.x + b * o.y + c * o.z - (A * h.x + B * h.y + C * h.z))
+  }
+  return p.y + low
 }
 
 /**
@@ -79,7 +188,7 @@ export function airborne(body, half) {
  * robot that is over, in the air, carried, or freshly hit has lost some or all.
  */
 export function traction(body, r, now) {
-  if (tiltOf(body.rotation()) > TIP_ANGLE || now < (r.slipUntil || 0) || airborne(body, r.half)) return 0
+  if (tiltOf(body.rotation()) > TIP_ANGLE || now < (r.slipUntil || 0) || airborne(body, r)) return 0
   if (now < (r.carriedUntil || 0)) return 0.15
   return r.gripped ? 0.35 : 1
 }
@@ -118,7 +227,9 @@ export function drive(body, r, input, { maxSpeed, accel, turn, turnGain, pull = 
  */
 export function upright(body, r, dt, now, { k, c, min }) {
   const q = body.rotation(), tilt = tiltOf(q)
-  if (tilt > TIP_ANGLE || now < (r.carriedUntil || 0) || airborne(body, r.half)) return tilt
+  // How long it has been lying (or standing) on something: see beginRecover.
+  r.restFor = Math.abs(body.linvel().y) < REST_SPEED ? (r.restFor || 0) + dt : 0
+  if (tilt > TIP_ANGLE || now < (r.carriedUntil || 0) || airborne(body, r)) return tilt
   if (r.driving && !r.near && now >= (r.slipUntil || 0)) wheelRoll(body, r, dt)
   r.driving = false   // drive() sets it again next step
   const assist = Math.max(min, (1 - r.comFrac) * Math.min(1, 0.55 + 0.45 * r.stance))
@@ -145,7 +256,7 @@ export function upright(body, r, dt, now, { k, c, min }) {
 export function wheelRoll(body, r, dt) {
   const p = body.translation(), v = body.linvel(), w = body.angvel(), m = r.mass || body.mass()
   const com = body.worldCom ? body.worldCom() : p
-  const h = Math.max(0, com.y - lowestY(body, r.half))
+  const h = Math.max(0, com.y - lowestY(body, r))
   // Wheels on a level floor only: once something is tipping the robot (a
   // flipper, forks, a hit, a kerb) its own physics takes over, untouched.
   const tilt = tiltOf(body.rotation()), level = 1 - Math.min(1, Math.max(0, (tilt - 0.15) / 0.2))
@@ -181,13 +292,6 @@ export function markNear(entries) {
   }
 }
 
-/** Height of the robot's lowest corner. */
-function lowestY(body, half) {
-  const q = body.rotation(), p = body.translation()
-  const a = axisOf(q, 1, 0, 0).y, b = axisOf(q, 0, 1, 0).y, c = axisOf(q, 0, 0, 1).y
-  return p.y - (Math.abs(a) * half.x + Math.abs(b) * half.y + Math.abs(c) * half.z)
-}
-
 // ── Ramming ─────────────────────────────────────────────────────────────────
 /**
  * Damage from two robots colliding: the momentum actually exchanged (reduced
@@ -202,6 +306,10 @@ export function ramDamage(closing, ma, mb) {
 // ── Recovery ────────────────────────────────────────────────────────────────
 export const RECOVER_COOLDOWN = 5   // s
 const RECOVER_TIME = 0.5            // s
+// Recovery is only for a robot that has LANDED. Falling passes through 'not
+// moving up or down' for about 30 ms at the top; lying down lasts.
+const REST_SPEED = 3                // su/s
+const REST_TIME = 0.1               // s
 
 /** The nearest clear floor: inside the walls, off the pits, inside nobody. */
 export function safeSpot(r, p, others, { half, pitInner = null }) {
@@ -225,6 +333,7 @@ export function safeSpot(r, p, others, { half, pitInner = null }) {
  */
 export function beginRecover(body, r, now, others, arena) {
   if (r.recover || now < (r.flipReadyAt || 0) || tiltOf(body.rotation()) < 0.8) return false
+  if ((r.restFor ?? REST_TIME) < REST_TIME) return false     // still in the air: gravity first
   const p = body.translation()
   // Nothing under it to be set down on: it is over a pit, going down one, or out.
   if (p.y < 0 || Math.abs(p.x) > arena.half || Math.abs(p.z) > arena.half) return false

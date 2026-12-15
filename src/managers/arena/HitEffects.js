@@ -47,7 +47,7 @@ export class HitEffects {
     this._smoke = []; this._smokeLive = []
     this._flashPool = []; this._flashes = []
     this._ringPool = []; this._rings = []
-    this._lights = []            // { light, t, life, peak } — a fixed pool, made on first use
+    this._lights = []            // { light, t, life, peak } — a fixed pool, made before the fight
     // How much of each effect to draw: 1 = all of it. Low graphics and "Fewer
     // effects" turn it down; it never changes what happened, only how much
     // glitter shows it. `lights` switches the expensive extra.
@@ -57,7 +57,21 @@ export class HitEffects {
   setDetail({ scale = 1, lights = true, quality = null } = {}) {
     if (quality) this.sheet.setQuality(quality)
     this.detail = { scale: Math.max(0.2, Math.min(1.5, scale)), lights }
-    if (!lights) for (const L of this._lights) { L.light.visible = false; L.t = L.life }
+    this._readyLights()
+  }
+
+  // The lights exist, dark, from the start and are never hidden: the number of
+  // lights in a scene is compiled into every lit material, so one that comes and
+  // goes makes the whole arena switch shaders on each big hit.
+  _readyLights() {
+    if (!this._scene) return
+    while (this.detail.lights && this._lights.length < MAX_LIGHTS) {
+      const light = new THREE.PointLight(0xffffff, 0, 8, 2)
+      light.userData.isArena = true
+      this._scene.add(light)
+      this._lights.push({ light, t: 1, life: 1, peak: 0 })
+    }
+    for (const L of this._lights) { L.light.visible = this.detail.lights; if (!this.detail.lights) { L.light.intensity = 0; L.t = L.life } }
   }
 
   _n(count) { return count <= 0 ? 0 : Math.max(1, Math.round(count * this.detail.scale)) }
@@ -65,6 +79,7 @@ export class HitEffects {
   configure(scene, view = {}) {
     this._scene = scene
     this.sheet.configure(scene, view)
+    this._readyLights()
     if (this._sparks) return this
     // Sparks: unit box stretched into a streak per instance.
     this._sparks = new THREE.InstancedMesh(
@@ -205,19 +220,12 @@ export class HitEffects {
   light(pos, { color = 0xffb35c, intensity = 40, distance = 8, life = 0.12 } = {}) {
     if (!this.detail.lights || !this._scene) return
     let L = this._lights.find(x => x.t >= x.life)
-    if (!L && this._lights.length < MAX_LIGHTS) {
-      const light = new THREE.PointLight(0xffffff, 0, 8, 2)
-      light.userData.isArena = true
-      this._scene.add(light)
-      L = { light, t: 1, life: 1, peak: 0 }
-      this._lights.push(L)
-    }
+    if (!L && !this._lights.length) return
     if (!L) L = this._lights.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b))
     L.light.position.copy(pos)
     L.light.color.setHex(color)
     L.light.distance = distance
     L.light.intensity = intensity
-    L.light.visible = true
     L.t = 0; L.life = life; L.peak = intensity
   }
 
@@ -336,7 +344,7 @@ export class HitEffects {
       L.t += dt
       const k = Math.min(1, L.t / L.life)
       L.light.intensity = L.peak * (1 - k) * (1 - k)
-      if (k >= 1) { L.light.visible = false; L.light.intensity = 0 }
+      if (k >= 1) L.light.intensity = 0
     }
   }
 
@@ -379,7 +387,7 @@ export class HitEffects {
     this._flashes = []
     for (const r of this._rings) { r.mesh.visible = false; this._ringPool.push(r.mesh) }
     this._rings = []
-    for (const L of this._lights) { L.t = L.life; L.light.visible = false; L.light.intensity = 0 }
+    for (const L of this._lights) { L.t = L.life; L.light.intensity = 0 }
   }
 }
 

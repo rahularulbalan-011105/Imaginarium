@@ -16,7 +16,7 @@ async function until(fn, ms = 10000) { const end = Date.now() + ms; while (Date.
 
 /** A player: a socket that also keeps what it has been told. */
 function client(secret = `secret-${++n}-${Math.random()}`, { load = true } = {}) {
-  const s = connect(URL, { transports: ['websocket'], auth: { playerId: secret, protocol: PROTOCOL_VERSION }, reconnection: false, forceNew: true })
+  const s = connect(URL, { transports: ['websocket'], auth: { playerId: secret, protocol: PROTOCOL_VERSION }, extraHeaders: { 'x-forwarded-for': `10.0.0.${n}` }, reconnection: false, forceNew: true })
   Object.assign(s, { secret, snaps: [], events: [], room: null, you: null })
   s.on(S2C.room, (v) => { if (v.you) s.you = v.you; else s.room = v })
   s.on(S2C.snapshot, (x) => s.snaps.push(x))
@@ -40,7 +40,7 @@ async function room(opts) {
   const a = client(undefined, opts), b = client(undefined, opts)
   const made = await ask(a, C2S.createRoom, { name: 'Ann' })
   await ask(b, C2S.joinRoom, { code: made.code, name: 'Ben' })
-  for (const [s, r] of [[a, 'Annbot'], [b, 'Benbot']]) expect((await ask(s, C2S.submitRobot, { robot: robot(r) })).ok).toBe(true)
+  for (const [s, r] of [[a, 'Annbot'], [b, 'Benbot']]) expect((await ask(s, C2S.submitRobot, { robot: robot(r) }))).toMatchObject({ ok: true })
   return { a, b, code: made.code }
 }
 const ready = async (a, b, mode = 'COMBINED') => { await ask(a, C2S.setMode, { mode }); await ask(b, C2S.setMode, { mode }); await ask(a, C2S.setReady); await ask(b, C2S.setReady) }

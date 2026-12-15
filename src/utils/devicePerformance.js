@@ -12,15 +12,44 @@ let _current = null
 export function setCurrentQuality(q) { _current = q }
 export function getCurrentQuality() { return _current }
 
+/**
+ * The sun's shadow in a battle arena, worked out once before the match from the
+ * finished arena's size and then left alone: a shadow map that moved, resized or
+ * followed the camera would crawl.
+ *
+ * The floor is square to the world and the sun comes in over a corner, so the map
+ * has to cover its DIAGONAL; anything less cuts shadows off near the pits. Biases
+ * are in texels, because acne and gaps are a texel's size whatever the arena's.
+ * @param half    arena half-width · `height` = how tall the robots (and their jumps) are
+ * @param cap     the profile's largest map · @param maxTexture the GPU's
+ */
+export function arenaShadow(half, height, { cap = 2048, maxTexture = 4096 } = {}) {
+  const dir = { x: 15, y: 25, z: 15 }, n = Math.hypot(dir.x, dir.y, dir.z), flat = Math.hypot(dir.x, dir.z) / n, up = dir.y / n
+  const reach = half + 1, diag = reach * Math.SQRT2, air = height * 3
+  const right = diag                                     // across the sun
+  const top = diag * up + air * flat, bottom = -diag * up // along the floor, and up with what is in the air
+  const depth = diag * flat + air * up + 4               // sun to the nearest thing it can meet
+  const far = depth + diag * flat + 40 * up              // …and on down into the pits
+  const width = Math.max(2 * right, top - bottom)
+  let size = 1024
+  while (width / size > 0.06 && size * 2 <= Math.min(cap, maxTexture)) size *= 2
+  const texel = width / size
+  return {
+    size, texel, left: -right, right, top, bottom, near: 0.5, far,
+    position: { x: (dir.x / n) * depth, y: (dir.y / n) * depth, z: (dir.z / n) * depth },
+    normalBias: texel * 1.2, bias: -(texel * 0.5) / far,
+  }
+}
+
 // What each profile means. Graphics profiles never change the simulation: every
 // profile runs the robotics engine at its configured 240 Hz (measured: one robot
 // costs ~1 ms per 60 fps frame — rendering, not physics, is what low-end laptops
 // struggle with). The lighter 120 Hz "Preview" physics is an explicit opt-in
 // (Settings → Performance → Physics quality), never applied automatically.
 export const QUALITY_PRESETS = {
-  low:    { minPixelRatio: 0.6,  maxPixelRatio: 1.0, shadows: false, shadowMapSize: 512,  antialias: false, effects: 'low',    physicsMinTimestep: 1 / 240, telemetryHz: 5 },
-  medium: { minPixelRatio: 0.75, maxPixelRatio: 1.5, shadows: true,  shadowMapSize: 1024, antialias: true,  effects: 'medium', physicsMinTimestep: 1 / 240, telemetryHz: 10 },
-  high:   { minPixelRatio: 1.0,  maxPixelRatio: 2.0, shadows: true,  shadowMapSize: 2048, antialias: true,  effects: 'high',   physicsMinTimestep: 1 / 240, telemetryHz: 10 },
+  low:    { minPixelRatio: 0.6,  maxPixelRatio: 1.0, shadows: false, shadowMapSize: 512,  arenaShadowMap: 1024, antialias: false, effects: 'low',    physicsMinTimestep: 1 / 240, telemetryHz: 5 },
+  medium: { minPixelRatio: 0.75, maxPixelRatio: 1.5, shadows: true,  shadowMapSize: 1024, arenaShadowMap: 2048, antialias: true,  effects: 'medium', physicsMinTimestep: 1 / 240, telemetryHz: 10 },
+  high:   { minPixelRatio: 1.0,  maxPixelRatio: 2.0, shadows: true,  shadowMapSize: 2048, arenaShadowMap: 4096, antialias: true,  effects: 'high',   physicsMinTimestep: 1 / 240, telemetryHz: 10 },
 }
 
 /** Capability snapshot (safe everywhere: every field degrades to a default). */

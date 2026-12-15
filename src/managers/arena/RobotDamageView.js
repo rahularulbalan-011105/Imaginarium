@@ -956,9 +956,9 @@ export class RobotDamageView {
     for (const p of this._loose) {
       const L = p.loose
       if (L.frozen || L.held) continue
-      const body = physicsManager.getBody(L.bodyId)
+      const body = physicsManager.getBody(L.bodyId), drawn = physicsManager.viewOf(L.bodyId)
       if (!body) continue
-      const bp = body.translation(), br = body.rotation()
+      const bp = drawn.translation(), br = drawn.rotation()
       if (!Number.isFinite(bp.x + bp.y + bp.z)) continue
       _q2.set(br.x, br.y, br.z, br.w)
       p.mesh.position.copy(_v.copy(L.off).applyQuaternion(_q2)).add(bp)
@@ -999,6 +999,8 @@ export class RobotDamageView {
       if (p.loose.frozen || p.loose.follower || !p.loose.settled) continue
       physicsManager.removeBody(p.loose.bodyId); live--
       for (const q of this._loose) if (q.loose.bodyId === p.loose.bodyId) q.loose.frozen = true
+      // Anything asleep on top of it has lost its support: it must fall, not hang.
+      for (const q of this._loose) if (!q.loose.frozen && !q.loose.follower) { physicsManager.getBody(q.loose.bodyId)?.wakeUp(); q.loose.settled = false; q.loose.still = 0 }
     }
   }
 

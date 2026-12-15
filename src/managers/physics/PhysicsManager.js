@@ -1,4 +1,4 @@
-import { chassisDesc, GROUPS } from '../../combat/robotDynamics.js'
+import { chassisDesc, fitChassis, GROUPS } from '../../combat/robotDynamics.js'
 import { ENVIRONMENTS, SCENE_TO_M } from './EnvironmentConfig.js'
 
 let _rapier = null
@@ -25,6 +25,8 @@ class PhysicsManager {
     this._R      = null
     this._bodies = new Map()
     this._idByHandle = new Map()   // rigidBody.handle -> id (for contact-event lookup)
+    this._views = new Map()        // id -> the body as drawn (rememberPoses / viewOf)
+    this.viewAlpha = 1             // how far the picture is between the last two steps
     this._eventQueue = null        // Rapier collision-event queue (combat)
     this.ready   = false
     this._initPromise = null
@@ -212,6 +214,38 @@ class PhysicsManager {
   }
 
   /**
+   * Give a robot its real solid shape: its base plus a box per visible part
+   * (robotDynamics.fitChassis). Again, smaller, after parts come off.
+   */
+  fitCombatBody(robot, half, boxes, at) {
+    if (this.ready) fitChassis(this._R, this.world, robot.body, robot, half, boxes, at)
+  }
+
+  // ── Drawing between steps ───────────────────────────────────────────────────
+  // The arena steps 60 times a second whatever the screen does. Before each step
+  // it remembers where everything was; viewOf() is the body as it should be DRAWN,
+  // `viewAlpha` of the way from there to where it is now. Physics never reads it.
+  rememberPoses() {
+    for (const [id, b] of this._bodies) {
+      if (!b.isDynamic()) continue
+      let v = this._views.get(id)
+      if (!v || v.body !== b) this._views.set(id, v = makeView(this, b))
+      const p = b.translation(), q = b.rotation()
+      v.px = p.x; v.py = p.y; v.pz = p.z
+      v.qx = q.x; v.qy = q.y; v.qz = q.z; v.qw = q.w
+    }
+  }
+
+  /** A body to draw from (translation/rotation between steps, velocities as they are), or null. */
+  viewOf(id) {
+    const b = this._bodies.get(id), v = this._views.get(id)
+    return b && v && v.body === b && this.viewAlpha < 1 ? v : b || null
+  }
+
+  /** Forget the drawn poses: the arena is closing, or something else moves the bodies. */
+  clearViews() { this._views.clear(); this.viewAlpha = 1 }
+
+  /**
    * A loose combat part (a component torn off a robot): a free dynamic box that
    * tumbles, lands on the floor and is stopped by the arena walls. It never
    * passes through robots, and is invisible to raycast() — wreckage must not block
@@ -304,7 +338,7 @@ class PhysicsManager {
       if (!rb1 || !rb2) return
       const idA = this._idByHandle.get(rb1.handle)
       const idB = this._idByHandle.get(rb2.handle)
-      if (idA != null && idB != null) cb(idA, idB, started)
+      if (idA != null && idB != null) cb(idA, idB, started, h1, h2)
     })
   }
 
@@ -383,9 +417,32 @@ class PhysicsManager {
     this.groundCollider = null
     if (this.world) { this.world.free(); this.world = null }
     this._bodies.clear()
+    this.clearViews()
     this.ready   = false
     this._initPromise = null
   }
+}
+
+// One body, as drawn: see rememberPoses. The returned vectors are reused.
+function makeView(mgr, body) {
+  const P = { x: 0, y: 0, z: 0 }, Q = { x: 0, y: 0, z: 0, w: 1 }
+  const v = {
+    body, px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1,
+    translation() {
+      const p = body.translation(), k = mgr.viewAlpha
+      P.x = v.px + (p.x - v.px) * k; P.y = v.py + (p.y - v.py) * k; P.z = v.pz + (p.z - v.pz) * k
+      return P
+    },
+    rotation() {
+      // One step apart the two are close: normalised lerp, the short way round.
+      const q = body.rotation(), s = q.x * v.qx + q.y * v.qy + q.z * v.qz + q.w * v.qw < 0 ? -1 : 1, k = mgr.viewAlpha * s, j = 1 - mgr.viewAlpha
+      const x = v.qx * j + q.x * k, y = v.qy * j + q.y * k, z = v.qz * j + q.z * k, w = v.qw * j + q.w * k, n = Math.hypot(x, y, z, w) || 1
+      Q.x = x / n; Q.y = y / n; Q.z = z / n; Q.w = w / n
+      return Q
+    },
+    linvel: () => body.linvel(), angvel: () => body.angvel(), mass: () => body.mass(),
+  }
+  return v
 }
 
 export const physicsManager = new PhysicsManager()

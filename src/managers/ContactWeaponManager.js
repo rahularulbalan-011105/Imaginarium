@@ -37,6 +37,7 @@ export class WeaponRig {
     if (!this.def) return
     this.name = weaponById(this.weaponId)?.name || 'Weapon'
     this.unit = new WeaponUnit(this.weaponId)
+    this._was = {}
     this.parts = []
     for (const id of weaponMembers(rootId)) {
       const mesh = objectManager.getMesh(id), obj = byId.get(id)
@@ -52,6 +53,18 @@ export class WeaponRig {
       const attr = split && p.mesh.geometry?.attributes?.position
       if (attr) p.verts = { attr, rest: attr.array.slice(), group: split }
     }
+  }
+
+  /** Remember the drawn angles before a step: view() draws between then and now. */
+  remember() { for (const k in this.unit.channels) { this._was[k] = this.unit.angle(k, 1); this._was[`${k}2`] = this.unit.angle(k, -1) } }
+
+  /** The angle to DRAW: between the last two steps, like the body it rides on. */
+  view(channel, side = 1) {
+    const at = this.unit.angle(channel, side), was = this._was[side < 0 ? `${channel}2` : channel], k = physicsManager.viewAlpha
+    if (was == null || k >= 1) return at
+    let d = at - was
+    if (this.unit.channels[channel].c.type === 'spin' && d < 0) d += Math.PI * 2     // it only ever turns one way
+    return was + d * k
   }
 
   get channels() { return this.unit.channels }
@@ -77,7 +90,7 @@ export class WeaponRig {
     for (const g of part.groups) {
       if (g.split) continue
       const [x, y, z] = g.pivot
-      _r.makeRotationAxis(AXES[g.axis], this.unit.angle(g.channel) * g.sign)
+      _r.makeRotationAxis(AXES[g.axis], this.view(g.channel) * g.sign)
       out.multiply(_t.makeTranslation(x, y, z)).multiply(_r).multiply(_t.makeTranslation(-x, -y, -z))
     }
     return out
@@ -98,7 +111,7 @@ export class WeaponRig {
   // A mesh holding two mirrored pieces: turn each half about its own pin.
   _split(part) {
     const { attr, rest, group: g } = part.verts
-    const a = this.unit.angle(g.channel, 1) * g.sign, b = -this.unit.angle(g.channel, -1) * g.sign
+    const a = this.view(g.channel, 1) * g.sign, b = -this.view(g.channel, -1) * g.sign
     if (part.verts.at === a + b * 10) return
     part.verts.at = a + b * 10
     const [px, , pz] = g.pivot, arr = attr.array
@@ -213,6 +226,8 @@ class ContactWeaponManager {
     }
     arenaAudio.whirr?.(loud)
   }
+
+  remember() { for (const list of this._rigs.values()) for (const rig of list) rig.remember() }
 
   pre(dt) { for (const list of this._rigs.values()) for (const rig of list) rig.unit.pre(dt, rig.power ?? 1) }
 

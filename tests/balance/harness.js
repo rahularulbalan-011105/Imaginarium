@@ -85,7 +85,7 @@ function botInput(m, id, foeId, t) {
  * @param a, b   robot() payloads
  * @param mode   'PIT_ELIMINATION' | 'KNOCKOUT_ONLY' | 'COMBINED'
  */
-export async function play(a, b, { mode = 'COMBINED', maxSeconds = 180, skill = 0.6 } = {}) {
+export async function play(a, b, { mode = 'COMBINED', maxSeconds = 180, skill = 0.6, onStep = null } = {}) {
   const sent = []
   const players = [['A', a], ['B', b]].map(([id, p]) => { const c = sanitizeRobotPayload(p); if (!c.ok) throw new Error(c.reason); return { id, robot: c.robot } })
   const m = new Match(players, (e, d) => sent.push([e, d]), { mode, matchMs: maxSeconds * 1000 })
@@ -111,6 +111,7 @@ export async function play(a, b, { mode = 'COMBINED', maxSeconds = 180, skill = 
       }
     }
     m.step()
+    if (m.world) onStep?.(m)
     if (firstDamageAt == null && (hp(m, 'A') < hp0.A || hp(m, 'B') < hp0.B)) firstDamageAt = t
   }
   m.snapshot()

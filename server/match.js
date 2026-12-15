@@ -42,10 +42,11 @@ import { envelopeOf, planArena, planOverPit } from '../src/combat/arenaPlan.js'
 import { modeOf, verdict } from '../src/combat/battleModes.js'
 import { koSecondsFor } from '../src/combat/battleBalance.js'
 import { stanceRatio } from '../src/combat/massProperties.js'
-import { GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, chassisDesc, drive, markNear, ramDamage, stepRecover, tiltOf, traction, upright, reshapeChassis } from '../src/combat/robotDynamics.js'
+import { GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, Meetings, beginRecover, chassisDesc, drive, fitChassis, markNear, ramDamage, stepRecover, tiltOf, traction, upright } from '../src/combat/robotDynamics.js'
 import { WeaponUnit } from '../src/combat/weaponUnit.js'
 import { WeaponPhysics } from '../src/combat/weaponPhysics.js'
 import { PartModel } from '../src/combat/partModel.js'
+import { FallWatch } from '../src/combat/airborne.js'
 import { structureLinks, weaponGroupOf, remainingBox } from '../src/combat/structure.js'
 import { useSceneStore } from '../src/stores/sceneStore.js'
 import { useRigidStore } from '../src/stores/rigidStore.js'
@@ -54,6 +55,7 @@ import { ContactSense, isBlade, touchPoint } from '../src/combat/contactFx.js'
 import { armorMaterialOf } from '../src/combat/armorSides.js'
 import { Guns } from './guns.js'
 
+const AFTERMATH_S = 3               // how long the world runs on after the bell
 const STEP = 1 / RATES.physicsHz, TICK_MS = 1000 / RATES.physicsHz
 const UPRIGHT = { k: 26, c: 7.5, min: 0.06 }
 const ACCEL_GAIN = 0.62, TURN_GAIN = 0.9
@@ -190,6 +192,8 @@ export class Match {
     for (const id of this.actors.keys()) this.robots.set(id, this._robot(id, i++))
     this.byHandle = new Map([...this.robots.values()].map(r => [r.body.handle, r.id]))
     this.events = new RAPIER.EventQueue(true)
+    this.met = new Meetings()
+    this.falls = new FallWatch()
     // Reads contacts for the players' effects (dust, scrape sparks). Never changes the fight.
     this.sense = new ContactSense({ world: this.world, floors, walls, gravity: GRAVITY, substep: SUBSTEP })
     this.guns = new Guns(this)
@@ -220,6 +224,8 @@ export class Match {
       r.parts = new PartModel({ specs: m.body.parts, objects: byId, rootId: robot.rootId, structure: m.stats.structureMax, mass, links })
       r.solidIds = new Set(m.body.parts.filter(b => !weaponGroupOf(byId)(b.id)).map(b => b.id))
     }
+    // Solid where it can be seen to be, not a box round all of it.
+    fitChassis(RAPIER, this.world, body, r, half, (m.body?.parts || []).filter(b => r.solidIds?.has(b.id)))
     r.matOf = new Map(robot.parts.map(p => [p.id, armorMaterialOf(p)]))
     const own = new Map(robot.parts.map(p => [p.id, p]))
     r.blades = (m.body?.parts || []).filter(b => isBlade(own.get(b.id))).map(b => ({ key: `b${b.id}`, id: b.id, c: b.c, h: b.h, material: r.matOf.get(b.id) }))
@@ -288,7 +294,7 @@ export class Match {
   /** One tick. */
   step() {
     if (!this.world) return
-    if (this.phase === PHASE.over) { this.stop(); return }
+    if (this.phase === PHASE.over) { this.aftermath(); return }
     if (this.phase !== PHASE.active && this.phase !== PHASE.countdown) return
     this.clock += TICK_MS
     const now = this.clock
@@ -331,9 +337,25 @@ export class Match {
     if (this._snapAccum >= 1 / RATES.snapshotHz) { this._snapAccum = 0; this.snapshot() }
   }
 
+  /**
+   * After the bell nothing can be hurt or driven, but whatever was in the air
+   * still has to come down: the world runs on until it has, and both players
+   * are sent it. Then (and not before) the world is let go.
+   */
+  aftermath() {
+    this.clock += TICK_MS
+    this._after = (this._after || 0) + STEP
+    if (this._after > AFTERMATH_S) { this.stop(); return }
+    for (const r of this.robots.values()) { r.recover = null; r.tilt = upright(r.body, r, STEP, this.clock, UPRIGHT) }
+    this.physics(this.clock, false)
+    this._snapAccum += STEP
+    if (this._snapAccum >= 1 / RATES.snapshotHz) { this._snapAccum = 0; this.snapshot() }
+  }
+
   /** One tick of physics, in steps short enough that no arm skips through a robot. */
   physics(now, live) {
     const all = [...this.robots.values()]
+    for (const r of all) if (this.falls.step(this.world, r, STEP, now)) this.stats.hung = (this.stats.hung || 0) + 1
     for (let n = Math.round(STEP / SUBSTEP); n > 0; n--) {
       for (const r of all) for (const u of r.units) u.pre(SUBSTEP, this.power(r, u))
       this.world.step(this.events)
@@ -490,7 +512,7 @@ export class Match {
       const box = remainingBox(this.measured.get(r.id).body.parts, id => r.solidIds.has(id)), h0 = r.half
       if (box) {
         const h = { x: Math.max(0.3, Math.min(h0.x, box.h.x)), y: Math.max(0.3, Math.min(h0.y, box.h.y)), z: Math.max(0.3, Math.min(h0.z, box.h.z)) }
-        if (r.shape || Math.max(h0.x - h.x, h0.y - h.y, h0.z - h.z) >= 0.25) r.shape = reshapeChassis(RAPIER, this.world, r.body, r.shape || r.body.collider(0), h, box.c)
+        fitChassis(RAPIER, this.world, r.body, r, h, this.measured.get(r.id).body.parts.filter(b => r.solidIds.has(b.id)), box.c)
       }
     }
   }
@@ -501,9 +523,9 @@ export class Match {
 
   collisions(live, now) {
     this.events.drainCollisionEvents((h1, h2, started) => {
-      if (!started || !live || !this.live || now < this._ramAt) return
       const a = this.byHandle.get(this.world.getCollider(h1)?.parent()?.handle), b = this.byHandle.get(this.world.getCollider(h2)?.parent()?.handle)
       if (!a || !b || a === b) return      // robot↔wall is not a ram
+      if (!this.met.meet(this.world, a, b, h1, h2, started) || !live || !this.live || now < this._ramAt) return
       const A = this.robots.get(a), B = this.robots.get(b), va = A.body.linvel(), vb = B.body.linvel()
       const dmg = ramDamage(Math.hypot(va.x - vb.x, va.z - vb.z), A.mass, B.mass)
       if (dmg <= 0) return
@@ -589,8 +611,8 @@ export class Match {
         hits: this.tel(a.id).hits, dealt: Math.round(this.tel(a.id).dealt), taken: Math.round(this.tel(a.id).taken), partsLost: this.robots?.get(a.id)?.lost.size || 0,
       })),
     }
-    // The world is freed on the next tick, never from inside this one: a knockout
-    // is reported from the middle of a physics callback.
+    // The world runs on for a moment (aftermath) and is freed from a later tick,
+    // never from inside this one: a knockout is reported from a physics callback.
     this.emit('finished', this.result)
   }
 

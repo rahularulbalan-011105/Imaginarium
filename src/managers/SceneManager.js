@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { bootProgress } from '../utils/bootProgress.js'
-import { readCapabilities, classify, resolveQuality, AdaptiveResolution, setCurrentQuality } from '../utils/devicePerformance.js'
+import { arenaShadow, readCapabilities, classify, resolveQuality, AdaptiveResolution, setCurrentQuality } from '../utils/devicePerformance.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { followRotateRing } from './rotateRing.js'
@@ -270,15 +270,31 @@ class SceneManager {
     return a[Math.min(n - 1, Math.floor(n * p))]
   }
 
-  /** (Re)apply the effective quality: pixel-ratio range, shadows, shadow map size. */
-  /** How far out the sun casts shadows, su from the middle. The editor's is 30. */
+  /**
+   * Shadows for a battle arena of this half-width (robots up to `height` tall), or
+   * none = back to the editor's. Set once when the arena is built.
+   *
+   * It also puts away the editor's shadow catcher: that see-through floor lies
+   * 0.002 under the arena's own, too close for the depth buffer to tell apart, so
+   * the two fought for every pixel as soon as the camera moved.
+   */
+  setArenaShadows(arena = null) {
+    this._arenaShadow = arena
+    if (this.shadowCatcher) this.shadowCatcher.visible = !arena
+    if (!arena) this.setShadowArea()
+    this.applyQuality()
+  }
+
+  /** How far out the sun casts shadows, su from the middle: the editor's is 30. */
   setShadowArea(r = 30) {
     const { sun } = this, c = sun.shadow.camera, k = r / 30
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; c.near = 0.1
     sun.position.set(15 * k, 25 * k, 15 * k)
     c.left = c.bottom = -r; c.right = c.top = r; c.far = 200 * k
     c.updateProjectionMatrix()
   }
 
+  /** (Re)apply the effective quality: pixel-ratio range, shadows, shadow map size. */
   applyQuality() {
     if (!this.renderer) return
     const perf = useUiStore.getState().perf
@@ -291,15 +307,25 @@ class SceneManager {
     const ratio = q.fixedPixelRatio != null ? Math.min(dpr, q.fixedPixelRatio) : (q.auto ? this.adaptive.ratio : max)
     if (!q.auto && q.fixedPixelRatio == null) this.adaptive.ratio = max
     this.renderer.setPixelRatio(ratio)
-    const size = q.shadowMapSize
+    // A fight needs its shadows on every profile: they are what shows how high a
+    // thrown robot is. Only their sharpness follows the quality.
+    const A = this._arenaShadow && arenaShadow(this._arenaShadow.half, this._arenaShadow.height, { cap: q.arenaShadowMap, maxTexture: this.renderer.capabilities.maxTextureSize })
+    const size = A ? A.size : q.shadowMapSize, shadows = A ? true : q.shadows
     if (this.sun) {
-      this.sun.castShadow = q.shadows
+      if (A) {
+        const s = this.sun.shadow, c = s.camera
+        this.sun.position.copy(A.position)
+        for (const k of ['left', 'right', 'top', 'bottom', 'near', 'far']) c[k] = A[k]
+        c.updateProjectionMatrix()
+        s.bias = A.bias; s.normalBias = A.normalBias
+      }
+      this.sun.castShadow = shadows
       if (this.sun.shadow.mapSize.x !== size) {
         this.sun.shadow.mapSize.set(size, size)
         this.sun.shadow.map?.dispose(); this.sun.shadow.map = null   // re-allocated at the new size
       }
     }
-    this.renderer.shadowMap.enabled = q.shadows
+    this.renderer.shadowMap.enabled = shadows
     this._shadowsDirty = true
     this.antialiasPendingReload = q.antialias !== this._antialias
     this.requestRender?.()

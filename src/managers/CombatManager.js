@@ -22,7 +22,6 @@ import { envelopeOf, planArena, planOverPit, steerClear } from '../combat/arenaP
 import { MODES, modeOf, verdict, DEFAULT_MODE } from '../combat/battleModes.js'
 import { weaponStage, BALANCE, koSecondsFor } from '../combat/battleBalance.js'
 import { structureLinks, weaponGroupOf, remainingBox } from '../combat/structure.js'
-import { reshapeChassis } from '../combat/robotDynamics.js'
 import { judgeScore, makeTelemetry } from '../combat/judge.js'
 import { combatRandom, newSeed } from '../combat/rng.js'
 import { BattleAnalytics, engineeringTips } from '../combat/BattleAnalytics.js'
@@ -67,9 +66,10 @@ import { contactWeapons, weaponFrames } from './ContactWeaponManager.js'
 import { actionsForKey, battleKeys, modeFor, normKey } from '../combat/battleControls.js'
 import { CONTACT_WEAPONS } from '../combat/contactWeapons.js'
 import { ContactSense, isBlade, touchPoint } from '../combat/contactFx.js'
-import { GRAVITY as ARENA_GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, drive, markNear, ramDamage, stepRecover, traction, upright } from '../combat/robotDynamics.js'
+import { GRAVITY as ARENA_GRAVITY, GROUPS, SUBSTEP, TICK, TIP_ANGLE, Meetings, beginRecover, lowestY, drive, markNear, ramDamage, stepRecover, traction, upright } from '../combat/robotDynamics.js'
 import { predict, yawOf } from '../net/predict.js'
 import { physicsDebug } from './physics/CombatPhysicsDebug.js'
+import { FallWatch, airborneReport } from '../combat/airborne.js'
 import { CinematicDirector } from './arena/CinematicDirector.js'
 import { CINEMATIC, pickDecisive, rankOf } from '../combat/cinematics.js'
 import { getCurrentQuality } from '../utils/devicePerformance.js'
@@ -77,6 +77,9 @@ import { getCurrentQuality } from '../utils/devicePerformance.js'
 // The opening: both robots shown, then 3-2-1. A rematch goes straight to 3-2-1.
 const INTRO_MS = 2200
 const COUNT_MS = 3000
+// The most a slow frame catches up at once, s. Past it the match runs slow rather
+// than spending ever longer frames on ever more steps.
+const MAX_CATCHUP = 0.1
 const AI_SKILL = { easy: 0.3, normal: 0.6, hard: 0.95 }
 // The editor draws 1 unit = 1 cm and its physics world uses that gravity
 // (981 units/s²). The arena was tuned at 1 unit = 5 cm, so a match sets the
@@ -132,6 +135,9 @@ class CombatManager {
     this._hidden = null        // meshes hidden during the match
     this._arena  = null        // visual arena group
     this._wallIds = []
+    this._met = new Meetings()
+    this._falls = new FallWatch()
+    this._owed = 0             // time not yet spent in game steps, s
     this._hitClock = {}        // pairKey -> next allowed damage time
     this._keys = new Set()
     this._active = false
@@ -627,13 +633,11 @@ class CombatManager {
     if (now > this._introEnd - COUNT_MS) arenaCameraManager.cinematic(null)
     const n = Math.ceil((this._introEnd - now) / 1000)
     if (n !== this._introN && n <= 3 && n >= 1) { this._introN = n; arenaAudio.play('count_beep', { minGap: 0.5 }) }
-    this._stepWorld(dt, now, false)
-    for (const r of this._robots) {
-      const body = physicsManager.getBody(r.bodyId)
-      if (!body) continue
-      this._upright(r, body, dt)
-      this._applyMesh(r, body)
-    }
+    this._advance(dt, now, (at) => {
+      this._stepWorld(at, false)
+      for (const r of this._robots) { const body = physicsManager.getBody(r.bodyId); if (body) this._upright(r, body, TICK, at) }
+    })
+    for (const r of this._robots) this._draw(r)
     arenaCameraManager.update(dt)
     arenaEnvironment.update(sceneManager.camera)
     this._effects.step(dt)
@@ -713,8 +717,7 @@ class CombatManager {
     const box = remainingBox(r.boxes || [], id => r.solidIds.has(id))
     if (!body || !R || !box) return
     const h = { x: Math.max(0.3, Math.min(r.half.x, box.h.x)), y: Math.max(0.3, Math.min(r.half.y, box.h.y)), z: Math.max(0.3, Math.min(r.half.z, box.h.z)) }
-    if (Math.max(r.half.x - h.x, r.half.y - h.y, r.half.z - h.z) < 0.25 && !r.shape) return
-    r.shape = reshapeChassis(R, physicsManager.world, body, r.shape || body.collider(0), h, box.c)
+    physicsManager.fitCombatBody(r, h, r.boxes.filter(b => r.solidIds.has(b.id)), box.c)
   }
 
   // A weapon / drive unit was shot to pieces but still hangs on: it no longer
@@ -787,7 +790,7 @@ class CombatManager {
 
   /** One authoritative snapshot. Vitals are the server's word. */
   applyNetSnapshot(snap) {
-    if (!this._net || !snap?.robots || !this._active) return
+    if (!this._net || !snap?.robots || !(this._active || this._over)) return
     const now = performance.now(), buf = this._netBuf
     if (buf.length && snap.t <= buf[buf.length - 1].t) return          // stale or repeated
     // Server time → our time. The quickest arrival is the truest; let it drift so
@@ -799,6 +802,7 @@ class CombatManager {
     this._netAt = now
     buf.push({ t: snap.t, robots: Object.fromEntries(snap.robots.map(r => [this._netMap?.[r.id], r])) })
     if (buf.length > 60) buf.shift()
+    if (!this._active) return            // after the bell only where things are matters: they are still falling
     const store = useCombatStore.getState(), remaining = Math.ceil((snap.remaining ?? 0) / 1000)
     if (snap.phase === 'active' && store.status === 'intro') { store.sync({ status: 'fighting', fightAt: now }); arenaAudio.play('count_go'); arenaAudio.play('ko_horn') }
     if (remaining !== store.remaining) { store.sync({ remaining }); arenaEnvironment.setClock(remaining) }
@@ -917,6 +921,7 @@ class CombatManager {
         if (!a || !b) continue
         const p = { x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z) }
         const q = new THREE.Quaternion(...a.q).slerp(new THREE.Quaternion(...b.q), sane)
+        if (t > B.t) this._fallOn(r, b, p, q, (t - B.t) / 1000)
         if (r.id === this._playerId && this._active) this._ahead(r, p, q, dt, now)
         // Kinematic here, so it carries a true speed for the camera and the sound.
         r.body.setNextKinematicTranslation(p)
@@ -960,6 +965,19 @@ class CombatManager {
     this._updateAim()
     this._director.record(dt)
     this._checkFinalReplay()
+  }
+
+  // No news from the server: a robot that was in the air keeps falling, as it is
+  // doing there, instead of hanging where the last snapshot left it.
+  _fallOn(r, s, p, q, late) {
+    const at = { translation: () => p, rotation: () => q }
+    p.y = s.y
+    const low = lowestY(at, r)
+    if (low < 0.4) return
+    p.y = s.y + (s.vy || 0) * late - 0.5 * ARENA_GRAVITY * late * late
+    const pit = this.plan.pits && planOverPit(this.plan, p.x, p.z)
+    if (!pit) p.y = Math.max(p.y, s.y - low)                 // onto the floor, never through it
+    else p.y = Math.max(p.y, this.plan.catchY)
   }
 
   // Our own robot, drawn where our keys are about to put it (net/predict.js).
@@ -1105,6 +1123,8 @@ class CombatManager {
     robot.boxes = partBoxes(m0, centerWorld).map(b => ({ ...b, c: { x: b.c.x * s, y: b.c.y * s, z: b.c.z * s }, h: { x: b.h.x * s, y: b.h.y * s, z: b.h.z * s } }))
     robot.links = structureLinks({ parts: robot.boxes, bonds: Object.values(useRigidStore.getState().getBonds()), attachments: useElectronicsStore.getState().attachments, groupOf: weaponGroupOf(byId) })
     robot.solidIds = new Set(robot.boxes.filter(b => !weaponGroupOf(byId)(b.id)).map(b => b.id))
+    // Solid where you can see it is, not a box round all of it.
+    physicsManager.fitCombatBody(robot, half, robot.boxes.filter(b => robot.solidIds.has(b.id)))
     this._applyMesh(robot, body)
     return robot
   }
@@ -1209,7 +1229,11 @@ class CombatManager {
     let dt = (now - this._last) / 1000
     this._last = now
     if (dt <= 0) return
-    if (dt > 0.05) dt = 0.05
+    // The tab was hidden (or the page hung): that time was not fought, so it does
+    // not come off the clock either.
+    if (dt > 1 && !this._net && !this._player && !this._introEnd) this._pausedFor += (dt - MAX_CATCHUP) * 1000
+    // Online and replays are drawn, not simulated; their frames keep the old cap.
+    dt = Math.min(dt, this._net || this._player ? 0.05 : MAX_CATCHUP)
     // A replay drives the arena from its recording — no inputs, no physics, no
     // rules; what happened is already decided.
     if (this._player) { this._stepReplay(dt); return }
@@ -1228,7 +1252,64 @@ class CombatManager {
       arenaEnvironment.setClock(remaining)   // the house clock counts DOWN
     }
 
-    // 1. Compute this frame's input per robot: the player robot from WASD + mouse,
+    // Everything that decides the fight runs in fixed steps, as on the battle
+    // server; the frame only draws the result.
+    this._advance(dt, now, (at) => this._tick(at, elapsed, remaining))
+    if (!this._active) return              // that step ended the match
+
+    // 3. Draw the robots between the last two steps.
+    for (const r of this._robots) this._draw(r)
+
+    // 4. Arena camera (chase the player), combat VFX/damage-numbers, movement audio.
+    weaponManager.stepVFX(dt)
+    arenaCameraManager.update(dt)
+    arenaEnvironment.update(sceneManager.camera)
+    this._effects.step(dt)
+    // 5. Remember this frame for instant replays; start one a big hit earned.
+    this._director.record(dt)
+    if (this._cineWant && this._director.now >= this._cineWant.at) { const w = this._cineWant; this._cineWant = null; this._startCritical(w.evt) }
+    if (arenaCameraManager.mode !== this._lastCamMode) {
+      this._lastCamMode = arenaCameraManager.mode
+      useCombatStore.getState().sync({ cameraMode: arenaCameraManager.mode })
+    }
+    const pb = physicsManager.getBody(this._playerId)
+    if (pb) { const v = pb.linvel(); arenaAudio.move(Math.min(1, Math.hypot(v.x, v.z) / 14)) }
+    this._updateAim()
+
+    this._checkWin()
+  }
+
+  /**
+   * Spend a frame's time in whole game steps of TICK, oldest first; what is left
+   * over waits for the next frame. A slow frame catches up (to MAX_CATCHUP), a
+   * fast one may step nothing, and the fight is the same at any frame rate.
+   */
+  _advance(dt, now, tick) {
+    this._owed = Math.min((this._owed || 0) + dt, MAX_CATCHUP)
+    while (this._owed >= TICK - 1e-6) {
+      this._owed = Math.max(0, this._owed - TICK)
+      physicsManager.rememberPoses()
+      contactWeapons.remember()
+      tick(now - this._owed * 1000)
+      if (!this._active && !this._over) return      // the arena was closed from inside
+    }
+    physicsManager.viewAlpha = this._owed / TICK
+  }
+
+  // A robot as combat/airborne.js reads it: its weapons as simulated units.
+  _asUnit(r) { r.units = contactWeapons.rigs(r.id).map(rig => rig.unit); return r }
+
+  /** Developer view: every robot's state in the air, and anything that was ever caught hanging. */
+  airborne() { return { now: this._robots.map(r => airborneReport(physicsManager.world, this._asUnit(r), performance.now())), found: this._falls.found } }
+
+  /** Place a robot's meshes where it should be drawn now. */
+  _draw(r) { const v = physicsManager.viewOf(r.bodyId); if (v) this._applyMesh(r, v) }
+
+  /** One fixed step of the fight. `now` = the moment it stands for, ms. */
+  _tick(now, elapsed, remaining) {
+    if (!this._active) return
+    const dt = TICK
+    // 1. Compute this step's input per robot: the player robot from WASD + mouse,
     // the enemy from the AI controller, any extras idle. Then drive.
     const fireInputs = {}
     // Who is up against whom (robotDynamics.wheelRoll leaves those alone).
@@ -1258,7 +1339,7 @@ class CombatManager {
       // does nothing of its own — no drive, no guns, no righting itself.
       if (r.recover) { stepRecover(body, r, now); contactWeapons.snap(r.id); input = { fwd: 0, turn: 0 } }
       if (a.powerDown) input = { fwd: 0, turn: 0, primary: false, secondary: false, flip: false }
-      this._drive(body, r, input, dt)
+      this._drive(body, r, input, dt, now)
       // Keep it on its wheels (or let it go over), then honour a flip request.
       const tilt = this._upright(r, body, dt, now)
       r.tilt = tilt
@@ -1272,7 +1353,7 @@ class CombatManager {
     })
 
     // 2. Step the world ONCE, then resolve ram damage from contact events.
-    this._stepWorld(dt, now, true)
+    this._stepWorld(now, true)
 
     // 2b. Tick per-robot combat systems: stability drain/stagger, heat cooling,
     // status effects — then mirror the live meters/flags to the HUD.
@@ -1343,7 +1424,6 @@ class CombatManager {
     }
     projectileManager.step(dt)
     explosionSystem.step(dt)
-    weaponManager.stepVFX(dt)
 
     // 2d. Match rules: judge telemetry, ring-outs, knockout counts, and the clock.
     this._scoreFrame(dt, now)
@@ -1362,28 +1442,8 @@ class CombatManager {
       return { id: r.id, p: t, r: q, in: this._lastInput?.[r.id] || null }
     }).filter(Boolean))
 
-    // 3. Read bodies back → update chassis lean/sway/suspension, then place meshes.
-    for (const r of this._robots) {
-      const body = physicsManager.getBody(r.bodyId)
-      if (body) { this._updateLean(r, body, dt); this._applyMesh(r, body) }
-    }
-
-    // 4. Arena camera (chase the player), combat VFX/damage-numbers, movement audio.
-    arenaCameraManager.update(dt)
-    arenaEnvironment.update(sceneManager.camera)
-    this._effects.step(dt)
-    // 5. Remember this frame for instant replays; start one a big hit earned.
-    this._director.record(dt)
-    if (this._cineWant && this._director.now >= this._cineWant.at) { const w = this._cineWant; this._cineWant = null; this._startCritical(w.evt) }
-    if (arenaCameraManager.mode !== this._lastCamMode) {
-      this._lastCamMode = arenaCameraManager.mode
-      useCombatStore.getState().sync({ cameraMode: arenaCameraManager.mode })
-    }
-    const pb = physicsManager.getBody(this._playerId)
-    if (pb) { const v = pb.linvel(); arenaAudio.move(Math.min(1, Math.hypot(v.x, v.z) / 14)) }
-    this._updateAim()
-
-    this._checkWin()
+    // 3. Chassis lean/sway/suspension.
+    for (const r of this._robots) { const body = physicsManager.getBody(r.bodyId); if (body) this._updateLean(r, body, dt) }
   }
 
   // Mouse aim, every frame:
@@ -1508,7 +1568,7 @@ class CombatManager {
     let dt = (now - this._last) / 1000
     this._last = now
     if (dt <= 0) return
-    if (dt > 0.05) dt = 0.05
+    dt = Math.min(dt, this._net ? 0.05 : MAX_CATCHUP)
     if (!this._aftermath) {
       this._aftermath = true
       projectileManager.clear()                                  // rockets still in flight can't change the result
@@ -1519,12 +1579,12 @@ class CombatManager {
       arenaAudio.stopMove()
     }
     if (this._net) this._stepNet(dt, now)
-    else this._stepWorld(dt, now, false)
+    else this._advance(dt, now, (at) => {
+      this._stepWorld(at, false)
+      for (const r of this._robots) { const body = physicsManager.getBody(r.bodyId); if (body) this._updateLean(r, body, TICK) }
+    })
     if (this._net) return
-    for (const r of this._robots) {
-      const body = physicsManager.getBody(r.bodyId)
-      if (body) { this._updateLean(r, body, dt); this._applyMesh(r, body) }
-    }
+    for (const r of this._robots) this._draw(r)
     weaponManager.stepVFX(dt)
     explosionSystem.step(dt)
     arenaCameraManager.update(dt)
@@ -1534,7 +1594,7 @@ class CombatManager {
     this._checkFinalReplay()
   }
 
-  _drive(body, r, input, dt) {
+  _drive(body, r, input, dt, now) {
     // Stagger (stability), overheat (heat) and slows (status) throttle control.
     const actor = this._actors[r.id]
     const auth = stabilitySystem.authority(actor)
@@ -1543,7 +1603,7 @@ class CombatManager {
     // lost units cut speed and turning, and a dead side drags the robot toward
     // it. A design with no drive components keeps the plain movement model.
     const ds = this._effects.driveState(r.id)
-    const grip = traction(body, r, performance.now())
+    const grip = traction(body, r, now)
     if (grip === 0) return
     const driveMul = ds.units ? (ds.left + ds.right) / 2 : 1
     const pull = ds.units ? ds.right - ds.left : 0          // + → the left side is weaker → veers left
@@ -1595,20 +1655,23 @@ class CombatManager {
     }
   }
 
-  // One frame of physics, in steps short enough that a fast arm cannot pass
+  // One game step of physics, in substeps short enough that a fast arm cannot pass
   // through anything. `live` false = nothing can hurt anyone yet, or any more.
-  _stepWorld(dt, now, live) {
+  _stepWorld(now, live) {
     for (const r of this._robots) if (r.reshape) this._reshape(r)     // between steps, never inside one
     contactWeapons.beginFrame()
-    const n = Math.min(6, Math.max(1, Math.ceil(dt / SUBSTEP - 0.01))), h = dt / n
-    for (let i = 0; i < n; i++) {
-      contactWeapons.pre(h)
-      physicsManager.step(h)
-      physicsManager.drainContactEvents((a, b, started) => { if (live && started) this._resolveImpact(a, b, now) })
+    for (let i = Math.round(TICK / SUBSTEP); i > 0; i--) {
+      contactWeapons.pre(SUBSTEP)
+      physicsManager.step(SUBSTEP)
+      physicsManager.drainContactEvents((a, b, started, h1, h2) => { if (this._met.meet(physicsManager.world, a, b, h1, h2, started) && live) this._resolveImpact(a, b, now) })
       contactWeapons.post(now, live)
       if (this._sense) for (const hit of this._sense.wallHits(this._robots.map(r => ({ id: r.id, body: physicsManager.getBody(r.bodyId) })), now)) if (live) this._effects.onWallHit(hit.id, hit.point, hit.speed)
     }
-    this._senseFloor(dt, h)
+    for (const r of this._robots) {
+      const bad = this._falls.step(physicsManager.world, this._asUnit(r), TICK, now)
+      if (bad && import.meta.env?.DEV) console.warn('[arena] robot was not falling', bad)
+    }
+    this._senseFloor(TICK, SUBSTEP)
     physicsDebug.update(sceneManager.scene, this.plan, this._robots)
   }
 
@@ -2422,7 +2485,7 @@ class CombatManager {
   _buildArena() {
     this._clearArena()
     const { half: H, wallH, wallT, pitSize, pitInner, pits } = this.plan
-    sceneManager.setShadowArea(Math.max(30, H * 1.2))
+    sceneManager.setArenaShadows({ half: H, height: Math.max(3, ...this.plan.robots.map(r => r.h)) })
     const walls = [
       { x: 0, z: -H, sx: H * 2, sz: wallT },
       { x: 0, z:  H, sx: H * 2, sz: wallT },
@@ -2505,7 +2568,7 @@ class CombatManager {
     // Give the editor its own gravity back.
     if (this._gravityWas) { try { physicsManager.world.gravity = this._gravityWas } catch { /* read-only build */ } this._gravityWas = null }
     this._noseMark(false)
-    sceneManager.setShadowArea()
+    sceneManager.setArenaShadows(null)
     this._over = false
     this._aftermath = false
     this._clearReplay()
@@ -2560,6 +2623,10 @@ class CombatManager {
     this._robots = []
     this._actors = {}
     this._hitClock = {}
+    this._met.clear()
+    this._falls.clear()
+    this._owed = 0
+    physicsManager.clearViews()
     this._stats = {}
     damageManager.reset()
     // The stock opponent only ever existed for this match.

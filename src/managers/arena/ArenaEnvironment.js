@@ -44,6 +44,23 @@ function canvas(w, h) { const c = document.createElement('canvas'); c.width = w;
 // Deterministic pseudo-random (the venue looks the same every match).
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 } }
 
+/**
+ * A white floor under this much light stays pure white even in shade, so robots
+ * looked as if they floated. The sun's own shadow is multiplied into the finished
+ * colour instead: lit floor unchanged, shaded floor a soft grey.
+ */
+const FLOOR_SHADE = 0.26
+function groundShadows(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader
+      // The lighting already looks the shadow up: keep that answer, don't ask twice.
+      .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\nfloat cxSun = 1.0;\nfloat cxKeep( float s ) { cxSun = min( cxSun, s ); return s; }')
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getShadow\( directionalShadowMap(.*?) \) : 1\.0;/, 'cxKeep( getShadow( directionalShadowMap$1 ) ) : 1.0;'))
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n\tgl_FragColor.rgb *= 1.0 - ${FLOOR_SHADE.toFixed(2)} * ( 1.0 - cxSun );`)
+  }
+  mat.customProgramCacheKey = () => 'cx-floor-shade-2'
+}
+
 class ArenaEnvironment {
   constructor() { this.group = null; this.aimTargets = []; this._saved = null; this._disposables = []; this._board = null }
 
@@ -99,6 +116,7 @@ class ArenaEnvironment {
     const floorMat = minimal
       ? std({ map: floorTex, roughness: 0.82, metalness: 0.02 })
       : std({ map: floorTex, roughnessMap: roughTex, roughness: 0.5, metalness: 0.38 })
+    if (minimal) groundShadows(floorMat)
     // World x,z → uv of the full painted square. The plane convention is
     // u → +X and the canvas top → −Z, so v runs the other way.
     const panel = (x0, x1, z0, z1) => {
