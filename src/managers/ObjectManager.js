@@ -368,7 +368,9 @@ class ObjectManager {
     if (!ELECTRONICS.has(obj.type)) applyHoleStyle(object3d, obj)
 
     this._applyTransform(object3d, obj)
-    object3d.visible = obj.visible !== false
+    object3d.visible = this._shown(obj)
+    object3d.userData.arenaOnly = !!obj.transient
+    object3d.userData.designVisible = obj.visible !== false
     this.scene.add(object3d)
     this.objects.set(obj.id, object3d)
 
@@ -445,7 +447,7 @@ class ObjectManager {
     // Transform is managed by Three.js parenting while attached to a rotor, so
     // skip it for attached objects — but DO still apply colour/material below.
     if (!attached) this._applyTransform(o, obj)
-    o.visible = obj.visible !== false
+    o.visible = this._shown(obj)
 
     // Keep attachmentOffset in userData in sync with Zustand
     if (obj.attachmentOffset !== undefined) {
@@ -847,6 +849,24 @@ class ObjectManager {
       mesh.position[perps[0]] -= cLocal[perps[0]]
       mesh.position[perps[1]] -= cLocal[perps[1]]
     } catch { /* best effort */ }
+  }
+
+  // An arena-only part (a battle opponent: `transient: 'arena'`) is built off to
+  // the side of the design and only then moved to its start. While the arena is
+  // being built (`arenaHold`) it stays hidden, so it never shows hanging in the
+  // air beside the arena; CombatManager releases the hold once it is placed.
+  _shown(obj) {
+    const m = this.objects.get(obj.id)
+    if (m) { m.userData.arenaOnly = !!obj.transient; m.userData.designVisible = obj.visible !== false }
+    return obj.visible !== false && !(this.arenaHold && obj.transient)
+  }
+
+  /** Hide (true) or show (false) every arena-only part until it is placed. */
+  setArenaHold(on) {
+    this.arenaHold = !!on
+    for (const m of this.objects.values()) {
+      if (m.userData.arenaOnly) m.visible = !this.arenaHold && m.userData.designVisible !== false
+    }
   }
 
   // Re-parent a mesh into a motor's rotorGroup while PRESERVING its current

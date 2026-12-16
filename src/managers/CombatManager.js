@@ -217,6 +217,9 @@ class CombatManager {
     trackEvent('arena_started', { robots: ids.length + (stock ? 1 : 0), difficulty: this._config.difficulty, stock })
     useCombatStore.getState().sync({ practice: opts.practice || null, mode: this._mode.id, arenaActive: true, status: 'loading', message: '', winnerTeam: null, difficulty: this._config.difficulty, result: null, paused: false, elapsed: 0, notices: [], hits: {} })
     const token = this._startToken = (this._startToken || 0) + 1
+    // The opponent is built off to the side; keep it out of sight until _build
+    // has put it on its start (otherwise it hangs in the air beside the arena).
+    objectManager.setArenaHold(true)
     Promise.resolve()
       .then(() => physicsManager.init())
       .then(() => { try { this._gravityWas = physicsManager.world.gravity; physicsManager.world.gravity = { x: 0, y: -ARENA_GRAVITY, z: 0 } } catch { /* read-only build */ } })
@@ -363,6 +366,7 @@ class CombatManager {
       }
     })
 
+    objectManager.setArenaHold(false)   // every robot is on its start now
     if (this._robots.length < 2) { this.stop(); return }
     const ai = this._robots[1]
     if (ai && ai.scale !== 1) console.log(`[Combat] AI "${useSceneStore.getState().objects.find(o => o.id === ai.id)?.name}" scaled ×${ai.scale.toFixed(2)} to match the player's robot`)
@@ -2496,6 +2500,7 @@ class CombatManager {
   // ── Teardown ────────────────────────────────────────────────────────────────
   stop() {
     this._active = false
+    objectManager.setArenaHold(false)
     this._wpnStage = {}
     // Give the editor its own gravity back.
     if (this._gravityWas) { try { physicsManager.world.gravity = this._gravityWas } catch { /* read-only build */ } this._gravityWas = null }
