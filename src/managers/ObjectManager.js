@@ -371,6 +371,7 @@ class ObjectManager {
     object3d.visible = this._shown(obj)
     object3d.userData.arenaOnly = !!obj.transient
     object3d.userData.designVisible = obj.visible !== false
+    object3d.userData.arenaHeld = !!(this.arenaHold && obj.transient && obj.visible !== false)
     this.scene.add(object3d)
     this.objects.set(obj.id, object3d)
 
@@ -857,15 +858,20 @@ class ObjectManager {
   // air beside the arena; CombatManager releases the hold once it is placed.
   _shown(obj) {
     const m = this.objects.get(obj.id)
-    if (m) { m.userData.arenaOnly = !!obj.transient; m.userData.designVisible = obj.visible !== false }
-    return obj.visible !== false && !(this.arenaHold && obj.transient)
+    const held = !!(this.arenaHold && obj.transient && obj.visible !== false)
+    if (m) { m.userData.arenaOnly = !!obj.transient; m.userData.designVisible = obj.visible !== false; m.userData.arenaHeld = held }
+    return obj.visible !== false && !held
   }
 
   /** Hide (true) or show (false) every arena-only part until it is placed. */
   setArenaHold(on) {
     this.arenaHold = !!on
     for (const m of this.objects.values()) {
-      if (m.userData.arenaOnly) m.visible = !this.arenaHold && m.userData.designVisible !== false
+      if (!m.userData.arenaOnly) continue
+      // Held parts are hidden but still real: `arenaHeld` lets measurements
+      // (robustBounds) count them while nobody can see them.
+      m.userData.arenaHeld = this.arenaHold && m.userData.designVisible !== false
+      m.visible = !this.arenaHold && m.userData.designVisible !== false
     }
   }
 

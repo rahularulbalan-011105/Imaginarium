@@ -194,7 +194,10 @@ export function refitBondResize(snap) {
  * or sits on a motor shaft — the caller then decides what to do.
  */
 export function moveAssemblyTo(id, pos, quat) {
-  const root = bondRoot(id)
+  // A part of a weapon bolted onto a robot moves THAT WEAPON on the robot (and
+  // re-bolts it there), never the robot: the weapon's hub is the base here.
+  const weapon = mountedWeaponOf(id)
+  const root = weapon ? weapon.hub : bondRoot(id)
   const s = useSceneStore.getState()
   const rootObj = s.objects.find((o) => o.id === root)
   const mesh = objectManager.getMesh(id), rm = objectManager.getMesh(root)
@@ -210,8 +213,31 @@ export function moveAssemblyTo(id, pos, quat) {
   delta.multiply(rootNow).decompose(p, q, new THREE.Vector3())
   rm.position.copy(p); rm.quaternion.copy(q); rm.updateMatrixWorld(true)
   s.updateObject(root, { position: { x: p.x, y: p.y, z: p.z }, rotation: { x: rm.rotation.x, y: rm.rotation.y, z: rm.rotation.z } })
-  carryBonded(root)
+  if (weapon) { carryBonded(root, new Set([weapon.parentId])); reboltWeapon(weapon) }
+  else carryBonded(root)
   return true
+}
+
+/**
+ * The weapon `id` belongs to, if it is bolted onto something: its hub (the
+ * piece the weapon is bolted on by), the bond holding it and what it is bolted
+ * to. Ownership is the explicit tag (utils/weaponAssembly.js), never the bond
+ * graph — that would include the robot. null for anything else.
+ */
+export function mountedWeaponOf(id) {
+  const o = useSceneStore.getState().objects.find((x) => x.id === id)
+  const hub = o?.weaponAssembly || (o?.weaponId ? o.id : null)
+  if (!hub) return null
+  const bond = useRigidStore.getState().getBonds().find((b) => b.childId === hub)
+  return bond ? { hub, bondId: bond.id, parentId: bond.parentId } : null
+}
+
+/** Record where a moved weapon now sits on its robot, so it stays there. */
+export function reboltWeapon(w) {
+  const pm = objectManager.getMesh(w.parentId), hm = objectManager.getMesh(w.hub)
+  if (!pm || !hm) return
+  pm.updateMatrixWorld(true); hm.updateMatrixWorld(true)
+  useRigidStore.getState().updateBond(w.bondId, { relativeMatrix: pm.matrixWorld.clone().invert().multiply(hm.matrixWorld).toArray() })
 }
 
 /**

@@ -4,6 +4,7 @@ import { sceneManager } from '../managers/SceneManager.js'
 import { objectManager } from '../managers/ObjectManager.js'
 import { keepAboveFloor } from '../managers/floor.js'
 import { beginBondResize, refitBondResize } from '../managers/bondCarry.js'
+import { resizeWeaponFromScale } from '../managers/weaponResize.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useGameStore } from '../stores/gameStore.js'
@@ -232,6 +233,8 @@ export default function DimensionOverlay() {
     }
     const newScale = { ...obj.scale, [own]: obj.scale[own] * scaleFactor }
 
+    // A part of an imported weapon: the whole weapon resizes, evenly.
+    if (resizeWeaponFromScale(obj.id, newScale)) { snapshot(); setEditAxis(null); return }
     // Parts attached to it stay touching it (not pushed apart or sunk in).
     const bondSnap = beginBondResize(obj.id)
     updateObject(obj.id, { scale: newScale })

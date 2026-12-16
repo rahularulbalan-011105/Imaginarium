@@ -1,4 +1,5 @@
 import { beginBondResize, refitBondResize } from '../managers/bondCarry.js'
+import { resizeWeaponFromScale } from '../managers/weaponResize.js'
 import { useState, useEffect, useCallback } from 'react'
 import * as THREE from 'three'
 import { objectManager } from '../managers/ObjectManager.js'
@@ -88,6 +89,13 @@ export default function DimensionEditorPanel({ obj }) {
       }
     }
 
+    // A part of an imported weapon: the whole weapon resizes, evenly.
+    if (resizeWeaponFromScale(obj.id, newScale)) {
+      snapshot()
+      setEditing(e => ({ ...e, [axis]: undefined }))
+      setTimeout(refresh, 50)
+      return
+    }
     const bondSnap = beginBondResize(obj.id)   // parts stuck to it stay flush against it
     updateObject(obj.id, { scale: newScale, position: newPosition })
     const mesh = objectManager.getMesh(obj.id)

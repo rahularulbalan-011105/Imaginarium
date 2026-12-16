@@ -1,4 +1,5 @@
 import { moveAssemblyTo, isBondChild, beginBondResize, refitBondResize } from '../managers/bondCarry.js'
+import { resizeWeaponFromScale } from '../managers/weaponResize.js'
 import { useCallback, useEffect, useState } from 'react'
 import * as THREE from 'three'
 import { keepAboveFloor, reshapeKeepingBase } from '../managers/floor.js'
@@ -766,6 +767,8 @@ export default function PropertiesPanel() {
           return
         }
       }
+      // A typed size on a part of an imported weapon: the whole weapon resizes.
+      if (updates.scale && resizeWeaponFromScale(selectedId, updates.scale)) return
       // A typed size: parts attached to it stay touching it.
       const bondSnap = updates.scale ? beginBondResize(selectedId) : null
       updateObject(selectedId, updates)

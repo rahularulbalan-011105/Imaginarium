@@ -2094,7 +2094,7 @@ class CombatManager {
     if (e.type === 'pit') arenaAudio.play('pit_fall', { minGap: 0.5 })
     const store = useCombatStore.getState()
     if (e.title && (e.rank ?? 0) >= CINEMATIC.replayMinRank && performance.now() - (store.impactTitle?.at || 0) > 1500) {
-      store.sync({ impactTitle: { text: e.title, at: performance.now() } })
+      store.sync({ impactTitle: { text: e.title, at: performance.now(), mine: e.targetId === this._playerId } })
     }
     // A local match only: online, nobody can be made to stop and watch while
     // the other player keeps fighting. The moment is still in the recording,
