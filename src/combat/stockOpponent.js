@@ -43,6 +43,26 @@ const STOCK = {
   },
 }
 
+// The AI bots with a contact weapon (hammer, spinner, saw…). Same body and
+// plates as the Scrapper, so they weigh and handle the same; each is painted
+// like its lobby picture (components/battle/OpponentPreview.jsx LOOKS) so the
+// bot you are shown is the bot you fight.
+const BOT_LOOKS = {
+  hammer:             { body: '#0f6f69', trim: '#1b242c', deck: '#2dd4bf' },
+  'vertical-spinner': { body: '#b4430f', trim: '#1b242c', deck: '#fb923c' },
+  'hammer-saw':       { body: '#8f1d1d', trim: '#15191e', deck: '#ff5a4f' },
+  flipper:            { body: '#3f3f8f', trim: '#1b242c', deck: '#818cf8' },
+}
+function contactBot(kind) {
+  const o = OPPONENTS.find(x => x.id === kind)
+  if (!o) return null
+  const L = BOT_LOOKS[kind] || { body: '#115e59', trim: '#1f2937', deck: '#1f2937' }
+  return {
+    ...STOCK.brawler, name: o.name, weapon: null, contact: kind, color: L.body,
+    plates: STOCK.brawler.plates.map((p, i) => ({ ...p, color: i === 0 ? L.deck : L.trim })),
+  }
+}
+
 // ── Practice dummy ───────────────────────────────────────────────────────────
 // The Test Arena's target. Same construction as the Scrapper, but its size,
 // plating material and weapon are chosen by the player so they can try a build
@@ -116,7 +136,7 @@ function bond(parentId, childId) {
 // every combatant at its spawn anyway). Resolves to the chassis (root) id.
 export async function spawnStockOpponent(kind = 'brawler', at = { x: 60, z: 60 }) {
   // `kind` is a STOCK key, or a ready-made spec (see dummySpec) for practice.
-  const spec = typeof kind === 'object' && kind ? kind : (STOCK[kind] || { ...STOCK.brawler, ...(OPPONENTS.find(o => o.id === kind) ? { name: OPPONENTS.find(o => o.id === kind).name, weapon: null, contact: kind, color: '#115e59', plates: STOCK.brawler.plates.map(p => ({ ...p, color: '#1f2937' })) } : {}) })
+  const spec = typeof kind === 'object' && kind ? kind : (STOCK[kind] || contactBot(kind) || STOCK.brawler)
   const scene = useSceneStore.getState()
   if (spec.weapon) await loadWeaponModel(spec.weapon)
 

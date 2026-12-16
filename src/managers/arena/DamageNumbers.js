@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { useCombatStore } from '../../stores/combatStore.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DamageNumbers — floating damage numbers, rendered as a lightweight DOM overlay.
@@ -8,13 +9,27 @@ import * as THREE from 'three'
 // this owns its own absolutely-positioned layer and updates pooled <div>s
 // imperatively, projecting each number's world anchor to screen every frame.
 //
-// Rapid hits on the same target within a short window AGGREGATE into one rising
-// number (so sustained fire reads as one growing total, not a blizzard).
+// Calm by design: each robot has at most ONE badge on screen. Every hit while
+// it is up adds to it (so a flurry reads as one growing total), and small
+// chips (a scrape, a nudge) stay hidden until they add up to something. No
+// numbers during an instant replay.
+//
+// Whose number is it? The badge is the colour of the robot that TOOK the hit —
+// the same colour as its health bar (orange = you, teal = the opponent) — and
+// floats above that robot. A critical one is yellow and says so.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const LIFE = 0.95          // seconds a number lives
-const RISE = 2.4           // world-units it drifts up over its life
-const MERGE_WINDOW = 0.22  // s — same-target hits merge into the live number
+const LIFE = 1.1           // seconds a badge lives after its last hit
+const RISE = 2.0           // world-units it drifts up over its life
+const MIN_SHOW = 6         // damage a badge must add up to before it shows
+
+// Pick dark or white text for a badge colour.
+function isLight(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '')
+  if (!m) return false
+  const v = parseInt(m[1], 16), r = v >> 16, g = (v >> 8) & 255, b = v & 255
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150
+}
 
 export class DamageNumbers {
   constructor() {
@@ -33,14 +48,16 @@ export class DamageNumbers {
     this._layer = el
   }
 
-  // Spawn/merge a number. worldPos = Vector3-like anchor; kind: 'core'|'armor'|'burn'.
-  add(targetId, worldPos, amount, { crit = false, kind = 'core' } = {}) {
+  // Spawn/merge a number. worldPos = Vector3-like anchor; kind: 'core'|'armor'|'burn';
+  // color = the hit robot's own colour (its health bar's).
+  add(targetId, worldPos, amount, { crit = false, kind = 'core', color = '#F4F5F6' } = {}) {
     if (!this._layer || amount <= 0) return
     const now = performance.now() / 1000
     const live = this._byTarget.get(targetId)
-    if (live && now - live.born < MERGE_WINDOW && !crit && !live.crit) {
+    if (live && now - live.born < LIFE) {
       live.amount += amount
-      live.born = now                                  // refresh so it keeps rising
+      live.crit = live.crit || crit
+      live.born = now                                  // refresh: one badge keeps counting
       live.anchor.set(worldPos.x, worldPos.y, worldPos.z)
       return
     }
@@ -48,8 +65,8 @@ export class DamageNumbers {
     el.style.display = 'block'
     const item = {
       anchor: new THREE.Vector3(worldPos.x, worldPos.y, worldPos.z),
-      amount, crit, kind, born: now, el, targetId,
-      jitterX: (Math.random() - 0.5) * 40,
+      amount, crit, kind, color, born: now, first: now, el, targetId,
+      jitterX: (Math.random() - 0.5) * 24,
     }
     this._items.push(item)
     this._byTarget.set(targetId, item)
@@ -57,7 +74,7 @@ export class DamageNumbers {
 
   _makeEl() {
     const el = document.createElement('div')
-    el.style.cssText = 'position:absolute;transform:translate(-50%,-50%);font-weight:800;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.9);will-change:transform,opacity'
+    el.style.cssText = "position:absolute;transform:translate(-50%,-50%);font-family:'Bahnschrift','Roboto Condensed','Arial Narrow',system-ui,sans-serif;font-weight:800;line-height:1;white-space:nowrap;padding:.12em .42em .16em;border-radius:.35em;border:2px solid rgba(0,0,0,.55);box-shadow:0 2px 8px rgba(0,0,0,.4);will-change:transform,opacity"
     this._layer.appendChild(el)
     return el
   }
@@ -68,6 +85,7 @@ export class DamageNumbers {
     const now = performance.now() / 1000
     const w = canvas.clientWidth || window.innerWidth
     const h = canvas.clientHeight || window.innerHeight
+    const replay = !!useCombatStore.getState().cinematic   // a replay is on: numbers wait
     for (let i = this._items.length - 1; i >= 0; i--) {
       const it = this._items[i]
       const age = now - it.born
@@ -79,20 +97,26 @@ export class DamageNumbers {
         this._items.splice(i, 1)
         continue
       }
-      this._v.copy(it.anchor); this._v.y += RISE * k
+      // Too small to bother with yet, a replay running, or behind the camera.
+      if (replay || (!it.crit && it.amount < MIN_SHOW)) { it.el.style.display = 'none'; continue }
+      this._v.copy(it.anchor); this._v.y += RISE * Math.min(1, (now - it.first) / LIFE)
       this._v.project(camera)
-      if (this._v.z > 1) { it.el.style.display = 'none'; continue }   // behind camera
+      if (this._v.z > 1) { it.el.style.display = 'none'; continue }
       it.el.style.display = 'block'
       const sx = (this._v.x * 0.5 + 0.5) * w + it.jitterX
       const sy = (-this._v.y * 0.5 + 0.5) * h
-      const pop = k < 0.15 ? 1 + (0.15 - k) * 2.5 : 1        // brief pop-in
+      const pop = k < 0.12 ? 1 + (0.12 - k) * 2 : 1          // pops on every hit it adds
       it.el.style.left = `${sx}px`
       it.el.style.top = `${sy}px`
       it.el.style.opacity = String(Math.max(0, 1 - Math.max(0, k - 0.55) / 0.45))
-      const size = it.crit ? 26 : it.kind === 'burn' ? 13 : 16
+      // Size grows with the hit: a scratch stays small, a big blow is big.
+      const base = 16 + Math.min(12, Math.log2(1 + it.amount) * 2)
+      const size = it.crit ? Math.max(28, base * 1.25) : base
       it.el.style.fontSize = `${size * pop}px`
-      it.el.style.color = it.crit ? '#fde047' : it.kind === 'armor' ? '#7dd3fc' : it.kind === 'burn' ? '#fb923c' : '#fca5a5'
-      it.el.textContent = it.crit ? `${Math.round(it.amount)}!` : `${Math.round(it.amount)}`
+      it.el.style.background = it.crit ? '#FDE047' : it.color
+      it.el.style.color = it.crit || isLight(it.color) ? '#14171B' : '#FFFFFF'
+      const n = Math.round(it.amount)
+      it.el.textContent = it.crit ? `CRIT −${n}` : `−${n}`
     }
   }
 

@@ -329,6 +329,20 @@ textarea.code-text::placeholder { color: #6b8f6b; }
   50%      { box-shadow: inset 0 0 0 1px rgba(239, 68, 68, .95), 0 0 10px rgba(239, 68, 68, .55); }
 }
 
+/* A health bar that just lost HP flashes white and jolts, so you see the hit
+   land on the bar as well as on the robot. */
+@keyframes arena-title-pop {
+  0%   { transform: scale(1.4); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes arena-hit {
+  0%   { box-shadow: 0 0 0 2px rgba(255, 255, 255, .95), 0 0 14px rgba(255, 80, 80, .8); transform: translateX(-3px); }
+  25%  { transform: translateX(3px); }
+  50%  { transform: translateX(-2px); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); transform: none; }
+}
+
 /* A component that has just broken off flashes, so losing a wheel is visible
    on the parts diagram even when you are looking at the other robot. */
 @keyframes arena-part-lost {

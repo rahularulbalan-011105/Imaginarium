@@ -3,6 +3,8 @@ import { HitEffects } from './HitEffects.js'
 import { FloorMarks } from './FloorMarks.js'
 import { RobotDamageView } from './RobotDamageView.js'
 import { DamageNumbers } from './DamageNumbers.js'
+import { DamageFlash } from './DamageFlash.js'
+import { B } from '../../components/battle/battleTheme.js'
 import { arenaAudio } from './ArenaAudio.js'
 import { physicsManager } from '../physics/PhysicsManager.js'
 import { getWeapon } from '../../combat/weaponRegistry.js'
@@ -82,6 +84,7 @@ export class CombatEffectsManager {
     this._floor = new FloorMarks()
     this._damage = new RobotDamageView(this._hits)
     this._numbers = new DamageNumbers()
+    this._flash = new DamageFlash()
     this._camera = null
     this._canvas = null
     this._shake = null          // the ArenaCameraManager's CameraShake
@@ -167,6 +170,7 @@ export class CombatEffectsManager {
     this._hits.configure(scene)
     this._floor.configure(scene)
     this._numbers.mount()
+    this._flash.mount()
     this._camera = camera
     this._canvas = canvas
     this._shake = shake
@@ -183,6 +187,29 @@ export class CombatEffectsManager {
     }
     arenaAudio.resume()
     return this
+  }
+
+  // The hit robot's own colour: its health bar's (orange = you, teal = them).
+  _colorOf(targetId) { return targetId === this._playerId ? B.orange : B.teal }
+
+  // Where a damage number sits: just above the robot that took the hit, so it
+  // is never unclear whose number it is. Falls back to the hit point.
+  _over(targetId, P) {
+    const robot = this._getRobot?.(targetId)
+    const body = robot && physicsManager.getBody(robot.bodyId)
+    if (!body) return P
+    const t = body.translation()
+    return new THREE.Vector3(t.x, t.y + (robot.half?.y ?? robot.radius ?? 2) + 1.5, t.z)
+  }
+
+  // When YOU are hit: a red glow from the screen edges (stronger for a harder
+  // or critical hit) and a marker on the edge toward whoever hit you. The big
+  // "Critical hit" word is the HUD's ImpactBanner (CombatHUD.jsx).
+  _screenFx(targetId, evt, sev, isPlayerTarget) {
+    if (!isPlayerTarget) return
+    const crit = !!evt?.crit || sev.rank === 3
+    const src = evt?.sourceId != null ? physicsManager.getBody(this._getRobot?.(evt.sourceId)?.bodyId) : null
+    this._flash.hurt(Math.max(crit ? 3 : 0, sev.rank), src ? src.translation() : (evt?.hitPoint ?? null), this._camera)
   }
 
   _addShake(amount) {
@@ -259,7 +286,7 @@ export class CombatEffectsManager {
 
     // Damage-over-time ticks have no impact: they just keep the damage smouldering.
     if (kind === 'burnTick') {
-      if (dealt > 0) this._numbers.add(targetId, worldPos, dealt, { crit: false, kind: 'burn' })
+      if (dealt > 0) this._numbers.add(targetId, this._over(targetId, worldPos), dealt, { crit: false, kind: 'burn', color: this._colorOf(targetId) })
       return
     }
 
@@ -315,7 +342,7 @@ export class CombatEffectsManager {
 
     if (dealt > 0) {
       const nk = result?.armorDealt > 0 && result?.coreDealt === 0 ? 'armor' : 'core'
-      this._numbers.add(targetId, P, dealt, { crit: !!evt?.crit, kind: type === 'burn' ? 'burn' : nk })
+      this._numbers.add(targetId, this._over(targetId, P), dealt, { crit: !!evt?.crit, kind: type === 'burn' ? 'burn' : nk, color: this._colorOf(targetId) })
     }
 
     // ── Signature of the weapon that hit ──
@@ -458,6 +485,8 @@ export class CombatEffectsManager {
     // shake uses — so what the camera cuts to and what the camera feels agree.
     this._cue?.(armorBreak ? 0.8 : Math.min(1, frac / 0.09))
     if (isPlayerTarget) this._addShake(armorBreak ? Math.max(0.22, trauma) : trauma)
+    // Scrapes and nudges don't flash the screen; a real blow (or a crit) does.
+    if (real && (dealt >= 6 || evt?.crit)) this._screenFx(targetId, evt, sev, isPlayerTarget)
     else if (evt?.sourceId === this._playerId) this._addShake(trauma * 0.25)   // you feel your own hits land, faintly
 
     const title = titleFor({ level: sev.level, armorBreak, partBroke, family: fam })
@@ -634,6 +663,7 @@ export class CombatEffectsManager {
     this._floor.clear()
     this._trails.clear()
     this._numbers.clear()
+    this._flash.clear()
     arenaAudio.clear()
     this._lastDir.clear()
     this._hitAt.clear()

@@ -552,8 +552,11 @@ function ImpactBanner() {
     return () => clearTimeout(id)
   }, [t])
   if (!show) return null
+  // Big and coloured by who it happened to: red when you took it, yellow when
+  // you landed it. `key` restarts the pop for every new title.
+  const mine = !!show.mine
   return (
-    <div data-testid="impact-title" style={{ position: 'absolute', top: 96, left: 0, right: 0, textAlign: 'center', fontSize: 24, fontWeight: 800, fontFamily: head(20).fontFamily, color: '#fff', textShadow: '0 2px 12px rgba(0,0,0,.8)' }}>
+    <div key={show.at} data-testid="impact-title" data-mine={mine ? 'true' : 'false'} style={{ position: 'absolute', top: 92, left: 0, right: 0, textAlign: 'center', fontSize: 46, fontWeight: 800, letterSpacing: '.03em', textTransform: 'uppercase', fontFamily: head(20).fontFamily, color: mine ? '#FF4D4D' : '#FDE047', WebkitTextStroke: '2px rgba(0,0,0,.85)', paintOrder: 'stroke fill', textShadow: '0 3px 14px rgba(0,0,0,.6)', animation: 'arena-title-pop 260ms cubic-bezier(.2,1.6,.4,1)' }}>
       {show.text || show}
     </div>
   )
