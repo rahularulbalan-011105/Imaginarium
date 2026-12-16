@@ -21,7 +21,7 @@ import { getWeapon, weaponForType, isWeaponType } from '../combat/weaponRegistry
 import { armorProfile, sideOfHit, SIDES } from '../combat/armorSides.js'
 import { computeMassProperties, comHeightFraction, stanceRatio } from '../combat/massProperties.js'
 import { floorSlabs, catchSlab, solidFloor, isRingOut } from '../combat/arenaLayout.js'
-import { envelopeOf, planArena, planOverPit, steerClear } from '../combat/arenaPlan.js'
+import { envelopeOf, planArena, planOverPit, steerClear, seatView } from '../combat/arenaPlan.js'
 import { MODES, modeOf, verdict, DEFAULT_MODE } from '../combat/battleModes.js'
 import { weaponStage, BALANCE, koSecondsFor } from '../combat/battleBalance.js'
 import { structureLinks, weaponGroupOf, remainingBox } from '../combat/structure.js'
@@ -341,7 +341,9 @@ class CombatManager {
     const scales = ids.map((id, i) => (i === 0 || this._net || !measured[i] || !pSize) ? 1 : aiScaleFor(pSize, measured[i].box.getSize(new THREE.Vector3())))
     // The arena these robots need (combat/arenaPlan.js). Online, the server's.
     const bodies = ids.map((id, i) => this._outline(id, measured[i], scales[i]))
-    const plan = this._net?.arena || planArena(bodies, { pits: this._mode.pits })
+    // Online the plan is the server's, in its seat order; this screen lists its
+    // own robot first, so it reads the plan from its own seat (arenaPlan.seatView).
+    const plan = this._net?.arena ? seatView(this._net.arena, this._net.seat || 0) : planArena(bodies, { pits: this._mode.pits })
     if (!plan.ok) { this.stop(); useCombatStore.getState().notify(plan.reason); useGameStore.getState().sync({ battleError: plan.reason }); return }
     useGameStore.getState().sync({ battleError: null })
     this.plan = plan
@@ -623,7 +625,7 @@ class CombatManager {
     if (this._player || this._practice || globalThis.__ARENA_NO_INTRO) { this._introEnd = 0; return }
     this._introEnd = performance.now() + COUNT_MS + (quick ? 0 : INTRO_MS)
     this._noseMark(true)
-    if (!quick && !useGameStore.getState().fx?.reducedMotion) arenaCameraManager.cinematic({ x: 0, y: 2, z: 0, radius: Math.min(this.plan.half * 0.92, this.plan.spawns[0].x * -1 + Math.max(...this.plan.robots.map(r => r.l)) + 4), height: 9 * Math.max(0.8, this.plan.view) })
+    if (!quick && !useGameStore.getState().fx?.reducedMotion) arenaCameraManager.cinematic({ x: 0, y: 2, z: 0, radius: Math.min(this.plan.half * 0.92, Math.abs(this.plan.spawns[0].x) + Math.max(...this.plan.robots.map(r => r.l)) + 4), height: 9 * Math.max(0.8, this.plan.view) })
     this._syncIntro()
   }
 

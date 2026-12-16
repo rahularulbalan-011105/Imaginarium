@@ -21,12 +21,18 @@ import { partRole } from '../../combat/contactWeapons.js'
 import { useGameStore } from '../../stores/gameStore.js'
 import { useSceneStore } from '../../stores/sceneStore.js'
 
+// Development only: one line per step from loadout to the bell, so a match that
+// never starts shows where it stopped. Nothing about the connection is logged.
+const trace = (step, info) => { if (import.meta.env?.DEV) console.info(`[online] ${step}`, info || '') }
+
 class OnlineArena {
   constructor() {
     this._started = false
     this._match = null        // the match this screen is showing
     this._seen = 0            // last event already shown
     this._sock = null
+    this._built = false       // this screen has the arena up and told the server
+    this._failed = null       // why this screen could not build the arena
   }
 
   /** Listen on the current socket. Safe to call again. */
@@ -36,19 +42,25 @@ class OnlineArena {
     this._sock = s
     const mine = (fn) => (p) => { if (p?.match === this._match) fn(p) }
     s.on(S2C.loadout, (l) => this.enter(l))
-    s.on(S2C.countdown, mine((c) => { useOnlineStore.getState().set({ waiting: null }); combatManager.netCountdown(c.ms) }))
+    s.on(S2C.countdown, mine((c) => { trace('countdown', { match: c.match, ms: c.ms }); useOnlineStore.getState().set({ waiting: null }); combatManager.netCountdown(c.ms) }))
     s.on(S2C.paused, mine((p) => useOnlineStore.getState().set({ waiting: { until: Date.now() + p.ms } })))
-    s.on(S2C.cancelled, () => { if (this._started) this._quietStop() })
+    s.on(S2C.cancelled, (p) => {
+      trace('cancelled', { message: p?.message })
+      if (this._started) this._quietStop()
+      // The server tells everyone "your friend left"; on the screen that failed, say why.
+      if (this._failed) { useOnlineStore.getState().set({ error: this._failed }); this._failed = null }
+    })
     onlineBattle.onSnapshot = mine((snap) => combatManager.applyNetSnapshot(snap))
     onlineBattle.onEvent = mine((evt) => this._feedback(evt))
-    onlineBattle.onFinished = mine((res) => { useOnlineStore.getState().set({ waiting: null }); if (this._started) combatManager.finishNet(res) })
+    onlineBattle.onFinished = mine((res) => { trace('finished', { match: res.match, why: res.reason }); useOnlineStore.getState().set({ waiting: null }); if (this._started) combatManager.finishNet(res) })
   }
 
   /** Build the arena with both real robots in it, then say so. */
   async enter(loadout) {
     const me = onlineBattle.you, pair = loadout?.robots || []
     const mine = pair.find(r => r.playerId === me), theirs = pair.find(r => r.playerId !== me)
-    if (!mine || !theirs) return
+    trace('loadout', { match: loadout?.match, mode: loadout?.mode, arena: loadout?.arena?.id, robots: pair.length, rejoin: !!loadout?.rejoin })
+    if (!mine || !theirs) { trace('loadout without both robots', { match: loadout?.match }); return }
     // Back after a dropped connection, and this screen still has the fight up.
     if (this._started && this._match === loadout.match) { onlineBattle.startInput(); onlineBattle.loaded(loadout.match, loadout.arena?.id); return }
     if (this._started) this._quietStop()
@@ -61,6 +73,8 @@ class OnlineArena {
     this._started = true
     this._match = loadout.match
     this._seen = 0
+    this._built = false
+    this._failed = null
     // The server's player ids → the robots as this machine names them.
     const map = { [me]: myRoot }
     useOnlineStore.getState().set({ result: null, notice: null, waiting: null, names: { [me]: mine.name, [theirs.playerId]: theirs.name } })
@@ -73,12 +87,15 @@ class OnlineArena {
         names: { mine: mine.name, theirs: theirs.name },
         sendInput: (i) => onlineBattle.setInput({ fwd: i.fwd || 0, turn: i.turn || 0, primary: !!i.primary, secondary: !!i.secondary, recover: !!i.flip, aim: i.aim ? { x: i.aim.x, y: i.aim.y, z: i.aim.z } : null }),
         sendAction: (a) => onlineBattle.sendAction(a),
-        arena: loadout.arena, mode: loadout.mode,
+        // The loadout lists robots in seat order, and seat i starts on arena.spawns[i].
+        arena: loadout.arena, seat: Math.max(0, pair.indexOf(mine)), mode: loadout.mode,
         fightAt: 0,
         sent: () => onlineBattle.sent,
         onReady: () => {
           const other = combatManager._robots.find(r => r.id !== myRoot)
           if (other) map[theirs.playerId] = other.id
+          this._built = true
+          trace('arena built', { match: loadout.match, arena: combatManager.plan?.id, seat: pair.indexOf(mine), robots: combatManager._robots.length })
           onlineBattle.startInput()
           onlineBattle.loaded(loadout.match, combatManager.plan?.id)
         },
@@ -109,6 +126,12 @@ class OnlineArena {
   /** The player left the arena. They keep their seat in the room. */
   _left() {
     const live = this._started && !useOnlineStore.getState().result
+    // Stopped before the arena was up: this screen could not build it. The
+    // server calls the match off for both (no result); keep the real reason.
+    if (live && !this._built) {
+      this._failed = useGameStore.getState().battleError || 'Your screen could not build the arena. Try again.'
+      trace('arena failed', { match: this._match, why: this._failed })
+    }
     this._started = false
     this._match = null
     onlineBattle.stopInput()
