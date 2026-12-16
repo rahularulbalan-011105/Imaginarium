@@ -11,24 +11,34 @@ import { weaponById, WEAPON_PRESET_DIR } from '../../combat/weaponCatalogue.js'
 import { partRole } from '../../combat/contactWeapons.js'
 import { B } from './battleTheme.js'
 import { makePlatform } from './stageFx.js'
+import { settledPoses } from './settledPoses.js'
 
 const PRIMITIVE = /^(box|sphere|cylinder|cone|torus|tetrahedron|octahedron|dodecahedron|wedge|.*pyramid.*|.*prism.*|capsule)$/
 
 // A friend's robot, from what their browser sent: shapes, not a picture.
+// Everything it needs (models, weapon files) loads at once, not part by part.
 async function buildSent(robot) {
-  const g = new THREE.Group(), byId = new Map(robot.parts.map(p => [p.id, p])), files = new Map(), own = []
-  for (const raw of robot.parts) {
-    const p = unpack(raw)
+  const g = new THREE.Group(), byId = new Map(robot.parts.map(p => [p.id, p])), own = []
+  const parts = robot.parts.map(unpack)
+  const pose = settledPoses(robot)
+  const weaponOf = (p) => { const wid = p.weaponId || byId.get(p.weaponAssembly)?.weaponId; return { wid, w: weaponById(wid) } }
+  const files = new Map()
+  for (const p of parts) {
+    const { wid, w } = weaponOf(p)
+    if (!p.geometryJSON && p.type === 'csg' && w && !files.has(wid)) files.set(wid, fetch(`${import.meta.env.BASE_URL}${WEAPON_PRESET_DIR}/${w.model.file}.json`).then(r => r.json()).catch(() => null))
+  }
+  const keys = [...new Set(parts.filter(p => !p.geometryJSON && !PRIMITIVE.test(p.type) && !(p.type === 'csg' && weaponOf(p).w)).map(p => p.modelKey || p.type))]
+  const loaded = new Set()
+  await Promise.all([
+    ...files.values(),
+    ...keys.map(k => ensureModels([k]).then(() => loaded.add(k)).catch(() => { /* drawn as a block */ })),
+  ])
+  for (const p of parts) {
     let json = p.geometryJSON, obj = null
-    const wid = p.weaponId || byId.get(p.weaponAssembly)?.weaponId, w = weaponById(wid)
-    if (!json && p.type === 'csg' && w) {
-      if (!files.has(wid)) files.set(wid, fetch(`${import.meta.env.BASE_URL}${WEAPON_PRESET_DIR}/${w.model.file}.json`).then(r => r.json()).catch(() => null))
-      json = (await files.get(wid))?.objects.find(o => partRole(o) === partRole(p))?.geometryJSON
-    }
-    if (!json && !PRIMITIVE.test(p.type)) {
-      const key = p.modelKey || p.type
-      try { await ensureModels([key]); obj = cloneModel(key) } catch { /* drawn as a block */ }
-    }
+    const { wid, w } = weaponOf(p)
+    if (!json && p.type === 'csg' && w) json = (await files.get(wid))?.objects.find(o => partRole(o) === partRole(p))?.geometryJSON
+    const key = p.modelKey || p.type
+    if (!json && !PRIMITIVE.test(p.type) && loaded.has(key)) { try { obj = cloneModel(key) } catch { /* drawn as a block */ } }
     if (!obj) {
       let geo = null
       try { geo = json ? new THREE.BufferGeometryLoader().parse(json) : PRIMITIVE.test(p.type) ? createGeometry(p.type) : null } catch { /* drawn as a block */ }
@@ -37,8 +47,9 @@ async function buildSent(robot) {
       own.push(geo, mat)
       obj = new THREE.Mesh(geo, mat)
     }
-    obj.position.set(p.position.x, p.position.y, p.position.z)
-    obj.rotation.set(p.rotation.x, p.rotation.y, p.rotation.z)
+    const at = pose.get(p.id) || p
+    obj.position.set(at.position.x, at.position.y, at.position.z)
+    obj.rotation.set(at.rotation.x, at.rotation.y, at.rotation.z)
     obj.scale.multiply(new THREE.Vector3(p.scale.x, p.scale.y, p.scale.z))
     g.add(obj)
   }

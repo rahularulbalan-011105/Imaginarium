@@ -47,7 +47,23 @@ describe('serializeRobot: parts riding a motor', () => {
     expect(w.attach.motorId).toBe('m')
     expect(w.attach.position.x).toBeCloseTo(0.5, 6)
     expect(out.attachments).toEqual({ w: 'm' })
-    // Parts not on a rotor keep their stored pose.
     expect(out.parts.find(p => p.id === 'm').position).toEqual({ x: 5, y: 1, z: 0 })
+  })
+
+  it('sends a bonded part where the bond pass put it, not its stale stored pose', async () => {
+    const plate = new THREE.Mesh(); plate.position.set(2, 3, 4); plate.rotation.y = 0.5; plate.updateMatrixWorld(true)
+    const chassis = new THREE.Mesh(); chassis.updateMatrixWorld(true)
+    meshes.set('c', chassis); meshes.set('p', plate)
+    useSceneStore.setState({ objects: [
+      { id: 'c', name: 'Chassis', type: 'box', position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+      { id: 'p', name: 'Plate', type: 'box', position: { x: 40, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+    ] })
+    useElectronicsStore.setState({ attachments: {} })
+    const { useRigidStore } = await import('../../src/stores/rigidStore.js')
+    useRigidStore.setState({ bonds: { b1: { id: 'b1', parentId: 'c', childId: 'p', relativeMatrix: plate.matrixWorld.toArray() } } })
+    const p = serializeRobot('c').parts.find(x => x.id === 'p')
+    expect(p.position).toEqual({ x: 2, y: 3, z: 4 })
+    expect(p.rotation.y).toBeCloseTo(0.5, 4)
+    expect(p.attach).toBeUndefined()
   })
 })
