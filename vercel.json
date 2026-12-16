@@ -4,7 +4,7 @@
   "build": {
     "env": {
       "VITE_BASE": "/",
-      "VITE_BATTLE_SERVER_URL": "https://constructa-battle-server.vercel.app"
+      "VITE_BATTLE_SERVER_URL": "https://constructa-dinesh-battle-server.vercel.app"
     }
   },
   "rewrites": [
