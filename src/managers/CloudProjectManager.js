@@ -16,6 +16,7 @@ import { setLoginEmail } from '../utils/utmTracking.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { storageManager } from './StorageManager.js'
+import { PERSISTENT_SLICES } from '../utils/persistentSlices.js'
 
 const DASHBOARD_URL =
   import.meta.env.VITE_DASHBOARD_URL || 'https://constructa-page.atumx.in/dashboard'
@@ -41,7 +42,6 @@ const S = {
   saving: false,
   pending: false,
   lastSerialized: null,
-  lastStructuralKey: '',
   lastSaveAt: 0,
   failCount: 0,
   timer: null,
@@ -216,35 +216,13 @@ async function loadShared(supabase, token) {
 
 // ── Auto-save ─────────────────────────────────────────────────────────────────
 
-// A cheap "structural" fingerprint: object COUNT, wire count, attachment count,
-// and code length. It changes when you add/remove an object, wire, attach a part,
-// or edit code — but NOT when you merely drag/rotate/scale/recolour something.
-function structuralKey() {
-  const s = useSceneStore.getState()
-  const e = useElectronicsStore.getState()
-  return [
-    s.objects.length,
-    Object.keys(e.connections ?? {}).length,   // connections is an id→wire MAP (.length was always undefined → wiring edits never saved)
-    Object.keys(e.attachments || {}).length,
-    (e.code || '').length,
-  ].join(':')
-}
-
 function startAutoSave() {
   if (S.readOnly) return
-  S.lastStructuralKey = structuralKey()
-  // Only auto-save on STRUCTURAL changes (add/remove object, wiring, attach/detach,
-  // code edit) — not on every drag/rotate/colour tweak. That slashes how often we
-  // write. Fine-grained edits (moves, colours, renames) are still persisted by the
-  // full-snapshot flush on tab-hide / close / "Back to Dashboard".
-  const onChange = () => {
-    const key = structuralKey()
-    if (key === S.lastStructuralKey) return
-    S.lastStructuralKey = key
-    scheduleSave()
+  // Save on any change to what a project stores, moves and colours included.
+  // scheduleSave debounces and rate-limits, and runSave skips no-op writes.
+  for (const [store, select] of PERSISTENT_SLICES) {
+    S.unsub.push(store.subscribe((st, prev) => { if (select(st) !== select(prev)) scheduleSave() }))
   }
-  S.unsub.push(useSceneStore.subscribe(onChange))
-  S.unsub.push(useElectronicsStore.subscribe(onChange))
   window.addEventListener('visibilitychange', onHide)
   window.addEventListener('pagehide', onHide)
 }

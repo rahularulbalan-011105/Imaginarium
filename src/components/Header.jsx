@@ -246,7 +246,7 @@ export default function Header() {
       window.dispatchEvent(new Event('constructa:saved'))   // → soft email capture
       window.dispatchEvent(new CustomEvent('constructa:autosave', { detail: { state: 'saved', at: Date.now() } }))
     } catch (e) {
-      window.dispatchEvent(new CustomEvent('constructa:autosave', { detail: { state: 'error', at: Date.now() } }))
+      window.dispatchEvent(new CustomEvent('constructa:autosave', { detail: { state: 'error', message: `${e?.name}: ${e?.message}`, at: Date.now() } }))
       throw e
     } finally {
       setSaving(false)
@@ -429,7 +429,7 @@ export default function Header() {
 
         {/* Autosave runs quietly; only a failure is shown (so work is never lost silently). */}
         {autosave?.state === 'error' && (
-          <span title="Your project could not be saved in this browser" className="text-[12px] whitespace-nowrap mr-1" style={{ color: '#dc2626' }}>
+          <span title={`Your project could not be saved in this browser. ${autosave.message ?? ''}`} className="text-[12px] whitespace-nowrap mr-1" style={{ color: '#dc2626' }}>
             Couldn’t save
           </span>
         )}
