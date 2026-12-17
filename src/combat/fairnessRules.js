@@ -66,8 +66,9 @@ const NO_CAPS = {
 // classes below — which use the same thresholds as the CombatStats class labels
 // (light < 2 kg, medium < 8 kg) — sit FAR below an ordinary build.
 //
-// That is why `standard` is the default and not `middleweight`: a cap that
-// blocks every robot out of the box makes the feature worse than useless. The
+// That is why `standard` is the default and not `middleweight`, and why it has
+// no weight cap at all: a cap that blocks an ordinary robot makes the feature
+// worse than useless. The
 // class presets are for an event that deliberately builds to them, and the UI
 // says so. Reconciling the two mass scales is a real job, noted in
 // docs/BATTLE-ARENA.md rather than quietly papered over here.

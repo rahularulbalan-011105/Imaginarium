@@ -206,13 +206,11 @@ legal. A **ruleset** caps seven things, and every one is a hard gate:
 | `maxWheels`, `maxMotors` | a twenty-wheel traction exploit |
 | `maxDimensions` | a wall parked across the arena |
 
-Shipped rulesets: **Open** (nothing capped), **Standard** (the default),
+Shipped rulesets: **Open** (nothing capped), **Standard** (the default, no weight cap),
 **Featherweight** (2 kg), **Middleweight** (8 kg), **Heavyweight** (15 kg). A robot
 may still carry its own `root.budget = { massKg, points }` override.
 
-Pick the ruleset in SIMULATE → Battle. The Builder stats card and the lobby both
-show live **capacity meters** against it (`Mass 34.7 / 60 kg`, `Weapons 1 / 2`,
-`Parts 14 / 24`), so a cap is never a surprise at the start line. An **imported
+The lobby has no ruleset picker: the app runs on Standard. An **imported
 opponent JSON is judged by the same rules**, from the file, before it is spawned —
 `measureBuild` is pure, which is what makes that possible. The one cap it cannot
 check on a file is armour-per-side, because deciding which side a plate is on
@@ -223,8 +221,8 @@ worse than a missed one.
 > mesh volume x material density), the shipped 4-Wheel Chassis preset comes out
 > at about **35 kg** — far above the 2/8/15 kg the class names suggest, which are
 > the same thresholds `CombatStats` uses for its light/medium/heavy label. That is
-> why **Standard (60 kg) is the default and not Middleweight**: a cap below what
-> an ordinary build weighs would refuse every robot out of the box. The named
+> why **Standard is the default and caps no weight**: a cap an ordinary build can
+> exceed refuses robots that should be able to fight. The named
 > classes are for an event that deliberately builds to them. Reconciling the two
 > scales is a real outstanding job, not a quirk to design around.
 
@@ -381,7 +379,7 @@ Read this before planning an event around it.
 | **Wheels, grip and gearing** | Per-wheel size/tread/gear in Properties, averaged into the robot's speed, acceleration and turn rate |
 | **Directional armour** | Plates are real parts; their side is derived from where they sit, and the material (`plastic`/`aluminium`/`steel`) scales incoming damage on that side |
 | **Live CoM dot + stats card** | A mass-weighted centre-of-mass marker in the viewport, and a live Weight/Speed/Armour/Power/Stability card |
-| **Fairness rulesets** | Open / Standard / Featherweight / Middleweight / Heavyweight, capping mass, points, weapons, parts, armour per side, wheels, motors and bounding size. Live capacity meters while you build; blocking violations at pre-flight with the exact numbers. An imported opponent JSON is judged by the same rules. Default **Standard** (60 kg / 100 pts) — **set this to your event's rules** |
+| **Fairness rulesets** | Open / Standard / Featherweight / Middleweight / Heavyweight, capping mass, points, weapons, parts, armour per side, wheels, motors and bounding size. Live capacity meters while you build; blocking violations at pre-flight with the exact numbers. An imported opponent JSON is judged by the same rules. Default **Standard** (no weight cap / 100 pts) — **set this to your event's rules** |
 | **Parts-status diagram** | A schematic of the robot in the HUD, one cell per component, shaded by real wear — green intact through amber damaged to struck-through once it comes off |
 | **Broadcast View (`B`)** | A clean TV overlay: nameplates with large bars, corner parts diagrams, an event ticker, and an automatic camera director that cuts between tactical, combat and a low action shot |
 | **Material impact feel** | The struck component's material scales sparks, shards, flash and sound — steel rings, plastic cracks. Camera shake is continuous in impact force and has a player setting (0–150%, 0 = off) |

@@ -119,6 +119,7 @@ export class GaitController {
     this.axes = axes
     this.neutrals = neutrals.map(n => n.clone())
     this.setParams(params)
+    this.pace = 1            // the leg servos' motor speed (utils/motors.js gaitPace)
     this.time = 0
     this.targets = neutrals.map(n => n.clone())
     this.phases = neutrals.map(() => 0)
@@ -178,7 +179,8 @@ export class GaitController {
     const standing = this.type === 'standing' || !moving
 
     if (!standing) this.time += h
-    const T = 1 / Math.max(0.05, this.frequency)
+    const frequency = this.frequency * this.pace
+    const T = 1 / Math.max(0.05, frequency)
     const Tst = this.duty * T
 
     // COM sway target: centroid of the legs that stay planted through the lookahead.
@@ -186,7 +188,7 @@ export class GaitController {
     if (p.comSway && !standing && this.neutrals.length >= 3) {
       let cnt = 0
       for (let i = 0; i < this.neutrals.length; i++) {
-        const ph = (this.time * this.frequency + this.offsets[i]) % 1
+        const ph = (this.time * frequency + this.offsets[i]) % 1
         if (ph < this.duty - p.swayLookahead) { sw.add(this.neutrals[i]); cnt++ }
       }
       if (cnt >= 3) {
@@ -200,7 +202,7 @@ export class GaitController {
     if (p.comSway && !standing && this.neutrals.length === 2) {
       const planted = []
       for (let i = 0; i < 2; i++) {
-        const ph = (this.time * this.frequency + this.offsets[i]) % 1
+        const ph = (this.time * frequency + this.offsets[i]) % 1
         if (ph < this.duty - p.swayLookahead) planted.push(i)
       }
       // A foot that is due down but hasn't touched yet can't take the weight:
@@ -217,9 +219,9 @@ export class GaitController {
     this.sway.lerp(sw, 1 - Math.exp(-h / Math.max(1e-3, p.swayTime)))
 
     const v = new THREE.Vector3()
-      .addScaledVector(ax.forward, fwd * p.maxSpeed)
-      .addScaledVector(ax.right, str * p.maxSpeed)
-    const w = trn * p.maxTurnRate
+      .addScaledVector(ax.forward, fwd * p.maxSpeed * this.pace)
+      .addScaledVector(ax.right, str * p.maxSpeed * this.pace)
+    const w = trn * p.maxTurnRate * this.pace
     // Foot yaw (rad, about body up) for legs that hold the foot's orientation
     // (a humanoid's hip-yaw legs): a planted foot keeps its direction on the
     // ground while the body turns over it, so in the body frame it turns from
