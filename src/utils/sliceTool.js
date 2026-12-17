@@ -4,6 +4,7 @@ import { objectManager } from '../managers/ObjectManager.js'
 import { extractGeometry } from './csg.js'
 import { cleanSolid, measureSolid, isSolidCut, cutError, nudgeMatrix, CUT_ATTEMPTS } from './solidCheck.js'
 import { crossesItself } from './slicePath.js'
+import { isClosedSource, repairResult, watertightOf } from './sealSeams.js'
 
 // ── Slice tool ───────────────────────────────────────────────────────────────
 // "Knife through view": the user draws a screen-space line (straight and/or
@@ -190,6 +191,7 @@ export function sliceByScreenPolyline(objectId, screenPts, camera, rect) {
   const mkBrush = (g) => { const b = new Brush(g, mat); b.updateMatrixWorld(true); return b }
 
   const whole = measureSolid(baseGeo)
+  const sourceClosed = isClosedSource(baseGeo)
   let best = null
   for (let attempt = 0; attempt < CUT_ATTEMPTS; attempt++) {
     const cutter = cutterGeo.clone()
@@ -197,10 +199,17 @@ export function sliceByScreenPolyline(objectId, screenPts, camera, rect) {
     try {
       const sideA = evaluator.evaluate(mkBrush(baseGeo.clone()), mkBrush(cutter.clone()), INTERSECTION)
       const sideB = evaluator.evaluate(mkBrush(baseGeo.clone()), mkBrush(cutter.clone()), SUBTRACTION)
+      // The engine leaves T-junctions along the cut; seal them before judging it.
+      sideA.geometry = repairResult(sideA.geometry, sourceClosed)
+      sideB.geometry = repairResult(sideB.geometry, sourceClosed)
       const a = measureSolid(sideA.geometry), b = measureSolid(sideB.geometry)
       const error = cutError(whole, a, b)
-      if (!best || error < best.error) best = { sideA, sideB, error, solid: isSolidCut(whole, a, b) }
-      if (best.solid) break
+      const solid = isSolidCut(whole, a, b)
+      const tight = !sourceClosed || [sideA, sideB].every((s) => watertightOf(s.geometry)?.watertight !== false)
+      // A solid, fully sealed cut wins; otherwise keep the closest one.
+      const rank = (solid ? 0 : 2) + (tight ? 0 : 1)
+      if (!best || rank < best.rank || (rank === best.rank && error < best.error)) best = { sideA, sideB, error, solid, rank }
+      if (best.rank === 0) break
     } catch (e) {
       console.warn('[slice] CSG attempt failed:', e?.message ?? e)
     }

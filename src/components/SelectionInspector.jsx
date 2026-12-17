@@ -116,6 +116,7 @@ function SelectionInspector() {
   if (shape) {
     return (
       <div role="dialog" aria-label={`${obj.name} settings`} data-inspector
+        data-dim-avoid
         className="absolute right-3 top-3 w-[268px] rounded-2xl pointer-events-auto flex flex-col overflow-y-auto overscroll-contain"
         style={{ ...cardStyle(labels, anyOverlay), top: 124 }} onPointerDown={(e) => e.stopPropagation()}>
         <ShapeCard key={obj.id} obj={obj} />

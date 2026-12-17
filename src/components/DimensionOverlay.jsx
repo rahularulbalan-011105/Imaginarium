@@ -9,8 +9,23 @@ import { useUiStore } from '../stores/uiStore.js'
 import { useGameStore } from '../stores/gameStore.js'
 import { useCombatStore } from '../stores/combatStore.js'
 import { useHistory } from '../hooks/useHistory.js'
+import { layoutDimensions, LABEL_H } from '../utils/dimensionLayout.js'
 
 const fmt = v => v.toFixed(2)
+// Wide enough for the whole value plus " cm" on one line.
+const labelWidth = v => Math.max(56, (fmt(v).length + 3) * 7 + 10)
+
+// Floating panels over the 3D view that the labels must not sit under.
+const PANELS = '.topbar, .trix-tray, [data-component-popup], [data-viewcube], [data-testid="weight-meter"], [data-dim-avoid]'
+function panelRects(canvas) {
+  const c = canvas.getBoundingClientRect()
+  return [...document.querySelectorAll(PANELS)].flatMap(el => {
+    if (el.getAttribute('aria-hidden') === 'true' || el.style.visibility === 'hidden') return []
+    const r = el.getBoundingClientRect()
+    if (!r.width || !r.height) return []
+    return [{ left: Math.round(r.left - c.left), top: Math.round(r.top - c.top), right: Math.round(r.right - c.left), bottom: Math.round(r.bottom - c.top) }]
+  })
+}
 
 // Only measure what is actually drawn: a hidden object (or one inside a hidden
 // parent, or detached from the scene) has no on-screen body, so its box would
@@ -104,6 +119,7 @@ function LabelBox({ left, top, width, height, radius, axis, val, editAxis, draft
             color: '#0f172a',
             userSelect: 'none',
             pointerEvents: 'none',
+            whiteSpace: 'nowrap',
           }}
         >
           {fmt(val)}<span style={{ fontWeight: 400, color: '#64748b' }}> cm</span>
@@ -139,6 +155,7 @@ export default function DimensionOverlay() {
       const same = next === lastD || (next && lastD &&
         Math.abs(next.x0 - lastD.x0) < 0.5 && Math.abs(next.x1 - lastD.x1) < 0.5 &&
         Math.abs(next.y0 - lastD.y0) < 0.5 && Math.abs(next.y1 - lastD.y1) < 0.5 &&
+        next.W === lastD.W && next.H === lastD.H && next.panels === lastD.panels &&
         next.size.equals(lastD.size))
       if (!same) { lastD = next; setD(next) }
     }
@@ -170,7 +187,11 @@ export default function DimensionOverlay() {
 
       mesh.updateMatrixWorld(true)
       const dom0 = sceneManager.renderer.domElement
-      if (unchanged(mesh, sceneManager.camera, dom0.clientWidth, dom0.clientHeight)) return
+      // Panels open, close and get dragged without the camera moving.
+      const obstacles = panelRects(dom0)
+      const panels = JSON.stringify(obstacles)
+      const same3d = unchanged(mesh, sceneManager.camera, dom0.clientWidth, dom0.clientHeight)
+      if (same3d && (!lastD || lastD.panels === panels)) return
 
       const size = getActualSize(mesh)
 
@@ -199,7 +220,7 @@ export default function DimensionOverlay() {
 
       if (x1 - x0 < 24 || y1 - y0 < 24) { setIfChanged(null); return }
 
-      setIfChanged({ size, x0, x1, y0, y1 })
+      setIfChanged({ size, x0, x1, y0, y1, W, H, obstacles, panels })
     }
     rafRef.current = requestAnimationFrame(tick)
     return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current) }
@@ -249,18 +270,14 @@ export default function DimensionOverlay() {
 
   if (!d) return null
 
-  const { size, x0, x1, y0, y1 } = d
-  const G   = 32
+  const { size, W, H, obstacles } = d
+  const widths = { x: labelWidth(size.x), y: labelWidth(size.y), z: labelWidth(size.z) }
+  const { x0, x1, y0, y1, topY, botY, rgtX, labels } = layoutDimensions({ box: d, W, H, widths, obstacles })
   const EL  = 10
-  const topY = y0 - G
-  const rgtX = x1 + G
-  const botY = y1 + G
-  const midX = (x0 + x1) / 2
-  const midY = (y0 + y1) / 2
-  const LW = 56, LH = 20, LR = 4
+  const LR = 4
 
   const labelProps = {
-    width: LW, height: LH, radius: LR,
+    height: LABEL_H, radius: LR,
     editAxis, draftVal,
     onStartEdit: handleStartEdit,
     onDraftChange: setDraftVal,
@@ -288,25 +305,25 @@ export default function DimensionOverlay() {
         <line x1={x0} y1={y0} x2={x0} y2={topY - EL} stroke="#94a3b8" strokeWidth="0.75" />
         <line x1={x1} y1={y0} x2={x1} y2={topY - EL} stroke="#94a3b8" strokeWidth="0.75" />
         <line x1={x0+1} y1={topY} x2={x1-1} y2={topY} stroke="#1e293b" strokeWidth="1.5" markerStart="url(#dimAr)" markerEnd="url(#dimA)" />
-        <text x={x0-4} y={topY-2} textAnchor="end" fontSize="9" fill="#64748b" fontFamily="sans-serif">W</text>
+        <text x={Math.max(10, x0-4)} y={topY-2} textAnchor="end" fontSize="9" fill="#64748b" fontFamily="sans-serif">W</text>
 
         {/* Height (Y) — right */}
         <line x1={x1} y1={y0} x2={rgtX+EL} y2={y0} stroke="#94a3b8" strokeWidth="0.75" />
         <line x1={x1} y1={y1} x2={rgtX+EL} y2={y1} stroke="#94a3b8" strokeWidth="0.75" />
         <line x1={rgtX} y1={y0+1} x2={rgtX} y2={y1-1} stroke="#1e293b" strokeWidth="1.5" markerStart="url(#dimAr)" markerEnd="url(#dimA)" />
-        <text x={rgtX-4} y={y0-2} textAnchor="end" fontSize="9" fill="#64748b" fontFamily="sans-serif">H</text>
+        <text x={rgtX-4} y={Math.max(10, y0-2)} textAnchor="end" fontSize="9" fill="#64748b" fontFamily="sans-serif">H</text>
 
         {/* Depth (Z) — bottom */}
         <line x1={x0} y1={y1} x2={x0} y2={botY+EL} stroke="#94a3b8" strokeWidth="0.75" />
         <line x1={x1} y1={y1} x2={x1} y2={botY+EL} stroke="#94a3b8" strokeWidth="0.75" />
         <line x1={x0+1} y1={botY} x2={x1-1} y2={botY} stroke="#475569" strokeWidth="1.5" strokeDasharray="4,2" markerStart="url(#dimAr)" markerEnd="url(#dimA)" />
-        <text x={x0-4} y={botY+2} textAnchor="end" fontSize="9" fill="#94a3b8" fontFamily="sans-serif">D</text>
+        <text x={Math.max(10, x0-4)} y={botY+2} textAnchor="end" fontSize="9" fill="#94a3b8" fontFamily="sans-serif">D</text>
       </svg>
 
       {/* Clickable label boxes (HTML so they can hold <input>) */}
-      <LabelBox {...labelProps} left={midX - LW/2} top={topY - LH - 5} axis="x" val={size.x} />
-      <LabelBox {...labelProps} left={rgtX + 7}    top={midY - LH/2}   axis="y" val={size.y} />
-      <LabelBox {...labelProps} left={midX - LW/2} top={botY + 5}      axis="z" val={size.z} />
+      <LabelBox {...labelProps} {...labels.x} axis="x" val={size.x} />
+      <LabelBox {...labelProps} {...labels.y} axis="y" val={size.y} />
+      <LabelBox {...labelProps} {...labels.z} axis="z" val={size.z} />
     </div>
   )
 }

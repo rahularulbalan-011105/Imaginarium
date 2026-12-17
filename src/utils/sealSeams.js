@@ -37,6 +37,24 @@ export function watertightOf(geometry) {
   return { watertight: boundary === 0, boundaryEdges: boundary }
 }
 
+// Was this a closed solid before the cut? A shape saved with only hairline seams
+// (from an earlier cut) counts too; one with real openings does not.
+export function isClosedSource(geometry) {
+  const state = watertightOf(geometry)
+  if (!state) return false
+  return state.watertight || watertightOf(sealSeams(geometry, { fill: false }))?.watertight === true
+}
+
+// A boolean result with its seams sealed. Gaps are only patched when the source
+// was closed: on an open model they are its own openings. Meshes that are already
+// closed, or too large to check, come back untouched.
+export function repairResult(geometry, sourceClosed) {
+  const before = watertightOf(geometry)
+  if (!before || before.watertight) return geometry
+  const sealed = sealSeams(geometry, { fill: sourceClosed })
+  return (watertightOf(sealed)?.boundaryEdges ?? Infinity) < before.boundaryEdges ? sealed : geometry
+}
+
 // A triangle whose corners are in one line (its height over the longest side is nil).
 const _u = new THREE.Vector3(), _w = new THREE.Vector3()
 function sliver(a, b, c) {
@@ -119,7 +137,38 @@ function fillGaps(tris, points) {
   return kept
 }
 
-export function sealSeams(geometry) {
+// Splitting at a point a hair off an edge can leave a microscopic face folded
+// back over its neighbour. Swapping the shared (longest) edge between the two
+// unfolds it without opening the surface or moving any vertex.
+function unfold(tris, points) {
+  const e = new THREE.Vector3(), f = new THREE.Vector3()
+  const facing = (ids, n) => e.subVectors(points[ids[1]], points[ids[0]]).cross(f.subVectors(points[ids[2]], points[ids[0]])).dot(n)
+  for (let pass = 0; pass < 4; pass++) {
+    const owner = new Map()   // directed edge → the triangle running along it
+    tris.forEach((tri, t) => { for (let k = 0; k < 3; k++) owner.set(`${tri.ids[k]}>${tri.ids[(k + 1) % 3]}`, t) })
+    const done = new Set()
+    for (let t = 0; t < tris.length; t++) {
+      const tri = tris[t]
+      if (done.has(t) || facing(tri.ids, tri.n[0]) >= 0) continue
+      const len = [0, 1, 2].map((k) => points[tri.ids[k]].distanceToSquared(points[tri.ids[(k + 1) % 3]]))
+      const k = len.indexOf(Math.max(...len))
+      const a = tri.ids[k], b = tri.ids[(k + 1) % 3], c = tri.ids[(k + 2) % 3]
+      const u = owner.get(`${b}>${a}`)
+      if (u === undefined || done.has(u)) continue
+      const other = tris[u], d = other.ids.find((i) => i !== a && i !== b)
+      if (d === c || owner.has(`${c}>${d}`) || owner.has(`${d}>${c}`)) continue
+      const nOf = (tr, id) => tr.n[tr.ids.indexOf(id)]
+      const first = { ids: [a, d, c], n: [nOf(tri, a), nOf(other, d), nOf(tri, c)] }
+      const second = { ids: [d, b, c], n: [nOf(other, d), nOf(tri, b), nOf(tri, c)] }
+      if (facing(first.ids, nOf(other, d)) < 0 || facing(second.ids, nOf(other, d)) < 0) continue
+      tris[t] = first; tris[u] = second
+      done.add(t).add(u)
+    }
+    if (!done.size) break
+  }
+}
+
+export function sealSeams(geometry, { fill = true } = {}) {
   const g = geometry.index ? geometry.toNonIndexed() : geometry
   const pos = g.attributes.position, nor = g.attributes.normal
 
@@ -200,7 +249,8 @@ export function sealSeams(geometry) {
     if (!changed) break
   }
 
-  tris = fillGaps(tris, points)
+  if (fill) tris = fillGaps(tris, points)
+  unfold(tris, points)
 
   const outPos = new Float32Array(tris.length * 9), outNor = new Float32Array(tris.length * 9)
   tris.forEach((tri, t) => tri.ids.forEach((id, k) => {
