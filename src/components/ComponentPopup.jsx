@@ -18,12 +18,11 @@ import { MOTORS, MOTOR_IDS, motorHostOf, motorOf } from '../utils/motors.js'
 import { WEIGHT_OPTIONS, weightOptionOf, physicsPatch } from '../utils/componentSpec.js'
 import { BUILD_MATERIALS, BUILD_MATERIAL_KEYS, DEFAULT_BUILD_MATERIAL, buildMaterialOf, materialSelectable } from '../combat/buildMaterials.js'
 import { WEIGHT_LIMIT_KG, fmtWeight } from '../combat/battleSpec.js'
-import { WeightBar } from './WeightMeter.jsx'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ComponentPopup — the floating properties card that opens next to the selected
 // part: name and type · Material · Part weight · Motor (moving parts only, with
-// live speed / torque summary) · robot weight bar · Cancel / Apply. Compact on
+// live speed / torque summary) · Cancel / Apply. Compact on
 // purpose: it must fit the 3D view without scrolling.
 // There is no speed dial: speed and torque come from the chosen motor
 // (utils/motors.js) and the load it has to move (utils/jointLoad.js).
@@ -382,7 +381,6 @@ function ComponentPopup() {
               {sum && (
                 <div className="grid" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', borderTop: `1px solid ${LINE}`, marginTop: 4, paddingTop: 4, textAlign: 'center' }}
                   title={sum.rated?.ratio ? `Gearbox 1:${sum.rated.ratio}${sum.rated.efficiency ? ` · efficiency ${Math.round(sum.rated.efficiency * 100)} %` : ''}` : undefined}>
-                  {/* Robot weight is the bar below: one number, on the battle's scale. */}
                   {[
                     ['Speed', `${fmtNum(sum.speed)} ${sum.unit}`],
                     ['Torque', `${fmtNum(sum.torqueNm)} N·m`],
@@ -403,7 +401,6 @@ function ComponentPopup() {
           </>
         )}
 
-        <div style={{ marginTop: 8 }}><WeightBar kg={dirty ? robot.next : robot.now} /></div>
         {tooHeavy && <div role="alert" style={{ marginTop: 4, fontSize: 11.5, color: '#B91C1C', fontWeight: 600 }}>Pick something lighter to apply this change.</div>}
       </div>
 

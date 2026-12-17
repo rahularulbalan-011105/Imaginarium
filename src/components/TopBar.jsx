@@ -375,7 +375,7 @@ function TopBar() {
 
   return (
     <>
-    {!n && !surfaceOn && !holeOn && <ToolHint />}
+    {!n && !anyParts && !surfaceOn && !holeOn && <ToolHint />}
     <div className="toolrail">
     <div data-tour="toolbar" role="toolbar" aria-label="Edit tools" aria-orientation="vertical" className="topbar">
       {one && !onShaft && !one.locked && !cutting && <><ModeSwitch part={one} /><Sep /></>}

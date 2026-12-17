@@ -52,7 +52,8 @@ export default function WeightMeter() {
     return combatTotalMass(asm.memberIds.map((id) => byId.get(id)).filter((o) => o && o.type !== 'note'))
   }, [objects, selectedId, bonds, built])
 
-  if (simActive || kg == null || !objects.length) return null
+  // The selected object's popup contains the same live robot weight bar.
+  if (simActive || kg == null || !objects.length || selectedId) return null
   return (
     <div data-testid="weight-meter" style={{ position: 'absolute', left: '50%', top: 10, transform: 'translateX(-50%)', width: 240, zIndex: 20, pointerEvents: 'none', background: '#fff', borderRadius: 12, padding: '8px 12px', boxShadow: '0 6px 18px rgba(15,23,42,.14)' }}>
       <WeightBar kg={kg} />
