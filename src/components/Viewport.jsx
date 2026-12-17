@@ -1273,7 +1273,7 @@ export default function Viewport() {
       {simActive && <DrivePanel />}
 
       {!simActive && (
-        <div className="absolute bottom-2 left-3 right-3 w-fit max-w-full truncate px-2 py-0.5 rounded-md text-[12px] font-medium text-[#4B5563] pointer-events-none select-none"
+        <div data-dim-avoid className="absolute bottom-2 left-3 right-3 w-fit max-w-full truncate px-2 py-0.5 rounded-md text-[12px] font-medium text-[#4B5563] pointer-events-none select-none"
           style={{ background: 'rgb(255 255 255 / 0.82)' }}>
           {/* Copy / duplicate / delete are keyboard-only, so say so while a part is selected. */}
           {selectedId

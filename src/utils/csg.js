@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { csgLib } from './csgLib.js'
 import { objectManager } from '../managers/ObjectManager.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { isClosedSource, repairResult } from './sealSeams.js'
 
 // Single shared evaluator (created on first use — the engine loads on demand).
 // useGroups defaults to true — required for correct SUBTRACTION results in
@@ -145,6 +146,8 @@ export function runBoolean(idA, idB, operation) {
       result.geometry.dispose()
       return null
     }
+    // Seal the T-junctions the engine leaves along cut edges.
+    result.geometry = repairResult(result.geometry, isClosedSource(geoA) && isClosedSource(geoB))
     result.geometry.computeBoundingBox()
 
     // Center the geometry at its bounding-box midpoint and record that center as the
@@ -244,7 +247,7 @@ export function unionWorldGeoJSONs(list) {
       acc = evaluator.evaluate(acc, b, ADDITION)
       acc.updateMatrixWorld(true)
     }
-    outGeo = acc.geometry
+    outGeo = repairResult(acc.geometry, geos.every(isClosedSource))
     mat.dispose?.()
   } catch (err) {
     console.warn('[CSG] evaluator re-union failed, falling back to merge:', err?.message ?? err)
