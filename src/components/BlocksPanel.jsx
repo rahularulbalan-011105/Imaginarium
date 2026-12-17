@@ -12,7 +12,6 @@ import { defineArduinoBlocks, toolboxWithParts } from '../blockly/arduinoBlocks.
 import { loadParts, partsLoaded } from '../parts/registry.js'
 import { arduinoGenerator } from '../blockly/arduinoGenerator.js'
 import { analyzeArduino } from '../utils/arduinoDiagnostics.js'
-import { enterSimForCode } from '../managers/simForCode.js'
 import CompilerOutput from './CompilerOutput.jsx'
 import { askConfirm } from './ui/dialog.jsx'
 
@@ -180,7 +179,6 @@ export default function BlocksPanel({ workspace = false }) {
     const report = analyzeArduino(program, { board })
     setDiag(report)
     if (!report.ok) return   // blocking errors — withhold execution
-    await enterSimForCode()   // robot moves only under the simulator (no-op if on / no actuators)
     simulationManager.configure(
       connections, objects, setMotorSpeed,
       (errMsg) => { setError(errMsg); stopSimulation() },
