@@ -1,4 +1,5 @@
 import { moveAssemblyTo, isBondChild, beginBondResize, refitBondResize } from '../managers/bondCarry.js'
+import { resizeWeaponFromScale } from '../managers/weaponResize.js'
 import { useCallback, useEffect, useState } from 'react'
 import * as THREE from 'three'
 import { keepAboveFloor, reshapeKeepingBase } from '../managers/floor.js'
@@ -15,6 +16,7 @@ import { connectPatches } from '../managers/surfaceAttach.js'
 import { useAssetStore } from '../stores/assetStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 import { objectManager } from '../managers/ObjectManager.js'
+import { surfaceMountManager } from '../managers/SurfaceMountManager.js'
 import { r3, radToDeg, degToRad, snapRotationToAxes } from '../utils/helpers.js'
 import DimensionEditorPanel from './DimensionEditorPanel.jsx'
 import ExtrudePanel from './ExtrudePanel.jsx'
@@ -23,6 +25,19 @@ import { loadCSG } from '../utils/csgLib.js'
 import { useUiStore } from '../stores/uiStore.js'
 import Icon from './ui/IconClassic.jsx'
 import Placeholder from './ui/Placeholder.jsx'
+import { buildAssemblies } from '../utils/robotAssembly.js'
+import { FRONTS, FRONT_LABEL, resolveFront } from '../combat/robotFront.js'
+import { frontIndicator } from '../managers/FrontIndicator.js'
+import { comIndicator } from '../managers/ComIndicator.js'
+import { ARMOR_MATERIALS, ARMOR_MATERIAL_KEYS, SIDES, SIDE_LABEL, deriveSide, armorMaterialOf } from '../combat/armorSides.js'
+import { BUILD_MATERIALS, BUILD_MATERIAL_KEYS, materialPatch, materialSelectable } from '../combat/buildMaterials.js'
+import WeaponTestPanel from './battle/WeaponTestPanel.jsx'
+import WeaponScalePanel from './battle/WeaponScalePanel.jsx'
+import { WHEEL_SIZES, WHEEL_TREADS, WHEEL_GEARS, wheelOf, isDrivePart } from '../combat/wheelSpec.js'
+import { isWeaponType } from '../combat/weaponRegistry.js'
+import { CRITICAL_KINDS } from '../combat/partRules.js'
+const AUTO_CONTROLLER = /^(arduino|subo|esp32|microbit|attiny85)$/
+const AUTO_MOTOR = /^(motor|motor_bo|motor_dc|motor_enc|servo_cr)$/
 import { WHEEL_DEFAULTS, CASTER_DEFAULTS, WHEEL_TYRE_COLOR, wheelWorldRadius, wheelSpeedFactor } from '../utils/wheels.js'
 import { STEPPER_WIRES, STEPPER_PLUG, MAX_RPM, buildStepperWiring } from '../utils/stepper.js'
 import { ENC_PPR, pulsesPerWheelTurn } from '../utils/encoderMotor.js'
@@ -586,11 +601,7 @@ export default function PropertiesPanel() {
 
   // Recursively propagate a parent-move to all bonded children (and their children).
   const cascadeBonds = (parentId, currentBonds) => {
-    Object.values(currentBonds).forEach(bond => {
-      if (bond.parentId !== parentId) return
-      const r = objectManager.propagateBond(parentId, bond.relativeMatrix, true, bond.childId)
-      if (r) { updateObject(bond.childId, r); cascadeBonds(bond.childId, currentBonds) }
-    })
+    for (const [cid, r] of objectManager.cascadeBondDescendants(parentId, currentBonds)) updateObject(cid, r)
   }
 
   const handleRigidAttach = () => {
@@ -756,6 +767,8 @@ export default function PropertiesPanel() {
           return
         }
       }
+      // A typed size on a part of an imported weapon: the whole weapon resizes.
+      if (updates.scale && resizeWeaponFromScale(selectedId, updates.scale)) return
       // A typed size: parts attached to it stay touching it.
       const bondSnap = updates.scale ? beginBondResize(selectedId) : null
       updateObject(selectedId, updates)
@@ -770,17 +783,26 @@ export default function PropertiesPanel() {
         }
         refitBondResize(bondSnap)
       }
-      // Keep bond relativeMatrix in sync when the bonded child is repositioned
       if ((updates.position || updates.rotation) && !bondSnap) {
+        const mesh = objectManager.getMesh(selectedId)
+        const live = mesh && !objectManager.attachedObjects.has(selectedId)
+        const cur  = objects.find(o => o.id === selectedId)
+        // The untouched half of the pose comes from what's rendered (a bonded
+        // part follows its parent on screen), never an older store copy.
+        const pos  = updates.position ?? (live ? { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z } : cur?.position)
+        const rot  = updates.rotation ?? (live ? { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z } : cur?.rotation)
+        // Keep bond relativeMatrix in sync when the bonded child is repositioned
         const childBond = Object.values(bonds).find(b => b.childId === selectedId)
-        if (childBond) {
-          const cur  = objects.find(o => o.id === selectedId)
-          const pos  = updates.position ?? cur?.position
-          const rot  = updates.rotation ?? cur?.rotation
-          if (pos && rot) {
-            const relMat = objectManager.computeChildRelativeMatrix(childBond.parentId, pos, rot)
-            if (relMat) updateBond(childBond.id, { relativeMatrix: relMat })
-          }
+        if (childBond && pos && rot) {
+          const relMat = objectManager.computeChildRelativeMatrix(childBond.parentId, pos, rot)
+          if (relMat) updateBond(childBond.id, { relativeMatrix: relMat })
+        }
+        // …and carry everything bonded below it (mesh + store together).
+        if (live && pos && rot) {
+          mesh.position.set(pos.x, pos.y, pos.z)
+          mesh.rotation.set(rot.x, rot.y, rot.z)
+          if (!updates.position || !updates.rotation) updateObject(selectedId, { position: pos, rotation: rot })
+          for (const [cid, r] of objectManager.cascadeBondDescendants(selectedId, bonds)) updateObject(cid, r)
         }
       }
       // Typed position / turn / size can't put the part under the grid.
@@ -1281,6 +1303,177 @@ export default function PropertiesPanel() {
           </div>
         </div>
       )}
+
+      {/* ── Robot front (which side drives forward / faces the enemy) ─────────── */}
+      {(() => {
+        // Whichever of its parts is picked, it is the whole robot's front.
+        const asm = buildAssemblies().find(a => a.memberIds.includes(selectedId))
+        if (!asm || (asm.memberIds.length < 2 && obj.front === undefined)) return null
+        const { front, auto } = resolveFront(asm.rootId)
+        return (
+          <div className="mb-3" data-testid="robot-front">
+            <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1.5">Robot front{auto && <span className="normal-case tracking-normal text-gray-500"> · auto (from weapons) — click to set</span>}</div>
+            <div className="flex gap-1">
+              {FRONTS.map(f => (
+                <button key={f} data-testid={`robot-front-${f}`}
+                  onClick={() => { updateObject(asm.rootId, { front: f }); frontIndicator.flash(asm.rootId); snapshot() }}
+                  title={`The robot's ${FRONT_LABEL[f]} side (its own axis) is the nose: it drives forward and faces the enemy in Battle`}
+                  className={`flex-1 py-1 rounded text-[11px] font-semibold border transition-colors ${front === f ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400 hover:text-slate-900'}`}>
+                  {FRONT_LABEL[f]}
+                </button>
+              ))}
+            </div>
+            <div className="text-[10px] text-gray-500 mt-1 leading-snug">The cyan arrow shows the nose. It follows the robot when you rotate it; weapons aim along their own barrels.</div>
+          </div>
+        )
+      })()}
+
+      {/* ── Battle: can this attached part be shot off? (author metadata) ─────── */}
+      {Object.values(bonds).some(b => b.childId === selectedId) && (
+        <label className="mb-3 flex items-center gap-2 text-[11px] text-gray-300 cursor-pointer select-none" data-testid="part-breakable"
+          title="In Battle, an attached part whose mount takes enough damage breaks off and falls. Untick to make this part's mount unbreakable (it still takes marks and loses function).">
+          <input type="checkbox" checked={obj.breakable !== false}
+            onChange={(e) => { updateObject(selectedId, { breakable: e.target.checked ? undefined : false }); snapshot() }} />
+          Breakable in battle
+          <span className="text-[10px] text-gray-500">— can be shot off its mount</span>
+        </label>
+      )}
+
+      {/* ── Battle: armour plating ───────────────────────────────────────────── */}
+      {/* What a part is MADE OF decides both what it weighs and what it stops.
+          The side is read from where the part actually sits on the robot, so
+          bolting a plate on the nose protects the nose — override only when the
+          geometry is genuinely ambiguous. */}
+      {/* Imported weapons resize as one assembly, above the per-part controls
+          so the whole-weapon action is found before the single-part one. */}
+      <WeaponTestPanel selectedId={selectedId} />
+      <WeaponScalePanel selectedId={selectedId} />
+
+      {(() => {
+        // What a part is MADE OF applies to EVERY structural part, not only to
+        // plates on an assembly: it sets the part's weight, how much punishment
+        // it takes and how well it stays bolted on. This used to be gated to
+        // non-root parts of a 2+ part assembly and labelled "Armour plating",
+        // which meant a single chassis could not be made of anything.
+        // Components with a fixed physical definition are still excluded.
+        if (!materialSelectable(obj.type)) return null
+        const mat = armorMaterialOf(obj)
+        // The armour SIDE only means something once the part is on a robot.
+        const asm = buildAssemblies().find(a => a.memberIds.includes(selectedId))
+        const plate = !!asm && asm.memberIds.length >= 2 && selectedId !== asm.rootId
+        const auto = plate ? deriveSide(asm.rootId, selectedId) : null
+        const chosen = SIDES.includes(obj.armorSide) ? obj.armorSide : null
+        const setMat = (key) => {
+          updateObject(selectedId, materialPatch(obj, key))
+          comIndicator.update(); snapshot()
+        }
+        return (
+          <div className="mb-3" data-testid="part-armor">
+            <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1.5">Made of</div>
+            <div className="flex gap-1">
+              <button onClick={() => setMat(null)} title="No material chosen — behaves as the default"
+                className={`flex-1 py-1 rounded text-[11px] font-semibold border transition-colors ${!mat ? 'bg-gray-600 border-gray-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>Default</button>
+              {BUILD_MATERIAL_KEYS.map(k => (
+                <button key={k} data-testid={`armor-mat-${k}`} onClick={() => setMat(k)}
+                  title={`${BUILD_MATERIALS[k].label} — ${BUILD_MATERIALS[k].blurb}. ${BUILD_MATERIALS[k].hint}`}
+                  className={`flex-1 py-1 rounded text-[11px] font-semibold border transition-colors ${mat === k ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
+                  {BUILD_MATERIALS[k].label}
+                </button>
+              ))}
+            </div>
+            {mat && plate && (
+              <>
+                <div className="flex gap-1 mt-1.5">
+                  <button onClick={() => { updateObject(selectedId, { armorSide: undefined }); snapshot() }}
+                    title="Work the side out from where this part sits on the robot"
+                    className={`flex-1 py-1 rounded text-[10px] font-semibold border ${!chosen ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
+                    Auto{auto ? ` · ${SIDE_LABEL[auto]}` : ' · central'}
+                  </button>
+                  {SIDES.map(sd => (
+                    <button key={sd} data-testid={`armor-side-${sd}`} onClick={() => { updateObject(selectedId, { armorSide: sd }); snapshot() }}
+                      title={`Count this plate as ${SIDE_LABEL[sd].toLowerCase()} armour`}
+                      className={`flex-1 py-1 rounded text-[10px] font-semibold border ${chosen === sd ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
+                      {SIDE_LABEL[sd][0]}
+                    </button>
+                  ))}
+                </div>
+                <div className="text-[10px] text-gray-500 mt-1 leading-snug">
+                  Stops {Math.round((1 - ARMOR_MATERIALS[mat].resist) * 100)}% of a hit on the {SIDE_LABEL[chosen || auto || 'front'].toLowerCase()} at full coverage.
+                </div>
+              </>
+            )}
+            {/* Plain-language consequence, no engineering figures (spec §6). */}
+            {mat && !plate && (
+              <div className="text-[10px] text-gray-500 mt-1 leading-snug">
+                {BUILD_MATERIALS[mat].hint} Attach it to a robot to make it armour for the side it sits on.
+              </div>
+            )}
+          </div>
+        )
+      })()}
+
+      {/* ── Battle: critical system ──────────────────────────────────────────── */}
+      {/* Boards and motors are recognised automatically. This is for robots
+          built from plain shapes: tag the box that IS the battery, and losing
+          it disables the robot the way losing a real one would. */}
+      {(() => {
+        const asm = buildAssemblies().find(a => a.memberIds.includes(selectedId))
+        if (!asm || asm.memberIds.length < 2) return null
+        const cur = CRITICAL_KINDS.includes(obj.critical) ? obj.critical : null
+        const auto = AUTO_CONTROLLER.test(obj.type) ? 'controller' : AUTO_MOTOR.test(obj.type) ? 'motor' : null
+        return (
+          <div className="mb-3" data-testid="part-critical">
+            <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1.5">
+              Critical system{auto && !cur && <span className="normal-case tracking-normal text-gray-500"> · auto · {auto}</span>}
+            </div>
+            <div className="flex gap-1">
+              <button onClick={() => { updateObject(selectedId, { critical: undefined }); snapshot() }}
+                title={auto ? `Leave it as the ${auto} it is recognised as` : 'Not a critical system'}
+                className={`flex-1 py-1 rounded text-[10px] font-semibold border ${!cur ? 'bg-gray-600 border-gray-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
+                {auto ? 'Auto' : 'None'}
+              </button>
+              {CRITICAL_KINDS.map(k => (
+                <button key={k} data-testid={`critical-${k}`} onClick={() => { updateObject(selectedId, { critical: k }); snapshot() }}
+                  title={k === 'battery' ? 'Destroy this and the robot loses power — disabled'
+                    : k === 'controller' ? 'Destroy this and the robot loses its brain — disabled'
+                    : k === 'driver' ? 'Destroy this and the motors get nothing: disabled'
+                    : 'A drive unit: damage cuts speed and steering on its side'}
+                  className={`flex-1 py-1 rounded text-[10px] font-semibold border capitalize ${cur === k ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
+                  {k}
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* ── Battle: wheels and gearing ───────────────────────────────────────── */}
+      {isDrivePart(obj) && (() => {
+        const w = wheelOf(obj)
+        const set = (patch) => { updateObject(selectedId, { wheel: { ...w, ...patch } }); snapshot() }
+        const row = (label, table, key, title) => (
+          <div className="flex items-center gap-1 mt-1">
+            <span className="text-[10px] text-gray-500 w-11 shrink-0">{label}</span>
+            {Object.values(table).map(o => (
+              <button key={o.key} data-testid={`wheel-${key}-${o.key}`} onClick={() => set({ [key]: o.key })} title={title(o)}
+                className={`flex-1 py-1 rounded text-[10px] font-semibold border transition-colors ${w[key] === o.key ? 'bg-cyan-700/60 border-cyan-400 text-white' : 'bg-gray-800 border-gray-600/50 text-gray-400'}`}>
+                {o.label}
+              </button>
+            ))}
+          </div>
+        )
+        return (
+          <div className="mb-3" data-testid="part-wheel">
+            <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-0.5">Drivetrain</div>
+            {row('Size', WHEEL_SIZES, 'size', (o) => `${o.label} wheel — top speed ×${o.speed}, acceleration ×${o.accel}`)}
+            {row('Tread', WHEEL_TREADS, 'tread', (o) => `${o.label} — grip ×${o.grip}: how much push reaches the floor, and how hard you can turn without sliding`)}
+            {row('Gear', WHEEL_GEARS, 'gear', (o) => `${o.label} — top speed ×${o.speed}, acceleration ×${o.accel}`)}
+            <div className="text-[10px] text-gray-500 mt-1 leading-snug">
+              Big wheels and a speed gear go faster; small wheels, grippy tread and a torque gear get there quicker and shove harder.
+            </div>
+          </div>
+        )
+      })()}
 
       {/* ── Fillet / Bevel (boxes use Edge style above instead; never parts) ─── */}
       {!isPart && obj.type !== 'box' && obj.type !== 'rectprism' && (

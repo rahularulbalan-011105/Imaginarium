@@ -16,6 +16,7 @@ import SettingsPanel from '../SettingsPanel.jsx'
 // Heavy, rarely-first-used panels load on demand (Blockly alone is ~1 MB) — so
 // opening CAD never pulls Blockly or the physics panel.
 const PhysicsPanel = lazy(() => import('../PhysicsPanel.jsx'))
+const BattlePanel  = lazy(() => import('../BattlePanel.jsx'))
 const PanelFallback = () => <div className="p-4 text-xs" style={{ color: 'rgb(var(--g-500))' }}>Loading…</div>
 
 function Body({ panel }) {
@@ -48,6 +49,7 @@ function Body({ panel }) {
         </>
       )
     case 'robot':   return <RobotPanel />
+    case 'battle':  return <PanelErrorBoundary label="Battle"><Suspense fallback={<PanelFallback />}><BattlePanel /></Suspense></PanelErrorBoundary>
     case 'settings': return <SettingsPanel />
     default:         return <AssetLibrary />
   }

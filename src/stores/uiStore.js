@@ -9,6 +9,14 @@ const loadPerf = () => {
 }
 const savePerf = (p) => { try { localStorage.setItem(PERF_KEY, JSON.stringify(p)) } catch { /* private mode */ } }
 
+// The material new structural parts are built from. A TOOL setting, like snap
+// step — it belongs to the person, not the project, so it lives in
+// localStorage and is never written into a saved file. What each PART is made
+// of is stored on the part itself (`obj.physics.material`).
+const MAT_KEY = 'constructa.buildMaterial'
+const loadBuildMaterial = () => {
+  try { return localStorage.getItem(MAT_KEY) || 'plastic' } catch { return 'plastic' }
+}
 // Tool names under the toolbar tiles (per-device; ON by default — icons alone are
 // hard to guess for beginners, NN/g "Icon Usability"; experts can turn it off).
 const LABELS_KEY = 'constructa.toolLabels'
@@ -23,6 +31,12 @@ const CENTER_KEY = 'constructa.centerLines'
 const loadCenterLines = () => { try { return localStorage.getItem(CENTER_KEY) !== '0' } catch { return true } }
 
 export const useUiStore = create((set, get) => ({
+  buildMaterial: loadBuildMaterial(),
+  setBuildMaterial: (key) => {
+    try { localStorage.setItem(MAT_KEY, key) } catch { /* private mode */ }
+    set({ buildMaterial: key })
+  },
+
   // Performance: 'auto' | 'low' | 'medium' | 'high' + advanced overrides
   // { renderScale, shadows, antialias, physicsQuality, effects, telemetryHz }.
   perf: loadPerf(),
@@ -50,6 +64,8 @@ export const useUiStore = create((set, get) => ({
   // Smart alignment guides (Phase 5). `smartGuides` is the master toggle; the
   // two snap modes can be enabled independently (grid snap is `snapTranslate`).
   smartGuides: true,
+  // The robot's FRONT arrow in the editor. Remembered across visits.
+  showFront: (() => { try { return localStorage.getItem('constructa.showFront') !== '0' } catch { return true } })(),
   centerLines: loadCenterLines(),
   toolLabels: loadToolLabels(),
   autoStick: loadAutoStick(),
@@ -58,6 +74,10 @@ export const useUiStore = create((set, get) => ({
 
   surfaceToolActive: false,
   simActive: false,
+  // Builder aids: the live stats card and the centre-of-mass dot. On by
+  // default — they are how a builder sees a trade happen — but this editor is
+  // also used for robots that never fight, so they can be turned off.
+  showBuilderStats: true,
 
   // Slice tool — draw an editable polyline, then cut the selected shape in two
   sliceToolActive: false,
@@ -166,6 +186,7 @@ export const useUiStore = create((set, get) => ({
   }),
   setHoleSettings: (patch) => set(patch),
   setSimActive: (v) => set({ simActive: v, ...(v ? { holeToolActive: false, holeTargetId: null } : {}) }),
+  setShowBuilderStats: (v) => set({ showBuilderStats: !!v }),
 
   // Project hydration progress (NOT app startup): { done, total } while a
   // project's models are being fetched before its objects are created.
@@ -185,6 +206,7 @@ export const useUiStore = create((set, get) => ({
   setPrintBedVisible: (v) => set({ printBedVisible: v }),
   setPrintBedSizeMm: (v) => set({ printBedSizeMm: v }),
   setSmartGuides: (v) => set({ smartGuides: v }),
+  setShowFront: (v) => { try { localStorage.setItem('constructa.showFront', v ? '1' : '0') } catch { /* private mode */ } set({ showFront: !!v }) },
   setCenterLines: (v) => { try { localStorage.setItem(CENTER_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ centerLines: v }) },
   setAutoStick: (v) => { try { localStorage.setItem(STICK_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ autoStick: v }) },
   setToolLabels: (v) => { try { localStorage.setItem(LABELS_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ toolLabels: v }) },

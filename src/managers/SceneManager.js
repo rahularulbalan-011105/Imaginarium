@@ -8,6 +8,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { objectManager } from './ObjectManager.js'
 import { wireManager } from './WireManager.js'
 import { setOutlineResolution } from '../utils/selectionOutline.js'
+import { raycastFirst } from '../utils/surfaceRaycast.js'
 // Subscribed only to wake the renderer when the scene changes (see requestRender).
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
@@ -17,6 +18,9 @@ import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useJointStore } from '../stores/jointStore.js'
 import { useGearStore } from '../stores/gearStore.js'
 
+// Transform-gizmo screen size (TransformControls' `size`; 1 = library default).
+// Constant: the control already normalises for camera distance itself.
+const GIZMO_SIZE = 0.6
 // Workspace colours per theme (theme/theme.js sets <html data-theme>).
 // light = the original white studio with the green work mat — unchanged.
 // dark  = the SAME green work mat, grid, shadows, axes and lighting; only the
@@ -119,12 +123,9 @@ class SceneManager {
     sun.shadow.mapSize.set(1024, 1024)
     sun.shadow.camera.near = 0.1
     sun.shadow.camera.far = 200
-    sun.shadow.camera.left = -30
-    sun.shadow.camera.right = 30
-    sun.shadow.camera.top = 30
-    sun.shadow.camera.bottom = -30
     this.scene.add(sun)
     this.sun = sun
+    this.setShadowArea()
     // Never let devicePixelRatio be an uncontrolled multiplier: the profile caps it,
     // and in Auto the adaptive controller lowers it when frames run long.
     this.adaptive = new AdaptiveResolution()
@@ -192,9 +193,13 @@ class SceneManager {
       this.renderer.domElement.addEventListener(ev, () => this.requestRender(250, true), { passive: true })
     }
 
-    // TransformControls — smaller, elegant gizmo
+    // TransformControls — compact gizmo. TransformControls itself already keeps
+    // the gizmo a constant size ON SCREEN (it scales its handles by the camera
+    // distance every frame), so `size` is a fixed screen-size factor and must
+    // NOT be re-scaled with distance — doing that shrank the gizmo to a speck
+    // buried inside the selected part whenever you zoomed in on it.
     this.transformControls = new TransformControls(this.camera, this.renderer.domElement)
-    this.transformControls.size = 0.6
+    this.transformControls.size = GIZMO_SIZE
     followRotateRing(this.transformControls)
     this.transformControls.addEventListener('dragging-changed', (e) => {
       this.orbitControls.enabled = !e.value
@@ -266,6 +271,14 @@ class SceneManager {
   }
 
   /** (Re)apply the effective quality: pixel-ratio range, shadows, shadow map size. */
+  /** How far out the sun casts shadows, su from the middle. The editor's is 30. */
+  setShadowArea(r = 30) {
+    const { sun } = this, c = sun.shadow.camera, k = r / 30
+    sun.position.set(15 * k, 25 * k, 15 * k)
+    c.left = c.bottom = -r; c.right = c.top = r; c.far = 200 * k
+    c.updateProjectionMatrix()
+  }
+
   applyQuality() {
     if (!this.renderer) return
     const perf = useUiStore.getState().perf
@@ -301,7 +314,6 @@ class SceneManager {
     const tick = () => {
       this.animationId = requestAnimationFrame(tick)
       this.orbitControls?.update()
-      this._updateGizmoScale()
       try { wireManager.update() } catch (_) { /* never block motor tick */ }
       try { objectManager.updateWires() } catch (_) { /* never block motor tick */ }
       try { if (this.onAnimationTick) this.onAnimationTick() } catch (e) { console.error('[tick]', e) }
@@ -689,6 +701,71 @@ class SceneManager {
     }
 
     return { point: localPoint, normal: localNormal }
+  }
+
+  // Visible, pickable meshes of the given scene objects (default: all of them).
+  // Raycaster ignores `visible`, so hidden pins/markers must be filtered here.
+  surfaceCandidates(roots = objectManager.getAllMeshes()) {
+    const out = []
+    for (const root of roots) {
+      if (root.userData.isWire) continue
+      root.traverseVisible(c => {
+        if (!c.isMesh || !c.geometry) return
+        const u = c.userData
+        if (u.isPatchMesh || u.isPinSphere || u.isPinLabel || u.isAttachMarker || u.isArena) return
+        out.push(c)
+      })
+    }
+    return out
+  }
+
+  // Surface under the cursor, for placing parts ON geometry. Like
+  // pickSurfacePoint but scene-wide and in WORLD space: returns the nearest hit's
+  // root id, point and a unit normal facing the viewer. The normal is the smooth
+  // (vertex-interpolated) one when it agrees with the flat face normal, else the
+  // face normal — curved parts glide, hard-edged GLBs with odd smoothing stay flat.
+  // `candidates` = a cached surfaceCandidates() list (hot path during drags).
+  pickSurfaceHit(event, canvasBounds, candidates = null) {
+    if (!this.camera) return null
+    const raycaster = new THREE.Raycaster()
+    raycaster.setFromCamera(new THREE.Vector2(
+      ((event.clientX - canvasBounds.left) / canvasBounds.width) * 2 - 1,
+      -((event.clientY - canvasBounds.top) / canvasBounds.height) * 2 + 1
+    ), this.camera)
+    const hit = raycastFirst(raycaster, candidates ?? this.surfaceCandidates(), h => !!objectManager.resolveId(h.object))
+    if (!hit) return { ray: raycaster.ray.clone() }
+
+    const obj = hit.object
+    const nm = new THREE.Matrix3().getNormalMatrix(obj.matrixWorld)
+    const faceNormal = hit.face.normal.clone().applyMatrix3(nm).normalize()
+    let normal = faceNormal.clone()
+    const na = obj.geometry.attributes.normal
+    if (na && !obj.isSkinnedMesh) {           // skinned: attributes are bind-pose
+      const pa = obj.geometry.attributes.position
+      const { a, b, c } = hit.face
+      const local = obj.worldToLocal(hit.point.clone())
+      const smooth = THREE.Triangle.getInterpolation(
+        local,
+        new THREE.Vector3().fromBufferAttribute(pa, a),
+        new THREE.Vector3().fromBufferAttribute(pa, b),
+        new THREE.Vector3().fromBufferAttribute(pa, c),
+        new THREE.Vector3().fromBufferAttribute(na, a),
+        new THREE.Vector3().fromBufferAttribute(na, b),
+        new THREE.Vector3().fromBufferAttribute(na, c),
+        new THREE.Vector3(),
+      )
+      if (smooth && smooth.lengthSq() > 1e-8) {
+        smooth.applyMatrix3(nm).normalize()
+        if (smooth.dot(faceNormal) > Math.cos(THREE.MathUtils.degToRad(35))) normal = smooth
+      }
+    }
+    // Double-sided / inverted geometry: always report the side facing the camera.
+    if (faceNormal.dot(raycaster.ray.direction) > 0) { faceNormal.negate(); normal.negate() }
+    return {
+      rootId: objectManager.resolveId(obj), object: obj,
+      point: hit.point.clone(), normal, faceNormal, distance: hit.distance,
+      ray: raycaster.ray.clone(),
+    }
   }
 
   // Raycast and classify the clicked spot as a corner / edge / face of the hit

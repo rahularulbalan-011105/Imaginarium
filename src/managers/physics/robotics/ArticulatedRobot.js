@@ -38,6 +38,9 @@ function dcMotorModel(spec = {}) {
     const g = gearSpecs(hasGearbox({ type: t }) ? ratioOf({ gearRatio: spec.gearRatio }) : undefined)
     m = { omega0: (g.rpm * 2 * Math.PI) / 60, stallNm: g.stallNm }
   }
+  // The chosen motor (utils/motors.js) scales the component's rated speed and torque.
+  if (spec.speedMul > 0) m.omega0 *= spec.speedMul
+  if (spec.torqueMul > 0) m.stallNm *= spec.torqueMul
   return m
 }
 

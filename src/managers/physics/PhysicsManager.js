@@ -1,3 +1,4 @@
+import { chassisDesc, GROUPS } from '../../combat/robotDynamics.js'
 import { ENVIRONMENTS, SCENE_TO_M } from './EnvironmentConfig.js'
 
 let _rapier = null
@@ -9,6 +10,14 @@ async function getRapier() {
   _rapier = R
   return R
 }
+
+// Collision groups ((memberships << 16) | filter). Everything defaults to "all";
+// combat robots are group 0, loose combat debris is group 1. Debris collides with
+// the floor, walls and other debris but NOT robots (a part knocked off a chassis
+// top would otherwise land back on it and ride along, reading as still attached),
+// and raycast() ignores debris — wreckage never blocks shots, AI line of sight or
+// the chase camera.
+const DEBRIS_GROUPS = (0x0002 << 16) | 0xFFFE
 
 class PhysicsManager {
   constructor() {
@@ -151,29 +160,94 @@ class PhysicsManager {
    * Stability system in a later stage). Collision events are enabled so ram damage
    * can be resolved (see drainContactEvents).
    */
-  createCombatBody(id, position, rotation, halfExtents, mass = null) {
+  /**
+   * @param massProps optional real composite mass properties from the robot's
+   *   parts (combat/massProperties.js): { mass, com:{x,y,z}, inertia:{x,y,z} }
+   *   in the robot frame, origin = the collider's centre. When supplied the
+   *   body gets the REAL centre of mass and principal moments, so where the
+   *   weight sits decides how the robot corners and whether it tips. Without it
+   *   the old uniform-box behaviour is kept exactly.
+   * @param upright when true, pitch and roll are locked (the pre-tipping
+   *   behaviour). Default false: all three rotations are free and CombatManager
+   *   supplies an upright assist torque scaled by how top-heavy the robot is.
+   */
+  createCombatBody(id, position, rotation, halfExtents, mass = null, massProps = null, upright = false) {
     if (!this.ready) return null
     this.removeBody(id)
     const R    = this._R
     const desc = R.RigidBodyDesc.dynamic()
       .setTranslation(position.x, position.y, position.z)
       .setLinearDamping(0.6)
-      .setAngularDamping(4.0)
+      // Yaw-only damping of 4.0 was tuned when pitch/roll could not move at all.
+      // With them free that same value fights every tip and recovery, so the
+      // angular damping is lower and CombatManager's upright assist does the
+      // standing-up instead — a force that can be reasoned about and tuned per
+      // robot, rather than a blanket brake on all three axes.
+      .setAngularDamping(upright ? 4.0 : 1.6)
       .setCanSleep(false)
-      .enabledRotations(false, true, false)   // yaw only — stay upright (Stage 1)
+      .enabledRotations(!upright, true, !upright)
     if (rotation) desc.setRotation(rotation)
     const body = this.world.createRigidBody(desc)
-    const col  = R.ColliderDesc
-      .cuboid(Math.max(0.05, halfExtents.x), Math.max(0.05, halfExtents.y), Math.max(0.05, halfExtents.z))
-      .setFriction(0.9)
-      .setRestitution(0.25)
+    const col  = chassisDesc(R, { x: Math.max(0.05, halfExtents.x), y: Math.max(0.05, halfExtents.y), z: Math.max(0.05, halfExtents.z) })
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
-    // Set real robot mass (class-based) so heavy robots physically shove light ones.
-    if (Number.isFinite(mass) && mass > 0) col.setMass(mass)
+      .setCollisionGroups(GROUPS.chassis)
+    const mp = massProps
+    if (mp && mp.mass > 0 && mp.com && mp.inertia) {
+      // Real mass distribution. The collider shape stays the bounding box (so
+      // collisions match what is drawn); only its mass properties move.
+      col.setMassProperties(
+        mp.mass,
+        { x: mp.com.x, y: mp.com.y, z: mp.com.z },
+        { x: mp.inertia.x, y: mp.inertia.y, z: mp.inertia.z },
+        { x: 0, y: 0, z: 0, w: 1 },
+      )
+    } else if (Number.isFinite(mass) && mass > 0) {
+      // Set real robot mass (class-based) so heavy robots physically shove light ones.
+      col.setMass(mass)
+    }
     this.world.createCollider(col, body)
     this._bodies.set(id, body)
     this._idByHandle.set(body.handle, id)
     return body
+  }
+
+  /**
+   * A loose combat part (a component torn off a robot): a free dynamic box that
+   * tumbles, lands on the floor and is stopped by the arena walls. It never
+   * passes through robots, and is invisible to raycast() — wreckage must not block
+   * shots, AI line of sight or the chase camera. `mass` = the part's own share of
+   * its robot's mass, so a heavy wheel and a small board move differently.
+   */
+  createDebrisBody(id, position, halfExtents, mass = 0.35) {
+    if (!this.ready) return null
+    this.removeBody(id)
+    const R    = this._R
+    const desc = R.RigidBodyDesc.dynamic()
+      .setTranslation(position.x, position.y, position.z)
+      .setLinearDamping(0.2)
+      .setAngularDamping(1.2)
+      .setCcdEnabled(true)
+    const body = this.world.createRigidBody(desc)
+    const col  = R.ColliderDesc
+      .cuboid(Math.max(0.05, halfExtents.x), Math.max(0.05, halfExtents.y), Math.max(0.05, halfExtents.z))
+      .setFriction(0.8)
+      .setRestitution(0.3)
+      .setMass(mass)
+      .setCollisionGroups(DEBRIS_GROUPS)
+    this.world.createCollider(col, body)
+    this._bodies.set(id, body)
+    return body
+  }
+
+  /** Change a body's mass (its first collider), e.g. a robot that lost a part. */
+  setBodyMass(id, mass) {
+    const b = this._bodies.get(id)
+    if (!b || !(mass > 0)) return false
+    const c = b.collider(0)
+    if (!c?.setMass) return false
+    c.setMass(mass)
+    b.recomputeMassPropertiesFromColliders?.()   // the body keeps its old mass until recomputed
+    return true
   }
 
   /** Apply a linear impulse (scene-unit·mass) at the body's centre of mass. */
@@ -196,8 +270,16 @@ class PhysicsManager {
     if (!this.ready) return null
     const R   = this._R
     const ray = new R.Ray(origin, dir)
-    const excl = excludeId != null ? this._bodies.get(excludeId) : null
-    const hit = this.world.castRay(ray, maxToi, true, undefined, undefined, undefined, excl || undefined)
+    // excludeId: one id, or a list (a shot that passed THROUGH a robot's box
+    // without meeting its geometry continues, excluding shooter + that robot).
+    const list = Array.isArray(excludeId) ? excludeId.filter(x => x != null) : null
+    const excl = !list && excludeId != null ? this._bodies.get(excludeId) : (list && list.length === 1 ? this._bodies.get(list[0]) : null)
+    let pred
+    if (list && list.length > 1) {
+      const handles = new Set(list.map(id => this._bodies.get(id)?.handle).filter(h => h != null))
+      pred = (collider) => { const rb = collider.parent?.(); return !(rb && handles.has(rb.handle)) }
+    }
+    const hit = this.world.castRay(ray, maxToi, true, undefined, GROUPS.query, undefined, excl || undefined, pred)
     if (!hit) return null
     const collider = hit.collider
     const rb = collider?.parent?.() ?? collider?.parent
@@ -233,7 +315,28 @@ class PhysicsManager {
   }
 
   /** Create a static (fixed) collider for a world obstacle. */
-  createStaticObstacle(id, center, halfExtents) {
+  /**
+   * Take the shared ground plane in or out of play.
+   *
+   * The 200x200 floor built in init() is used by EVERY mode — the editor's drive
+   * sim, the legged robotics runtime, falling debris. The arena needs a floor
+   * with holes in it, which it builds from its own slabs, so for the length of a
+   * match the shared one is switched off and switched straight back on after.
+   * Disabling the collider (rather than destroying it) means `groundCollider`
+   * stays the same object the robotics runtime already holds a reference to.
+   */
+  setGroundEnabled(on) {
+    if (!this.groundCollider) return false
+    try { this.groundCollider.setEnabled(!!on); return true }
+    catch { return false }
+  }
+
+  /** Is the shared ground currently colliding? */
+  groundEnabled() {
+    try { return this.groundCollider ? this.groundCollider.isEnabled() : false } catch { return false }
+  }
+
+  createStaticObstacle(id, center, halfExtents, groups = null) {
     if (!this.ready) return null
     this.removeBody(id)
     const R    = this._R
@@ -248,6 +351,7 @@ class PhysicsManager {
       )
       .setFriction(ENVIRONMENTS.earth.groundFriction)
       .setRestitution(0.2)
+    if (groups != null) col.setCollisionGroups(groups)
     this.world.createCollider(col, body)
     this._bodies.set(id, body)
     return body

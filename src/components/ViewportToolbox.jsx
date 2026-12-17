@@ -123,6 +123,8 @@ function ViewportToolbox() {
   const snapRotateDeg     = useUiStore((s) => s.snapRotateDeg)
   const setSnapRotateDeg  = useUiStore((s) => s.setSnapRotateDeg)
   const smartGuides       = useUiStore((s) => s.smartGuides)
+  const showFront         = useUiStore((s) => s.showFront)
+  const setShowFront      = useUiStore((s) => s.setShowFront)
   const setSmartGuides    = useUiStore((s) => s.setSmartGuides)
   const holeToolActive    = useUiStore((s) => s.holeToolActive)
   const centerLines       = useUiStore((s) => s.centerLines)
@@ -202,6 +204,7 @@ function ViewportToolbox() {
             <MenuToggle label="Center lines" on={centerLines} onClick={() => setCenterLines(!centerLines)} />
             <MenuToggle label="Grid" keys="G" on={gridVisible} onClick={toggleGrid} />
             <MenuToggle label="Axes" keys="A" on={axesVisible} onClick={toggleAxes} />
+            <MenuToggle label="Robot front arrow" on={showFront} onClick={() => setShowFront(!showFront)} />
             <MenuToggle label="Tool names" on={labels} onClick={() => setLabels(!labels)} />
           </div>
         </div>

@@ -7,6 +7,9 @@ import { v4 as uuidv4 } from 'uuid'
 export const PRESETS = [
   { file: '2-wheel-chassis', label: '2-wheel robot car', blurb: 'Two motors and wheels on a base. The easiest robot to drive.' },
   { file: '4-wheel-chassis', label: '4-wheel robot car', blurb: 'Four-wheel drive on a bigger base.' },
+  { file: 'battle-bot',     label: 'Battle Bot',        blurb: 'A 2-wheel robot with a flipper bolted to its nose that throws the opponent. Ready for the Battle Arena: open it, then Simulation > Open Robo-Sumo Battle.' },
+  { file: 'battle-bot-saw', label: 'Saw Bot',          blurb: 'All aluminium body with a closed cover over the Arduino and the motor driver. Light armour and a spinning saw at the front.' },
+  { file: 'battle-bot-hammer-saw', label: 'Hammer Saw Bot', blurb: 'The strongest battle bot. Thick armour over the electronics, iron front wedges, wheel guards, a saw and a hammer. Switch weapons with 1 and 2.' },
   { file: 'mars-rover',      label: 'Mars rover',        blurb: 'Four mecanum wheels, a robot arm with a claw and a camera mast.' },
   { file: 'robot-dog',       label: 'Robot dog',         blurb: 'Twelve-servo walking dog that wags its tail when it sees you.' },
   { file: 'humanoid',        label: 'Humanoid robot',    blurb: 'Monitor-head humanoid: 18 servos and an IMU. It walks swinging its clawed arms, and stops to wave when it sees you.' },
@@ -48,7 +51,7 @@ export const WEAPON_PRESETS = [
   { file: 'model-grabber-claws', label: 'Grabber claws', blurb: 'Metal weapon model. No motor or code yet.' },
 ]
 
-export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_${file}.webp?v=9`
+export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_${file}.webp?v=10`
 
 /** Look a preset up by its file slug. Only listed presets can be opened. */
 export function findPreset(file) {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback, useState } from 'react'
 import { stickAfterDrop, useAttachToast, hideAttachToast, carriedBy } from '../managers/attach.js'
 import { keepAboveFloor, bondGroup } from '../managers/floor.js'
 import { followGizmo, beginBondResize, refitBondResize } from '../managers/bondCarry.js'
+import { beginWeaponResize, applyWeaponResize, factorFromScale, weaponSizeLabel } from '../managers/weaponResize.js'
 import { closestEuler } from '../managers/rotateRing.js'
 import * as THREE from 'three'
 import { sceneManager } from '../managers/SceneManager.js'
@@ -10,12 +11,15 @@ import { alignmentManager } from '../managers/AlignmentManager.js'
 import { centerLines } from '../managers/CenterLines.js'
 import { wireManager } from '../managers/WireManager.js'
 import { patchManager } from '../managers/PatchManager.js'
+import { surfaceMountManager, isSurfaceMountable, PART_DRAG_MIME } from '../managers/SurfaceMountManager.js'
 import { recordSnapshot } from '../managers/history/editorDispatch.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
+import { useGameStore } from '../stores/gameStore.js'
+import { useCombatStore } from '../stores/combatStore.js'
 import { vec3FromObject } from '../utils/helpers.js'
 import { attachPointEvents } from './PropertiesPanel.jsx'
 import { isBooleanCandidate } from './BooleanPanel.jsx'
@@ -33,6 +37,8 @@ import SurfaceAttachPrompt from './SurfaceAttachPrompt.jsx'
 import ExtrudePanel from './ExtrudePanel.jsx'
 import ViewGizmo from './ViewGizmo.jsx'
 import SelectionInspector from './SelectionInspector.jsx'
+import WeightMeter from './WeightMeter.jsx'
+import ComponentPopup from './ComponentPopup.jsx'
 import DragReadout from './DragReadout.jsx'
 import { handlesManager, useHandleDrag, noResize } from '../managers/HandlesManager.js'
 import * as edit from '../managers/editActions.js'
@@ -42,6 +48,10 @@ import { importPose } from '../managers/importPose.js'
 import { frameRequests, requestFrame, fitIntoRect, screenRect, overlaps } from '../managers/viewFit.js'
 import { visibleBox, pickShaftPoint } from '../managers/attach.js'
 import { WORKSPACE_PANELS } from './shell/nav.js'
+import CombatHUD from './combat/CombatHUD.jsx'
+import { frontIndicator } from '../managers/FrontIndicator.js'
+import { comIndicator } from '../managers/ComIndicator.js'
+import { buildAssemblies } from '../utils/robotAssembly.js'
 import DrivePanel from './DrivePanel.jsx'
 import { useHistory } from '../hooks/useHistory.js'
 import { driveManager } from '../managers/DriveManager.js'
@@ -67,6 +77,7 @@ export default function Viewport() {
   const initialized = useRef(false)
   const dragging = useRef(false)
   const gizmoStartY = useRef(null)   // height of the part when a gizmo drag began
+  const gizmoWeapon = useRef(null)   // a weapon part under the SCALE gizmo: the whole weapon resizes
   const gizmoBondSnap = useRef(null) // bonds of the part when a gizmo SCALE drag began (keeps stuck parts flush)
   const prevObjects = useRef([])
   const prevSelected = useRef(null)
@@ -103,6 +114,19 @@ export default function Viewport() {
   const extrudeState      = useUiStore((s) => s.extrudeState)
   const simActive         = useUiStore((s) => s.simActive)
   const activePanel       = useUiStore((s) => s.activePanel)
+  const arenaActive       = useCombatStore((s) => s.arenaActive)   // Battle arena owns the viewport chrome
+  // FRONT arrow: on the selected robot root (an assembly of 2+ parts, or any
+  // root with an explicit front); hidden while simulation / battle run.
+  useEffect(() => {
+    frontIndicator.suppress(simActive || arenaActive)
+    const asm = selectedId ? buildAssemblies().find(a => a.memberIds.includes(selectedId)) : null
+    const obj = asm ? objects.find(o => o.id === asm.rootId) : null
+    frontIndicator.select(asm && (asm.memberIds.length >= 2 || obj?.front !== undefined) ? asm.rootId : null)
+    // Centre of mass: worth seeing on anything built from more than one part,
+    // since that is when where the weight sits starts to decide how it drives.
+    comIndicator.suppress(simActive || arenaActive)
+    comIndicator.select(asm && asm.rootId === selectedId && asm.memberIds.length >= 2 ? selectedId : null)
+  }, [selectedId, objects, simActive, arenaActive])
   const patches           = useSurfaceStore((s) => s.patches)
   const selectedPatchIds  = useSurfaceStore((s) => s.selectedIds)
   const addPatch          = useSurfaceStore((s) => s.addPatch)
@@ -131,6 +155,12 @@ export default function Viewport() {
   const patchDrawingRef = useRef(false)                   // true while drawing a new patch
   const patchMovedRef = useRef(false)
   const patchDownRef    = useRef(null)                    // screen point where a surface press began
+
+  // Surface-mount drag (library drag-in or re-mounting a selected weapon).
+  const [mountStatus, setMountStatus] = useState(null)   // { status, ok, text } | null
+  const [, setPlacing] = useState(false)                  // re-render hook for click-to-place
+  const mountDragRef = useRef(null)                       // { id, x, y, started } while pressed
+  const suppressClickRef = useRef(false)                  // swallow the click after a mount drag
 
   // Feature-pick joint mode: { picks: [feat, ...] }  (null = inactive)
   const [jointPick, setJointPick] = useState(null)
@@ -225,6 +255,8 @@ export default function Viewport() {
       const tc = sceneManager.transformControls
       const mesh = tc?.object
       if (!mesh) return
+      frontIndicator.update()
+      comIndicator.update()   // dragging a heavy part moves the centre of mass
 
       // ── Smart alignment snap (translate only) ─────────────────────────────
       // Magnetically nudge mesh.position into alignment with nearby objects
@@ -251,6 +283,14 @@ export default function Viewport() {
       }
 
       const id = mesh.userData.id
+      // Scaling a part of an imported weapon resizes the whole weapon, evenly.
+      if (ui.transformMode === 'scale' && gizmoWeapon.current) {
+        applyWeaponResize(gizmoWeapon.current, factorFromScale(gizmoWeapon.current, mesh.scale))
+        const p = mesh.getWorldPosition(new THREE.Vector3()).project(sceneManager.camera)
+        const { width, height } = container.getBoundingClientRect()
+        useHandleDrag.setState({ label: weaponSizeLabel(gizmoWeapon.current), x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height })
+        return
+      }
       // Keep the angle spelling continuous (past 90° about Y three flips to 180/80/180).
       if (ui.transformMode === 'rotate') {
         const prevRot = useSceneStore.getState().objects.find((o) => o.id === mesh.userData.id)?.rotation
@@ -290,7 +330,8 @@ export default function Viewport() {
         const ui = useUiStore.getState()
         const startMesh = sceneManager.transformControls?.object
         gizmoStartY.current = startMesh ? startMesh.position.y : null
-        gizmoBondSnap.current = startMesh && ui.transformMode === 'scale' ? beginBondResize(objectManager.resolveId(startMesh)) : null
+        gizmoWeapon.current = startMesh && ui.transformMode === 'scale' ? beginWeaponResize(objectManager.resolveId(startMesh)) : null
+        gizmoBondSnap.current = startMesh && ui.transformMode === 'scale' && !gizmoWeapon.current ? beginBondResize(objectManager.resolveId(startMesh)) : null
         if (startMesh && ui.transformMode === 'translate' && ui.smartGuides && !ui.simActive) {
           // Everything that moves WITH the dragged part (its welded assembly and
           // the parts on its shafts) is not something to line up with: it would
@@ -308,10 +349,13 @@ export default function Viewport() {
       }
       gizmoStartY.current = null
       gizmoBondSnap.current = null
+      const weaponResized = gizmoWeapon.current
+      gizmoWeapon.current = null
 
       // Drag released — fade the guides out and hide the angle.
       alignmentManager.endDrag()
       useHandleDrag.setState({ label: null })
+      if (weaponResized) { recordSnapshot('Resize weapon'); return }
 
       // ── Drag just ended → commit ONE undo step for the whole move/rotate/scale ──
       const tc = sceneManager.transformControls
@@ -325,11 +369,31 @@ export default function Viewport() {
         const allBonds = useRigidStore.getState().getBonds()
         for (const bond of allBonds) {
           if (bond.childId === objectId) {
-            const newRel = objectManager.computeChildRelativeMatrix(bond.parentId, movedObj.position, movedObj.rotation)
-            if (newRel) useRigidStore.getState().updateBond(bond.id, { relativeMatrix: newRel })
+            // From the RENDERED pose (what the user sees and just released), never
+            // the store copy — a click on an arrow with no movement fires no
+            // objectChange, so the store could still hold an older pose.
+            const newRel = objectManager.computeChildRelativeMatrix(bond.parentId, mesh.position, mesh.rotation)
+            if (newRel) {
+              const patch = { relativeMatrix: newRel }
+              // A surface mount's contact frame (parent-local point + normal: the
+              // mount anchor used by re-seating and battle damage) rides with the
+              // part, so the mount stays under the moved / turned weapon.
+              if (bond.contactLocalCenter && Array.isArray(bond.relativeMatrix)) {
+                const delta = new THREE.Matrix4().fromArray(newRel).multiply(new THREE.Matrix4().fromArray(bond.relativeMatrix).invert())
+                const c = new THREE.Vector3(bond.contactLocalCenter.x, bond.contactLocalCenter.y, bond.contactLocalCenter.z).applyMatrix4(delta)
+                patch.contactLocalCenter = { x: c.x, y: c.y, z: c.z }
+                if (bond.contactLocalNormal) {
+                  const n = new THREE.Vector3(bond.contactLocalNormal.x, bond.contactLocalNormal.y, bond.contactLocalNormal.z).transformDirection(delta)
+                  patch.contactLocalNormal = { x: n.x, y: n.y, z: n.z }
+                }
+              }
+              useRigidStore.getState().updateBond(bond.id, patch)
+            }
             break
           }
         }
+        // A rescaled host would leave its surface-mounted parts floating/sunk.
+        if (tc?.mode === 'scale') surfaceMountManager.reseatMountsOn(objectId)
       }
 
       // Drop-to-attach: a moved part sticks to what it now touches (or snaps onto a
@@ -408,6 +472,8 @@ export default function Viewport() {
       canvas.removeEventListener('pointerdown', shiftPassGizmo, { capture: true })
       canvas.removeEventListener('mousedown', captureDown, { capture: true })
       canvas.removeEventListener('mousemove', captureMove, { capture: true })
+      surfaceMountManager.cancel()
+      surfaceMountManager.onStatus = null
       alignmentManager.dispose()
       handlesManager.dispose()
       centerLines.dispose()
@@ -534,6 +600,15 @@ export default function Viewport() {
       objectManager.setSelectionHighlights(null, null)   // no selection outlines on a running robot
       return
     }
+    // Battle arena: no editor gizmo, outline or selection tint on the fighting
+    // robots, however something got selected (e.g. the Objects list). Leaving
+    // the arena re-runs this effect and the editor selection shows again.
+    if (arenaActive) {
+      sceneManager.detachTransform()
+      objectManager.setSelectionHighlights(null, null)
+      handlesManager.setTarget(null)
+      return
+    }
     // The arrows go on ONE part: not on parts riding a motor rotor, not on a
     // locked part, not while several parts are selected (drag those on the grid)
     // and not in Tinkercad-handles mode (the handles replace them).
@@ -551,7 +626,7 @@ export default function Viewport() {
     // A part on a shaft always shows its slide arrow and spin ring.
     const showHandles = !toolBusy && selectedId && !secondaryId && !primaryLocked && (attachments[selectedId] || (transformMode === 'handles' && !selObjNoResize()))
     handlesManager.setTarget(showHandles ? selectedId : null)
-  }, [selectedId, secondaryId, extraIds, extraFor, attachments, simActive, transformMode, primaryLocked, holeToolActive, toolBusy])
+  }, [selectedId, secondaryId, extraIds, extraFor, attachments, simActive, transformMode, primaryLocked, holeToolActive, toolBusy, arenaActive])
 
   // Sync grid/axes visibility
   useEffect(() => {
@@ -818,8 +893,29 @@ export default function Viewport() {
   const insertObject = useSceneStore((s) => s.insertObject)
   const [dropHighlight, setDropHighlight] = useState(false)
 
+  // Library part being dragged in (vs. a file from the OS).
+  const isPartDrag = (e) => Array.from(e.dataTransfer?.types ?? []).includes(PART_DRAG_MIME)
+
+  const handleViewportDragOver = useCallback((e) => {
+    e.preventDefault()
+    if (!isPartDrag(e)) { setDropHighlight(true); return }
+    e.dataTransfer.dropEffect = 'copy'
+    if (!surfaceMountManager.isActive && surfaceMountManager.pendingType) {
+      surfaceMountManager.begin({ type: surfaceMountManager.pendingType, bounds: canvasRef.current.getBoundingClientRect() })
+    }
+    surfaceMountManager.update(e.clientX, e.clientY)
+  }, [])
+
+  const handleViewportDragLeave = useCallback((e) => {
+    if (!isPartDrag(e)) { setDropHighlight(false); return }
+    // dragleave also fires when crossing into child overlays — only hide the
+    // preview when the pointer really left the viewport.
+    if (!containerRef.current?.contains(e.relatedTarget)) surfaceMountManager.hide()
+  }, [])
+
   const handleViewportDrop = useCallback(async (e) => {
     e.preventDefault()
+    if (isPartDrag(e)) { surfaceMountManager.commit(); return }
     setDropHighlight(false)
     // A library card dragged onto the view: drop the part where it was released.
     if (usePlacement.getState().pending && !e.dataTransfer.files?.length) {
@@ -965,6 +1061,10 @@ export default function Viewport() {
     (e) => {
       if (suppressClick.current) { suppressClick.current = false; return }
       if (!initialized.current || dragging.current) return
+      if (suppressClickRef.current) { suppressClickRef.current = false; return }
+      // In a battle a click is a trigger pull, never an editor pick: selecting
+      // would hang the gizmo + selection outline on a fighting robot.
+      if (useCombatStore.getState().arenaActive || useGameStore.getState().battleActive) return
       if (wireManager.isDragging) return
       const bounds = canvasRef.current.getBoundingClientRect()
 
@@ -1199,7 +1299,7 @@ export default function Viewport() {
       )}
 
       <DragReadout />
-      {!simActive && !WORKSPACE_PANELS.has(activePanel) && <TopBar />}
+      {!simActive && !arenaActive && !WORKSPACE_PANELS.has(activePanel) && <TopBar />}
       {!simActive && !surfaceToolActive && !away && <AttachAdjust />}
 
       {/* Mode hints — one quiet toast at the bottom centre, so they never sit
@@ -1261,18 +1361,20 @@ export default function Viewport() {
           stays reachable during simulation. */}
 
       {/* Interactive view cube + quick-view switcher (top-right corner) */}
-      {!simActive && !WORKSPACE_PANELS.has(activePanel) && <ViewGizmo />}
+      {!simActive && !arenaActive && !WORKSPACE_PANELS.has(activePanel) && <ViewGizmo />}
 
       {/* Selection inspector (Tinkercad-style shape card) under the view cube */}
-      {!WORKSPACE_PANELS.has(activePanel) && <SelectionInspector />}
+      {!arenaActive && !WORKSPACE_PANELS.has(activePanel) && <SelectionInspector />}
+      {!arenaActive && !WORKSPACE_PANELS.has(activePanel) && <ComponentPopup />}
+      {!arenaActive && !WORKSPACE_PANELS.has(activePanel) && <WeightMeter />}
 
-      {!toolBusy && <DimensionOverlay />}
+      {!toolBusy && !arenaActive && <DimensionOverlay />}
       <NotesOverlay />
       <ExtrudePanel />
 
       {simActive && <DrivePanel />}
 
-      {!simActive && (
+      {!simActive && !arenaActive && (
         <div className="absolute bottom-2 left-3 right-3 w-fit max-w-full truncate px-2 py-0.5 rounded-md text-[12px] font-medium text-[#4B5563] pointer-events-none select-none"
           style={{ background: 'rgb(255 255 255 / 0.82)' }}>
           {/* Copy / duplicate / delete are keyboard-only, so say so while a part is selected. */}
@@ -1281,6 +1383,13 @@ export default function Viewport() {
             : <>Drag a part to move it · Drag empty space to turn the view · Right-drag to pan · Scroll to zoom · F frames everything</>}
         </div>
       )}
+
+      {/* BuilderStatsCard (Battle Bot read-out) removed from the viewport on request;
+          the component file is kept so it can be mounted again. */}
+
+      {/* BattleBot Arena HUD — lives INSIDE the viewport so it never covers the
+          header, the right panel or the status bar. */}
+      <CombatHUD />
     </div>
   )
 }

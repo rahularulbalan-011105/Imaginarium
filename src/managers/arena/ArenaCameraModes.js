@@ -23,7 +23,7 @@ export const CAMERA_MODES = {
   // distance; tighter armSmooth so the camera stays glued behind the robot.
   default: {
     key: 'default', label: 'Combat',
-    distance: 13, height: 6, pitchDeg: 17, fov: 70, sideOffset: 0,
+    distance: 11.5, height: 7.4, pitchDeg: 24, fov: 62, sideOffset: 0,   // a touch closer + tighter FOV: the fight fills more of the frame
     followYaw: true, orbit: false, lookAhead: 0.5, armSmooth: 0.15,
   },
   // F1 — CLOSE SHOULDER. Tighter, lower, more visceral.
@@ -43,6 +43,15 @@ export const CAMERA_MODES = {
     key: 'orbit', label: 'Orbit',
     distance: 15, height: 8, pitchDeg: 18, fov: 68, sideOffset: 0,
     followYaw: false, orbit: true, lookAhead: 0, armSmooth: 0.18,
+  },
+  // ACTION — low, close, looking slightly UP at the robot. No function key:
+  // this is the broadcast director's dramatic shot, cut to when something big
+  // lands and held for a second or two. A negative pitch is what makes it read
+  // as heroic rather than as a chase cam that sank.
+  action: {
+    key: 'action', label: 'Action',
+    distance: 7.5, height: 1.5, pitchDeg: -6, fov: 78, sideOffset: 1.6,
+    followYaw: true, orbit: false, lookAhead: 0.4, armSmooth: 0.2,
   },
   // F4 — TOP DOWN. Strategy view, world-fixed north-up.
   topdown: {

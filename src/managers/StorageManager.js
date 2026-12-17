@@ -1,5 +1,9 @@
 const DB_NAME = '3d-editor'
+// Bumped to 2 to add the replays store. onupgradeneeded only CREATES what is
+// missing, so an existing database keeps every saved project untouched.
+const DB_VERSION = 2
 const STORE = 'projects'
+const REPLAY_STORE = 'replays'
 // Which local project to reopen on the next page load. Without it every reload
 // starts a fresh project (new uuid) and the autosaved work looks "gone".
 const LAST_KEY = 'constructa.lastProjectId'
@@ -44,6 +48,9 @@ class StorageManager {
         const db = e.target.result
         if (!db.objectStoreNames.contains(STORE)) {
           db.createObjectStore(STORE, { keyPath: 'projectId' })
+        }
+        if (!db.objectStoreNames.contains(REPLAY_STORE)) {
+          db.createObjectStore(REPLAY_STORE, { keyPath: 'id' })
         }
       }
       req.onsuccess = (e) => resolve(e.target.result)
@@ -124,6 +131,55 @@ class StorageManager {
    *                        selection-only session never builds/serializes the
    *                        (possibly multi-MB) project just to find nothing changed.
    */
+  // ── Match replays ───────────────────────────────────────────────────────────
+  // Kept in their own store so they never appear in the project list, and so a
+  // replay can be deleted without touching anyone's saved work.
+
+  async saveReplay(bundle) {
+    if (!bundle?.id) return false
+    const db = await this._open()
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(REPLAY_STORE, 'readwrite')
+      tx.objectStore(REPLAY_STORE).put(bundle)
+      tx.oncomplete = () => resolve(true)
+      tx.onerror = (e) => reject(e.target.error)
+    })
+  }
+
+  async getReplay(id) {
+    const db = await this._open()
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(REPLAY_STORE, 'readonly').objectStore(REPLAY_STORE).get(id)
+      req.onsuccess = (e) => resolve(e.target.result || null)
+      req.onerror = (e) => reject(e.target.error)
+    })
+  }
+
+  /** Newest first, WITHOUT the frames — a list should not load megabytes. */
+  async listReplays(limit = 25) {
+    const db = await this._open()
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(REPLAY_STORE, 'readonly').objectStore(REPLAY_STORE).getAll()
+      req.onsuccess = (e) => {
+        const all = (e.target.result || [])
+          .map(({ frames, design, ...head }) => ({ ...head, frameCount: frames?.length || 0 }))
+          .sort((a, b) => String(b.recordedAt).localeCompare(String(a.recordedAt)))
+        resolve(all.slice(0, limit))
+      }
+      req.onerror = (e) => reject(e.target.error)
+    })
+  }
+
+  async deleteReplay(id) {
+    const db = await this._open()
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(REPLAY_STORE, 'readwrite')
+      tx.objectStore(REPLAY_STORE).delete(id)
+      tx.oncomplete = () => resolve(true)
+      tx.onerror = (e) => reject(e.target.error)
+    })
+  }
+
   enableAutoSave(getProjectData, intervalMs = 30000, watch = null) {
     this.disableAutoSave()
     this._dirty = true
@@ -166,6 +222,8 @@ class StorageManager {
 
   /** Save now if anything changed (e.g. right after restoring a project). */
   flush() { return this._flush ? this._flush() : Promise.resolve() }
+  /** Save now, before the tab is reloaded onto a new build (StaleBuildNotice). */
+  saveNow() { return this.flush() }
 
   disableAutoSave() {
     if (this._timer) { clearInterval(this._timer); this._timer = null }

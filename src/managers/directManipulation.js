@@ -11,7 +11,7 @@ import { objectManager } from './ObjectManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
 import { alignmentManager } from './AlignmentManager.js'
 import { keepAboveFloor } from './floor.js'
-import { carryBonded, bondRoot } from './bondCarry.js'
+import { carryBonded, bondRoot, mountedWeaponOf, reboltWeapon } from './bondCarry.js'
 import { restEnabled, carriedBy, otherBoxes, restOnSurface, stickAfterDrop, isElectronicPart, penetrates, visibleBox } from './attach.js'
 
 export const DRAG_THRESHOLD_PX = 4
@@ -43,6 +43,13 @@ const movable = (o) => o && !o.locked && !useElectronicsStore.getState().attachm
 // Write the new pose of every part welded under `rootId` into the store (the
 // per-frame bond pass only moves meshes) — so a slid assembly saves where it is.
 const propagateFrom = (rootId) => { carryBonded(rootId) }
+
+// ── Moving a weapon that is bolted onto a robot ──────────────────────────────
+// A mounted weapon is welded to the chassis, so the normal drag (which moves
+// the whole welded assembly) would carry the robot along. Grabbing a weapon
+// part instead slides just that weapon over the robot and re-bolts it where it
+// is let go: its hub moves, and the hub's bond to the robot is re-recorded
+// (bondCarry.js mountedWeaponOf / reboltWeapon — the gizmo uses the same).
 
 // Below this |view·up| the workplane is seen nearly edge-on: a pixel of mouse
 // travel would throw a part far out of sight.
@@ -78,9 +85,11 @@ export function beginSlide(e, bounds, hitId) {
   let sel = selectedIdsOf(s)
   if (!sel.includes(hitId)) { s.selectObject(hitId); sel = [hitId] }
   const byId = new Map(s.objects.map((o) => [o.id, o]))
+  // Just a mounted weapon grabbed: move that weapon on the robot, not the robot.
+  const weapon = sel.length === 1 && movable(byId.get(hitId)) ? mountedWeaponOf(hitId) : null
   // A locked part stays put — and so does the assembly it is welded into
   // (dragging it must not slide the unlocked chassis it hangs on).
-  const ids = [...new Set(sel.filter((id) => movable(byId.get(id))).map(bondRoot))].filter((id) => movable(byId.get(id)))
+  const ids = weapon ? [weapon.hub] : [...new Set(sel.filter((id) => movable(byId.get(id))).map(bondRoot))].filter((id) => movable(byId.get(id)))
   if (!ids.length) return false
   // A hole whose model is also being dragged already travels with it.
   for (let i = ids.length - 1; i >= 0; i--) if (ids.includes(byId.get(ids[i]).holeFor)) ids.splice(i, 1)
@@ -96,7 +105,7 @@ export function beginSlide(e, bounds, hitId) {
   // Electronics and wheels ride on top of things; plain shapes slide into each
   // other, so they can be cut or merged.
   const climbs = [...carried].some((c) => { const o = byId.get(c); return isElectronicPart(o) || o?.type === 'wheel' || o?.type === 'caster' })
-  drag = { ids, lead, climbs, plane, from, starts: new Map(ids.map((id) => [id, { ...byId.get(id).position }])), others: otherBoxes(carried) }
+  drag = { ids, lead, climbs: weapon ? false : climbs, weapon, plane, from, starts: new Map(ids.map((id) => [id, { ...byId.get(id).position }])), others: otherBoxes(carried) }
   const leadMesh = objectManager.getMesh(lead)
   if (leadMesh && useUiStore.getState().smartGuides) {
     const rest = s.objects.filter((o) => !carried.has(o.id) && o.type !== 'plane')
@@ -129,7 +138,9 @@ export function updateSlide(e, bounds) {
   rest()
   if (alignToOthers(e)) rest()
   // Never below the grid (a part turned or imported partly under it comes up).
-  for (const id of drag.ids) if (keepAboveFloor(id)) propagateFrom(id)
+  // (A weapon on a robot slides at its height; lifting would raise the robot.)
+  if (!drag.weapon) for (const id of drag.ids) if (keepAboveFloor(id)) propagateFrom(id)
+  if (drag.weapon) reboltWeapon(drag.weapon)
   sceneManager.requestRender?.(200)
 }
 
@@ -161,18 +172,20 @@ export function endSlide() {
     const a = drag.starts.get(id), b = useSceneStore.getState().objects.find((o) => o.id === id)?.position
     return b && (a.x !== b.x || a.y !== b.y || a.z !== b.z)
   })
-  const { ids, climbs, others } = drag
+  const { ids, climbs, others, weapon } = drag
   drag = null
-  // A plain shape dropped clear of everything settles back down.
-  if (moved && !climbs && restEnabled() && ids.length === 1 && !penetrates(visibleBox(ids), others)) {
+  // A plain shape dropped clear of everything settles back down. A weapon on a
+  // robot stays at the height it is bolted at.
+  if (moved && !weapon && !climbs && restEnabled() && ids.length === 1 && !penetrates(visibleBox(ids), others)) {
     restOnSurface(ids, others); propagateFrom(ids[0])
   }
-  if (moved) for (const id of ids) if (keepAboveFloor(id)) propagateFrom(id)
+  if (moved && !weapon) for (const id of ids) if (keepAboveFloor(id)) propagateFrom(id)
+  if (moved && weapon) reboltWeapon(weapon)
   alignmentManager.endDrag()
   if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = true
   if (moved) {
-    if (ids.length === 1) stickAfterDrop(ids[0])   // one undo step covers the move + the stick
-    recordSnapshot('Move')
+    if (ids.length === 1 && !weapon) stickAfterDrop(ids[0])   // one undo step covers the move + the stick
+    recordSnapshot(weapon ? 'Move weapon' : 'Move')
   }
   return true
 }

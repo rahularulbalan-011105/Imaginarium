@@ -368,7 +368,10 @@ class ObjectManager {
     if (!ELECTRONICS.has(obj.type)) applyHoleStyle(object3d, obj)
 
     this._applyTransform(object3d, obj)
-    object3d.visible = obj.visible !== false
+    object3d.visible = this._shown(obj)
+    object3d.userData.arenaOnly = !!obj.transient
+    object3d.userData.designVisible = obj.visible !== false
+    object3d.userData.arenaHeld = !!(this.arenaHold && obj.transient && obj.visible !== false)
     this.scene.add(object3d)
     this.objects.set(obj.id, object3d)
 
@@ -378,6 +381,16 @@ class ObjectManager {
     }
 
     return object3d
+  }
+
+  isElectronicsType(type) { return ELECTRONICS.has(type) }
+
+  // Detached preview of a part (not registered, not in the scene), built by the
+  // same code path as the real object so a drag ghost matches it exactly.
+  // Returns null for types without a preview builder.
+  buildMountPreview(type) {
+    if (typeof type === 'string' && type.startsWith('weapon_')) return this._makeWeaponMesh({ id: null, type })
+    return null
   }
 
   // Weapon part: a holder Group showing a barrel placeholder immediately, then
@@ -400,6 +413,7 @@ class ObjectManager {
       holder.clear()
       holder.add(g)
       holder.traverse(ch => { ch.userData.rootId = obj.id })
+      holder.userData.modelReady = true      // real geometry in place (muzzle/aim can be measured)
     }
     const cached = cloneModel(obj.type)
     if (cached) { install(cached) }
@@ -414,6 +428,7 @@ class ObjectManager {
       loadWeaponModel(obj.type).then(() => {
         const g = cloneModel(obj.type)
         if (g && this.objects.get(obj.id) === holder) install(g)
+        else if (!g) holder.userData.modelReady = 'missing'   // no GLB: the placeholder barrel IS the weapon
       })
     }
     return holder
@@ -433,7 +448,7 @@ class ObjectManager {
     // Transform is managed by Three.js parenting while attached to a rotor, so
     // skip it for attached objects — but DO still apply colour/material below.
     if (!attached) this._applyTransform(o, obj)
-    o.visible = obj.visible !== false
+    o.visible = this._shown(obj)
 
     // Keep attachmentOffset in userData in sync with Zustand
     if (obj.attachmentOffset !== undefined) {
@@ -835,6 +850,29 @@ class ObjectManager {
       mesh.position[perps[0]] -= cLocal[perps[0]]
       mesh.position[perps[1]] -= cLocal[perps[1]]
     } catch { /* best effort */ }
+  }
+
+  // An arena-only part (a battle opponent: `transient: 'arena'`) is built off to
+  // the side of the design and only then moved to its start. While the arena is
+  // being built (`arenaHold`) it stays hidden, so it never shows hanging in the
+  // air beside the arena; CombatManager releases the hold once it is placed.
+  _shown(obj) {
+    const m = this.objects.get(obj.id)
+    const held = !!(this.arenaHold && obj.transient && obj.visible !== false)
+    if (m) { m.userData.arenaOnly = !!obj.transient; m.userData.designVisible = obj.visible !== false; m.userData.arenaHeld = held }
+    return obj.visible !== false && !held
+  }
+
+  /** Hide (true) or show (false) every arena-only part until it is placed. */
+  setArenaHold(on) {
+    this.arenaHold = !!on
+    for (const m of this.objects.values()) {
+      if (!m.userData.arenaOnly) continue
+      // Held parts are hidden but still real: `arenaHeld` lets measurements
+      // (robustBounds) count them while nobody can see them.
+      m.userData.arenaHeld = this.arenaHold && m.userData.designVisible !== false
+      m.visible = !this.arenaHold && m.userData.designVisible !== false
+    }
   }
 
   // Re-parent a mesh into a motor's rotorGroup while PRESERVING its current
@@ -1269,11 +1307,24 @@ class ObjectManager {
   // Bonds are sorted topologically so A→B→C chains update in the right order.
   propagateAllBonds(bonds) {
     if (!bonds || bonds.length === 0) return
-    // Sort only when the bond list changes (bonds whose parent is itself a
-    // bond-child must be processed after their parent bond).
+    // Topological order: a bond runs only after the bond that places its parent.
+    // (A two-level "parent is/isn't a child" key is NOT enough: with chassis →
+    // body → plate → board, plate→board could run before body→plate and place
+    // the board from the plate's old pose. The frame loop hid that a frame
+    // later, but a single pass — the arena's capture — kept the board off its
+    // mount.) Depth = number of bonds above the parent; cycle-guarded.
+    // Recomputed only when the bond list itself changes, not every frame.
     if (bonds !== this._bondsRef) {
       const parentOf = new Map(bonds.map(b => [b.childId, b.parentId]))
-      const depth = (id) => { let n = 0; while (parentOf.has(id) && n < 32) { id = parentOf.get(id); n++ } return n }
+      const depthMemo = new Map()
+      const depth = (id) => {
+        if (depthMemo.has(id)) return depthMemo.get(id)
+        let d = 0, cur = id
+        const seen = new Set()
+        while (parentOf.has(cur) && !seen.has(cur)) { seen.add(cur); cur = parentOf.get(cur); d++ }
+        depthMemo.set(id, d)
+        return d
+      }
       this._bondsSorted = [...bonds].sort((a, b) => depth(a.parentId) - depth(b.parentId))
       this._bondsRef = bonds
     }
@@ -1720,6 +1771,33 @@ class ObjectManager {
     }
   }
 
+  // After `moverId`'s mesh has been put at its new pose, carry EVERY part bonded
+  // below it (children, grandchildren, …) and return [[id, {position, rotation}]]
+  // store patches so each part's logical pose equals its rendered one. The frame
+  // loop (propagateAllBonds) only moves meshes; without this a board mounted on
+  // a plate on the chassis kept a stale store pose, and the next edit that
+  // starts from the store (gizmo release, arrow nudge, Properties) re-derived its
+  // bond from that stale spot — the board jumped off the robot.
+  cascadeBondDescendants(moverId, bonds) {
+    const list = Array.isArray(bonds) ? bonds : Object.values(bonds || {})
+    const out = []
+    const seen = new Set([moverId])
+    const queue = [moverId]
+    while (queue.length) {
+      const pid = queue.shift()
+      for (const b of list) {
+        if (b.parentId !== pid || seen.has(b.childId)) continue
+        seen.add(b.childId)
+        // A rotor-riding part's transform is owned by its motor (rotor-local).
+        if (this.attachedObjects.has(b.childId)) continue
+        const r = this.propagateBond(pid, b.relativeMatrix, true, b.childId)
+        if (r) out.push([b.childId, r])
+        queue.push(b.childId)
+      }
+    }
+    return out
+  }
+
   // Rotate selectedId by angleDeg degrees around the bond's contact-surface normal,
   // pivoting at the contact point so the face stays in place.
   // Returns { position, rotation, relativeMatrix } for store updates, or null.
@@ -1803,9 +1881,14 @@ class ObjectManager {
 // label sprites own their canvas texture, so that IS released.
 function disposeNode(n) {
   if (n.geometry && !n.geometry.userData?.__shared) n.geometry.dispose()
+  // A cloned SkinnedMesh carries its own skeleton (and its bone texture).
+  if (n.isSkinnedMesh) n.skeleton?.dispose()
   const mats = Array.isArray(n.material) ? n.material : (n.material ? [n.material] : [])
   for (const m of mats) {
-    if (n.isSprite && m.map) m.map.dispose()
+    // Canvas textures (pin labels, OLED screen faces) are drawn per part, so
+    // they are this part's to free. GLB textures are shared by every clone and
+    // belong to the model cache — never disposed here.
+    if (m.map && (n.isSprite || m.map.isCanvasTexture)) m.map.dispose()
     m.dispose()
   }
 }

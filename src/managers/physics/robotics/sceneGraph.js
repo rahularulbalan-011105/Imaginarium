@@ -14,6 +14,8 @@
 // free continuous joints; jointStore hinge/revolute/slider/ball → passive joints.
 import * as THREE from 'three'
 import { getMassForObject } from '../MassCalculator.js'
+import { motorSpeedMul, motorTorqueMul, motorPowerMul, motorMassDelta } from '../../../utils/motors.js'
+import { SERVO_PRESETS, DEFAULT_SERVO_PRESET } from './ServoActuator.js'
 import { resolveObjectPhysics, resolveServoConfig, resolveJointConfig } from './config.js'
 
 const SERVO_TYPES = new Set(['servo'])
@@ -131,7 +133,7 @@ const isElectronicsLike = (o) => /^(arduino|subo|esp32|motor|servo|led|ultrasoni
 function colliderFor(obj, mesh, origin, material) {
   const phys = resolveObjectPhysics(obj)
   const obb = objectOBB(mesh)
-  const mass = phys.mass ?? printedMass(obj)
+  const mass = Math.max(0.001, (phys.mass ?? printedMass(obj)) + motorMassDelta(obj))   // + the chosen motor's weight
   const rel = (p) => ({ x: p.x - origin.x, y: p.y - origin.y, z: p.z - origin.z })
   const q = { x: obb.quat.x, y: obb.quat.y, z: obb.quat.z, w: obb.quat.w }
   let shape = phys.collider
@@ -252,7 +254,7 @@ export function buildGraphFromScene(opts) {
 
   // Per-group AABB for "touching" merges.
   const aabbOf = (g) => { const b = new THREE.Box3(); for (const i of g.ids) b.union(ownAABB(objectMgr.getMesh(i))); return b.expandByScalar(TOUCH) }
-  const massOf = (g) => [...g.ids].reduce((s, i) => s + (resolveObjectPhysics(byId.get(i)).mass ?? getMassForObject(byId.get(i))), 0)
+  const massOf = (g) => [...g.ids].reduce((s, i) => s + (resolveObjectPhysics(byId.get(i)).mass ?? getMassForObject(byId.get(i))) + motorMassDelta(byId.get(i)), 0)
 
   // Base = group containing the assembly root, else the heaviest non-rotor group.
   let baseKey = rootId && memberIds.has(rootId) ? dsu.find(rootId) : null
@@ -387,6 +389,11 @@ export function buildGraphFromScene(opts) {
         limits: { min: jc.minAngleDeg * DEG, max: jc.maxAngleDeg * DEG }, damping: jc.damping, friction: jc.friction,
       })
       const { thermal, encoder, ...spec } = sc
+      // The chosen motor (utils/motors.js) scales the preset's speed, torque and stall current.
+      const base = SERVO_PRESETS[spec.preset ?? DEFAULT_SERVO_PRESET] ?? SERVO_PRESETS[DEFAULT_SERVO_PRESET]
+      spec.maxVelocity  = (spec.maxVelocity  ?? base.maxVelocity)  * motorSpeedMul(host)
+      spec.maxTorque    = (spec.maxTorque    ?? base.maxTorque)    * motorTorqueMul(host)
+      spec.stallCurrent = (spec.stallCurrent ?? base.stallCurrent) * motorPowerMul(host)
       actuators.push({
         id: `act_${hostId}`, jointId: jid, kind: 'servo', componentId: hostId,
         spec: { ...spec, minAngle: -Math.PI / 2, maxAngle: Math.PI / 2 }, thermal,
@@ -400,7 +407,7 @@ export function buildGraphFromScene(opts) {
       // like the real motor on its standard wheel, whatever size is drawn.
       const wheelR = rollerRadius.get(hostId) ?? null
       actuators.push({ id: `mot_${hostId}`, jointId: jid, kind: 'motor', componentId: hostId,
-        spec: { motorType: host.type, gearRatio: host.gearRatio ?? null, wheelRadiusSU: wheelR } })
+        spec: { motorType: host.type, gearRatio: host.gearRatio ?? null, wheelRadiusSU: wheelR, speedMul: motorSpeedMul(host), torqueMul: motorTorqueMul(host) } })
     }
   }
   for (const j of joints) {

@@ -1,5 +1,5 @@
 import { useToolsStore } from './stores/toolsStore.js'
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback, lazy, Suspense } from 'react'
 
 import Header from './components/Header.jsx'
 import Viewport from './components/Viewport.jsx'
@@ -16,11 +16,13 @@ import CoachGate from './components/onboarding/CoachGate.jsx'
 import RobotTutorial from './components/onboarding/RobotTutorial.jsx'
 import CloudSaveBar from './components/CloudSaveBar.jsx'
 import { PERSISTENT_SLICES } from './utils/persistentSlices.js'
+import StaleBuildNotice from './components/StaleBuildNotice.jsx'
 import { initCloudSync } from './managers/CloudProjectManager.js'
 import { readMcpSetting } from './mcp/mcpFlag.js'
 import KeyboardShortcutsModal from './components/onboarding/KeyboardShortcutsModal.jsx'
 import OverlayBridge from './components/OverlayBridge.jsx'
 import { useSceneStore } from './stores/sceneStore.js'
+import { deleteSelectionAsWeapon } from './utils/weaponAssembly.js'
 import { useUiStore } from './stores/uiStore.js'
 import { useElectronicsStore } from './stores/electronicsStore.js'
 import { useRigidStore } from './stores/rigidStore.js'
@@ -29,7 +31,10 @@ import { useGearStore } from './stores/gearStore.js'
 import { useHistory } from './hooks/useHistory.js'
 import { resetBaseline } from './managers/history/editorDispatch.js'
 import { jointManager } from './managers/JointManager.js'
+import { battleManager } from './managers/BattleManager.js'
 import { useGameStore } from './stores/gameStore.js'
+import { combatManager } from './managers/CombatManager.js'
+import { weaponTest } from './managers/ContactWeaponManager.js'
 import { useCombatStore } from './stores/combatStore.js'
 import { sceneManager } from './managers/SceneManager.js'
 import { objectManager } from './managers/ObjectManager.js'
@@ -53,6 +58,26 @@ import DialogHost from './components/ui/dialog.jsx'
 
 const SHAPE_KEYS = { '1': 'cylinder', '2': 'cone', '3': 'box', '4': 'sphere', '5': 'tetrahedron', '6': 'pyramid', '7': 'pentpyramid', '8': 'octahedron', '9': 'dodecahedron', '0': 'rectprism' }
 const ELEC_TYPES = ['arduino', 'subo', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'servo_cr', 'motor_enc', 'gripper']
+
+// A bonded part edited by keyboard keeps the edit: re-derive its bond's
+// relativeMatrix (else the per-frame bond propagation snaps it straight back).
+function resyncChildBond(id, position, rotation) {
+  const rigid = useRigidStore.getState()
+  const bond = rigid.getBonds().find(b => b.childId === id)
+  if (!bond || !position || !rotation) return
+  const rel = objectManager.computeChildRelativeMatrix(bond.parentId, position, rotation)
+  if (rel) rigid.updateBond(bond.id, { relativeMatrix: rel })
+}
+
+// `id` was just moved/turned (its mesh is at the new pose): carry every part
+// bonded below it and write their poses to the store, so the logical data
+// matches what's rendered (see ObjectManager.cascadeBondDescendants).
+function cascadeBondsToStore(id) {
+  const scene = useSceneStore.getState()
+  for (const [cid, r] of objectManager.cascadeBondDescendants(id, useRigidStore.getState().getBonds())) {
+    scene.updateObject(cid, r)
+  }
+}
 
 // Startup overlay. It does NOT gate the editor: the editor mounts underneath at
 // once and this fades out as soon as the viewport has drawn its first frame.
@@ -106,6 +131,12 @@ function BootOverlay({ onDone }) {
   )
 }
 
+const BattleLobby = lazy(() => import('./components/battle/BattleLobby.jsx'))
+function LobbyGate() {
+  const open = useGameStore((s) => s.lobbyOpen)
+  return open ? <Suspense fallback={null}><BattleLobby /></Suspense> : null
+}
+
 // ── Resize handle component ───────────────────────────────────────────────────
 function ResizeHandle({ onMouseDown }) {
   return (
@@ -133,6 +164,7 @@ function AppEditor() {
   const panelOpen = useUiStore((s) => s.panelOpen)
   const codeOpen = useUiStore((s) => s.activePanel === 'code' || s.activePanel === 'blocks')
   const simActive = useUiStore((s) => s.simActive)
+  const arenaOn = useCombatStore((s) => s.arenaActive)
   const snapTranslate = useUiStore((s) => s.snapTranslate)
   const snapRotateDeg = useUiStore((s) => s.snapRotateDeg)
   const printBedVisible = useUiStore((s) => s.printBedVisible)
@@ -211,14 +243,22 @@ function AppEditor() {
       }
       // Drive physics runs every frame when simulation mode is active
       if (simActiveRef.current) driveManager.step()
+      // Robo-sumo battle - moves whole robot assemblies rigidly.
+      const battleOn = useGameStore.getState().battleActive
+      if (battleOn) battleManager.step()
+      // Physics Arena (combat) - CombatManager owns robot part positions too.
+      const arenaOn = useCombatStore.getState().arenaActive
+      if (arenaOn) combatManager.step()
+      // Propagate rigid bonds every frame - bonds are live constraints. Skipped
       // Grippers (after the drive, so a held part follows the robot's final pose
       // this frame). Back to the design pose once code and simulation have stopped.
       if (simulationManager.isRunning() || simActiveRef.current) { gripperSystem.step(); gripOnRef.current = true }
       else if (gripOnRef.current) { gripperSystem.reset(); gripOnRef.current = false }
       // Propagate rigid bonds every frame — bonds are live constraints. Skipped
       // while the articulated physics engine owns the robot (bonded parts are one
-      // rigid body there, posed by physics — the kinematic pass would fight it).
-      const physicsOwnsRobot = objectManager.physicsDriven
+      // rigid body there, posed by physics - the kinematic pass would fight it),
+      // and during battle/arena, where that manager owns robot part positions.
+      const physicsOwnsRobot = objectManager.physicsDriven || battleOn || arenaOn
       // Stable array per bonds-object (the store replaces the object on change),
       // so the bond pass can cache its ordering instead of re-sorting each frame.
       const bondsObj = useRigidStore.getState().bonds
@@ -235,6 +275,8 @@ function AppEditor() {
       // Drive joint constraints every frame (hinge/revolute/slider animation) —
       // unless physics is solving those joints for real.
       if (!physicsOwnsRobot) jointManager.step()
+      // Test Weapon: last, so the preview sits on top of the bonded pose.
+      if (!physicsOwnsRobot && weaponTest.step()) sceneManager.requestRender()
       // Gear chains run AFTER propagateAllBonds so bond-child gears (position-locked to
       // chassis) accumulate their cumulative spin on top of what propBonds set each frame.
       if (simulationManager.isRunning()) {
@@ -249,7 +291,9 @@ function AppEditor() {
       // scene is idle the SceneManager throttles to a low rate — a big win on
       // low-end laptops (and battery). Bonds/joints moving are driven by drags,
       // which wake the renderer via their own change events.
-      if (simulationManager.isRunning() || simActiveRef.current) sceneManager.requestRender()
+      // Battle/Arena drive robot transforms imperatively (no store writes), so they
+      // must wake the renderer explicitly or the match would paint at the idle rate.
+      if (simulationManager.isRunning() || simActiveRef.current || battleOn || arenaOn) sceneManager.requestRender()
     }
     return () => { sceneManager.onAnimationTick = null }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -257,6 +301,8 @@ function AppEditor() {
   // ── Enter / exit drive mode when simActive toggles ───────────────────────
   useEffect(() => {
     if (simActive) {
+      // A battle owns the robot meshes; the simulation can't start on top of it.
+      if (useCombatStore.getState().arenaActive || useGameStore.getState().battleActive) { useUiStore.getState().setSimActive(false); return }
       objectManager.resetGearAngles()
       driveManager.enter(useSceneStore.getState().objects)
     } else {
@@ -295,11 +341,14 @@ function AppEditor() {
   // Reveal pin interaction points only when needed: every board's pins while the
   // Wiring panel is open, or just the selected board's pins otherwise. Keeps the GLB
   // boards clean (no floating helper spheres/labels) until the user is actually wiring.
+  // Never in the battle arena: pins/labels are editor helpers, not part of a fight.
+  const arenaActive = useCombatStore((s) => s.arenaActive)
   useEffect(() => {
-    if (activePanel === 'workbench') wireManager.setReveal({ all: true })
-    else if (selectedId)         wireManager.setReveal({ components: [selectedId] })
-    else                         wireManager.setReveal({ components: [] })
-  }, [activePanel, selectedId])
+    if (arenaActive)                   wireManager.setReveal({ components: [] })
+    else if (activePanel === 'workbench') wireManager.setReveal({ all: true })
+    else if (selectedId)               wireManager.setReveal({ components: [selectedId] })
+    else                               wireManager.setReveal({ components: [] })
+  }, [activePanel, selectedId, arenaActive])
 
   useEffect(() => () => simulationManager.stop(), [])
 
@@ -347,7 +396,7 @@ function AppEditor() {
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e) => {
-      const tag = e.target.tagName.toLowerCase()
+      const tag = (e.target?.tagName || '').toLowerCase()   // window-targeted synthetic events have no element
       const isTyping = tag === 'input' || tag === 'textarea'
 
       // During a battle/arena, the combat manager owns WASD / arrows — block editor shortcuts.
@@ -384,7 +433,10 @@ function AppEditor() {
             surfState.selectedIds.forEach(id => surfState.removePatch(id))
             snapshot()
           } else {
-            edit.deleteSelection()
+            // A weapon is one object to the player, so Delete removes the whole
+            // weapon rather than the single plate that happened to be clicked
+            // (it records its own history entry).
+            if (!deleteSelectionAsWeapon(useSceneStore.getState().selectedId)) edit.deleteSelection()
           }
           break
         }
@@ -405,7 +457,11 @@ function AppEditor() {
           if (!sel) break
           e.preventDefault()
           const step = (useUiStore.getState().snapTranslate || 1)
-          const p = { ...sel.position }
+          // Start from the RENDERED pose: a bonded part follows its parent on
+          // screen, so its mesh — not an older store copy — is where it really is.
+          const selMesh = objectManager.getMesh(selectedId)
+          const onRotor = objectManager.attachedObjects.has(selectedId)
+          const p = (selMesh && !onRotor) ? { x: selMesh.position.x, y: selMesh.position.y, z: selMesh.position.z } : { ...sel.position }
           if (e.shiftKey) { if (e.key === 'ArrowUp') p.y += step; if (e.key === 'ArrowDown') p.y -= step }
           else {
             if (e.key === 'ArrowLeft')  p.x -= step
@@ -438,10 +494,14 @@ function AppEditor() {
           if (e.shiftKey && selectedId) {
             const obj = useSceneStore.getState().objects.find(o => o.id === selectedId)
             if (obj) {
-              const snapped = snapRotationToAxes(obj.rotation)
-              useSceneStore.getState().updateObject(selectedId, { rotation: snapped })
               const mesh = objectManager.getMesh(selectedId)
+              const live = mesh && !objectManager.attachedObjects.has(selectedId)
+              const snapped = snapRotationToAxes(live ? { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z } : obj.rotation)
+              const pos = live ? { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z } : obj.position
+              useSceneStore.getState().updateObject(selectedId, { position: pos, rotation: snapped })
               if (mesh) mesh.rotation.set(snapped.x, snapped.y, snapped.z)
+              resyncChildBond(selectedId, pos, snapped)
+              cascadeBondsToStore(selectedId)
               snapshot()
             }
           }
@@ -470,27 +530,33 @@ function AppEditor() {
 
   return (
     <div className="flex flex-col h-screen bg-gray-950 text-slate-800 overflow-hidden">
-      <Header />
+      {!arenaOn && <Header />}
       <div className="flex flex-1 min-h-0" style={{ background: 'rgb(var(--g-950))' }}>
         {/* Centre: the 3D viewport (Quick Tools float inside it). Code / Workbench
             take over this area as an overlay — the viewport stays mounted. */}
         <div className="relative flex-1 min-w-0 flex">
           <Viewport />
-          <CenterWorkspace />
+          {!arenaOn && <CenterWorkspace />}
         </div>
 
         {/* Right: context panel (level 2/3) beside the permanent nav rail (level 1). */}
-        {/* Code has no side panel: its switches sit on top of the editor. */}
-        {panelOpen && !codeOpen && <ResizeHandle onMouseDown={startRightResize} />}
-        {panelOpen && !codeOpen && <ContextPanel width={rightWidth} />}
-        <NavRail />
+        {/* A match takes the whole window. The panel stays mounted but hidden, so
+            whatever you were doing is still there afterwards. Code has no side
+            panel: its switches sit on top of the editor. */}
+        <div style={{ display: arenaOn ? 'none' : 'contents' }}>
+          {panelOpen && !codeOpen && <ResizeHandle onMouseDown={startRightResize} />}
+          {panelOpen && !codeOpen && <ContextPanel width={rightWidth} />}
+          <NavRail />
+        </div>
       </div>
-      <StatusBar />
+      {!arenaOn && <StatusBar />}
+      <LobbyGate />
 
       {/* ── Onboarding layer (UI-only; observes state, never mutates it) ── */}
       {/* Mirrors onboarding flags into the overlay coordinator so the View Cube
           yields to the welcome card / tour / coach / reference modals. */}
       <OverlayBridge />
+      <StaleBuildNotice />
       <DialogHost />
       <CloudSaveBar />
       <EmailCapture />

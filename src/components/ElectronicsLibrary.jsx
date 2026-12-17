@@ -135,6 +135,7 @@ export default function ElectronicsLibrary() {
   useEffect(() => { if (!ready) loadParts().then(() => setReady(true)).catch(() => setReady(true)) }, [ready])
   const ALL_CATEGORIES = useMemo(() => mergedCategories(), [ready])
   const [cat, setCat] = useState('all')
+  // Collapsed by default: twelve thumbnails are a lot to meet before you have looked for a motor.
   const [query, setQuery] = useState('')
   // Click picks the part up; a click on the grid places it (managers/placement.js).
   // Models load on demand: the GLB starts loading when the part is picked up and

@@ -1,9 +1,11 @@
 import { beginBondResize, refitBondResize } from '../managers/bondCarry.js'
+import { resizeWeaponFromScale } from '../managers/weaponResize.js'
 import { useState, useEffect, useCallback } from 'react'
 import * as THREE from 'three'
 import { objectManager } from '../managers/ObjectManager.js'
 import { keepAboveFloor } from '../managers/floor.js'
 import { useSceneStore } from '../stores/sceneStore.js'
+import { useRigidStore } from '../stores/rigidStore.js'
 import { useHistory } from '../hooks/useHistory.js'
 
 /**
@@ -65,7 +67,12 @@ export default function DimensionEditorPanel({ obj }) {
       z: axis === 'z' ? obj.scale.z * scaleFactor : obj.scale.z,
     }
 
-    let newPosition = { ...obj.position }
+    // Start from the RENDERED position: a bonded part follows its parent on
+    // screen, so its mesh — not an older store copy — is where it really is.
+    const live = objectManager.getMesh(obj.id)
+    const base = (live && !objectManager.attachedObjects.has(obj.id))
+      ? { x: live.position.x, y: live.position.y, z: live.position.z } : obj.position
+    let newPosition = { ...base }
 
     if (mode === 'one-sided') {
       // Move position so the chosen face stays fixed
@@ -76,12 +83,19 @@ export default function DimensionEditorPanel({ obj }) {
       const sign = lockSide === 'min' ? 1 : -1
       newPosition = {
         ...newPosition,
-        x: axis === 'x' ? obj.position.x + halfDelta * sign : newPosition.x,
-        y: axis === 'y' ? obj.position.y + halfDelta * sign : newPosition.y,
-        z: axis === 'z' ? obj.position.z + halfDelta * sign : newPosition.z,
+        x: axis === 'x' ? base.x + halfDelta * sign : newPosition.x,
+        y: axis === 'y' ? base.y + halfDelta * sign : newPosition.y,
+        z: axis === 'z' ? base.z + halfDelta * sign : newPosition.z,
       }
     }
 
+    // A part of an imported weapon: the whole weapon resizes, evenly.
+    if (resizeWeaponFromScale(obj.id, newScale)) {
+      snapshot()
+      setEditing(e => ({ ...e, [axis]: undefined }))
+      setTimeout(refresh, 50)
+      return
+    }
     const bondSnap = beginBondResize(obj.id)   // parts stuck to it stay flush against it
     updateObject(obj.id, { scale: newScale, position: newPosition })
     const mesh = objectManager.getMesh(obj.id)

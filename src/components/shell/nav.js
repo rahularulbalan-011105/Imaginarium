@@ -20,6 +20,10 @@ export const NAV = [
     { id: 'blocks', label: 'Blocks', panels: ['blocks'] },
     { id: 'code',   label: 'C++',    panels: ['code'] },
   ] },
+  // Robot battles: against the bot, or a friend online.
+  { id: 'battle', label: 'Battle', icon: 'swords', trix: { glyph: 'swords', color: 'red' }, tabs: [
+    { id: 'battle', label: 'Battle', panels: ['battle'] },
+  ] },
   // Not on the rail: its settings open from the ▾ next to the header's Simulate button.
   { id: 'simulate', label: 'Simulate', icon: 'play', trix: { name: 'run' }, home: 'simhome', hidden: true, tabs: [
     // Controls and Physics are one tab (both panels, stacked).

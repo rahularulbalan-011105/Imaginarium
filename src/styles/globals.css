@@ -320,6 +320,41 @@ textarea.code-text::placeholder { color: #6b8f6b; }
   background: color-mix(in srgb, var(--cat) 10%, transparent);
 }
 
+/* ── Battle Arena HUD ──────────────────────────────────────────────────────
+   A health bar under 25% breathes, so "nearly dead" registers without being
+   read. Kept here rather than inline because it is a keyframe, and scoped by
+   name so nothing else in the app can pick it up by accident. */
+@keyframes arena-critical {
+  0%, 100% { box-shadow: inset 0 0 0 1px rgba(239, 68, 68, .35); }
+  50%      { box-shadow: inset 0 0 0 1px rgba(239, 68, 68, .95), 0 0 10px rgba(239, 68, 68, .55); }
+}
+
+/* A health bar that just lost HP flashes white and jolts, so you see the hit
+   land on the bar as well as on the robot. */
+@keyframes arena-title-pop {
+  0%   { transform: scale(1.4); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes arena-hit {
+  0%   { box-shadow: 0 0 0 2px rgba(255, 255, 255, .95), 0 0 14px rgba(255, 80, 80, .8); transform: translateX(-3px); }
+  25%  { transform: translateX(3px); }
+  50%  { transform: translateX(-2px); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); transform: none; }
+}
+
+/* A component that has just broken off flashes, so losing a wheel is visible
+   on the parts diagram even when you are looking at the other robot. */
+@keyframes arena-part-lost {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: .35; }
+}
+
+/* An event-ticker line slides in from the side it is anchored to. */
+@keyframes arena-ticker-in {
+  from { transform: translateY(-6px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
 /* Blockly toolbox — the Trix category sidebar: a coloured tile per category with
    its name underneath; the open category shows the Trix white "-selected" tile.
    Icons come from blockly/trixTheme.js (.trixCat-*). The canvas is always white. */
@@ -732,10 +767,6 @@ textarea.code-text::placeholder { color: #6b8f6b; }
 .field-foot p { flex: 1; font-size: 11.5px; line-height: 1.45; color: rgb(var(--g-500)); }
 .field-foot button { flex-shrink: 0; padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; background: #F97316; }
 .field-note { margin-top: 8px; font-size: 12px; color: #EA580C; }
-.field-battle { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; height: 38px; border-radius: 12px;
-  font-size: 13px; font-weight: 600; color: rgb(var(--g-100)); background: rgb(var(--g-800)); border: 1px solid rgb(var(--g-700)); }
-.field-battle svg { color: #F97316; }
-.field-battle:hover { border-color: #F97316; }
 
 
 /* With the rail hidden, the simulation panel ends before the floating pill. */

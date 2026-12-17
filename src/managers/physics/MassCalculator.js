@@ -1,11 +1,25 @@
 import * as THREE from 'three'
 import { SCENE_TO_M } from './EnvironmentConfig.js'
+import { MATERIALS } from './robotics/materials.js'
 import { objectManager } from '../ObjectManager.js'
 import { createGeometry } from '../../utils/geometryFactory.js'
 import { onPartsRegistered } from '../../parts/registry.js'
+import { motorMassDelta } from '../../utils/motors.js'
 
 // kg/m³
 const DENSITY = { plastic: 1200, metal: 7800, rubber: 1200, default: 1000 }
+
+// A part's REAL material is `obj.physics.material` — the same field the
+// articulated-physics system uses, so one steel plate weighs the same to the
+// robotics runtime and to combat. `obj.material` is the RENDER material
+// ('standard' | 'metallic' | 'transparent'); it is not a substance and must not
+// pick a density, or every untouched part would silently change weight.
+// Unset → the legacy default (1000), exactly as before.
+function densityOf(o) {
+  const phys = o?.physics?.material
+  if (phys && MATERIALS[phys]?.density > 0) return MATERIALS[phys].density
+  return DENSITY[o?.material] ?? DENSITY.default
+}
 
 // Fixed masses for electronics (kg) — real module weights. A part listed here
 // never falls through to the volume estimate (which would treat it as a solid block).
@@ -32,6 +46,25 @@ const ELEC_MASS = {
   caster: 0.015,  // ball caster
 }
 
+// ── Motors: housing material ─────────────────────────────────────────────────
+// A motor's mass is its INTERNALS (windings, magnets, gears, bearings — fixed)
+// plus its HOUSING, a shell of the chosen material:
+//     mass = ELEC_MASS − V_shell·ρ_plastic  +  V_shell·ρ_material
+// ELEC_MASS is the catalogue (plastic-housed) weight, so a motor left on plastic
+// weighs exactly what it always did; aluminium / iron housings add
+// V_shell·(ρ − ρ_plastic). V_shell is the volume of housing material (cm³),
+// from the catalogue outline of each motor. Rated rpm and torque are untouched:
+// material changes MASS only (see utils/motors.js, utils/gearMotor.js).
+const SHELL_CM3 = { motor_bo: 24, motor: 30, motor_dc: 22, dc_motor: 22, motor_enc: 9, servo: 5, servo_cr: 3 }
+export const shellVolumeM3 = (type) => (SHELL_CM3[type] ?? 0) * 1e-6
+const RHO_PLASTIC = MATERIALS.plastic.density
+/** Extra kg of a motor's housing vs the plastic one (0 for plastic / unset / non-motors). */
+export function housingMassDelta(type, materialKey) {
+  const v = shellVolumeM3(type)
+  const rho = MATERIALS[materialKey]?.density
+  return v > 0 && rho > 0 ? v * (rho - RHO_PLASTIC) : 0
+}
+
 // Returns geometry volume in m³, using scene-unit scale (scale.x etc. = dimensionless
 // multiplier applied to the base geometry defined in geometryFactory.js).
 // Base sizes: box/rectprism=2×2×2, sphere r=1, cylinder r=1 h=2, cone r=1 h=2,
@@ -47,6 +80,11 @@ function volumeM3(type, scale) {
     case 'rectprism':
     case 'csg':
       return (sx * 2 * m) * (sy * 2 * m) * (sz * 2 * m)
+    // A wedge is exactly half its bounding box. Only reached if the real mesh
+    // volume is unavailable, but falling through to `default` would weigh one
+    // as a solid cube — twice what it is.
+    case 'wedge':
+      return (sx * 2 * m) * (sy * 2 * m) * (sz * 2 * m) / 2
     case 'sphere':
       return (4 / 3) * Math.PI * Math.pow(sx * 1 * m, 3)
     case 'cylinder':
@@ -150,8 +188,8 @@ function baseVolumeSU3(type) {
 onPartsRegistered((p) => { if (!(p.type in ELEC_MASS)) ELEC_MASS[p.type] = p.spec.mass_kg })
 
 export function getMass(type, scale, material) {
-  if (type in ELEC_MASS) return ELEC_MASS[type]
-  const density = DENSITY[material] ?? DENSITY.default
+  if (type in ELEC_MASS) return ELEC_MASS[type] + housingMassDelta(type, material)
+  const density = (MATERIALS[material]?.density > 0 ? MATERIALS[material].density : null) ?? DENSITY[material] ?? DENSITY.default
   const base = type !== 'plane' && !String(type).startsWith('weapon_') ? baseVolumeSU3(type) : 0
   if (base > 0) return Math.max(0.001, base * Math.abs((scale?.x ?? 1) * (scale?.y ?? 1) * (scale?.z ?? 1)) * SCENE_TO_M ** 3 * density)
   return Math.max(0.001, volumeM3(type, scale) * density)
@@ -167,8 +205,8 @@ export function getMass(type, scale, material) {
 export function getMassForObject(o) {
   if (!o) return 0.001
   if (o.type === 'note') return 0          // an annotation, not a body
-  if (o.type in ELEC_MASS) return ELEC_MASS[o.type]
-  const density = DENSITY[o.material] ?? DENSITY.default
+  if (o.type in ELEC_MASS) return ELEC_MASS[o.type] + housingMassDelta(o.type, o.physics?.material)
+  const density = densityOf(o)
   // Weapons keep their tuned block estimate (combat classes are balanced on it).
   if (o.type !== 'plane' && !String(o.type).startsWith('weapon_')) {
     const v = meshVolumeM3(o.id, o.scale)
@@ -182,14 +220,53 @@ export function getMassForObject(o) {
   return Math.max(0.001, volumeM3(o.type, o.scale) * density)
 }
 
+// ── Casing: parts with a catalogue weight ────────────────────────────────────
+// Boards, sensors, wheels and weapons weigh what their catalogue says. Building
+// one in aluminium or iron (obj.physics.casing) scales that by the density
+// ratio. Motors with a housing above use housingMassDelta instead. Only the part
+// popup writes `casing`, so projects saved before it weigh what they did.
+export const isCatalogueWeight = (o) =>
+  !!o && !shellVolumeM3(o.type) && (o.type in ELEC_MASS || !!o.weaponId || !!o.weaponAssembly || String(o.type).startsWith('weapon_'))
+const casingFactor = (o) => {
+  const rho = MATERIALS[o?.physics?.casing]?.density
+  return rho > 0 && isCatalogueWeight(o) ? rho / RHO_PLASTIC : 1
+}
+
+// ── Solid parts: what the robot's HP comes from ─────────────────────────────
+/** A CAD shape or block the player built with — not electronics, motors or weapons. */
+export const isSolidPart = (o) =>
+  !!o && o.type !== 'note' && !o.isHole && !(o.type in ELEC_MASS) && !o.weaponId && !o.weaponAssembly && !String(o.type).startsWith('weapon_')
+/** The part's size, as the kg it would weigh in plastic. */
+export const plasticKg = (o) => combatMass(o) * RHO_PLASTIC / densityOf(o)
+
 /**
  * Mass actually used by the simulators: the user's Physics → Body mass when
  * set (obj.physics.mass), else the volume × density estimate above.
  */
 export function effectiveMass(o) {
   const m = o?.physics?.mass
-  return Number.isFinite(m) && m > 0 ? m : getMassForObject(o)
+  // + the chosen motor's weight (utils/motors.js; 0 for the Standard and for non-motor parts)
+  return Math.max(0.001, (Number.isFinite(m) && m > 0 ? m : getMassForObject(o)) * casingFactor(o) + motorMassDelta(o))
 }
+
+/**
+ * Mass as the battle arena counts it. The arena was tuned when 1 scene unit was
+ * 5 cm, and its health, classes, speeds and weight limits all assume that. The
+ * editor now draws 1 unit = 1 cm, so a solid part's real-size mass would be
+ * 125× lighter than the battle rules expect. Solid parts are weighed at the
+ * arena's scale; parts with a fixed mass (electronics, weapons, a mass the user
+ * typed) weigh what they weigh.
+ */
+export const ARENA_UNIT_M = 0.05
+export const ARENA_MASS_SCALE = (ARENA_UNIT_M / SCENE_TO_M) ** 3
+export function combatMass(o) {
+  const m = o?.physics?.mass
+  const d = motorMassDelta(o)
+  if (Number.isFinite(m) && m > 0) return Math.max(0.001, m * casingFactor(o) + d)
+  if (!o || o.type in ELEC_MASS) return Math.max(0.001, getMassForObject(o) * casingFactor(o) + d)
+  return getMassForObject(o) * casingFactor(o) * ARENA_MASS_SCALE
+}
+export function combatTotalMass(objects) { return objects.reduce((sum, o) => sum + combatMass(o), 0) }
 
 /** Total mass (kg) for an array of scene objects */
 export function totalMass(objects) {
