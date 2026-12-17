@@ -12,6 +12,7 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
+import { resolveFront } from '../combat/robotFront.js'
 
 const MAX_TRIS = 8000, MAX_TOTAL = 20000
 
@@ -91,6 +92,9 @@ export function serializeRobot(rootId, { name = null } = {}) {
     // exact mount inside the rotor — what a saved project keeps
     // (helpers.buildProjectSnapshot).
     Object.assign(p, livePose(id, riders[id]))
+    // The front this robot really drives with (set by hand, or worked out from
+    // its weapons), so the other screen shows it facing the right way.
+    if (id === rootId) p.front = resolveFront(rootId).front
     if (o.physics) {
       const ph = {}
       for (const f of PHYSICS_FIELDS) if (o.physics[f] !== undefined) ph[f] = o.physics[f]

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { objectManager } from '../../managers/ObjectManager.js'
-import { robotHeading } from '../../combat/robotFront.js'
+import { robotHeading, headingOfParts } from '../../combat/robotFront.js'
 import { assemblyMembers } from '../../utils/robotAssembly.js'
 import { useGameStore } from '../../stores/gameStore.js'
 import { unpack } from '../../net/robotPayload.js'
@@ -50,7 +50,14 @@ async function buildSent(robot) {
     const at = pose.get(p.id) || p
     obj.position.set(at.position.x, at.position.y, at.position.z)
     obj.rotation.set(at.rotation.x, at.rotation.y, at.rotation.z)
-    obj.scale.multiply(new THREE.Vector3(p.scale.x, p.scale.y, p.scale.z))
+    // An imported model ('model') is drawn the way the editor draws it: its
+    // scale IS the part's scale (ObjectManager._applyTransform replaces the
+    // loaded model's own scale). Multiplying shrank wheels, and their
+    // off-centre origin then put them off the axle. Board/sensor models are
+    // wrapped by electronicsFactory in the editor, so for them the loaded
+    // scale stays and the part's scale multiplies it.
+    if (p.type === 'model') obj.scale.set(p.scale.x, p.scale.y, p.scale.z)
+    else obj.scale.multiply(new THREE.Vector3(p.scale.x, p.scale.y, p.scale.z))
     g.add(obj)
   }
   g.updateMatrixWorld(true)
@@ -97,9 +104,10 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
     inner.position.set(-c.x, -box.min.y, -c.z)
     const turn = new THREE.Group()
     turn.add(inner)
-    // The way it will drive.
-    const nose = front && robotHeading(robotId)
-    if (nose) {
+    // The way it will drive. A friend's robot has no id on this screen: its
+    // heading comes from what was sent, so it faces you the way it will fight.
+    const nose = robot ? headingOfParts(robot) : front && robotHeading(robotId)
+    if (nose && front) {
       const L = r * 0.3, sh = new THREE.Shape([[-0.5, 0], [0.5, 0], [0, 1]].map(([x, y]) => new THREE.Vector2(x * L, y * L)))
       const ag = new THREE.ShapeGeometry(sh).rotateX(Math.PI / 2), am = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
       own.push(ag, am)

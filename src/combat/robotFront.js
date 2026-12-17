@@ -126,3 +126,38 @@ export function robotHeading(rootId) {
   const yaw = Math.atan2(axis.x, axis.z)
   return { front, axis, yaw, q: new THREE.Quaternion().setFromAxisAngle(UP, yaw) }
 }
+
+/**
+ * The same heading for a robot that exists only as a sent payload (a friend's
+ * robot in the room): its parts' poses are world poses on the sender's screen,
+ * and the root carries the front the sender uses. A robot sent by an older tab
+ * may have no `front`; then it is worked out the way resolveFront does — from
+ * the weapons' barrels in the root's frame, else +Z.
+ */
+export function headingOfParts(robot) {
+  const parts = robot?.parts || []
+  const root = parts.find(p => p.id === robot.rootId) || parts[0]
+  if (!root) return null
+  const qOf = (p) => new THREE.Quaternion().setFromEuler(new THREE.Euler(p.rotation?.x || 0, p.rotation?.y || 0, p.rotation?.z || 0))
+  const wq = qOf(root)
+  let front = FRONTS.includes(root.front) ? root.front : null
+  if (!front) {
+    const inv = wq.clone().invert(), sum = new THREE.Vector3()
+    let n = 0
+    for (const p of parts) {
+      const f = weaponForType(p.type)?.mount?.forward
+      if (!f) continue
+      const v = new THREE.Vector3(...({ '+x': [1, 0, 0], '-x': [-1, 0, 0], '+y': [0, 1, 0], '-y': [0, -1, 0], '+z': [0, 0, 1], '-z': [0, 0, -1] })[f] || [0, 0, 1])
+      v.applyQuaternion(qOf(p)).applyQuaternion(inv); v.y = 0
+      if (v.lengthSq() < 1e-4) continue
+      sum.add(v.normalize()); n++
+    }
+    front = n && sum.length() >= 0.5 * n ? (Math.abs(sum.x) > Math.abs(sum.z) ? (sum.x > 0 ? '+x' : '-x') : (sum.z > 0 ? '+z' : '-z')) : DEFAULT_FRONT
+  }
+  const axis = levelAxis(front, wq).applyQuaternion(wq)
+  axis.y = 0
+  if (axis.lengthSq() < 1e-6) axis.set(0, 0, 1)
+  axis.normalize()
+  const yaw = Math.atan2(axis.x, axis.z)
+  return { front, axis, yaw, q: new THREE.Quaternion().setFromAxisAngle(UP, yaw) }
+}
