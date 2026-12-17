@@ -13,106 +13,74 @@ import { onlineArena } from '../../managers/net/onlineArena.js'
 import { CODE_LENGTH, PHASE } from '../../net/protocol.js'
 import { weaponById, WEAPON_THUMB_DIR } from '../../combat/weaponCatalogue.js'
 import { weaponForType } from '../../combat/weaponRegistry.js'
-import RobotPreview from './RobotPreview.jsx'
+import { useSceneStore } from '../../stores/sceneStore.js'
+import Hangar from './Hangar.jsx'
+import { plainName } from './PlayModeCards.jsx'
 import FrontPicker, { useFront } from './FrontPicker.jsx'
-import ModeCards from './ModeCards.jsx'
-import { MODES } from '../../combat/battleModes.js'
-import { B, btnStyle } from './battleTheme.js'
+import { MODES, DEFAULT_MODE } from '../../combat/battleModes.js'
 import { roomScore, totalRecord } from '../../managers/net/battleRecord.js'
+import './playMode.css'
 
 const NAME_KEY = 'constructa.playerName'
 const loadName = () => { try { return localStorage.getItem(NAME_KEY) || '' } catch { return '' } }
-const field = { width: '100%', background: B.raised, color: `${B.text}`, border: `1px solid ${B.line}`, borderRadius: 10, padding: '12px 14px', fontSize: 15 }
+// "Turn front" drawn as one of the plate's text links.
+const LINK = { padding: '4px 0', borderRadius: 0, border: 0, background: 'none', color: '#c3cad3', fontWeight: 400 }
 
-const CUT = 'polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px))'
-const slant = { fontStyle: 'italic', fontWeight: 900, textTransform: 'uppercase' }
-const num = { fontStyle: 'italic', fontWeight: 900, fontVariantNumeric: 'tabular-nums', lineHeight: 1 }
-
-function Count({ label, value, color, testid }) {
+/** One player's name, state and robot, as plain text over the stage. */
+function Seat({ p, you, onInvite, invited, children }) {
+  const r = p?.robot
+  const state = !p ? '' : !p.connected ? 'Reconnecting' : p.ready ? 'Ready' : 'Getting ready'
   return (
-    <div style={{ flex: 1, display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: 8, padding: '7px 0', background: B.raised, transform: 'skewX(-12deg)' }}>
-      <b data-testid={testid} style={{ ...num, fontSize: 24, color }}>{value}</b>
-      <span style={{ fontSize: 11, fontWeight: 900, letterSpacing: '.18em', textTransform: 'uppercase', color: B.dim }}>{label}</span>
-    </div>
-  )
-}
-
-function Seat({ p, you, color, robotId, robot, score, onInvite, invited }) {
-  const r = p?.robot, front = useFront(you ? robotId : null)
-  const who = you ? 'me' : 'them'
-  const state = !p ? '' : !p.connected ? 'Reconnecting' : p.ready ? '✓ Ready' : 'Getting ready'
-  return (
-    <section aria-label={you ? 'You' : 'Your friend'} data-testid={`seat-${who}`} style={{ flex: '1 1 300px', minWidth: 0, position: 'relative', display: 'flex', flexDirection: 'column', overflow: 'hidden', clipPath: CUT, background: `linear-gradient(${you ? 135 : 225}deg, ${color}2e 0%, ${B.panel} 46%, #12161B 100%)`, boxShadow: `inset 0 3px 0 ${color}` }}>
-      <div aria-hidden="true" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', backgroundImage: `repeating-linear-gradient(115deg, transparent 0 14px, ${color}0c 14px 16px)` }} />
-      <div style={{ position: 'relative', display: 'flex', flexDirection: you ? 'row' : 'row-reverse', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '12px 18px 4px' }}>
-        <b style={{ ...slant, fontSize: 22, color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p?.name || 'Your friend'} {you && <span style={{ color: B.dim, fontSize: 12, fontStyle: 'normal', fontWeight: 700 }}>You</span>}</b>
-        {p && <span style={{ flex: 'none', fontSize: 12, fontWeight: 800, padding: '4px 12px', borderRadius: 999, color: !p.connected ? '#FDE68A' : p.ready ? '#06231F' : B.dim, background: p.connected && p.ready ? B.teal : '#0B0D10aa' }}>{state}</span>}
-      </div>
-      <div style={{ position: 'relative', flex: 1, minHeight: 140, background: `radial-gradient(ellipse at 50% 80%, ${color}26, transparent 70%)` }}>
-        {p && (you || robot)
-          ? <RobotPreview key={you ? robotId : `${p.playerId}:${robot.rev}`} robotId={you ? robotId : null} robot={you ? null : robot.robot} color={color} front={front} />
-          : (
-            <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 12 }}>
-              {!p && <div aria-hidden="true" style={{ width: 62, height: 62, borderRadius: '50%', display: 'grid', placeItems: 'center', border: `2px dashed ${color}`, color, fontSize: 30, fontWeight: 300 }}>?</div>}
-              <span style={{ color: B.dim, fontSize: 15 }}>{p ? 'Choosing a robot…' : 'Waiting for your friend to join…'}</span>
-              {!p && <button onClick={onInvite} style={{ ...btnStyle(), padding: '8px 16px', borderColor: color, color }}>{invited ? '✓ Link copied' : 'Invite a friend'}</button>}
-            </div>
-          )}
-      </div>
-      {p && (
-        <div style={{ position: 'relative', display: 'flex', gap: 6, padding: '0 20px' }}>
-          <Count label="Wins" value={score.wins} color={B.teal} testid={`wins-${who}`} />
-          <Count label="Losses" value={score.losses} color="#F87171" testid={`losses-${who}`} />
-        </div>
-      )}
-      <div style={{ position: 'relative', minHeight: 62, padding: '8px 18px 12px' }}>
-        {r && (
-          <>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap', justifyContent: you ? 'flex-start' : 'flex-end' }}>
-              <b style={{ fontSize: 14 }}>{r.name.replace(/_\d+$/, '')}</b>
-              <span style={{ fontSize: 12.5, color: B.dim }}>{r.health} health · {r.mass} kg · {r.parts} parts</span>
-            </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6, justifyContent: you ? 'flex-start' : 'flex-end' }}>
-              {r.weapons.map((w, i) => {
-                const c = weaponById(w)
-                return (
-                  <span key={i} style={{ display: 'inline-flex', gap: 6, alignItems: 'center', background: B.raised, borderRadius: 8, padding: '3px 10px 3px 3px', fontSize: 12.5 }}>
-                    {c && <img src={`${import.meta.env.BASE_URL}${WEAPON_THUMB_DIR}/${c.model.thumb}.webp`} alt="" width={30} height={22} style={{ objectFit: 'contain', background: '#F4F7F5', borderRadius: 5 }} />}
-                    <span style={{ paddingLeft: c ? 0 : 7 }}>{c?.name || weaponForType(w)?.name || 'Weapon'}</span>
-                  </span>
-                )
-              })}
-              {!r.weapons.length && <span style={{ fontSize: 12.5, color: B.dim }}>No weapon: it will have to ram</span>}
-            </div>
-          </>
-        )}
-      </div>
+    <section className={`pm-plate ${you ? 'pm-you' : 'pm-foe'}`} aria-label={you ? 'You' : 'Your friend'} data-testid={`seat-${you ? 'me' : 'them'}`}>
+      <small>{you ? 'You' : 'Friend'}</small>
+      <h2>{p?.name || 'Your friend'}</h2>
+      {p && <p className="pm-state" data-ready={p.connected && p.ready}>{state}</p>}
+      {r && <p>{plainName(r.name)}: {r.health} health, {r.mass} kg, {r.parts} {r.parts === 1 ? 'part' : 'parts'}</p>}
+      {p && !r && !you && <p>Choosing a robot…</p>}
+      {!p && <p>Waiting for your friend to join…</p>}
+      {!p && <div className="pm-tools"><button onClick={onInvite}>{invited ? 'Link copied' : 'Invite a friend'}</button></div>}
+      {children}
     </section>
   )
 }
 
-/** The middle column: who is ahead in this room, and your count over all friend battles. */
-function Scoreboard({ score, total, them }) {
+/** A player's weapons, with their pictures. */
+function Weapons({ robot, right }) {
+  if (!robot) return <div aria-hidden="true" />
+  return (
+    <div className="pm-chips" data-right={!!right}>
+      {robot.weapons.map((w, i) => {
+        const c = weaponById(w)
+        return (
+          <span key={i}>
+            {c && <img src={`${import.meta.env.BASE_URL}${WEAPON_THUMB_DIR}/${c.model.thumb}.webp`} alt="" width={44} height={33} />}
+            {c?.name || weaponForType(w)?.name || 'Weapon'}
+          </span>
+        )
+      })}
+      {!robot.weapons.length && <span>No weapon: it will have to ram</span>}
+    </div>
+  )
+}
+
+/** Between the robots: the VS badge and this room's score. */
+function Scoreboard({ score }) {
+  return (
+    <div className="pm-score" data-testid="scoreboard">
+      <div className="pm-vs" aria-hidden="true"><span>VS</span></div>
+      <b data-testid="room-score"><i>{score.wins}</i> : <u>{score.losses}</u></b>
+    </div>
+  )
+}
+
+/** Who is ahead in this room, and your count over all friend battles. */
+function Standing({ score, total, them }) {
   const played = score.wins + score.losses + score.draws
   const lead = score.wins - score.losses
   return (
-    <div data-testid="scoreboard" style={{ flex: '0 0 164px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, textAlign: 'center' }}>
-      <div aria-hidden="true" style={{ width: 66, height: 66, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'conic-gradient(from 210deg, #8A6B1E, #F6E3A1, #B88A2B, #F6E3A1, #8A6B1E)', boxShadow: `0 0 30px ${B.orange}55` }}>
-        <div style={{ width: 54, height: 54, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'radial-gradient(circle at 35% 30%, #2B323B, #0B0D10)', ...num, fontFamily: 'Georgia, serif', fontSize: 23, color: '#FBE9B0' }}>VS</div>
-      </div>
-      <div>
-        <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: '.22em', textTransform: 'uppercase', color: B.dim }}>Score</div>
-        <div data-testid="room-score" style={{ ...num, fontSize: 40, marginTop: 4 }}>
-          <span style={{ color: B.orange }}>{score.wins}</span><span style={{ color: B.line, padding: '0 8px' }}>:</span><span style={{ color: B.teal }}>{score.losses}</span>
-        </div>
-        <div style={{ fontSize: 12.5, fontWeight: 700, color: B.text, marginTop: 4 }}>
-          {!played ? 'First to win leads' : lead > 0 ? 'You lead' : lead < 0 ? `${them?.name || 'Your friend'} leads` : 'All square'}
-        </div>
-        {score.draws > 0 && <div style={{ fontSize: 12, color: B.dim }}>{score.draws} {score.draws === 1 ? 'draw' : 'draws'}</div>}
-      </div>
-      <div data-testid="total-record" title="Every friend battle played in this browser" style={{ fontSize: 12, color: B.dim, borderTop: `1px solid ${B.line}`, paddingTop: 8, width: '100%' }}>
-        Your all-time<br /><b style={{ color: B.teal }}>{total.wins} W</b> · <b style={{ color: '#F87171' }}>{total.losses} L</b>{total.draws > 0 && <> · {total.draws} D</>}
-      </div>
+    <div className="pm-standing">
+      <span>{!played ? 'First to win leads' : lead > 0 ? 'You lead' : lead < 0 ? `${them?.name || 'Your friend'} leads` : 'All square'}{score.draws > 0 && `, ${score.draws} ${score.draws === 1 ? 'draw' : 'draws'}`}</span>
+      <span data-testid="total-record" title="Every friend battle played in this browser">All-time: {total.wins} won, {total.losses} lost{total.draws > 0 && `, ${total.draws} drawn`}</span>
     </div>
   )
 }
@@ -164,67 +132,86 @@ export default function FriendRoom({ playerId, onClose, onControls, onEdit }) {
     if (sent?.ok) await onlineBattle.setReady(true)
   })
 
+  const revision = useSceneStore(st => st.objects.length)
+  const front = useFront(playerId)
+  const theirs = them && robots[them.playerId]
+
   if (!inRoom) {
     return (
-      <div data-testid="friend-room" style={{ width: 'min(440px, 100%)', margin: 'auto', display: 'grid', gap: 14, padding: 20 }}>
-        <h2 style={{ fontSize: 24, fontWeight: 800, color: B.text }}>Play with a friend</h2>
-        <label style={{ fontSize: 14, color: B.dim, display: 'grid', gap: 6 }}>Your name
-          <input value={name} onChange={e => remember(e.target.value)} maxLength={16} placeholder="Pick a first name" data-testid="player-name" style={field} />
-        </label>
-        <button onClick={create} disabled={busy} data-testid="create-room" style={{ ...btnStyle('primary'), fontSize: 17, padding: 15, opacity: busy ? 0.6 : 1 }}>Create a room</button>
-        <div style={{ fontSize: 14, color: B.dim, marginTop: 4 }}>Or join your friend’s room</div>
-        <form onSubmit={e => { e.preventDefault(); if (code.length === CODE_LENGTH) join() }} style={{ display: 'flex', gap: 8 }}>
-          <input value={code} onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="Room code" maxLength={CODE_LENGTH} data-testid="join-code" aria-label="Room code" style={{ ...field, letterSpacing: '0.2em', fontWeight: 700 }} />
-          <button type="submit" disabled={busy || code.length < CODE_LENGTH} data-testid="join-room" style={{ ...btnStyle(), opacity: code.length < CODE_LENGTH ? 0.5 : 1 }}>Join</button>
-        </form>
-        {error && <div role="alert" data-testid="room-error" style={{ fontSize: 14, color: '#FECACA' }}>{error}</div>}
-        {status === 'connecting' && <div style={{ fontSize: 14, color: B.dim }}>Connecting…</div>}
-        <button onClick={onClose} style={{ ...btnStyle(), justifySelf: 'start', marginTop: 8 }}>Back</button>
+      <div className="pm" data-testid="friend-room">
+        <Hangar robotId={playerId} revision={revision} mode="friend" duel rival={false} />
+        <div className="pm-ui">
+          <section className="pm-plate pm-you"><small>Versus friend</small><h2>Play with a friend</h2><p>One of you makes a room and shares the code. The other joins with it.</p></section>
+          <div className="pm-setup pm-form">
+            <label>Your name
+              <input value={name} onChange={e => remember(e.target.value)} maxLength={16} placeholder="Pick a first name" data-testid="player-name" />
+            </label>
+            <button className="pm-go" onClick={create} disabled={busy} data-testid="create-room">Create a room</button>
+            <p>Or join your friend’s room</p>
+            <form onSubmit={e => { e.preventDefault(); if (code.length === CODE_LENGTH) join() }}>
+              <input value={code} onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="Room code" maxLength={CODE_LENGTH} data-testid="join-code" aria-label="Room code" className="pm-code" />
+              <button type="submit" className="pm-plain" disabled={busy || code.length < CODE_LENGTH} data-testid="join-room">Join</button>
+            </form>
+            {error && <p role="alert" className="pm-note" data-bad="true" data-testid="room-error">{error}</p>}
+            {status === 'connecting' && <p>Connecting…</p>}
+            <button className="pm-link" onClick={onClose}>Back</button>
+          </div>
+        </div>
       </div>
     )
   }
 
+  const mine = me?.mode === DEFAULT_MODE
+  const cant = busy || busyPhase || !playerId || (!agreed && !me?.ready)
   return (
-    <div data-testid="friend-room" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12, padding: '0 28px 18px', width: '100%', maxWidth: 1320, margin: '0 auto' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: B.panel, padding: '8px 14px', clipPath: CUT }}>
-        <span style={{ fontSize: 11, fontWeight: 900, letterSpacing: '.22em', textTransform: 'uppercase', color: B.dim }}>Room code</span>
-        <b data-testid="room-code" style={{ ...num, fontSize: 28, letterSpacing: '0.16em', color: B.orangeLt }}>{room.code}</b>
-        <button style={{ ...btnStyle(), padding: '7px 14px' }} onClick={() => copy('code', room.code)} data-testid="copy-code">{copied === 'code' ? '✓ Copied' : 'Copy code'}</button>
-        <button style={{ ...btnStyle(), padding: '7px 14px' }} onClick={invite} data-testid="copy-invite">{copied === 'link' ? '✓ Copied' : 'Copy invite link'}</button>
-        <span style={{ marginLeft: 'auto', marginRight: 8, fontSize: 13, fontWeight: 700, color: status === 'online' ? B.teal : '#FDE68A' }}>{status === 'online' ? '● Connected' : '○ Reconnecting…'}</span>
-      </div>
-
-      <div style={{ flex: 1, display: 'flex', gap: 14, flexWrap: 'wrap', minHeight: 290 }}>
-        <Seat p={me} you color={B.orange} robotId={playerId} score={score} />
-        <Scoreboard score={score} total={totalRecord()} them={them} />
-        <Seat p={them} color={B.teal} robot={them && robots[them.playerId]} score={{ wins: score.losses, losses: score.wins }} onInvite={invite} invited={copied === 'link'} />
-      </div>
-
-      {(rejected || error) && (
-        <div role="alert" data-testid={rejected ? 'robot-rejected' : 'room-error'} style={{ background: '#3A1418', color: '#FECACA', borderRadius: 10, padding: '10px 14px', fontSize: 14 }}>{rejected || error}</div>
-      )}
-
-      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'stretch' }}>
-        <section aria-label="Choose your Battle" style={{ flex: '1 1 340px', display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'center' }}>
-          <span data-testid="mode-agreement" role="status" style={{ fontSize: 13, fontWeight: 700, color: agreed ? B.teal : '#FDE68A' }}>
-            {agreed ? `✓ Both players agreed — ${MODES[agreed].name}` : !them ? 'Pick a mode. Your friend picks one too.' : me?.mode && them.mode ? '⚠ Choose the same Battle mode to continue.' : me?.mode ? `Waiting for ${them.name} to pick.` : 'Pick a Battle mode.'}
-          </span>
-          <ModeCards compact value={me?.mode || null} onChange={pickMode} picks={picks} disabled={busyPhase || busy} />
-        </section>
-        <div style={{ flex: '1 1 340px', display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'flex-end' }}>
-          <span data-testid="room-hint" style={{ fontSize: 13, color: B.dim, textAlign: 'center', minHeight: 18 }}>
-            {notice ? notice : busyPhase ? 'Building the arena…' : !them ? 'Send your friend the code or the link.' : !them.connected ? 'Your friend is reconnecting.' : me?.ready ? `Waiting for ${them.name}.` : them.ready ? `${them.name} is ready.` : ''}
-          </span>
-          <button onClick={ready} disabled={busy || busyPhase || !playerId || (!agreed && !me?.ready)} data-testid="ready-up" title={agreed ? '' : 'Both players must pick the same Battle mode first'}
-            style={{ ...btnStyle(me?.ready ? 'plain' : 'primary'), ...slant, fontSize: 20, letterSpacing: '.14em', padding: 16, border: 0, borderRadius: 0, clipPath: 'polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%)', opacity: busy || busyPhase || !playerId || (!agreed && !me?.ready) ? 0.45 : 1 }}>{me?.ready ? 'Not ready' : 'I’m ready'}</button>
+    <div className="pm" data-testid="friend-room">
+      <Hangar robotId={playerId} revision={revision} mode="friend" duel rival={false} front={front} other={theirs?.robot || null} otherKey={theirs ? `${them.playerId}:${theirs.rev}` : ''} />
+      <div className="pm-ui">
+        <div className="pm-top">
+          <Seat p={me} you>
+            <div className="pm-tools">
+              {!busyPhase && !me?.ready && <FrontPicker rootId={playerId} style={LINK} />}
+              <button onClick={onControls}>Controls</button>
+              <button onClick={onEdit} data-testid="change-robot">Change robot</button>
+              <button onClick={leave} data-testid="leave-room">Leave room</button>
+            </div>
+          </Seat>
+          <Seat p={them} onInvite={invite} invited={copied === 'link'} />
         </div>
-      </div>
+        <Scoreboard score={score} />
 
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' }}>
-        {!busyPhase && !me?.ready && <FrontPicker rootId={playerId} />}
-        <button style={btnStyle()} onClick={onControls}>Controls</button>
-        <button style={btnStyle()} onClick={onEdit} data-testid="change-robot">Change robot</button>
-        <button style={btnStyle()} onClick={leave} data-testid="leave-room">Leave room</button>
+        <div className="pm-bottom">
+          <div className="pm-mine">
+            <Weapons robot={me?.robot} />
+            <div className="pm-room">
+              <span>Room code</span>
+              <b data-testid="room-code">{room.code}</b>
+              <div className="pm-tools">
+                <button onClick={() => copy('code', room.code)} data-testid="copy-code">{copied === 'code' ? 'Copied' : 'Copy code'}</button>
+                <button onClick={invite} data-testid="copy-invite">{copied === 'link' ? 'Copied' : 'Copy invite link'}</button>
+              </div>
+              <em data-on={status === 'online'}>{status === 'online' ? 'Connected' : 'Reconnecting…'}</em>
+            </div>
+            <Standing score={score} total={totalRecord()} them={them} />
+          </div>
+
+          <div className="pm-setup">
+            <p data-testid="mode-agreement" role="status" className="pm-note" data-ok={!!agreed}>
+              {agreed ? `Both players agreed: ${MODES[agreed].name}` : !them ? 'Pick the battle. Your friend picks it too.' : me?.mode && them.mode ? 'Choose the same battle to continue.' : me?.mode ? `Waiting for ${them.name} to pick.` : 'Pick the battle.'}
+            </p>
+            <div className="pm-levels" role="radiogroup" aria-label="Choose your Battle" data-testid="mode-cards">
+              <button role="radio" aria-checked={mine} className="pm-level" data-on={mine} disabled={busyPhase || busy} data-testid={`mode-${DEFAULT_MODE}`} title={MODES[DEFAULT_MODE].short} onClick={() => pickMode(DEFAULT_MODE)}>{MODES[DEFAULT_MODE].name}</button>
+            </div>
+            <p>{MODES[DEFAULT_MODE].short}{picks[DEFAULT_MODE]?.length > 0 && ` ${picks[DEFAULT_MODE].join(' and ')} picked this.`}</p>
+            {(rejected || error) && <p role="alert" className="pm-note" data-bad="true" data-testid={rejected ? 'robot-rejected' : 'room-error'}>{rejected || error}</p>}
+            <p data-testid="room-hint">{notice ? notice : busyPhase ? 'Building the arena…' : !them ? 'Send your friend the code or the link.' : !them.connected ? 'Your friend is reconnecting.' : me?.ready ? `Waiting for ${them.name}.` : them.ready ? `${them.name} is ready.` : ''}</p>
+            <div className="pm-acts">
+              <button className={me?.ready ? 'pm-plain' : 'pm-go'} onClick={ready} disabled={cant} data-testid="ready-up" title={agreed ? '' : 'Both players must pick the same battle first'}>{me?.ready ? 'Not ready' : 'I’m ready'}</button>
+            </div>
+          </div>
+
+          <Weapons robot={them?.robot} right />
+        </div>
       </div>
     </div>
   )

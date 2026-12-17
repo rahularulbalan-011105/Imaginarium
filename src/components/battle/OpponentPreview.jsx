@@ -27,7 +27,7 @@ function stripes(a, b) {
   return t
 }
 
-function build(kind, own) {
+export function build(kind, own) {
   const L = LOOKS[kind] || LOOKS.hammer
   const mat = (color, o = {}) => { const m = new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.45, ...o }); own.push(m); return m }
   const rbox = (w, h, d, r = 0.1) => { const g = new RoundedBoxGeometry(w, h, d, 3, r); own.push(g); return g }

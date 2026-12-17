@@ -15,7 +15,7 @@ import { makePlatform } from './stageFx.js'
 const PRIMITIVE = /^(box|sphere|cylinder|cone|torus|tetrahedron|octahedron|dodecahedron|wedge|.*pyramid.*|.*prism.*|capsule)$/
 
 // A friend's robot, from what their browser sent: shapes, not a picture.
-async function buildSent(robot) {
+export async function buildSent(robot) {
   const g = new THREE.Group(), byId = new Map(robot.parts.map(p => [p.id, p])), files = new Map(), own = []
   for (const raw of robot.parts) {
     const p = unpack(raw)
@@ -46,6 +46,50 @@ async function buildSent(robot) {
   return { g, own }
 }
 
+// The editor's meshes for one robot, copied (geometry and materials shared).
+export function copyRobot(robotId, group, box) {
+  const riding = objectManager.attachedObjects
+  for (const id of assemblyMembers(robotId)) {
+    if (riding.has(id)) continue                 // drawn with its motor
+    const m = objectManager.getMesh(id)
+    if (!m) continue
+    m.updateWorldMatrix(true, true)
+    m.traverseVisible((c) => {
+      if (!c.isMesh || !c.geometry || c.userData.isPinSphere || c.userData.isPinLabel || c.userData.isAttachMarker) return
+      const copy = new THREE.Mesh(c.geometry, c.material)
+      copy.matrixAutoUpdate = false
+      copy.matrix.copy(c.matrixWorld)
+      group.add(copy)
+      c.geometry.computeBoundingBox()
+      box.union(c.geometry.boundingBox.clone().applyMatrix4(c.matrixWorld))
+    })
+  }
+}
+
+// The way it will drive: an arrow on the floor and a FRONT tag, for a robot of radius r.
+export function frontMarker(robotId, r, color, own) {
+  const nose = robotHeading(robotId)
+  if (!nose) return null
+  const g = new THREE.Group()
+  const L = r * 0.3, sh = new THREE.Shape([[-0.5, 0], [0.5, 0], [0, 1]].map(([x, y]) => new THREE.Vector2(x * L, y * L)))
+  const ag = new THREE.ShapeGeometry(sh).rotateX(Math.PI / 2), am = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+  const arrow = new THREE.Mesh(ag, am)
+  arrow.position.set(nose.axis.x, 0, nose.axis.z).multiplyScalar(r * 1.12).setY(r * 0.06)
+  arrow.rotation.y = nose.yaw
+  const cv = document.createElement('canvas'); cv.width = 160; cv.height = 56
+  const cx = cv.getContext('2d')
+  cx.fillStyle = color; cx.beginPath(); cx.roundRect(4, 4, 152, 48, 12); cx.fill()
+  cx.fillStyle = '#1A0B02'; cx.font = 'bold 30px system-ui, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('FRONT', 80, 30)
+  const tt = new THREE.CanvasTexture(cv), sm = new THREE.SpriteMaterial({ map: tt, depthTest: false })
+  const tag = new THREE.Sprite(sm)
+  tag.scale.set(r * 0.42, r * 0.147, 1)
+  tag.position.set(nose.axis.x, 0, nose.axis.z).multiplyScalar(r * 1.32).setY(r * 0.22)
+  tag.renderOrder = 5
+  own.push(ag, am, tt, sm)
+  g.add(arrow, tag)
+  return g
+}
+
 // The player's real robot on a turntable: the editor's own geometry and
 // materials, drawn by a second small renderer that is thrown away on close.
 export default function RobotPreview({ robotId = null, robot = null, color = B.orange, front = null, label = 'Your robot', duel = false }) {
@@ -64,50 +108,15 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
     Object.assign(renderer.domElement.style, { width: '100%', height: '100%', display: 'block' })
 
     const scene = new THREE.Scene(), inner = new THREE.Group(), box = new THREE.Box3(), own = []
-    const riding = objectManager.attachedObjects
     if (sent) { inner.add(sent.g); own.push(...sent.own); box.setFromObject(sent.g) }
-    else for (const id of assemblyMembers(robotId)) {
-      if (riding.has(id)) continue                 // drawn with its motor
-      const m = objectManager.getMesh(id)
-      if (!m) continue
-      m.updateWorldMatrix(true, true)
-      m.traverseVisible((c) => {
-        if (!c.isMesh || !c.geometry || c.userData.isPinSphere || c.userData.isPinLabel || c.userData.isAttachMarker) return
-        const copy = new THREE.Mesh(c.geometry, c.material)
-        copy.matrixAutoUpdate = false
-        copy.matrix.copy(c.matrixWorld)
-        inner.add(copy)
-        c.geometry.computeBoundingBox()
-        box.union(c.geometry.boundingBox.clone().applyMatrix4(c.matrixWorld))
-      })
-    }
+    else copyRobot(robotId, inner, box)
     if (box.isEmpty()) box.set(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 1, 1))
     const c = box.getCenter(new THREE.Vector3()), r = Math.max(1, box.getSize(new THREE.Vector3()).length() / 2)
     inner.position.set(-c.x, -box.min.y, -c.z)
     const turn = new THREE.Group()
     turn.add(inner)
-    // The way it will drive.
-    const nose = front && robotHeading(robotId)
-    if (nose) {
-      const L = r * 0.3, sh = new THREE.Shape([[-0.5, 0], [0.5, 0], [0, 1]].map(([x, y]) => new THREE.Vector2(x * L, y * L)))
-      const ag = new THREE.ShapeGeometry(sh).rotateX(Math.PI / 2), am = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
-      own.push(ag, am)
-      const arrow = new THREE.Mesh(ag, am)
-      arrow.position.set(nose.axis.x, 0, nose.axis.z).multiplyScalar(r * 1.12).setY(r * 0.06)
-      arrow.rotation.y = nose.yaw
-      turn.add(arrow)
-      const cv = document.createElement('canvas'); cv.width = 160; cv.height = 56
-      const cx = cv.getContext('2d')
-      cx.fillStyle = color; cx.beginPath(); cx.roundRect(4, 4, 152, 48, 12); cx.fill()
-      cx.fillStyle = '#1A0B02'; cx.font = 'bold 30px system-ui, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('FRONT', 80, 30)
-      const tt = new THREE.CanvasTexture(cv), sm = new THREE.SpriteMaterial({ map: tt, depthTest: false })
-      own.push(tt, sm)
-      const tag = new THREE.Sprite(sm)
-      tag.scale.set(r * 0.42, r * 0.147, 1)
-      tag.position.set(nose.axis.x, 0, nose.axis.z).multiplyScalar(r * 1.32).setY(r * 0.22)
-      tag.renderOrder = 5
-      turn.add(tag)
-    }
+    const mark = front && frontMarker(robotId, r, color, own)
+    if (mark) turn.add(mark)
     const stage = makePlatform(r, new THREE.Color(color).getHex(), own, 0x2dd4bf)
     const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(3, 6, 4)
     const warm = new THREE.DirectionalLight(0xf97316, 1.6); warm.position.set(-5, 2, -3)
