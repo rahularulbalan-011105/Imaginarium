@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback, useState } from 'react'
 import { stickAfterDrop, useAttachToast, hideAttachToast, carriedBy } from '../managers/attach.js'
 import { keepAboveFloor, bondGroup } from '../managers/floor.js'
 import { followGizmo, beginBondResize, refitBondResize } from '../managers/bondCarry.js'
+import { beginWeaponResize, applyWeaponResize, factorFromScale, weaponSizeLabel } from '../managers/weaponResize.js'
 import { closestEuler } from '../managers/rotateRing.js'
 import * as THREE from 'three'
 import { sceneManager } from '../managers/SceneManager.js'
@@ -36,6 +37,7 @@ import SurfaceAttachPrompt from './SurfaceAttachPrompt.jsx'
 import ExtrudePanel from './ExtrudePanel.jsx'
 import ViewGizmo from './ViewGizmo.jsx'
 import SelectionInspector from './SelectionInspector.jsx'
+import WeightMeter from './WeightMeter.jsx'
 import ComponentPopup from './ComponentPopup.jsx'
 import DragReadout from './DragReadout.jsx'
 import { handlesManager, useHandleDrag, noResize } from '../managers/HandlesManager.js'
@@ -75,6 +77,7 @@ export default function Viewport() {
   const initialized = useRef(false)
   const dragging = useRef(false)
   const gizmoStartY = useRef(null)   // height of the part when a gizmo drag began
+  const gizmoWeapon = useRef(null)   // a weapon part under the SCALE gizmo: the whole weapon resizes
   const gizmoBondSnap = useRef(null) // bonds of the part when a gizmo SCALE drag began (keeps stuck parts flush)
   const prevObjects = useRef([])
   const prevSelected = useRef(null)
@@ -280,6 +283,14 @@ export default function Viewport() {
       }
 
       const id = mesh.userData.id
+      // Scaling a part of an imported weapon resizes the whole weapon, evenly.
+      if (ui.transformMode === 'scale' && gizmoWeapon.current) {
+        applyWeaponResize(gizmoWeapon.current, factorFromScale(gizmoWeapon.current, mesh.scale))
+        const p = mesh.getWorldPosition(new THREE.Vector3()).project(sceneManager.camera)
+        const { width, height } = container.getBoundingClientRect()
+        useHandleDrag.setState({ label: weaponSizeLabel(gizmoWeapon.current), x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height })
+        return
+      }
       // Keep the angle spelling continuous (past 90° about Y three flips to 180/80/180).
       if (ui.transformMode === 'rotate') {
         const prevRot = useSceneStore.getState().objects.find((o) => o.id === mesh.userData.id)?.rotation
@@ -319,7 +330,8 @@ export default function Viewport() {
         const ui = useUiStore.getState()
         const startMesh = sceneManager.transformControls?.object
         gizmoStartY.current = startMesh ? startMesh.position.y : null
-        gizmoBondSnap.current = startMesh && ui.transformMode === 'scale' ? beginBondResize(objectManager.resolveId(startMesh)) : null
+        gizmoWeapon.current = startMesh && ui.transformMode === 'scale' ? beginWeaponResize(objectManager.resolveId(startMesh)) : null
+        gizmoBondSnap.current = startMesh && ui.transformMode === 'scale' && !gizmoWeapon.current ? beginBondResize(objectManager.resolveId(startMesh)) : null
         if (startMesh && ui.transformMode === 'translate' && ui.smartGuides && !ui.simActive) {
           // Everything that moves WITH the dragged part (its welded assembly and
           // the parts on its shafts) is not something to line up with: it would
@@ -337,10 +349,13 @@ export default function Viewport() {
       }
       gizmoStartY.current = null
       gizmoBondSnap.current = null
+      const weaponResized = gizmoWeapon.current
+      gizmoWeapon.current = null
 
       // Drag released — fade the guides out and hide the angle.
       alignmentManager.endDrag()
       useHandleDrag.setState({ label: null })
+      if (weaponResized) { recordSnapshot('Resize weapon'); return }
 
       // ── Drag just ended → commit ONE undo step for the whole move/rotate/scale ──
       const tc = sceneManager.transformControls
@@ -1284,7 +1299,7 @@ export default function Viewport() {
       )}
 
       <DragReadout />
-      {!simActive && !WORKSPACE_PANELS.has(activePanel) && <TopBar />}
+      {!simActive && !arenaActive && !WORKSPACE_PANELS.has(activePanel) && <TopBar />}
       {!simActive && !surfaceToolActive && !away && <AttachAdjust />}
 
       {/* Mode hints — one quiet toast at the bottom centre, so they never sit
@@ -1351,6 +1366,7 @@ export default function Viewport() {
       {/* Selection inspector (Tinkercad-style shape card) under the view cube */}
       {!arenaActive && !WORKSPACE_PANELS.has(activePanel) && <SelectionInspector />}
       {!arenaActive && !WORKSPACE_PANELS.has(activePanel) && <ComponentPopup />}
+      {!arenaActive && !WORKSPACE_PANELS.has(activePanel) && <WeightMeter />}
 
       {!toolBusy && !arenaActive && <DimensionOverlay />}
       <NotesOverlay />

@@ -80,7 +80,7 @@ export const RULESETS = {
   standard: {
     key: 'standard', label: 'Standard', hint: 'The house rules. Roomy for an ordinary build, but stops lag-boxes and armour stacking.',
     caps: {
-      massKg: null, points: 100,
+      massKg: 60, points: null,
       maxWeapons: 2, maxDuplicateWeapon: 2,
       maxTotalParts: 24, maxArmorPlatesPerSide: 2,
       maxWheels: 8, maxMotors: 8,
@@ -90,7 +90,7 @@ export const RULESETS = {
     },
   },
   featherweight: {
-    key: 'featherweight', label: 'Featherweight', hint: 'Max 2 kg. Tiny and fast — most ordinary builds are far too heavy for this.',
+    key: 'featherweight', label: 'Featherweight', hint: 'Max 2 kg. Tiny and fast. Most builds are too heavy for this.',
     caps: {
       massKg: 2, points: 60,
       maxWeapons: 1, maxDuplicateWeapon: 1,

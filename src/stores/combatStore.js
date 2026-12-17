@@ -94,6 +94,7 @@ export const useCombatStore = create((set) => ({
   //   scores: { [id]: {damage,aggression,control,total} } }
   result: null,
   notices: [],         // [{ id, text, at }] — short combat callouts (component lost, …), capped
+  hits: {},            // robot id → { text, damage, at }: the latest hit it took
 
   setArena: (v) => set({ arenaActive: v }),
 
@@ -110,7 +111,8 @@ export const useCombatStore = create((set) => ({
   // Generic HUD push (status/message/winner), mirroring gameStore.sync.
   sync: (partial) => set(partial),
 
-  notify: (text) => set((s) => ({ notices: [...s.notices.slice(-3), { id: ++noticeSeq, text, at: performance.now() }] })),
+  // `n`: a plain line, or { title, detail, kind, mine } for a damage card.
+  notify: (n) => set((s) => ({ notices: [...s.notices.slice(-5), { ...(typeof n === 'string' ? { title: n, mine: true, kind: 'part' } : n), id: ++noticeSeq, at: performance.now() }] })),
 
   // A broadcast-worthy moment. `tone`: 'hit' | 'break' | 'warn' | 'ko'.
   callout: (text, tone = 'hit') => set((s) => ({

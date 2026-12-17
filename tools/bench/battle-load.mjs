@@ -17,7 +17,7 @@ const srv = spawn(process.execPath, ['server/dist/server.mjs'], { env: { ...proc
 const wait = (ms) => new Promise(r => setTimeout(r, ms)), ask = (s, e, p = {}) => new Promise(r => s.emit(e, p, r))
 for (let i = 0; i < 40; i++) { try { await fetch(`${URL}/health`); break } catch { await wait(250) } }
 let bytes = 0, snaps = 0, playing = 0
-const mk = () => { const s = io(URL, { transports: ['websocket'], auth: { playerId: `bench-${Math.random()}-${Math.random()}`, protocol: 3 }, forceNew: true }); s.on('s:loadout', l => s.emit('c:loaded', { match: l.match })); s.on('s:snapshot', (x) => { if (!s.go) { s.go = true; playing++ } snaps++; bytes += JSON.stringify(x).length }); return s }
+const mk = () => { const s = io(URL, { transports: ['websocket'], auth: { playerId: `bench-${Math.random()}-${Math.random()}`, protocol: 5 }, forceNew: true }); s.on('s:loadout', l => s.emit('c:loaded', { match: l.match, arena: l.arena.id })); s.on('s:snapshot', (x) => { if (!s.go) { s.go = true; playing++ } snaps++; bytes += JSON.stringify(x).length }); return s }
 const all = [], names = Object.keys(HULLS)
 for (let i = 0; i < ROOMS; i++) {
   const a = mk(), b = mk(); all.push(a, b)

@@ -46,6 +46,23 @@ function pack(a) {
   return { v: btoa(bin), s: { x: s[0], y: s[1], z: s[2] }, o: { x: lo[0], y: lo[1], z: lo[2] } }
 }
 
+const r4 = (n) => Math.round(n * 1e4) / 1e4
+/** A part's live world pose (+ its rotor mount when it rides one), or {} when not built. */
+function livePose(id, motorId) {
+  const m = objectManager.getMesh(id)
+  if (!m) return {}
+  const local = motorId ? objectManager.getAttachedLocalTransform(id) : null
+  m.updateWorldMatrix(true, false)
+  const pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3()
+  m.matrixWorld.decompose(pos, q, sc)
+  const e = new THREE.Euler().setFromQuaternion(q)
+  return {
+    position: { x: r4(pos.x), y: r4(pos.y), z: r4(pos.z) },
+    rotation: { x: r4(e.x), y: r4(e.y), z: r4(e.z) },
+    ...(local ? { attach: { motorId, ...local } } : {}),
+  }
+}
+
 /**
  * @param rootId the assembly root of the robot to send
  * @returns the payload, or null when there is nothing to send
@@ -61,11 +78,19 @@ export function serializeRobot(rootId, { name = null } = {}) {
 
   const parts = []
   let total = 0
+  const riders = useElectronicsStore.getState().attachments || {}
   for (const id of members) {
     const o = byId.get(id)
     if (!o) continue
     const p = {}
     for (const f of PART_FIELDS) if (o[f] !== undefined) p[f] = o[f]
+    // Send where every part REALLY is. The stored pose goes stale: a bonded
+    // part (a plate, a wheel bolted to the chassis) is moved by the editor's
+    // bond pass every frame without its stored pose changing, and a part riding
+    // a motor or servo is placed by three.js parenting. A rider also carries its
+    // exact mount inside the rotor — what a saved project keeps
+    // (helpers.buildProjectSnapshot).
+    Object.assign(p, livePose(id, riders[id]))
     if (o.physics) {
       const ph = {}
       for (const f of PHYSICS_FIELDS) if (o.physics[f] !== undefined) ph[f] = o.physics[f]

@@ -8,27 +8,48 @@ import { actionsOf } from '../../combat/contactWeapons.js'
 import { battleKeys, keyFor, keyLabel } from '../../combat/battleControls.js'
 import { weaponById, WEAPON_THUMB_DIR } from '../../combat/weaponCatalogue.js'
 import { B, btnStyle } from './battleTheme.js'
+import { DamageMap, HitLine } from './BattleExtras.jsx'
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const shade = '0 1px 3px rgba(0,0,0,.9)'
 const plain = (n) => (n || '').replace(/_\d+$/, '')
 
+// The HP a robot just lost lingers on its bar (`ghost`) and drains after a
+// moment; `hits` counts drops, so the bar's flash restarts on every new hit.
+function useLostHealth(f) {
+  const [ghost, setGhost] = useState(f)
+  const [hits, setHits] = useState(0)
+  useEffect(() => {
+    if (f >= ghost) { setGhost(f); return }
+    if (ghost - f > 0.002) setHits(n => n + 1)
+    const t = setTimeout(() => setGhost(f), 500)
+    return () => clearTimeout(t)
+  }, [f]) // eslint-disable-line react-hooks/exhaustive-deps
+  return { ghost: Math.max(ghost, f), hits }
+}
+
 function Fighter({ a, right, color, tag }) {
+  // Hooks first: every hook runs on every render, before any early return.
+  const max = a ? a.armorMax + a.coreMax : 0, hp = a ? Math.max(0, a.armor + a.core) : 0, f = max ? hp / max : 0
+  const { ghost, hits } = useLostHealth(f)
+  const still = useGameStore(s => s.fx?.reducedMotion)
   if (!a) return <div style={{ flex: 1 }} />
-  const max = a.armorMax + a.coreMax, hp = Math.max(0, a.armor + a.core), f = max ? hp / max : 0
   return (
     <div style={{ flex: 1, maxWidth: 420, textAlign: right ? 'right' : 'left' }} data-testid={right ? 'hud-enemy' : 'hud-player'}>
       <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'baseline', textShadow: shade }}>
         <b style={{ fontSize: 16, color }}>{plain(a.name)} <span style={{ color: B.dim, fontSize: 12, fontWeight: 500 }}>{tag}</span></b>
         <span style={{ fontSize: 13, color: B.text, fontVariantNumeric: 'tabular-nums' }}>{Math.ceil(hp)}</span>
       </div>
-      <div role="meter" aria-label={`${a.name} health`} aria-valuenow={Math.round(f * 100)} aria-valuemin={0} aria-valuemax={100}
-        style={{ height: 12, marginTop: 4, borderRadius: 3, background: 'rgba(16,19,23,.75)', overflow: 'hidden', display: 'flex', justifyContent: right ? 'flex-end' : 'flex-start', animation: f > 0 && f < 0.25 ? 'arena-critical 900ms ease-in-out infinite' : 'none' }}>
-        <div style={{ width: `${f * 100}%`, background: color, transition: 'width 160ms ease-out' }} />
+      <div key={hits} role="meter" aria-label={`${a.name} health`} aria-valuenow={Math.round(f * 100)} aria-valuemin={0} aria-valuemax={100}
+        style={{ position: 'relative', height: 12, marginTop: 4, borderRadius: 3, background: 'rgba(16,19,23,.75)', overflow: 'hidden', animation: hits && !still ? 'arena-hit 320ms ease-out' : f > 0 && f < 0.25 ? 'arena-critical 900ms ease-in-out infinite' : 'none' }}>
+        {/* The HP just lost: white for a moment, then it drains away. */}
+        <div style={{ position: 'absolute', top: 0, bottom: 0, [right ? 'right' : 'left']: 0, width: `${ghost * 100}%`, background: 'rgba(255,255,255,.85)', transition: ghost > f ? 'none' : 'width 450ms ease-in' }} />
+        <div style={{ position: 'absolute', top: 0, bottom: 0, [right ? 'right' : 'left']: 0, width: `${f * 100}%`, background: color, transition: 'width 160ms ease-out' }} />
       </div>
       <div style={{ fontSize: 12, marginTop: 3, color: '#FDE68A', minHeight: 16, textShadow: shade }}>
-        {a.state === 'destroyed' ? 'Out' : a.powerDown ? 'No power' : a.overheated ? 'Overheated' : a.staggered ? 'Dazed' : ''}
+        {a.state === 'destroyed' ? 'Out' : a.powerDown ? 'No power' : a.overheated ? 'Overheated' : a.staggered ? 'Dazed' : combatManager.faultOf(a.id)}
       </div>
+      <HitLine id={a.id} />
     </div>
   )
 }
@@ -44,7 +65,7 @@ function WeaponHealth({ live }) {
     <div data-testid="weapon-health" data-state={word} style={{ marginTop: 3 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
         <span style={{ color: B.dim }}>Weapon</span>
-        <span style={{ color: STATE_COLOR[word], fontWeight: 700 }}>{word === 'Ready' ? '' : '⚠ '}{word}{word !== 'Detached' && word !== 'Disabled' ? ` ${Math.round(h * 100)}%` : ''}</span>
+        <span style={{ color: STATE_COLOR[word], fontWeight: 700 }}>{word}{word !== 'Detached' && word !== 'Disabled' ? ` ${Math.round(h * 100)}%` : ''}</span>
       </div>
       <div role="meter" aria-label="Weapon durability" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(h * 100)}
         style={{ height: 4, background: B.raised, borderRadius: 2 }}><div style={{ width: `${h * 100}%`, height: '100%', borderRadius: 2, background: STATE_COLOR[word], transition: 'width 300ms ease' }} /></div>
@@ -58,7 +79,7 @@ function WeaponCard({ player }) {
   const controls = useGameStore(s => s.controls)
   const slots = combatManager.mountedSlots()
   const cur = slots[slot] || slots[0]
-  if (!cur) return <div style={{ color: B.dim, fontSize: 13, textShadow: shade }}>No weapon: ram, or right-click to hit</div>
+  if (!cur) return <div style={{ color: B.dim, fontSize: 13, textShadow: shade }}>No weapon: you can only ram</div>
   const live = player.contact?.find(c => c.slot === cur.slot)
   const w = cur.weaponId ? weaponById(cur.weaponId) : null
   return (
@@ -183,6 +204,7 @@ export default function BattleHud({ player: me, enemy: foe, remaining, status, p
       {(fighting || status === 'intro') && !paused && player && (
         <div style={{ position: 'absolute', bottom: 16, left: 20, right: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 }}>
           <div>
+            <DamageMap parts={player.parts} />
             {hints && (
               <div style={{ display: 'flex', gap: 14, marginBottom: 10, fontSize: 13, color: B.text, textShadow: shade, flexWrap: 'wrap' }}>
                 <span><Key>{[k.up, k.left, k.down, k.right].map(keyLabel).join(' ')}</Key> Drive</span>

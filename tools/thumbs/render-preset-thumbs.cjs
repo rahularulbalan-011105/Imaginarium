@@ -59,7 +59,7 @@ const files = readdirSync(join('public', 'presets')).filter((f) => f.endsWith('.
       sceneManager.orbitControls.update()
       sceneManager.requestRender?.(500)
       const style = document.createElement('style')
-      style.textContent = 'header,nav,footer,[role=toolbar],[role=dialog],[aria-label="View cube"],.absolute:not(canvas){visibility:hidden!important}'
+      style.textContent = 'body *{visibility:hidden!important}canvas{visibility:visible!important}'
       document.head.appendChild(style)
     }, { base, file })
     await page.waitForTimeout(1200)

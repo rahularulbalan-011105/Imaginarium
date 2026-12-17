@@ -35,8 +35,7 @@ describe('rulesets', () => {
   // below what an ordinary build weighs would block every robot out of the box.
   it('defaults to a ruleset roomy enough for an ordinary build', () => {
     expect(DEFAULT_RULESET).toBe('standard')
-    expect(RULESETS.standard.caps.massKg).toBe(null)
-    expect(checkCaps({ mass: 500, points: 1, parts: 1, weapons: 0, weaponKinds: {}, wheels: 0, motors: 0 }, RULESETS.standard.caps).legal).toBe(true)
+    expect(RULESETS.standard.caps.massKg).toBeGreaterThan(RULESETS.heavyweight.caps.massKg)
   })
 
   it('the weight classes get progressively heavier', () => {
@@ -253,8 +252,8 @@ describe('capacity meters', () => {
   })
 
   it('shows one meter per cap the ruleset actually sets', () => {
-    const m = capacityMeters(verdict({ massKg: 60 }))
-    expect(m.map(x => x.key)).toEqual(['mass', 'points', 'weapons', 'parts', 'wheels'])
+    const m = capacityMeters(verdict())
+    expect(m.map(x => x.key)).toEqual(['mass', 'weapons', 'parts', 'wheels'])
     expect(m.find(x => x.key === 'mass').text).toBe('30 kg / 60 kg')
   })
 

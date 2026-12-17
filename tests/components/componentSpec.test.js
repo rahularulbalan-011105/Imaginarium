@@ -189,7 +189,7 @@ describe('motor section and walking pace', () => {
     expect(gaitPace([of('turbo')], 4)).toBeCloseTo(1.4)
     expect(gaitPace([of('micro')], 4)).toBe(1.5)
     expect(gaitPace([of('hightorque')], 4)).toBe(0.75)          // a slow trot tips over
-    expect(gaitPace([of('hightorque')], 2)).toBeCloseTo(0.45)   // a biped must slow right down
+    expect(gaitPace([of('hightorque')], 2)).toBeCloseTo(of('hightorque'))   // a biped follows the motor right down (no 0.75 floor)
     expect(gaitPace([], 4)).toBe(1)
   })
 })

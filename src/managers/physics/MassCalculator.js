@@ -220,6 +220,25 @@ export function getMassForObject(o) {
   return Math.max(0.001, volumeM3(o.type, o.scale) * density)
 }
 
+// ── Casing: parts with a catalogue weight ────────────────────────────────────
+// Boards, sensors, wheels and weapons weigh what their catalogue says. Building
+// one in aluminium or iron (obj.physics.casing) scales that by the density
+// ratio. Motors with a housing above use housingMassDelta instead. Only the part
+// popup writes `casing`, so projects saved before it weigh what they did.
+export const isCatalogueWeight = (o) =>
+  !!o && !shellVolumeM3(o.type) && (o.type in ELEC_MASS || !!o.weaponId || !!o.weaponAssembly || String(o.type).startsWith('weapon_'))
+const casingFactor = (o) => {
+  const rho = MATERIALS[o?.physics?.casing]?.density
+  return rho > 0 && isCatalogueWeight(o) ? rho / RHO_PLASTIC : 1
+}
+
+// ── Solid parts: what the robot's HP comes from ─────────────────────────────
+/** A CAD shape or block the player built with — not electronics, motors or weapons. */
+export const isSolidPart = (o) =>
+  !!o && o.type !== 'note' && !o.isHole && !(o.type in ELEC_MASS) && !o.weaponId && !o.weaponAssembly && !String(o.type).startsWith('weapon_')
+/** The part's size, as the kg it would weigh in plastic. */
+export const plasticKg = (o) => combatMass(o) * RHO_PLASTIC / densityOf(o)
+
 /**
  * Mass actually used by the simulators: the user's Physics → Body mass when
  * set (obj.physics.mass), else the volume × density estimate above.
@@ -227,7 +246,7 @@ export function getMassForObject(o) {
 export function effectiveMass(o) {
   const m = o?.physics?.mass
   // + the chosen motor's weight (utils/motors.js; 0 for the Standard and for non-motor parts)
-  return Math.max(0.001, (Number.isFinite(m) && m > 0 ? m : getMassForObject(o)) + motorMassDelta(o))
+  return Math.max(0.001, (Number.isFinite(m) && m > 0 ? m : getMassForObject(o)) * casingFactor(o) + motorMassDelta(o))
 }
 
 /**
@@ -243,9 +262,9 @@ export const ARENA_MASS_SCALE = (ARENA_UNIT_M / SCENE_TO_M) ** 3
 export function combatMass(o) {
   const m = o?.physics?.mass
   const d = motorMassDelta(o)
-  if (Number.isFinite(m) && m > 0) return Math.max(0.001, m + d)
-  if (!o || o.type in ELEC_MASS) return Math.max(0.001, getMassForObject(o) + d)
-  return getMassForObject(o) * ARENA_MASS_SCALE
+  if (Number.isFinite(m) && m > 0) return Math.max(0.001, m * casingFactor(o) + d)
+  if (!o || o.type in ELEC_MASS) return Math.max(0.001, getMassForObject(o) * casingFactor(o) + d)
+  return getMassForObject(o) * casingFactor(o) * ARENA_MASS_SCALE
 }
 export function combatTotalMass(objects) { return objects.reduce((sum, o) => sum + combatMass(o), 0) }
 

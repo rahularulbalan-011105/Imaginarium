@@ -3,8 +3,8 @@ import { combatManager } from '../../managers/CombatManager.js'
 import { useCombatStore } from '../../stores/combatStore.js'
 import { useGameStore } from '../../stores/gameStore.js'
 import { SIDES, SIDE_GLYPH } from '../../combat/armorSides.js'
-import { JUDGE_POINTS, JUDGE_TOTAL } from '../../combat/judge.js'
-import BattleReport from './BattleReport.jsx'
+import { nextStep } from '../../combat/BattleAnalytics.js'
+import { B, head, btnStyle } from '../battle/battleTheme.js'
 import BattleHud from '../battle/BattleHud.jsx'
 import BattleControls from '../battle/BattleControls.jsx'
 import OnlineStatus, { OnlineRematch } from '../battle/OnlineStatus.jsx'
@@ -295,7 +295,7 @@ function CombatantCard({ a, side }) {
           {right ? 'Enemy' : 'You'}
         </span>
         {a.class && <span style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', padding: '1px 5px', borderRadius: 4, background: 'rgb(var(--g-800))', color: 'rgb(var(--g-300))' }}>{a.class}</span>}
-        <span style={{ fontSize: 12, fontWeight: 700, color: 'rgb(var(--g-100))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 130 }}>{a.name}{dead && ' 💥'}</span>
+        <span style={{ fontSize: 12, fontWeight: 700, color: 'rgb(var(--g-100))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 130 }}>{a.name}</span>
         {a.staggered && <span style={badge('#f59e0b')}>STAGGER</span>}
         {a.overheated && <span style={badge('#ef4444')}>OVERHEAT</span>}
         {a.powerDown && <span style={badge('#7f1d1d')}>{a.brainDead ? 'NO CPU' : 'NO POWER'}</span>}
@@ -310,7 +310,7 @@ function CombatantCard({ a, side }) {
       <CriticalSystems c={a.critical} right={right} />
       <PartsDiagram parts={a.parts} right={right} />
       <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', justifyContent: 'space-between', fontSize: 10, marginTop: 5, color: 'rgb(var(--g-300))' }}>
-        <span>🔫 {a.weaponName || 'No weapon — melee only'}</span>
+        <span>🔫 {a.weaponName || 'No weapon — ramming only'}</span>
         {weaponState && (
           <span style={{ color: weaponState === 'READY' ? (a.weaponCondition === 'DAMAGED' ? '#fbbf24' : '#86efac') : weaponState === 'OFFLINE' ? '#f87171' : '#f59e0b', fontWeight: 700 }}>
             {weaponState === 'READY' ? `${a.ammo}/${a.magSize}${a.weaponCondition === 'DAMAGED' ? ' · DMG' : ''}` : weaponState}
@@ -390,8 +390,8 @@ function WeaponSlots({ player }) {
   const slots = [
     { key: 'LMB', icon: '🔫', name: player?.weaponName, ready: !!player?.weaponName && !player.reloading && player.ammo > 0 && player.weaponCondition !== 'OFFLINE' && player.weaponCondition !== 'JAMMED',
       sub: player?.weaponName ? (player.weaponCondition === 'OFFLINE' || player.weaponCondition === 'JAMMED' ? player.weaponCondition.toLowerCase() : player.reloading ? 'reload' : `${player.ammo}/${player.magSize}`) : 'none' },
-    { key: 'RMB', icon: '🗡', name: player?.secondaryName || 'Melee Strike', ready: player?.secondaryReady !== false,
-      sub: player?.secondaryCondition === 'OFFLINE' || player?.secondaryCondition === 'JAMMED' ? player.secondaryCondition.toLowerCase() : player?.secondaryReady === false ? 'cooling' : 'ready' },
+    { key: 'RMB', icon: '🗡', name: player?.secondaryName, ready: !!player?.secondaryName && player.secondaryReady !== false,
+      sub: !player?.secondaryName ? 'none' : player.secondaryCondition === 'OFFLINE' || player?.secondaryCondition === 'JAMMED' ? player.secondaryCondition.toLowerCase() : player?.secondaryReady === false ? 'cooling' : 'ready' },
   ]
   return (
     <div style={{ display: 'flex', gap: 8 }}>
@@ -413,30 +413,76 @@ const keyName = (k) => ({ ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', Ar
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const CAM_LABELS = { default: 'Combat', shoulder: 'Shoulder (F1)', tactical: 'Tactical (F2)', orbit: 'Orbit (F3)', topdown: 'Top-Down (F4)' }
 
+// Damage cards, under the health bar of the robot it happened to.
+const CARD_ICON = {
+  wheel: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.5" /></>,
+  armour: <path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" />,
+  weapon: <path d="M5 19l9-9M13 5l6 6M4 20l3-1-2-2z" />,
+  part: <path d="M5 8h14v10H5zM9 8V5h6v3" />,
+  ko: <path d="M13 3L5 14h6l-1 7 8-11h-6z" />,
+}
+const CARD_TONE = { ko: '#F87171', weapon: '#FB923C', wheel: '#FBBF24', armour: '#93C5FD', part: '#FBBF24' }
+
 function Notices() {
   const notices = useCombatStore((s) => s.notices)
   const [, force] = useState(0)
-  useEffect(() => { const t = setInterval(() => force(n => n + 1), 500); return () => clearInterval(t) }, [])
+  useEffect(() => { const t = setInterval(() => force(n => n + 1), 200); return () => clearInterval(t) }, [])
   const now = performance.now()
-  const live = notices.filter(n => now - n.at < 4200)
+  const live = notices.filter(n => now - n.at < 3600)
   if (!live.length) return null
+  const column = (mine) => {
+    // the same loss twice in a row is one card with a count
+    const cards = []
+    for (const n of live.filter(x => (x.mine !== false) === mine)) {
+      const last = cards[cards.length - 1]
+      if (last && last.title === n.title) { last.count++; last.at = n.at }
+      else cards.push({ ...n, count: 1 })
+    }
+    return (
+      <div style={{ position: 'absolute', top: 108, [mine ? 'left' : 'right']: 22, display: 'flex', flexDirection: 'column', alignItems: mine ? 'flex-start' : 'flex-end', gap: 8 }}>
+        {cards.slice(-3).map(n => {
+          const tone = CARD_TONE[n.kind] || CARD_TONE.part
+          return (
+            <div key={n.id} data-testid="damage-card" style={{
+              display: 'flex', flexDirection: mine ? 'row' : 'row-reverse', alignItems: 'center', gap: 10, width: 240, boxSizing: 'border-box',
+              padding: '8px 12px 8px 8px', borderRadius: 10, background: 'rgba(16,19,23,.9)', boxShadow: '0 4px 14px rgba(0,0,0,.25)',
+              [mine ? 'borderLeft' : 'borderRight']: `3px solid ${tone}`,
+              opacity: Math.min(1, (3600 - (now - n.at)) / 600), animation: `damage-in-${mine ? 'l' : 'r'} 220ms ease-out`,
+            }}>
+              <div style={{ width: 32, height: 32, flex: 'none', borderRadius: 8, display: 'grid', placeItems: 'center', background: `${tone}26` }}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={tone} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{CARD_ICON[n.kind] || CARD_ICON.part}</svg>
+              </div>
+              <div style={{ flex: 1, textAlign: mine ? 'left' : 'right', lineHeight: 1.25 }}>
+                <div style={{ fontSize: 14, fontWeight: 800, color: '#fff' }}>{n.title}{n.count > 1 ? ` ×${n.count}` : ''}</div>
+                {n.detail && <div style={{ fontSize: 12, color: 'rgba(255,255,255,.65)' }}>{n.detail}</div>}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
   return (
-    <div style={{ position: 'absolute', bottom: 96, left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-      {live.map(n => (
-        <div key={n.id} style={{ fontSize: 12, fontWeight: 700, color: '#fde68a', background: 'rgb(var(--g-900) / 0.85)', border: '1px solid #f59e0b88', padding: '4px 12px', borderRadius: 8, opacity: Math.max(0.15, 1 - (now - n.at - 2800) / 1400) }}>
-          ⚠ {n.text}
-        </div>
-      ))}
-    </div>
+    <>
+      <style>{'@keyframes damage-in-l{from{transform:translateX(-24px);opacity:0}}@keyframes damage-in-r{from{transform:translateX(24px);opacity:0}}'}</style>
+      {column(true)}
+      {column(false)}
+    </>
   )
 }
 
 // Out of the arena, back to the lobby it was started from.
-// "Victory — Pit Elimination", "Draw — Time Limit"…: why it ended, in words.
+// How the match ended, as one sentence.
 function reasonLine(r) {
   const m = r.method || ''
-  const why = /PIT|RING/.test(m) ? 'Pit Elimination' : /KNOCKOUT/.test(m) ? 'Knockout' : /TIME/.test(m) ? 'Time Limit' : /STALEMATE/.test(m) ? 'Stalemate' : /JUDGE/.test(m) ? "Judges' Decision" : m ? m.charAt(0) + m.slice(1).toLowerCase() : 'Knockout'
-  return `${r.outcome === 'victory' ? 'Victory' : r.outcome === 'defeat' ? 'Defeat' : 'Draw'} — ${why}`
+  const won = r.outcome === 'victory'
+  const who = won ? 'You' : r.winnerName || 'Your opponent'
+  const at = fmtTime(r.elapsed || 0)
+  if (r.outcome === 'draw') return /STALEMATE/.test(m) ? `Neither robot could finish it. ${at} fought.` : `Nobody won. Time ran out at ${at}.`
+  if (/OPPONENT LEFT/.test(m)) return 'You won. Your opponent left.'
+  if (/JUDGE/.test(m)) return `${who} won on the judges' decision.`
+  const how = /PIT|RING/.test(m) ? 'by putting the other robot in the pit' : /KNOCKOUT|^$/.test(m) ? 'by knockout' : /FORFEIT/.test(m) ? 'by forfeit' : /TIME/.test(m) ? 'on time' : `by ${m.toLowerCase()}`
+  return `${who} won ${how} in ${at}.`
 }
 
 function leave() { combatManager.stop(); useGameStore.getState().sync({ lobbyOpen: true }) }
@@ -446,16 +492,17 @@ function PauseOverlay() {
   const [sure, setSure] = useState(false)
   const online = combatManager.online
   if (controls) return <BattleControls rootId={combatManager._playerId} weapons={combatManager.mountedSlots().map(m => m.weaponId).filter(Boolean)} onClose={() => setControls(false)} />
+  const action = (kind = 'plain') => ({ ...btnStyle(kind), fontSize: 15, padding: '11px 22px' })
   return (
-    <div data-hud-ui style={{ ...sheet, pointerEvents: 'auto' }}>
-      <div style={panel}>
-        <div style={{ fontSize: 24, fontWeight: 900, letterSpacing: '.08em', color: '#fff' }}>{online ? 'MENU' : 'PAUSED'}</div>
-        <div style={{ fontSize: 11, color: 'rgb(var(--g-400))', marginTop: 4 }}>{online ? 'The fight is still going on' : 'Esc to resume · the robots are frozen'}</div>
-        <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-          <button onClick={() => combatManager.togglePause(false)} style={btn('rgb(var(--a-600))')}>▶ Resume</button>
-          {!combatManager.online && <button onClick={() => combatManager.restart()} style={btn('rgb(var(--g-700))')}>↻ Restart</button>}
-          <button onClick={() => setControls(true)} style={btn('rgb(var(--g-700))')}>Controls</button>
-          <button data-testid="leave-match" onClick={() => (online && !sure ? setSure(true) : leave())} style={btn('#dc2626')}>{sure ? 'Leave and lose?' : 'Leave'}</button>
+    <div data-hud-ui style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'auto', background: 'rgba(10,12,15,.45)', overflow: 'auto' }}>
+      <div style={{ background: B.bg, color: B.text, borderRadius: 14, padding: '28px 34px', textAlign: 'center', margin: 16 }}>
+        <div style={head(40)}>{online ? 'Menu' : 'Paused'}</div>
+        <div style={{ fontSize: 14, color: B.dim, marginTop: 6 }}>{online ? 'The fight is still going on' : 'Press Esc to resume'}</div>
+        <div style={{ display: 'flex', gap: 10, marginTop: 22, flexWrap: 'wrap', justifyContent: 'center' }}>
+          <button onClick={() => combatManager.togglePause(false)} style={action('primary')}>Resume</button>
+          {!online && <button onClick={() => combatManager.restart()} style={action()}>Restart</button>}
+          <button onClick={() => setControls(true)} style={action()}>Controls</button>
+          <button data-testid="leave-match" onClick={() => (online && !sure ? setSure(true) : leave())} style={action()}>{sure ? 'Leave and lose?' : 'Leave'}</button>
         </div>
       </div>
     </div>
@@ -476,18 +523,18 @@ function CinematicOverlay({ cine }) {
       <div style={{ ...bar, bottom: 0 }} />
       <div style={{ position: 'absolute', top: 'calc(9vh + 14px)', left: 18, display: 'flex', gap: 8, alignItems: 'center' }}>
         <span style={{ width: 9, height: 9, borderRadius: 9, background: '#EF4444' }} />
-        <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: '.12em', color: '#fff' }}>INSTANT REPLAY</span>
+        <span style={{ fontSize: 14, fontWeight: 700, color: '#fff' }}>Instant replay</span>
         {cine.speed < 0.99 && <span style={{ fontSize: 12, fontWeight: 700, color: '#F97316' }}>{cine.speed}×</span>}
       </div>
       {cine.title && (
-        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 'calc(9vh + 34px)', textAlign: 'center', fontSize: final ? 'clamp(30px, 5vw, 60px)' : 'clamp(22px, 3.4vw, 40px)', fontWeight: 900, color: '#F97316', textShadow: '0 3px 0 #5A2604, 0 6px 20px rgba(0,0,0,.7)', letterSpacing: '.02em' }}>{cine.title}</div>
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 'calc(9vh + 34px)', textAlign: 'center', fontSize: final ? 'clamp(30px, 5vw, 60px)' : 'clamp(22px, 3.4vw, 40px)', fontWeight: 800, fontFamily: head(20).fontFamily, color: '#fff', textShadow: '0 4px 18px rgba(0,0,0,.7)' }}>{cine.title}</div>
       )}
       <div style={{ position: 'absolute', left: '20%', right: '20%', bottom: 'calc(9vh + 16px)', height: 3, borderRadius: 3, background: 'rgba(255,255,255,.2)' }}>
         <div style={{ width: `${Math.round((cine.progress || 0) * 100)}%`, height: '100%', borderRadius: 3, background: '#F97316' }} />
       </div>
       <button data-hud-ui data-testid="skip-replay" onClick={() => combatManager.skipCinematic()}
         style={{ position: 'absolute', right: 18, bottom: 'calc(9vh + 8px)', pointerEvents: 'auto', ...btn('rgba(0,0,0,.6)', true), border: '1px solid rgba(255,255,255,.3)' }}>
-        Skip replay ⏭
+        Skip replay
       </button>
     </div>
   )
@@ -505,8 +552,11 @@ function ImpactBanner() {
     return () => clearTimeout(id)
   }, [t])
   if (!show) return null
+  // Big and coloured by who it happened to: red when you took it, yellow when
+  // you landed it. `key` restarts the pop for every new title.
+  const mine = !!show.mine
   return (
-    <div data-testid="impact-title" style={{ position: 'absolute', top: 96, left: 0, right: 0, textAlign: 'center', fontSize: 22, fontWeight: 900, color: '#F97316', textShadow: '0 2px 0 #5A2604, 0 4px 14px rgba(0,0,0,.7)', letterSpacing: '.04em' }}>
+    <div key={show.at} data-testid="impact-title" data-mine={mine ? 'true' : 'false'} style={{ position: 'absolute', top: 92, left: 0, right: 0, textAlign: 'center', fontSize: 46, fontWeight: 800, letterSpacing: '.03em', textTransform: 'uppercase', fontFamily: head(20).fontFamily, color: mine ? '#FF4D4D' : '#FDE047', WebkitTextStroke: '2px rgba(0,0,0,.85)', paintOrder: 'stroke fill', textShadow: '0 3px 14px rgba(0,0,0,.6)', animation: 'arena-title-pop 260ms cubic-bezier(.2,1.6,.4,1)' }}>
       {show.text || show}
     </div>
   )
@@ -519,110 +569,29 @@ function Result({ result }) {
   if (sheetOn) return <ResultOverlay result={result} />
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
-      <div data-testid="ko-call" style={{ fontSize: 'clamp(60px, 11vw, 150px)', fontWeight: 900, lineHeight: 0.95, textAlign: 'center', color: '#F97316', textShadow: '0 5px 0 #5A2604, 0 10px 30px rgba(0,0,0,.7)', rotate: '-5deg' }}>{/RING|PIT/.test(result.method) ? <>INTO THE<br />PIT!</> : <>KNOCK<br />OUT!</>}</div>
+      <div data-testid="ko-call" style={{ ...head('clamp(56px, 9vw, 120px)'), color: B.text, textShadow: '0 4px 24px rgba(0,0,0,.6)' }}>{/RING|PIT/.test(result.method) ? 'Into the pit' : 'Knockout'}</div>
     </div>
   )
 }
 
+// The result: who won, how, and one thing to change on the robot.
 function ResultOverlay({ result }) {
-  // Two views of the same match: the scoreboard, and why it went that way.
-  // The report is a TAB rather than a separate screen so the loop stays one
-  // click wide — look at what broke, then go fix it.
-  const [tab, setTab] = useState('result')
-  const title = result.outcome === 'victory' ? 'VICTORY' : result.outcome === 'defeat' ? 'DEFEAT' : 'DRAW'
-  const color = result.outcome === 'victory' ? '#F97316' : result.outcome === 'defeat' ? '#2DD4BF' : '#B8C2CC'
-  const you = result.stats[result.playerId], foe = result.stats[result.enemyId]
-  const ys = result.scores?.[result.playerId], fs = result.scores?.[result.enemyId]
-  const judged = /JUDGE/i.test(result.method || '')
-  const myReport = result.report?.[result.playerId] || null
-  const Row = ({ label, a, b }) => (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 1fr', fontSize: 12, padding: '3px 0', borderTop: '1px solid rgb(var(--g-800))' }}>
-      <span style={{ textAlign: 'right', color: '#fff', fontWeight: 700 }}>{a}</span>
-      <span style={{ textAlign: 'center', color: 'rgb(var(--g-400))', fontSize: 10, textTransform: 'uppercase', letterSpacing: '.06em' }}>{label}</span>
-      <span style={{ textAlign: 'left', color: '#fff', fontWeight: 700 }}>{b}</span>
-    </div>
-  )
+  const won = result.outcome === 'victory'
+  const title = won ? 'Victory' : result.outcome === 'defeat' ? 'Defeat' : 'Draw'
+  const color = won ? B.orange : result.outcome === 'defeat' ? B.teal : B.text
+  const [tip] = useState(() => nextStep(result.report?.[result.playerId]?.tips, { armed: combatManager.mountedSlots().length > 0, won }))
+  const action = { ...btnStyle('plain'), fontSize: 15, padding: '11px 22px' }
   return (
-    <div data-hud-ui style={{ ...sheet, pointerEvents: 'auto', background: 'rgba(0,0,0,.35)' }}>
-      <div style={{ ...panel, minWidth: tab === 'report' ? 520 : 360, maxWidth: 560, borderColor: color }}>
-        {/* Winner banner. A result is the loudest thing on the screen or it
-            does not read as a result. */}
-        <div style={{
-          width: '100%', padding: '10px 0 12px', marginBottom: 2,
-          borderBottom: `2px solid ${color}44`,
-          background: `linear-gradient(180deg, ${color}22, transparent)`,
-        }}>
-          <div style={{ fontSize: 42, fontWeight: 900, letterSpacing: '.12em', lineHeight: 1, color, textShadow: `0 0 26px ${color}66` }}>{title}</div>
-          <div data-testid="result-reason" style={{ fontSize: 16, fontWeight: 800, color: '#fff', marginTop: 6 }}>{reasonLine(result)}</div>
-        </div>
-        {/* How it was won, stated plainly — a judge's decision and a knockout
-            are very different results and the screen should never blur them. */}
-        <div style={{
-          display: 'inline-block', marginTop: 6, padding: '3px 12px', borderRadius: 999,
-          fontSize: 11, fontWeight: 900, letterSpacing: '.12em',
-          background: 'rgb(var(--g-800))', color, border: `1px solid ${color}`,
-        }}>
-          {result.method || 'KNOCKOUT'}
-        </div>
-        <div style={{ fontSize: 12, color: 'rgb(var(--g-300))', marginTop: 6 }}>
-          {result.winnerName ? `${result.winnerName} wins` : 'No winner'} · {fmtTime(result.elapsed)}
-        </div>
-        {/* Tabs. Only offered when a report actually exists. */}
-        {myReport && (
-          <div data-hud-ui style={{ display: 'flex', gap: 4, marginTop: 12, pointerEvents: 'auto' }}>
-            {[['result', 'Result'], ['report', 'Battle report']].map(([k, label]) => (
-              <button key={k} data-testid={`result-tab-${k}`} onClick={() => setTab(k)}
-                style={{
-                  ...btn(tab === k ? 'rgb(var(--a-600))' : 'rgb(var(--g-700))'),
-                  padding: '5px 14px', fontSize: 11,
-                }}>{label}</button>
-            ))}
-          </div>
-        )}
-
-        {tab === 'report' && myReport && (
-          <div style={{ marginTop: 14, width: '100%' }}>
-            <BattleReport report={myReport} name={you?.name} />
-          </div>
-        )}
-
-        {tab === 'result' && <div style={{ marginTop: 14, width: '100%' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 1fr', fontSize: 11, fontWeight: 800, marginBottom: 2 }}>
-            <span style={{ textAlign: 'right', color: TEAM.player }}>{you?.name || 'You'}</span><span /><span style={{ textAlign: 'left', color: TEAM.enemy }}>{foe?.name || 'Enemy'}</span>
-          </div>
-          <Row label="hits landed" a={you?.hits ?? 0} b={foe?.hits ?? 0} />
-          <Row label="damage dealt" a={you?.dealt ?? 0} b={foe?.dealt ?? 0} />
-          <Row label="damage taken" a={you?.taken ?? 0} b={foe?.taken ?? 0} />
-          <Row label="parts lost" a={you?.partsLost ?? 0} b={foe?.partsLost ?? 0} />
-        </div>}
-
-        {/* The judges' card. Always shown, not only on a decision: these are
-            the numbers the match WOULD have been decided on, which is how a
-            competitor learns what the scoring actually rewards. */}
-        {tab === 'result' && ys && fs && (
-          <div style={{ marginTop: 14, width: '100%' }}>
-            <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '.1em', color: 'rgb(var(--g-400))', textAlign: 'center', marginBottom: 3 }}>
-              JUDGES' SCORECARD{judged ? '' : ' (not used — match ended early)'}
-            </div>
-            <Row label={`damage · ${JUDGE_POINTS.damage}`} a={ys.damage} b={fs.damage} />
-            <Row label={`aggression · ${JUDGE_POINTS.aggression}`} a={ys.aggression} b={fs.aggression} />
-            <Row label={`control · ${JUDGE_POINTS.control}`} a={ys.control} b={fs.control} />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 1fr', fontSize: 15, padding: '6px 0 0', borderTop: `2px solid ${color}`, marginTop: 2 }}>
-              <span style={{ textAlign: 'right', fontWeight: 900, color: ys.total >= fs.total ? '#fff' : 'rgb(var(--g-500))' }}>{ys.total}</span>
-              <span style={{ textAlign: 'center', color: 'rgb(var(--g-400))', fontSize: 10, textTransform: 'uppercase', letterSpacing: '.06em', alignSelf: 'center' }}>total · {JUDGE_TOTAL}</span>
-              <span style={{ textAlign: 'left', fontWeight: 900, color: fs.total >= ys.total ? '#fff' : 'rgb(var(--g-500))' }}>{fs.total}</span>
-            </div>
-          </div>
-        )}
-        <div style={{ display: 'flex', gap: 8, marginTop: 20, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {combatManager.online ? <OnlineRematch /> : <button onClick={() => combatManager.restart()} style={btn('rgb(var(--a-600))')}>↻ Rematch</button>}
-          {/* Straight from "my rear plate broke" to the part, selected, with
-              Properties open. That is the whole learning loop in one click. */}
-          <button data-testid="quick-rebuild" onClick={() => combatManager.editRobot()} style={btn('#0ea5e9')}>🔧 Edit Robot</button>
-          {/* Leaving the arena IS going back to the lobby — the Battle panel is
-              where you came from and where the ruleset and opponent live. */}
-          <button data-testid="change-mode" onClick={leave} style={btn('rgb(var(--g-700))')}>Change Battle Mode</button>
-          <button data-testid="back-to-lobby" onClick={leave} style={btn('rgb(var(--g-700))')}>⌂ Back to Lobby</button>
+    <div data-hud-ui data-testid="result-screen" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', pointerEvents: 'auto', background: 'rgba(10,12,15,.45)', overflow: 'auto' }}>
+      <div style={{ background: B.bg, color: B.text, padding: '32px 20px', textAlign: 'center', borderTop: `4px solid ${color}` }}>
+        <div style={{ ...head('clamp(52px, 8vw, 96px)'), color }}>{title}</div>
+        <div data-testid="result-reason" style={{ fontSize: 17, marginTop: 8 }}>{reasonLine(result)}</div>
+        <div data-testid="result-tip" style={{ fontSize: 15, color: B.dim, marginTop: 18 }}>{tip}</div>
+        <div style={{ display: 'flex', gap: 10, marginTop: 24, flexWrap: 'wrap', justifyContent: 'center' }}>
+          {combatManager.online ? <OnlineRematch /> : <button onClick={() => combatManager.restart()} style={{ ...btnStyle('primary'), fontSize: 15, padding: '11px 26px' }}>Rematch</button>}
+          {/* Opens the part that broke first, with its settings showing. */}
+          <button data-testid="quick-rebuild" onClick={() => combatManager.editRobot()} style={action}>Edit robot</button>
+          <button data-testid="back-to-lobby" onClick={leave} style={action}>Back to lobby</button>
         </div>
       </div>
     </div>
@@ -643,7 +612,7 @@ function ReplayBar({ replay, robots, followId }) {
       background: 'rgba(16,20,26,.93)', border: '1px solid rgba(148,163,184,.3)',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 7 }}>
-        <span style={{ fontSize: 9, fontWeight: 900, letterSpacing: '.12em', color: '#38bdf8' }}>REPLAY</span>
+        <span style={{ fontSize: 12, fontWeight: 700, color: '#fff' }}>Replay</span>
         <span style={{ fontSize: 11, color: 'rgb(var(--g-300))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{replay.name}</span>
         <span style={{ marginLeft: 'auto', fontSize: 11, fontVariantNumeric: 'tabular-nums', color: 'rgb(var(--g-400))' }}>
           {fmt(replay.t)} / {fmt(replay.duration)}
@@ -659,7 +628,7 @@ function ReplayBar({ replay, robots, followId }) {
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7 }}>
         <button data-testid="replay-play" onClick={() => combatManager.replayControl({ playing: !replay.playing })}
-          style={btn('rgb(var(--a-600))')}>{replay.playing ? '❚❚ Pause' : '▶ Play'}</button>
+          style={btn('rgb(var(--a-600))')}>{replay.playing ? 'Pause' : 'Play'}</button>
         {[0.5, 1, 2].map(v => (
           <button key={v} onClick={() => combatManager.replayControl({ speed: v })}
             style={{ ...btn(replay.speed === v ? '#38bdf8' : 'rgb(var(--g-700))'), padding: '5px 9px', fontSize: 10 }}>
@@ -688,27 +657,23 @@ function ReplayBar({ replay, robots, followId }) {
 // What you came to find out: is the weapon doing damage, and how much. Plus a
 // repair button, because testing the same thing twice is the whole point.
 function PracticeBar({ practice }) {
-  const stat = (label, value, color = '#fff') => (
-    <span style={{ fontSize: 10, color: 'rgb(var(--g-400))' }}>
-      {label} <b style={{ color, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
+  const stat = (label, value) => (
+    <span style={{ fontSize: 13, color: B.dim }}>
+      {label} <b style={{ color: B.text, fontVariantNumeric: 'tabular-nums' }}>{value}</b>
     </span>
   )
+  const action = { ...btnStyle('plain'), fontSize: 13, padding: '7px 14px' }
   return (
     <div data-hud-ui data-testid="practice-bar" style={{
       position: 'absolute', left: '50%', bottom: 72, transform: 'translateX(-50%)',
-      pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 14,
-      padding: '8px 14px', borderRadius: 11,
-      background: 'rgba(16,20,26,.93)', border: '1px solid rgba(56,189,248,.35)',
+      pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 16, whiteSpace: 'nowrap',
+      padding: '8px 10px 8px 18px', borderRadius: 12, background: B.bg,
     }}>
-      <span style={{ fontSize: 9, fontWeight: 900, letterSpacing: '.12em', color: '#38bdf8' }}>TEST ARENA</span>
-      {stat('DPS', practice.dps ?? 0, '#86efac')}
-      {stat('dealt', practice.dealt ?? 0)}
-      {stat('accuracy', practice.accuracy == null ? '—' : `${practice.accuracy}%`)}
-      {stat('hardest hit taken', practice.peakTaken ?? 0, '#fca5a5')}
-      <button data-testid="repair-dummy" onClick={() => combatManager.repairDummy()}
-        style={{ ...btn('rgb(var(--g-700))'), padding: '5px 10px', fontSize: 10 }}>↻ Repair</button>
-      <button onClick={() => combatManager.stop()}
-        style={{ ...btn('#dc2626'), padding: '5px 10px', fontSize: 10 }}>Exit</button>
+      {stat('Damage per second', practice.dps ?? 0)}
+      {stat('Damage done', practice.dealt ?? 0)}
+      {stat('Shots landed', practice.accuracy == null ? '0%' : `${practice.accuracy}%`)}
+      <button data-testid="repair-dummy" onClick={() => combatManager.repairDummy()} style={action}>Repair dummy</button>
+      <button onClick={() => combatManager.stop()} style={action}>Exit</button>
     </div>
   )
 }
@@ -743,7 +708,7 @@ function Nameplate({ a, right, accent }) {
     }}>
       <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', alignItems: 'baseline', gap: 8 }}>
         <span style={{ fontSize: 19, fontWeight: 900, letterSpacing: '.02em', color: '#fff', textShadow: '0 2px 4px #000', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {a.name}{dead && ' 💥'}
+          {a.name}
         </span>
         {a.class && <span style={{ fontSize: 9, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.1em', color: accent }}>{a.class}</span>}
         {a.overheated && <span style={badge('#ef4444')}>OVERHEAT</span>}
@@ -805,7 +770,6 @@ function BroadcastHUD({ player, enemy, remaining, practice, replay }) {
               color: remaining <= 10 ? '#fca5a5' : remaining <= 30 ? '#fbbf24' : '#fff',
               textShadow: '0 2px 6px #000',
             }}>{fmtTime(remaining)}</div>
-            <div style={{ fontSize: 9, fontWeight: 800, letterSpacing: '.22em', color: 'rgba(255,255,255,.55)' }}>BATTLEBOT ARENA</div>
           </div>
         )}
         <Nameplate a={enemy} right accent={TEAM.enemy} />
@@ -822,7 +786,7 @@ function BroadcastHUD({ player, enemy, remaining, practice, replay }) {
       <Ticker />
 
       <div style={{ position: 'absolute', top: 'calc(50% + 120px)', left: '50%', transform: 'translateX(-50%)', fontSize: 9, letterSpacing: '.16em', color: 'rgba(255,255,255,.3)' }}>
-        B — EXIT BROADCAST VIEW
+        Press B to go back
       </div>
     </div>
   )
@@ -859,7 +823,7 @@ export default function CombatHUD() {
     return (
       <div data-theme="dark" style={{ position: 'absolute', inset: 0, zIndex: Z_HUD, pointerEvents: 'none', userSelect: 'none' }}>
         <BroadcastHUD player={player} enemy={enemy} remaining={remaining} practice={practice} replay={replay} />
-        {status === 'loading' && <div style={bannerStyle}>Deploying…</div>}
+        {status === 'loading' && <div style={bannerStyle}>Building the arena…</div>}
         {paused && status !== 'over' && <PauseOverlay />}
         <CinematicOverlay cine={cine} />
         {status === 'over' && result && !cine && <Result result={result} />}

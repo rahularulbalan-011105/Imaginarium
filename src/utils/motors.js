@@ -23,7 +23,7 @@ export const MOTORS = {
                   speedText: 'Very high', torqueText: 'Low',         weightText: 'Very light' },
   standard:     { id: 'standard',     label: 'Standard',     speed: 1.0, torque: 1.0,  weightKg: 0.025, power: 1.0,
                   speedText: 'Medium',    torqueText: 'Medium',      weightText: 'Medium' },
-  hightorque:   { id: 'hightorque',   label: 'High-torque',  speed: 0.45, torque: 2.6, weightKg: 0.060, power: 2.2,
+  hightorque:   { id: 'hightorque',   label: 'High-torque',  speed: 0.7, torque: 2.6, weightKg: 0.060, power: 2.2,
                   speedText: 'Low',       torqueText: 'High',        weightText: 'Heavy' },
   turbo:        { id: 'turbo',        label: 'Geared turbo', speed: 1.4, torque: 1.5,  weightKg: 0.045, power: 1.8,
                   speedText: 'High',      torqueText: 'Medium-high', weightText: 'Heavy' },

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { paintMark, MARK_VARIANTS } from './markTextures.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HitEffects — pooled, capped 3D combat VFX primitives for the arena.
@@ -6,7 +7,8 @@ import * as THREE from 'three'
 // Pure presentation building blocks; WHAT to show for a given combat event is
 // decided by CombatEffectsManager / RobotDamageView. Everything here is pooled
 // and hard-capped, lives a short time and cleans itself up:
-//   sparks  – one InstancedMesh (additive streaks, stretched along velocity)
+//   sparks  – two InstancedMeshes (hot core + thin amber rim): long streaks
+//             that shorten into dashes and leave flickering embers behind
 //   debris  – one InstancedMesh (tumbling metal fragments, bounce on the floor)
 //   smoke   – small pool of soft puffs (need per-puff opacity)
 //   flashes – brief additive impact flashes
@@ -15,14 +17,16 @@ import * as THREE from 'three'
 // All objects are tagged userData.isArena and never raycast.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const MAX_SPARKS = 320
-const MAX_DEBRIS = 120
-const MAX_SMOKE = 44
+const MAX_SPARKS = 900
+const MAX_STREAK = 6         // longest a spark line gets (a robot is about 2 across)
+const MAX_DEBRIS = 260
+const MAX_SMOKE = 110
 const MAX_FLASH = 14
 const MAX_RINGS = 4
 const MAX_WAVES = 6          // impact shockwaves (oriented to the struck surface)
 const MAX_LIGHTS = 2         // brief impact lights: real lights are expensive, so two at most
 const FLOOR_Y = 0.05
+const SHOWER_COLORS = [0xfff0b0, 0xffdb70, 0xffc23c, 0xffa21e]
 const GRAVITY = 42           // su/s² for sparks — light, so they read at arena scale
 const DEBRIS_GRAVITY = 85    // fragments fall heavier (the physics world itself is ~196)
 
@@ -30,6 +34,7 @@ const _m = new THREE.Matrix4()
 const _q = new THREE.Quaternion()
 const _s = new THREE.Vector3()
 const _v = new THREE.Vector3()
+const _head = new THREE.Vector3()
 const _c = new THREE.Color()
 const _Z = new THREE.Vector3(0, 0, 1)
 const _ZERO = new THREE.Matrix4().makeScale(0, 0, 0)
@@ -51,7 +56,11 @@ export class HitEffects {
     // effects" turn it down; it never changes what happened, only how much
     // glitter shows it. `lights` / `waves` switch the expensive extras.
     this.detail = { scale: 1, lights: true, waves: true }
+    this.size = 1                // sparks are drawn to the size of the robots fighting
   }
+
+  /** `radius`: half the width of the bigger robot, in world units. */
+  setScale(radius) { this.size = Math.max(1, Math.min(4.5, (radius || 2) / 1.6)) }
 
   setDetail({ scale = 1, lights = true, waves = true } = {}) {
     this.detail = { scale: Math.max(0.2, Math.min(1.5, scale)), lights, waves }
@@ -63,10 +72,16 @@ export class HitEffects {
   configure(scene) {
     this._scene = scene
     if (this._sparks) return this
-    // Sparks: unit box stretched into a streak per instance.
+    // Sparks: a hair-thin spindle stretched along the way it flies — a hot core
+    // inside an amber rim, which is what makes it read on a light floor.
     this._sparks = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
+      needle(),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, depthWrite: false, toneMapped: false }),
+      MAX_SPARKS,
+    )
+    this._glow = new THREE.InstancedMesh(
+      needle(),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false }),
       MAX_SPARKS,
     )
     this._debris = new THREE.InstancedMesh(
@@ -74,7 +89,7 @@ export class HitEffects {
       new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0.4 }),
       MAX_DEBRIS,
     )
-    for (const im of [this._sparks, this._debris]) {
+    for (const im of [this._glow, this._sparks, this._debris]) {
       im.userData.isArena = true
       im.frustumCulled = false
       im.raycast = noRaycast
@@ -84,8 +99,9 @@ export class HitEffects {
     }
     this._debris.castShadow = true
     for (let i = 0; i < MAX_SPARKS; i++) {
-      this._sparkData.push({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0, max: 1, w: 0.05, len: 0.4, r: 1, g: 1, b: 1, grav: 1, drag: 1 })
+      this._sparkData.push({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0, max: 1, w: 0.03, r: 1, g: 1, b: 1, grav: 1, drag: 1, age: 0, run: 0, hold: 0, chase: 0, wait: 0, ember: false, bounce: false })
       this._sparks.setColorAt(i, _c.setRGB(0, 0, 0))
+      this._glow.setColorAt(i, _c)
     }
     for (let i = 0; i < MAX_DEBRIS; i++) {
       this._debrisData.push({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), rot: new THREE.Euler(), spin: new THREE.Vector3(), life: 0, max: 1, size: 0.2 })
@@ -96,24 +112,88 @@ export class HitEffects {
 
   // ── Emitters ────────────────────────────────────────────────────────────────
 
-  // Spark spray around `normal` (unit). Streaks inherit `bias` (e.g. a ricochet
-  // direction) and fade fast. color = hot metal by default.
+  // Spark spray off `normal` (unit), one-sided, along `bias` if there is one:
+  // long hair-thin lines that are there at once, leave the hit, and break up
+  // into embers. `life` is how long a line flies; `size` how heavy it is.
   sparks(pos, normal, { count = 8, speed = 12, spread = 0.7, color = 0xffb648, life = 0.3, size = 0.04, bias = null, grav = 1, drag = 2.4 } = {}) {
-    _c.setHex(color)
-    count = this._n(count)
+    hotMetal(_c.setHex(color))
+    count = this._lines(count)
+    throwAlong(_fan, normal, bias)
+    const cone = Math.max(0.03, Math.min(0.2, spread * 0.16))
     for (let i = 0; i < count; i++) {
-      if (this._sparkLive >= MAX_SPARKS) return
-      const p = this._sparkData[this._sparkLive++]
-      p.pos.copy(pos)
-      p.vel.set(rand(1), rand(1), rand(1)).multiplyScalar(spread).add(normal)
-      if (bias) p.vel.addScaledVector(bias, 0.6)
-      p.vel.normalize().multiplyScalar(speed * (0.45 + Math.random() * 0.75))
-      p.life = p.max = life * (0.6 + Math.random() * 0.7)
-      p.w = size * (0.7 + Math.random() * 0.6)
-      p.len = 0.085
-      p.r = _c.r; p.g = _c.g; p.b = _c.b
-      p.grav = grav; p.drag = drag
+      const p = this._take()
+      if (!p) return
+      const big = this._launch(p, pos, _fan, cone, speed)
+      p.life = p.max = life * (0.6 + big * 0.7)
+      p.w = size * (0.34 + 0.7 * big * big) * this.size ** 0.8
+      p.grav = grav * 0.55; p.drag = drag
+      if (i % 2 === 0) this._ember(p, pos, speed, grav)
     }
+    if (count >= 8) this.flash(pos, { size: 0.26 * this.size, color: 0xf4eeff, life: 0.05 })
+  }
+
+  // The heavy burst of metal on metal: longer lines, thrown further, their
+  // ends skipping off the floor.
+  shower(pos, normal, { count = 14, speed = 30, bias = null } = {}) {
+    count = this._lines(count)
+    throwAlong(_fan, normal, bias)
+    for (let i = 0; i < count; i++) {
+      const p = this._take()
+      if (!p) return
+      _c.setHex(SHOWER_COLORS[(Math.random() * SHOWER_COLORS.length) | 0])
+      const big = this._launch(p, pos, _fan, 0.11, speed * 1.2)
+      p.life = p.max = 0.22 + big * 0.38 + Math.random() * 0.1
+      p.w = (0.017 + 0.038 * big * big) * this.size ** 0.8
+      p.bounce = true
+      p.grav = 0.6; p.drag = 2.2
+      if (i % 2 === 0) this._ember(p, pos, speed, 1)
+    }
+    if (count >= 8) this.flash(pos, { size: 0.34 * this.size, color: 0xf4eeff, life: 0.06 })
+  }
+
+  // Fewer, clearer lines in a big burst; a small trickle is left as asked.
+  _lines(count) { return this._n(count > 6 ? 6 + (count - 6) * 0.6 : count) }
+
+  _take() { return this._sparkLive < MAX_SPARKS ? this._sparkData[this._sparkLive++] : null }
+
+  // One line of a burst, in the colour now in `_c`. Its head starts already out
+  // along the way it goes, so the whole line is there on the first frame.
+  // Sizes are uneven on purpose, as off a grinder: mostly fine, a few long
+  // heavy ones, and the odd stray to one side. Returns how big, 0..1.
+  _launch(p, pos, fan, cone, speed) {
+    const big = Math.random() ** 1.8
+    const wide = Math.random() < 0.12 ? cone * 3 : cone
+    const v = speed * (0.5 + big * 0.7 + Math.random() * 0.25) * this.size
+    p.vel.set(rand(1), rand(1), rand(1)).multiplyScalar(wide).add(fan).normalize()
+    const reach = Math.min(MAX_STREAK * 0.8 * this.size, v * (0.04 + 0.09 * big + 0.02 * Math.random()))
+    p.pos.copy(pos).addScaledVector(p.vel, reach)
+    if (p.pos.y < FLOOR_Y) p.pos.y = FLOOR_Y
+    p.vel.multiplyScalar(v)
+    p.age = 0; p.run = reach; p.wait = 0; p.ember = false; p.bounce = false
+    p.hold = 0.04 + Math.random() * 0.04        // stays joined to the hit this long
+    p.chase = v + reach / 0.14                  // then its tail catches it up
+    p.r = _c.r; p.g = _c.g; p.b = _c.b
+    return big
+  }
+
+  // A bead of hot metal left along the way a line went: it shows as the line
+  // leaves, drifts, flickers and goes out.
+  _ember(from, origin, speed, grav) {
+    const p = this._take()
+    if (!p) return
+    const along = from.run * (0.45 + Math.random() * 1.5)
+    _v.copy(from.vel).normalize()
+    p.pos.copy(origin).addScaledVector(_v, along)
+    p.pos.x += rand(0.25 * this.size); p.pos.y += rand(0.25 * this.size); p.pos.z += rand(0.25 * this.size)
+    if (p.pos.y < FLOOR_Y) p.pos.y = FLOOR_Y
+    p.vel.copy(_v).multiplyScalar(speed * this.size * (0.08 + Math.random() * 0.14))
+    p.vel.x += rand(1.2); p.vel.y += rand(1.2); p.vel.z += rand(1.2)
+    p.wait = 0.06 + Math.random() * 0.1
+    p.life = p.max = 0.25 + Math.random() ** 2 * 0.85
+    p.w = (0.028 + Math.random() * 0.032) * this.size ** 0.8
+    p.r = from.r; p.g = from.g; p.b = from.b
+    p.age = 0; p.ember = true; p.bounce = true
+    p.grav = 0.2 * grav; p.drag = 3
   }
 
   // Tumbling fragments thrown along `dir` (unit), bouncing on the arena floor.
@@ -125,12 +205,12 @@ export class HitEffects {
       const idx = this._debrisLive++
       const p = this._debrisData[idx]
       p.pos.copy(pos)
-      p.vel.set(rand(1), rand(1), rand(1)).multiplyScalar(spread).add(dir).normalize().multiplyScalar(speed * (0.5 + Math.random() * 0.8))
-      p.vel.y += up * (0.4 + Math.random() * 0.8)
+      p.vel.set(rand(1), rand(1), rand(1)).multiplyScalar(spread).add(dir).normalize().multiplyScalar(speed * 1.7 * (0.5 + Math.random() * 0.8))
+      p.vel.y += up * 2.6 * (0.4 + Math.random() * 0.8)
       p.rot.set(rand(3), rand(3), rand(3))
       p.spin.set(rand(14), rand(14), rand(14))
-      p.life = p.max = life * (0.7 + Math.random() * 0.6)
-      p.size = size * (0.6 + Math.random() * 0.9)
+      p.life = p.max = life * 2 * (0.7 + Math.random() * 0.6)
+      p.size = size * 1.5 * (0.6 + Math.random() * 0.9)
       const shade = 0.75 + Math.random() * 0.5
       this._debris.setColorAt(idx, _cTmp.setRGB(_c.r * shade, _c.g * shade, _c.b * shade))
     }
@@ -246,14 +326,16 @@ export class HitEffects {
   // `type` picks the look (see MARKS); all marks of a type share ONE material.
   // Returns the decal; give it back with releaseDecal().
   decal(host, worldPos, normal, { type = 'bullet', size = 0.3 } = {}) {
+    size = fitMark(host, size * (MARK_SCALE[type] || 1), size)
     let d = this._decalPool.pop()
     if (!d) {
       d = new THREE.Mesh(this._decalGeo || (this._decalGeo = new THREE.PlaneGeometry(1, 1)), this._markMaterial(type))
+      d.receiveShadow = false
       d.userData.isArena = true; d.userData.isCombatDecal = true
       d.raycast = noRaycast
       d.matrixAutoUpdate = false
     }
-    d.material = this._markMaterial(type)
+    d.material = this._markMaterial(type, (Math.random() * MARK_VARIANTS) | 0)
     d.userData.markType = type
     // Broad worn patches sit under the individual hits; glow sits on top.
     d.renderOrder = type === 'wear' || type === 'scorch' || type === 'soot' ? 1 : type === 'hot' ? 3 : 2
@@ -292,21 +374,23 @@ export class HitEffects {
   }
 
   // One shared material per mark type (never one per hit).
-  _markMaterial(type) {
+  _markMaterial(type, variant = 0) {
     if (!this._markMats) this._markMats = {}
-    let m = this._markMats[type]
+    const key = type + ':' + variant
+    let m = this._markMats[key]
     if (!m) {
-      const draw = MARKS[type] || MARKS.bullet
-      const n = 128, cv = document.createElement('canvas')
-      cv.width = cv.height = n
-      draw(cv.getContext('2d'), n)
-      const tex = new THREE.CanvasTexture(cv)
-      tex.colorSpace = THREE.SRGBColorSpace
-      m = this._markMats[type] = new THREE.MeshBasicMaterial({
-        map: tex, transparent: true, depthWrite: false, toneMapped: false,
-        polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-        blending: type === 'hot' ? THREE.AdditiveBlending : THREE.NormalBlending,
-      })
+      const tex = (canvas, colour) => {
+        const t = new THREE.CanvasTexture(canvas)
+        if (colour) t.colorSpace = THREE.SRGBColorSpace
+        t.anisotropy = 4
+        return t
+      }
+      const flat = type === 'hot'
+      const art = flat ? null : paintMark(type, variant)
+      const common = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }
+      m = this._markMats[key] = flat
+        ? new THREE.MeshBasicMaterial({ ...common, map: tex(hotCanvas(), true), toneMapped: false, blending: THREE.AdditiveBlending })
+        : new THREE.MeshStandardMaterial({ ...common, map: tex(art.color, true), normalMap: tex(art.normal, false), roughness: 0.42, metalness: 0.35 })
     }
     return m
   }
@@ -317,27 +401,55 @@ export class HitEffects {
     let n = this._sparkLive
     for (let i = 0; i < n; i++) {
       const p = this._sparkData[i]
+      if (p.wait > 0) {                                           // an ember not yet shed
+        p.wait -= dt
+        this._sparks.setMatrixAt(i, _ZERO); this._glow.setMatrixAt(i, _ZERO)
+        continue
+      }
       p.life -= dt
-      if (p.life <= 0 || p.pos.y < 0) {
+      if (p.life <= 0 || (p.pos.y < 0 && !p.bounce)) {
         // swap-remove
         const last = this._sparkData[--n]
         this._sparkData[n] = p; this._sparkData[i] = last
         i--
         continue
       }
-      p.vel.y -= GRAVITY * p.grav * dt
-      p.vel.multiplyScalar(Math.max(0, 1 - p.drag * dt))
+      p.age += dt
+      p.vel.y -= GRAVITY * p.grav * this.size * dt
+      p.vel.multiplyScalar(Math.max(0, 1 - p.drag * 0.7 * dt))
       p.pos.addScaledVector(p.vel, dt)
+      if (p.bounce && p.pos.y < FLOOR_Y && p.vel.y < 0) { p.pos.y = FLOOR_Y; p.vel.y *= -0.42; p.vel.x *= 0.7; p.vel.z *= 0.7 }
       const speed = p.vel.length()
       if (speed > 1e-3) _q.setFromUnitVectors(_Z, _v.copy(p.vel).divideScalar(speed))
       const k = p.life / p.max
-      _m.compose(p.pos, _q, _s.set(p.w, p.w, Math.max(p.w, speed * p.len)))
+      let w = p.w * Math.min(1, k * 2.5), L                        // it thins away as it dies
+      if (p.ember) {
+        if (Math.random() < 0.18) w *= 0.25                        // flicker
+        L = Math.max(w * 1.6, speed * 0.02)
+      } else {
+        // The whole way back to the hit at first; then a shortening dash.
+        p.run += speed * dt
+        const left = p.run - Math.max(0, p.age - p.hold) * p.chase
+        L = Math.max(w * 3, Math.min(left, speed * 0.3 * k, MAX_STREAK * this.size))
+        if (p.age < p.hold) L = Math.min(p.run, MAX_STREAK * this.size)
+      }
+      const at = speed > 1e-3 ? _head.copy(p.pos).addScaledVector(_v, -L / 2) : p.pos
+      _m.compose(at, _q, _s.set(w, w, L))
       this._sparks.setMatrixAt(i, _m)
-      this._sparks.setColorAt(i, _c.setRGB(p.r * k, p.g * k, p.b * k))
+      // White-hot when thrown, cooling to its own gold.
+      this._sparks.setColorAt(i, _c.setRGB(p.r, p.g, p.b).lerp(HOT, Math.max(0, Math.min(1, k * 1.6 - 0.45))))
+      _m.compose(at, _q, _s.set(w * 2.1, w * 2.1, L))
+      this._glow.setMatrixAt(i, _m)
+      // The rim is the same metal, redder (electric sparks keep their blue).
+      const warm = p.r >= p.b
+      this._glow.setColorAt(i, _c.setRGB(p.r, p.g * (warm ? 0.62 : 1), p.b * (warm ? 0.12 : 1)))
     }
     this._sparkLive = n
-    this._sparks.count = n
-    if (n) { this._sparks.instanceMatrix.needsUpdate = true; this._sparks.instanceColor.needsUpdate = true }
+    this._sparks.count = this._glow.count = n
+    if (n) {
+      this._sparks.instanceMatrix.needsUpdate = this._glow.instanceMatrix.needsUpdate = true
+      this._sparks.instanceColor.needsUpdate = this._glow.instanceColor.needsUpdate = true
+    }
 
     // Debris.
     n = this._debrisLive
@@ -429,8 +541,8 @@ export class HitEffects {
 
   clear() {
     const drop = (m, geo = false) => { if (geo) m.geometry?.dispose(); m.material?.dispose?.(); m.removeFromParent() }
-    for (const im of [this._sparks, this._debris]) if (im) { im.geometry.dispose(); im.material.dispose(); im.removeFromParent(); im.dispose?.() }
-    this._sparks = this._debris = null
+    for (const im of [this._glow, this._sparks, this._debris]) if (im) { im.geometry.dispose(); im.material.dispose(); im.removeFromParent(); im.dispose?.() }
+    this._glow = this._sparks = this._debris = null
     this._sparkData = []; this._debrisData = []; this._sparkLive = this._debrisLive = 0
     for (const p of this._smokeLive) drop(p.mesh)
     for (const m of this._smoke) drop(m)
@@ -439,7 +551,7 @@ export class HitEffects {
     for (const r of this._rings) drop(r.mesh, true)
     for (const m of this._ringPool) drop(m, true)
     for (const d of this._decalPool) d.removeFromParent()
-    for (const m of Object.values(this._markMats || {})) { m.map?.dispose(); m.dispose() }
+    for (const m of Object.values(this._markMats || {})) { m.map?.dispose(); m.normalMap?.dispose(); m.dispose() }
     this._markMats = null
     this._decalGeo?.dispose(); this._softTex?.dispose()
     this._decalGeo = this._softTex = null
@@ -457,7 +569,7 @@ export class HitEffects {
    * moment it shows). Pooled objects stay pooled; nothing is freed.
    */
   hush() {
-    this._sparkLive = 0; if (this._sparks) this._sparks.count = 0
+    this._sparkLive = 0; if (this._sparks) this._sparks.count = this._glow.count = 0
     this._debrisLive = 0; if (this._debris) this._debris.count = 0
     for (const p of this._smokeLive) { p.mesh.visible = false; this._smoke.push(p.mesh) }
     this._smokeLive = []
@@ -474,110 +586,71 @@ export class HitEffects {
 // ── Impact mark painters (canvas → shared texture per type) ───────────────────
 // Each reads on BOTH light and dark hulls: a dark pit/soot plus a bright
 // bare-metal or glowing element.
-function rng(seed) { let x = seed; return () => { x = (x * 16807) % 2147483647; return (x & 0xffff) / 0xffff } }
-function blob(g, x, y, r, fill) { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill() }
-function haze(g, n, r0, r1, rgb, a0) {
-  const gr = g.createRadialGradient(n / 2, n / 2, r0 * n, n / 2, n / 2, r1 * n)
-  gr.addColorStop(0, `rgba(${rgb},${a0})`); gr.addColorStop(1, `rgba(${rgb},0)`)
-  g.fillStyle = gr; g.fillRect(0, 0, n, n)
-}
-const MARKS = {
-  // Bullet strike: a punched hole with a ragged lip of bare metal where the
-  // paint chipped, and a faint powder burn around it.
-  bullet(g, n) {
-    const r = rng(7), c = n / 2
-    haze(g, n, 0.1, 0.5, '6,6,8', 0.6)
-    // ragged chipped lip: uneven grey arcs, not a full ring
-    for (let i = 0; i < 9; i++) {
-      const a0 = r() * Math.PI * 2, len = 0.35 + r() * 0.7, rad = n * (0.17 + r() * 0.035)
-      const v = 135 + r() * 70 | 0
-      g.strokeStyle = `rgba(${v},${v + 4},${v + 10},${0.55 + r() * 0.35})`
-      g.lineWidth = n * (0.018 + r() * 0.03)
-      g.beginPath(); g.arc(c + (r() - 0.5) * n * 0.02, c + (r() - 0.5) * n * 0.02, rad, a0, a0 + len); g.stroke()
-    }
-    for (let i = 0; i < 6; i++) {                         // a few flakes thrown outward
-      const a = r() * Math.PI * 2, d = n * (0.24 + r() * 0.1), v = 120 + r() * 60 | 0
-      blob(g, c + Math.cos(a) * d, c + Math.sin(a) * d, n * (0.012 + r() * 0.018), `rgba(${v},${v},${v + 8},0.7)`)
-    }
-    blob(g, c, c, n * 0.15, 'rgba(0,0,0,1)')              // the hole
-    blob(g, c - n * 0.035, c - n * 0.03, n * 0.045, 'rgba(30,31,36,1)')
-  },
-  // Blast scorch: broad irregular char with radial streaks.
-  scorch(g, n) {
-    const r = rng(19), c = n / 2
-    haze(g, n, 0.02, 0.5, '6,6,7', 0.9)
-    g.strokeStyle = 'rgba(4,4,5,0.5)'
-    for (let i = 0; i < 26; i++) {
-      const a = r() * Math.PI * 2, l = n * (0.25 + r() * 0.23)
-      g.lineWidth = n * (0.01 + r() * 0.025)
-      g.beginPath(); g.moveTo(c + Math.cos(a) * n * 0.08, c + Math.sin(a) * n * 0.08); g.lineTo(c + Math.cos(a) * l, c + Math.sin(a) * l); g.stroke()
-    }
-    for (let i = 0; i < 10; i++) { const a = r() * Math.PI * 2, d = n * (0.1 + r() * 0.2); blob(g, c + Math.cos(a) * d, c + Math.sin(a) * d, n * 0.02, 'rgba(190,120,60,0.55)') }
-  },
-  // Dent from a heavy blow: a shadowed hollow with a worn rim and scrapes.
-  dent(g, n) {
-    const r = rng(31), c = n / 2
-    haze(g, n, 0.0, 0.46, '8,8,10', 0.72)
-    g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = n * 0.05
-    g.beginPath(); g.arc(c, c, n * 0.33, Math.PI * 0.05, Math.PI * 1.1); g.stroke()
-    g.strokeStyle = 'rgba(170,175,184,0.6)'; g.lineWidth = n * 0.02
-    g.beginPath(); g.arc(c, c, n * 0.345, Math.PI * 1.2, Math.PI * 1.85); g.stroke()
-    for (let i = 0; i < 9; i++) {
-      const v = 120 + r() * 70 | 0
-      g.strokeStyle = `rgba(${v},${v + 3},${v + 8},${0.35 + r() * 0.35})`
-      g.lineWidth = n * (0.006 + r() * 0.01)
-      const y = c + (r() - 0.5) * n * 0.5, x0 = c - n * (0.1 + r() * 0.25)
-      g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + n * (0.15 + r() * 0.3), y + (r() - 0.5) * n * 0.08); g.stroke()
-    }
-  },
-  // Flame soot: soft brown-black staining.
-  soot(g, n) {
-    const r = rng(43), c = n / 2
-    haze(g, n, 0.0, 0.5, '18,11,7', 0.55)
-    for (let i = 0; i < 14; i++) { const a = r() * Math.PI * 2, d = n * r() * 0.3; blob(g, c + Math.cos(a) * d, c + Math.sin(a) * d, n * (0.03 + r() * 0.06), 'rgba(8,5,3,0.22)') }
-  },
-  // Worn-down patch where several rounds landed: paint scoured off to dull
-  // metal, pitted, with stress cracks.
-  wear(g, n) {
-    const r = rng(57), c = n / 2
-    haze(g, n, 0.0, 0.5, '10,10,12', 0.78)
-    for (let i = 0; i < 46; i++) {
-      const a = r() * Math.PI * 2, d = n * Math.sqrt(r()) * 0.38, light = r() < 0.4
-      const v = 95 + r() * 60 | 0
-      blob(g, c + Math.cos(a) * d, c + Math.sin(a) * d, n * (0.008 + r() * 0.02), light ? `rgba(${v},${v + 3},${v + 9},0.55)` : 'rgba(0,0,0,0.75)')
-    }
-    g.strokeStyle = 'rgba(0,0,0,0.6)'
-    for (let i = 0; i < 7; i++) {                        // stress cracks
-      let x = c + (r() - 0.5) * n * 0.2, y = c + (r() - 0.5) * n * 0.2, a = r() * Math.PI * 2
-      g.lineWidth = n * 0.011; g.beginPath(); g.moveTo(x, y)
-      for (let k = 0; k < 5; k++) { a += (r() - 0.5) * 1.2; x += Math.cos(a) * n * 0.075; y += Math.sin(a) * n * 0.075; g.lineTo(x, y) }
-      g.stroke()
-    }
-  },
-  // Torn-off mounting point: a scorched socket ringed by ripped, dull metal.
-  torn(g, n) {
-    const r = rng(71), c = n / 2
-    haze(g, n, 0.05, 0.5, '6,6,8', 0.85)
-    g.fillStyle = 'rgba(128,132,142,0.92)'
-    g.beginPath()
-    for (let i = 0; i <= 26; i++) {
-      const a = (i / 26) * Math.PI * 2, d = n * (i % 2 ? 0.19 + r() * 0.04 : 0.25 + r() * 0.1)
-      g[i ? 'lineTo' : 'moveTo'](c + Math.cos(a) * d, c + Math.sin(a) * d)
-    }
-    g.closePath(); g.fill()
-    g.strokeStyle = 'rgba(200,204,212,0.55)'; g.lineWidth = n * 0.012
-    for (let i = 0; i < 8; i++) { const a = r() * Math.PI * 2; g.beginPath(); g.moveTo(c + Math.cos(a) * n * 0.18, c + Math.sin(a) * n * 0.18); g.lineTo(c + Math.cos(a) * n * (0.24 + r() * 0.08), c + Math.sin(a) * n * (0.24 + r() * 0.08)); g.stroke() }
-    blob(g, c, c, n * 0.17, 'rgba(0,0,0,1)')
-    for (let i = 0; i < 4; i++) { const a = r() * Math.PI * 2; blob(g, c + Math.cos(a) * n * 0.08, c + Math.sin(a) * n * 0.08, n * 0.028, 'rgba(58,61,70,1)') }   // sheared bolts
-  },
-  // Glowing hot spot (additive).
-  hot(g, n) {
-    const gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2)
-    gr.addColorStop(0, 'rgba(255,214,150,1)'); gr.addColorStop(0.25, 'rgba(255,122,31,0.8)'); gr.addColorStop(0.6, 'rgba(200,50,10,0.3)'); gr.addColorStop(1, 'rgba(120,20,0,0)')
-    g.fillStyle = gr; g.fillRect(0, 0, n, n)
-  },
+// Marks are sized to read from the chase camera, but never wider than the part
+// they sit on (a mark hanging off an edge floats in the air).
+const MARK_SCALE = { bullet: 1.8, dent: 1.3, wear: 1.15, scorch: 1.1, soot: 1.2, torn: 1.25, hot: 1.2 }
+const _fit = new THREE.Vector3()
+function fitMark(host, wanted, least) {
+  const geo = host.geometry
+  if (!geo?.attributes?.position) return Math.max(least, wanted)
+  if (!geo.boundingBox) geo.computeBoundingBox()
+  geo.boundingBox.getSize(_fit).multiply(host.getWorldScale(new THREE.Vector3()))
+  const dims = [Math.abs(_fit.x), Math.abs(_fit.y), Math.abs(_fit.z)].sort((a, b) => a - b)
+  return Math.max(least, Math.min(wanted, dims[1] * 0.75 || wanted))
 }
 
+// The glow of a freshly worked hot spot.
+function hotCanvas() {
+  const n = 128, cv = document.createElement('canvas')
+  cv.width = cv.height = n
+  const g = cv.getContext('2d')
+  const gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2)
+  gr.addColorStop(0, 'rgba(255,214,150,1)'); gr.addColorStop(0.25, 'rgba(255,122,31,0.8)'); gr.addColorStop(0.6, 'rgba(200,50,10,0.3)'); gr.addColorStop(1, 'rgba(120,20,0,0)')
+  g.fillStyle = gr; g.fillRect(0, 0, n, n)
+  return cv
+}
+
+const HOT = new THREE.Color(0xfff3b8)
+const GOLD = new THREE.Color(0xffc94a)
+
+// Struck steel throws pale gold, whatever orange a caller asked for. Cold
+// colours (electric arcs) and white are left alone.
+function hotMetal(c) {
+  return c.r >= c.b ? c.lerp(GOLD, 0.4) : c
+}
+
+// A unit spindle along +Z: a point at each end, widest toward the head. Eight
+// triangles, shared by every spark.
+function needle() {
+  const tail = [0, 0, -0.5], head = [0, 0, 0.5]
+  const ring = [[0.5, 0, 0.22], [0, 0.5, 0.22], [-0.5, 0, 0.22], [0, -0.5, 0.22]]
+  const v = []
+  for (let i = 0; i < 4; i++) {
+    const a = ring[i], b = ring[(i + 1) % 4]
+    v.push(...a, ...b, ...head, ...b, ...a, ...tail)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3))
+  return g
+}
+
+// The one way a stream of sparks goes: off the surface and to one side of it,
+// a little upward. Without a stated direction a side is picked at random, so a
+// hit throws a fan and never a round firework.
+function throwAlong(out, normal, bias) {
+  out.copy(normal).normalize().multiplyScalar(0.55)
+  if (bias && bias.lengthSq() > 1e-6) out.add(_tan.copy(bias).normalize())
+  else {
+    _tan.set(rand(1), rand(0.3), rand(1))
+    _tan.addScaledVector(normal, -_tan.dot(normal))
+    if (_tan.lengthSq() > 1e-6) out.add(_tan.normalize())
+  }
+  out.y += 0.3
+  return out.lengthSq() > 1e-6 ? out.normalize() : out.set(0, 1, 0)
+}
+
+const _fan = new THREE.Vector3()
+const _tan = new THREE.Vector3()
 const _cTmp = new THREE.Color()
 const _qRoll = new THREE.Quaternion()
 function rand(m) { return (Math.random() - 0.5) * 2 * m }

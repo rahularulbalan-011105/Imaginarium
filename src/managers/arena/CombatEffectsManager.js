@@ -1,12 +1,16 @@
 import * as THREE from 'three'
 import { HitEffects } from './HitEffects.js'
+import { FloorMarks } from './FloorMarks.js'
 import { RobotDamageView } from './RobotDamageView.js'
 import { DamageNumbers } from './DamageNumbers.js'
+import { DamageFlash } from './DamageFlash.js'
+import { B } from '../../components/battle/battleTheme.js'
 import { arenaAudio } from './ArenaAudio.js'
 import { physicsManager } from '../physics/PhysicsManager.js'
 import { getWeapon } from '../../combat/weaponRegistry.js'
 import { classifyImpact, weaponFamily, titleFor } from '../../combat/cinematics.js'
 import { MotionTrails } from './MotionTrails.js'
+import { hasWeaponFx, weaponHit } from './weaponFx.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CombatEffectsManager — the single orchestration seam for arena combat feedback.
@@ -29,6 +33,8 @@ const CLASS_KIND = { sustained: 'kinetic', burst: 'pellet', area: 'blast', brawl
 const UP = new THREE.Vector3(0, 1, 0)
 const SHAKE_PER_FRAME = 0.32          // trauma budget so stacked hits never saturate the camera
 const _v = new THREE.Vector3()
+// Stands in for the particle pools when there is nothing worth showing.
+const NO_FX = { sparks() {}, shower() {}, flash() {}, smoke() {}, debris() {} }
 const _bias = new THREE.Vector3()
 
 // ── What the thing you hit is made of ───────────────────────────────────────
@@ -67,11 +73,18 @@ const SEVERITY_SHAKE = { light: 0, normal: 0, heavy: 0.06, critical: 0.16, destr
 //   jaw / grabber     a crunch: chunks and a short tight burst
 const FAMILY_SOUND = { 'spinner-v': 'impact_spinner', 'spinner-h': 'impact_spinner', striker: 'impact_heavy', saw: 'impact_saw', flipper: 'impact_lift', lifter: 'impact_lift', jaw: 'clank', grabber: 'clank' }
 
+const weaponIdOf = (key) => (typeof key === 'string' && key.startsWith('contact:') && hasWeaponFx(key.slice(8)) ? key.slice(8) : null)
+
+const _floorPoint = new THREE.Vector3()
+const _floorUp = new THREE.Vector3(0, 1, 0)
+
 export class CombatEffectsManager {
   constructor() {
     this._hits = new HitEffects()
+    this._floor = new FloorMarks()
     this._damage = new RobotDamageView(this._hits)
     this._numbers = new DamageNumbers()
+    this._flash = new DamageFlash()
     this._camera = null
     this._canvas = null
     this._shake = null          // the ArenaCameraManager's CameraShake
@@ -79,6 +92,9 @@ export class CombatEffectsManager {
     this._getActor = null
     this._playerId = null
     this._lastDir = new Map()   // targetId → last hit direction (for the death fall)
+    this._clock = 0
+    this._hitAt = new Map()     // target → when it was last really hit
+    this._shownAt = new Map()   // target → when a hit was last shown
     this._shakeLeft = SHAKE_PER_FRAME
     this._cue = null
     this._trails = new MotionTrails()
@@ -87,7 +103,8 @@ export class CombatEffectsManager {
   }
 
   /** How much glitter (graphics profile + "Fewer effects"). Never changes a result. */
-  setDetail(detail) { this._hits.setDetail(detail); this._trails.enabled = detail.trails !== false }
+  // The white sweep behind a moving weapon is off: a real swing leaves none.
+  setDetail(detail) { this._hits.setDetail(detail); this._trails.enabled = false }
 
   /** The moving weapon parts that get a motion trail. */
   configureTrails(scene, parts) { this._trails.configure(scene, parts) }
@@ -115,7 +132,6 @@ export class CombatEffectsManager {
         break
       case 'striker':
         fx.flash(P, { size: 0.6 * s, color: 0xfff4dc, life: 0.09 })
-        fx.ring(_v.set(P.x, 0, P.z), { radius: 1.6 + rank * 0.9, color: 0xd9c7a8, life: 0.4 })
         fx.smoke(_v.set(P.x, 0.2, P.z), { size: 0.5 * s, rise: 0.5, life: 0.7, color: 0x8b8378, opacity: 0.3, grow: 2.6 })
         fx.debris(P, N, { count: Math.round(3 * s), speed: 7, size: 0.13, life: 1.1 })
         break
@@ -125,7 +141,6 @@ export class CombatEffectsManager {
         break
       case 'flipper': case 'lifter':
         fx.sparks(P, UP, { count: Math.round(9 * s), speed: 14, spread: 0.6, color: 0xffd38a, life: 0.3 })
-        fx.ring(_v.set(P.x, 0, P.z), { radius: 1.4 + rank * 0.6, color: 0xcfc2a8, life: 0.35 })
         break
       case 'jaw': case 'grabber':
         fx.sparks(P, N, { count: Math.round(6 * s), speed: 9, spread: 0.5, color: 0xffcf8a, life: 0.2 })
@@ -138,7 +153,6 @@ export class CombatEffectsManager {
   _severityFx(P, N, rank, size = 2, scale = 1) {
     if (rank < 2) return
     const fx = this._hits
-    fx.shockwave(P, N, { radius: (size * 0.9 + rank * 0.8) * scale, life: 0.28 + rank * 0.05 })
     fx.light(P, { intensity: 25 + rank * 18, distance: 5 + size * 2, life: 0.1 + rank * 0.03 })
     if (rank >= 3) {
       fx.flash(P, { size: (0.9 + rank * 0.2) * scale, color: 0xfff2d8, life: 0.12 })
@@ -154,7 +168,9 @@ export class CombatEffectsManager {
     // a normal match this costs one null check per event.
     this._cue = cue
     this._hits.configure(scene)
+    this._floor.configure(scene)
     this._numbers.mount()
+    this._flash.mount()
     this._camera = camera
     this._canvas = canvas
     this._shake = shake
@@ -162,6 +178,7 @@ export class CombatEffectsManager {
     this._getActor = getActor
     this._playerId = playerId
     if (getActor) {
+      this._hits.setScale(Math.max(2, ...robots.map((r) => r.radius || 2)))
       this._damage.bind(robots, {
         getActor,
         onDetach: (robotId, mesh, part, piece) => onDetach?.(robotId, mesh, part, piece),
@@ -170,6 +187,29 @@ export class CombatEffectsManager {
     }
     arenaAudio.resume()
     return this
+  }
+
+  // The hit robot's own colour: its health bar's (orange = you, teal = them).
+  _colorOf(targetId) { return targetId === this._playerId ? B.orange : B.teal }
+
+  // Where a damage number sits: just above the robot that took the hit, so it
+  // is never unclear whose number it is. Falls back to the hit point.
+  _over(targetId, P) {
+    const robot = this._getRobot?.(targetId)
+    const body = robot && physicsManager.getBody(robot.bodyId)
+    if (!body) return P
+    const t = body.translation()
+    return new THREE.Vector3(t.x, t.y + (robot.half?.y ?? robot.radius ?? 2) + 1.5, t.z)
+  }
+
+  // When YOU are hit: a red glow from the screen edges (stronger for a harder
+  // or critical hit) and a marker on the edge toward whoever hit you. The big
+  // "Critical hit" word is the HUD's ImpactBanner (CombatHUD.jsx).
+  _screenFx(targetId, evt, sev, isPlayerTarget) {
+    if (!isPlayerTarget) return
+    const crit = !!evt?.crit || sev.rank === 3
+    const src = evt?.sourceId != null ? physicsManager.getBody(this._getRobot?.(evt.sourceId)?.bodyId) : null
+    this._flash.hurt(Math.max(crit ? 3 : 0, sev.rank), src ? src.translation() : (evt?.hitPoint ?? null), this._camera)
   }
 
   _addShake(amount) {
@@ -217,8 +257,15 @@ export class CombatEffectsManager {
 
   // A damage event landed on `targetId`. `result` from DamageManager, `evt` raw.
   onHit(targetId, worldPos, result, evt, { armorBreak = false, isPlayerTarget = false } = {}) {
-    const fx = this._hits
     const dealt = (result?.coreDealt || 0) + (result?.armorDealt || 0)
+    // Effects are for real hits. Two robots merely touching, or a weapon
+    // resting on the hull, shows nothing; a stream of tiny contact ticks shows
+    // a few of them, not every one.
+    const big = armorBreak || !!result?.destroyed || dealt >= 8
+    const real = big || (dealt >= 1 && this._clock - (this._shownAt.get(targetId) ?? -Infinity) >= 0.3)
+    if (real) this._shownAt.set(targetId, this._clock)
+    if (dealt >= 1) this._hitAt.set(targetId, this._clock)
+    const fx = real ? this._hits : NO_FX
     const def = evt?.weaponKey ? getWeapon(evt.weaponKey) : null
     const type = evt?.damageType
     const kind = type === 'collision' ? 'collision'
@@ -239,10 +286,7 @@ export class CombatEffectsManager {
 
     // Damage-over-time ticks have no impact: they just keep the damage smouldering.
     if (kind === 'burnTick') {
-      if (dealt > 0) this._numbers.add(targetId, worldPos, dealt, { crit: false, kind: 'burn' })
-      const at = this._damage.worstPoint(targetId, _v) || worldPos
-      fx.sparks(at, UP, { count: 2, speed: 3, spread: 0.9, color: 0xff7a22, life: 0.5, size: 0.06, grav: -0.1, drag: 1.2 })
-      if (Math.random() < 0.35) fx.smoke(at, { size: 0.25, rise: 1.6, life: 0.7, color: 0x8a8e96, opacity: 0.25 })
+      if (dealt > 0) this._numbers.add(targetId, this._over(targetId, worldPos), dealt, { crit: false, kind: 'burn', color: this._colorOf(targetId) })
       return
     }
 
@@ -298,7 +342,7 @@ export class CombatEffectsManager {
 
     if (dealt > 0) {
       const nk = result?.armorDealt > 0 && result?.coreDealt === 0 ? 'armor' : 'core'
-      this._numbers.add(targetId, P, dealt, { crit: !!evt?.crit, kind: type === 'burn' ? 'burn' : nk })
+      this._numbers.add(targetId, this._over(targetId, P), dealt, { crit: !!evt?.crit, kind: type === 'burn' ? 'burn' : nk, color: this._colorOf(targetId) })
     }
 
     // ── Signature of the weapon that hit ──
@@ -355,9 +399,10 @@ export class CombatEffectsManager {
         sound = 'sizzle'; gap = 0.2
         break
       case 'collision': {
-        const n = Math.min(22, Math.round((6 + dealt * 0.7) * M.sparks))
+        const n = Math.min(22, Math.round((big ? 6 + dealt * 0.7 : 2 + dealt) * M.sparks))
         fx.flash(P, { size: (0.3 + 0.03 * n) * M.flash, life: 0.06 })
-        fx.sparks(P, N, { count: Math.max(2, n), speed: 11 * M.sparkSpeed, spread: 1.2, color: M.color || 0xffc46a, life: 0.28 })
+        // A contact weapon throws its own stream (weaponFx); a second one here would cross it.
+        if (!weaponIdOf(evt?.weaponKey)) fx.sparks(P, N, { count: Math.max(2, n), speed: 11 * M.sparkSpeed, spread: 1.2, color: M.color || 0xffc46a, life: 0.28 })
         fx.smoke(P, { size: 0.4, rise: 0.7, life: 0.55, color: 0x777b82, opacity: 0.2 })
         if (level >= 2) fx.debris(P, N, { count: Math.max(1, Math.round(level * M.debris)), speed: 5 * M.debrisSpeed, size: 0.11 * M.debrisSize, color: M.chunk ?? undefined, life: 1 })
         info.mark = { type: 'dent', size: 0.7 }; info.force = 0.7
@@ -372,6 +417,7 @@ export class CombatEffectsManager {
       fx.flash(P, { size: 0.9, color: 0xcfe8ff, life: 0.09 })
       fx.sparks(P, N, { count: 12, speed: 12, spread: 1.1, color: 0xbfe0ff, life: 0.3 })
       fx.debris(P, N, { count: 8, speed: 8, size: 0.17, color: 0x8fa9b8, life: 1.3 })
+      fx.shower(P, N, { count: 26 })
       arenaAudio.play('armor_break')
     }
 
@@ -398,8 +444,16 @@ export class CombatEffectsManager {
     const fam = weaponFamily(evt?.weaponKey, type)
     const partBroke = !!res?.detached || (res?.mounts ?? []).some(m => m.failed)
     const sev = classifyImpact({ frac, partBroke, armorBreak, destroyed: !!result?.destroyed })
-    if (fam && fam !== 'gun' && fam !== 'ram') this._familyFx(fam, P, N, dir, sev.rank)
-    this._severityFx(P, N, sev.rank, robot?.radius || 2)
+    // A contact weapon draws its own look (weaponFx.js), so the shared shower
+    // would only bury the difference between one weapon and another.
+    const own = weaponIdOf(evt?.weaponKey)
+    if (!real) { /* nothing to show */ }
+    else if (own) weaponHit(own, fx, P, N, dir, sev.rank)
+    else if (fam && fam !== 'gun' && fam !== 'ram') this._familyFx(fam, P, N, dir, sev.rank)
+    // For those, the big-hit layer stops at the shockwave and light.
+    if (real) this._severityFx(P, N, own ? Math.min(2, sev.rank) : sev.rank, robot?.radius || 2)
+    // Metal on metal throws long streaks; harder hits throw more. Flame does not.
+    if (!own && kind !== 'heat' && dealt > 0) fx.shower(P, N, { count: big ? Math.min(64, 10 + sev.rank * 10 + (kind === 'blunt' || kind === 'collision' ? 8 : 0)) : 4 + Math.round(dealt), bias: _bias })
     if (fam && FAMILY_SOUND[fam]) arenaAudio.play(FAMILY_SOUND[fam], { minGap: 0.09, level, frac })
     if (sev.rank >= 3) arenaAudio.play('impact_slam', { minGap: 0.4, frac })
 
@@ -422,7 +476,7 @@ export class CombatEffectsManager {
     if (sound && M.sound && (kind === 'kinetic' || kind === 'pellet' || kind === 'blunt' || kind === 'collision')) {
       sound = M.sound
     }
-    if (sound) arenaAudio.play(sound, { minGap: gap, level, frac })
+    if (sound && real) arenaAudio.play(sound, { minGap: gap, level, frac })
     // Shake scales with the real impact force, and with the material (steel
     // transmits a hit, plastic absorbs it). armorBreak is its own jolt.
     const trauma = impactTrauma(frac) * M.shake + SEVERITY_SHAKE[sev.level]
@@ -431,13 +485,15 @@ export class CombatEffectsManager {
     // shake uses — so what the camera cuts to and what the camera feels agree.
     this._cue?.(armorBreak ? 0.8 : Math.min(1, frac / 0.09))
     if (isPlayerTarget) this._addShake(armorBreak ? Math.max(0.22, trauma) : trauma)
+    // Scrapes and nudges don't flash the screen; a real blow (or a crit) does.
+    if (real && (dealt >= 6 || evt?.crit)) this._screenFx(targetId, evt, sev, isPlayerTarget)
     else if (evt?.sourceId === this._playerId) this._addShake(trauma * 0.25)   // you feel your own hits land, faintly
 
     const title = titleFor({ level: sev.level, armorBreak, partBroke, family: fam })
     this._onImpact?.({
       type: 'hit', attackerId: evt?.sourceId ?? null, targetId, family: fam, level: sev.level, rank: sev.rank, frac,
       point: { x: P.x, y: P.y, z: P.z }, normal: { x: N.x, y: N.y, z: N.z }, dir: { x: dir.x, y: dir.y, z: dir.z },
-      material: loc?.part?.material ?? null, partBroke, armorBreak, destroyed: !!result?.destroyed, title,
+      material: loc?.part?.material ?? null, partBroke, armorBreak, destroyed: !!result?.destroyed, title, weapon: own,
     })
     this.lastImpact = { attackerId: evt?.sourceId ?? null, targetId, weapon: evt?.weaponKey ?? null, family: fam, severity: sev.level, kind, dealt, level, ricochet: !!evt?.ricochet, point: P, normal: N, dir, partId: loc?.part?.id ?? null, onSurface: !!loc?.surface, state: res?.state ?? null, detached: !!res?.detached, mounts: (res?.mounts ?? []).map(m => ({ partId: m.part.id, state: m.state, failed: m.failed })) }
     if (globalThis.__ARENA_DEBUG) console.debug('[impact]', this.lastImpact)
@@ -495,7 +551,8 @@ export class CombatEffectsManager {
     if (e.type === 'land') { this.onLanding(null, P, e.speed || 30, { quiet: !sound }); return }
     fx.flash(P, { size: (0.35 + 0.12 * e.rank) * M.flash, life: 0.07 })
     fx.sparks(P, N, { count: Math.max(3, Math.round((6 + e.rank * 3) * M.sparks)), speed: 12 * M.sparkSpeed, spread: 1, color: M.color || 0xffc46a, life: 0.3 })
-    if (e.family && e.family !== 'gun' && e.family !== 'ram') this._familyFx(e.family, P, N, dir, e.rank)
+    if (e.weapon) weaponHit(e.weapon, fx, P, N, dir, e.rank)
+    else if (e.family && e.family !== 'gun' && e.family !== 'ram') this._familyFx(e.family, P, N, dir, e.rank)
     this._severityFx(P, N, e.rank, 2)
     if (e.partBroke) fx.debris(P, dir, { count: 6, speed: 7, size: 0.14, life: 1.3 })
     if (!sound) return
@@ -507,12 +564,11 @@ export class CombatEffectsManager {
     const fx = this._hits
     const k = Math.min(1, Math.max(0, (speed - 20) / 60))
     const at = _bias.set(pos.x, 0.15, pos.z)
-    fx.ring(at, { radius: 2.5 + 4 * k, color: 0xd9c7a8, life: 0.45 })
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2
       fx.smoke(_v.set(at.x + Math.cos(a) * 0.8, 0.2, at.z + Math.sin(a) * 0.8), { size: 0.45 + k * 0.4, rise: 0.4, life: 0.8, color: 0x8b8378, opacity: 0.28, grow: 2.8, vel: new THREE.Vector3(Math.cos(a) * 2.5, 0.3, Math.sin(a) * 2.5) })
     }
-    fx.sparks(at, UP, { count: Math.round(4 + 8 * k), speed: 8, spread: 1.4, color: 0xffc46a, life: 0.25 })
+    if (k > 0.25) fx.sparks(at, UP, { count: Math.round(4 + 8 * k), speed: 8, spread: 1.4, color: 0xffc46a, life: 0.25 })
     if (quiet) return
     arenaAudio.play('landing_thud', { minGap: 0.3, frac: k })
     if (robotId) this._addShake((robotId === this._playerId ? 0.12 : 0.05) + 0.2 * k)
@@ -553,8 +609,23 @@ export class CombatEffectsManager {
   // The match ended, however it ended.
   onMatchEnd() { arenaAudio.play('ko_horn') }
 
+  /** One puff left where a skidding robot just was; `k` 0..1 how hard. */
+  skidDust(robotId, pos, size, k) {
+    if (this._clock - (this._hitAt.get(robotId) ?? -Infinity) > 1) return
+    const half = (size.x + size.z) / 4
+    this._hits.smoke(_v.set(pos.x + (Math.random() - 0.5) * half, 0.18, pos.z + (Math.random() - 0.5) * half), {
+      size: (0.32 + 0.25 * k) * this._hits.size, rise: 0.3, life: 0.7, color: 0x76726b, opacity: 0.24 + 0.14 * k, grow: 2.2,
+    })
+  }
+
   // Per-frame, AFTER the robots' meshes were placed from physics.
+  // Tyre skids and scratches (marks on the floor only).
+  floorMarks(dt, robots, plan) {
+    this._floor.step(dt, robots, plan)
+  }
+
   step(dt) {
+    this._clock += dt
     this._shakeLeft = SHAKE_PER_FRAME
     this._damage.step(dt)
     this._hits.step(dt)
@@ -589,10 +660,14 @@ export class CombatEffectsManager {
   clear() {
     this._damage.clear()
     this._hits.clear()
+    this._floor.clear()
     this._trails.clear()
     this._numbers.clear()
+    this._flash.clear()
     arenaAudio.clear()
     this._lastDir.clear()
+    this._hitAt.clear()
+    this._shownAt.clear()
     this._getRobot = this._getActor = this._cue = this._onImpact = null
     this.lastImpact = null
   }

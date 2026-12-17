@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { comHeightFraction, stanceRatio } from '../../src/combat/massProperties.js'
 
 // Ram damage, exactly as CombatManager._resolveImpact computes it.
-const IMPACT_MIN = 6, IMPACT_K = 1.1, MU_REF = 4, MU_MIN = 0.35, MU_MAX = 2.5
+const IMPACT_MIN = 3, IMPACT_K = 1.1, MU_REF = 12, MU_MIN = 0.35, MU_MAX = 2.5
 const ramDamage = (ma, mb, closing) => {
   if (closing < IMPACT_MIN) return 0
   const mu = (ma * mb) / Math.max(1e-3, ma + mb)
@@ -17,7 +17,7 @@ const assistFor = (comFrac, stance) =>
 
 describe('ram damage scales with impact force, not just speed', () => {
   it('below the speed floor nothing happens', () => {
-    expect(ramDamage(8, 8, 5.9)).toBe(0)
+    expect(ramDamage(8, 8, 2.9)).toBe(0)
   })
 
   // The headline requirement: a heavy robot hits harder than a light one.
@@ -47,7 +47,7 @@ describe('ram damage scales with impact force, not just speed', () => {
   // speed-only number, so existing fights feel the same.
   it('a mid-weight pair stays close to the pre-change damage', () => {
     const old = Math.round(IMPACT_K * (18 - IMPACT_MIN))
-    const now = ramDamage(8, 8, 18)
+    const now = ramDamage(24, 24, 18)   // mid-weight under the 60 kg limit
     expect(Math.abs(now - old)).toBeLessThanOrEqual(Math.max(2, old * 0.25))
   })
 

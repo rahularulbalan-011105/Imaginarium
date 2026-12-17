@@ -1,8 +1,8 @@
 import { armorMaterialOf } from './armorSides.js'
 import { Structure } from './structure.js'
 import {
-  MOUNT_STATE, PART_STATE, PART_TUNE, ROLE_TOUGHNESS, criticalOf, criticalStateOf, driveStateOf,
-  isWeaponObject, mountStateAt, mountTransfer, partCaps, partHealthOf, roleOf, shieldOf,
+  MOUNT_STATE, PART_STATE, PART_TUNE, criticalOf, criticalStateOf, driveStateOf,
+  isTyre, isWeaponObject, mountStateAt, toughnessOf, mountTransfer, partCaps, partHealthOf, roleOf, shieldOf,
 } from './partRules.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -29,7 +29,7 @@ export class PartModel {
       const caps = partCaps({ structure, share, isRoot, isWeapon, material: armorMaterialOf(o) })
       return {
         id: s.id, c: s.c, h: s.h, parentId: s.parent, isRoot, isWeapon, role, critical: criticalOf(o, { carriesWheel: s.wheel }),
-        toughness: ROLE_TOUGHNESS[role] ?? 1, breakable: o.breakable !== false, side: Math.sign(Math.round(s.c.x * 10) / 10),
+        tyre: isTyre(o), toughness: toughnessOf(o, role), breakable: o.breakable !== false, side: Math.sign(Math.round(s.c.x * 10) / 10),
         mass: Math.max(0.03, mass * clamp(share, 0.01, 0.6)),
         damage: 0, cap: caps.cap, state: PART_STATE.HEALTHY, wrecked: false,
         mount: isRoot ? null : { cap: caps.mountCap, damage: 0, state: MOUNT_STATE.HEALTHY },
@@ -75,7 +75,7 @@ export class PartModel {
     p.damage += amount * p.toughness
     const f = p.damage / p.cap
     p.state = Math.max(p.state, f >= PART_TUNE.severeAt ? PART_STATE.SEVERE : f >= PART_TUNE.damagedAt ? PART_STATE.DAMAGED : 0)
-    if (f >= 1 && !p.isRoot) p.wrecked = true
+    if (f >= 1 && (!p.isRoot || p.critical)) p.wrecked = true
   }
 
   /** How much of its own integrity a part has left, 0..1. */
@@ -89,7 +89,7 @@ export class PartModel {
     p.damage += hurt
     const f = p.damage / p.cap
     p.state = Math.max(p.state, f >= PART_TUNE.severeAt ? PART_STATE.SEVERE : f >= PART_TUNE.damagedAt ? PART_STATE.DAMAGED : 0)
-    if (f >= 1 && !p.isRoot) p.wrecked = true
+    if (f >= 1 && (!p.isRoot || p.critical)) p.wrecked = true
     const load = hurt * (PART_TUNE.strainByKind[kind] ?? 1)
     const where = at || p.c
     if (p.mount) this._strain(p, load * mountTransfer(dist(p.mount.at, where)) * (p.wrecked ? PART_TUNE.wreckedStrain : 1), lost)

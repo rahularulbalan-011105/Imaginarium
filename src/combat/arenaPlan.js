@@ -118,6 +118,19 @@ export function planArena(robots, { pits = true } = {}) {
   return plan
 }
 
+/**
+ * The same plan as seen from one seat. A screen always lists its own robot
+ * first (spawns[0] = "you", painted orange), but the server starts seat i on
+ * spawns[i]. Without this the player in seat 1 is built on the wrong start and
+ * the first snapshot swaps both robots onto each other's pads. Only the order
+ * changes: every position stays where the server put it.
+ */
+export function seatView(plan, seat) {
+  if (!plan?.ok || !(seat > 0) || !plan.spawns?.[seat]) return plan
+  const order = [seat, ...plan.spawns.map((_, i) => i).filter(i => i !== seat)]
+  return { ...plan, spawns: order.map(i => plan.spawns[i]), robots: plan.robots && order.map(i => plan.robots[i]) }
+}
+
 /** Over one of the corner openings? */
 export const planOverPit = (plan, x, z) => plan.pits && Math.abs(x) > plan.pitInner && Math.abs(z) > plan.pitInner && Math.abs(x) <= plan.half && Math.abs(z) <= plan.half
 

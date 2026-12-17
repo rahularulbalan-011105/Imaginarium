@@ -10,24 +10,35 @@ import { ensureModels, cloneModel } from '../../utils/modelLoader.js'
 import { weaponById, WEAPON_PRESET_DIR } from '../../combat/weaponCatalogue.js'
 import { partRole } from '../../combat/contactWeapons.js'
 import { B } from './battleTheme.js'
+import { makePlatform } from './stageFx.js'
+import { settledPoses } from './settledPoses.js'
 
 const PRIMITIVE = /^(box|sphere|cylinder|cone|torus|tetrahedron|octahedron|dodecahedron|wedge|.*pyramid.*|.*prism.*|capsule)$/
 
 // A friend's robot, from what their browser sent: shapes, not a picture.
+// Everything it needs (models, weapon files) loads at once, not part by part.
 async function buildSent(robot) {
-  const g = new THREE.Group(), byId = new Map(robot.parts.map(p => [p.id, p])), files = new Map(), own = []
-  for (const raw of robot.parts) {
-    const p = unpack(raw)
+  const g = new THREE.Group(), byId = new Map(robot.parts.map(p => [p.id, p])), own = []
+  const parts = robot.parts.map(unpack)
+  const pose = settledPoses(robot)
+  const weaponOf = (p) => { const wid = p.weaponId || byId.get(p.weaponAssembly)?.weaponId; return { wid, w: weaponById(wid) } }
+  const files = new Map()
+  for (const p of parts) {
+    const { wid, w } = weaponOf(p)
+    if (!p.geometryJSON && p.type === 'csg' && w && !files.has(wid)) files.set(wid, fetch(`${import.meta.env.BASE_URL}${WEAPON_PRESET_DIR}/${w.model.file}.json`).then(r => r.json()).catch(() => null))
+  }
+  const keys = [...new Set(parts.filter(p => !p.geometryJSON && !PRIMITIVE.test(p.type) && !(p.type === 'csg' && weaponOf(p).w)).map(p => p.modelKey || p.type))]
+  const loaded = new Set()
+  await Promise.all([
+    ...files.values(),
+    ...keys.map(k => ensureModels([k]).then(() => loaded.add(k)).catch(() => { /* drawn as a block */ })),
+  ])
+  for (const p of parts) {
     let json = p.geometryJSON, obj = null
-    const wid = p.weaponId || byId.get(p.weaponAssembly)?.weaponId, w = weaponById(wid)
-    if (!json && p.type === 'csg' && w) {
-      if (!files.has(wid)) files.set(wid, fetch(`${import.meta.env.BASE_URL}${WEAPON_PRESET_DIR}/${w.model.file}.json`).then(r => r.json()).catch(() => null))
-      json = (await files.get(wid))?.objects.find(o => partRole(o) === partRole(p))?.geometryJSON
-    }
-    if (!json && !PRIMITIVE.test(p.type)) {
-      const key = p.modelKey || p.type
-      try { await ensureModels([key]); obj = cloneModel(key) } catch { /* drawn as a block */ }
-    }
+    const { wid, w } = weaponOf(p)
+    if (!json && p.type === 'csg' && w) json = (await files.get(wid))?.objects.find(o => partRole(o) === partRole(p))?.geometryJSON
+    const key = p.modelKey || p.type
+    if (!json && !PRIMITIVE.test(p.type) && loaded.has(key)) { try { obj = cloneModel(key) } catch { /* drawn as a block */ } }
     if (!obj) {
       let geo = null
       try { geo = json ? new THREE.BufferGeometryLoader().parse(json) : PRIMITIVE.test(p.type) ? createGeometry(p.type) : null } catch { /* drawn as a block */ }
@@ -36,8 +47,9 @@ async function buildSent(robot) {
       own.push(geo, mat)
       obj = new THREE.Mesh(geo, mat)
     }
-    obj.position.set(p.position.x, p.position.y, p.position.z)
-    obj.rotation.set(p.rotation.x, p.rotation.y, p.rotation.z)
+    const at = pose.get(p.id) || p
+    obj.position.set(at.position.x, at.position.y, at.position.z)
+    obj.rotation.set(at.rotation.x, at.rotation.y, at.rotation.z)
     obj.scale.multiply(new THREE.Vector3(p.scale.x, p.scale.y, p.scale.z))
     g.add(obj)
   }
@@ -47,7 +59,7 @@ async function buildSent(robot) {
 
 // The player's real robot on a turntable: the editor's own geometry and
 // materials, drawn by a second small renderer that is thrown away on close.
-export default function RobotPreview({ robotId = null, robot = null, color = B.orange, front = null }) {
+export default function RobotPreview({ robotId = null, robot = null, color = B.orange, front = null, label = 'Your robot', facing = null }) {
   const host = useRef(null), angle = useRef(0.5)
   useEffect(() => {
     const el = host.current
@@ -98,7 +110,7 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
       const cv = document.createElement('canvas'); cv.width = 160; cv.height = 56
       const cx = cv.getContext('2d')
       cx.fillStyle = color; cx.beginPath(); cx.roundRect(4, 4, 152, 48, 12); cx.fill()
-      cx.fillStyle = '#1A0B02'; cx.font = 'bold 30px system-ui, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('FRONT', 80, 30)
+      cx.fillStyle = '#1A0B02'; cx.font = 'bold 30px system-ui, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('Front', 80, 30)
       const tt = new THREE.CanvasTexture(cv), sm = new THREE.SpriteMaterial({ map: tt, depthTest: false })
       own.push(tt, sm)
       const tag = new THREE.Sprite(sm)
@@ -107,15 +119,10 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
       tag.renderOrder = 5
       turn.add(tag)
     }
-    const geo = new THREE.CylinderGeometry(r * 1.05, r * 1.15, r * 0.14, 64), mat = new THREE.MeshStandardMaterial({ color: 0x242b33, roughness: 0.5, metalness: 0.6 })
-    const ringG = new THREE.TorusGeometry(r * 1.06, r * 0.012, 8, 96), ringM = new THREE.MeshBasicMaterial({ color })
-    own.push(geo, mat, ringG, ringM)
-    const base = new THREE.Mesh(geo, mat); base.position.y = -r * 0.075
-    const ring = new THREE.Mesh(ringG, ringM); ring.rotation.x = Math.PI / 2
+    const stage = makePlatform(r, new THREE.Color(color).getHex(), own)
     const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(3, 6, 4)
-    const warm = new THREE.DirectionalLight(0xf97316, 1.6); warm.position.set(-5, 2, -3)
-    const cool = new THREE.DirectionalLight(0x2dd4bf, 1.1); cool.position.set(5, 2, -4)
-    scene.add(turn, base, ring, key, warm, cool, new THREE.HemisphereLight(0xdfe8ff, 0x20242a, 1.1))
+    const fill = new THREE.DirectionalLight(0xffffff, 0.8); fill.position.set(-5, 3, -3)
+    scene.add(turn, stage.group, key, fill, new THREE.HemisphereLight(0xffffff, 0x8a8880, 1.3))
 
     const cam = new THREE.PerspectiveCamera(34, 1, 0.1, r * 30)
     const size = () => {
@@ -131,10 +138,13 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
     const ro = new ResizeObserver(size); ro.observe(el)
     const still = useGameStore.getState().fx?.reducedMotion
     let raf = 0, last = performance.now()
-    turn.rotation.y = angle.current
+    // Facing a rival: stand still, nose turned towards them.
+    const fixed = facing === null ? null : facing - (nose?.yaw ?? 0)
+    turn.rotation.y = fixed ?? angle.current
     const tick = (t) => {
       raf = requestAnimationFrame(tick)
-      if (!still) turn.rotation.y += Math.min(0.05, Math.max(0, t - last) / 1000) * 0.45
+      const dt = Math.min(0.05, Math.max(0, t - last) / 1000)
+      if (!still && fixed === null) turn.rotation.y += dt * 0.45
       last = t
       angle.current = turn.rotation.y
       renderer.render(scene, cam)
@@ -148,6 +158,6 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
     if (dead) stop()
     })()
     return () => { dead = true; stop?.() }
-  }, [robotId, robot, front])   // eslint-disable-line react-hooks/exhaustive-deps
-  return <div ref={host} style={{ position: 'absolute', inset: 0 }} aria-label="Your robot" role="img" />
+  }, [robotId, robot, front, facing])   // eslint-disable-line react-hooks/exhaustive-deps
+  return <div ref={host} style={{ position: 'absolute', inset: 0 }} aria-label={label} role="img" />
 }

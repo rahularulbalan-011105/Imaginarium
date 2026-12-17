@@ -39,7 +39,7 @@ export default function WeaponTestPanel({ selectedId }) {
                 className="flex-1 py-1.5 rounded-lg text-[11px] font-semibold border" style={{ borderColor: 'rgb(var(--g-600))', color: 'rgb(var(--g-100))' }}>{a.label}</button>
             ))}
           </div>
-          <div className="text-[11px]" style={{ color: 'rgb(var(--g-400))' }}>{lines.map(l => `${l.label}: ${l.text}`).join(' · ')}</div>
+          <div className="text-[11px]" style={{ color: 'rgb(var(--g-400))' }}>{lines.map(l => `${l.label}: ${l.text}`).join(', ')}</div>
         </>
       )}
     </div>

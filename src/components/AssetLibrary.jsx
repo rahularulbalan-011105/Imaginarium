@@ -4,6 +4,7 @@ import Icon, { ICON_NAMES } from './ui/Icon.jsx'
 const GLYPH = { box: 'cube' }
 import MechanicalLibrary from './MechanicalLibrary.jsx'
 import CodeLibrary from './CodeLibrary.jsx'
+import WeaponWorkshop, { matchingWeapons } from './battle/WeaponWorkshop.jsx'
 import { useRef, useState } from 'react'
 import { v4 as uuidv4 } from 'uuid'
 import { useSceneStore } from '../stores/sceneStore.js'
@@ -18,20 +19,20 @@ import { loadGLTFFromFile, loadSTLFromFile, flattenToGeometry } from '../utils/m
 import { storeImportedGeometry } from '../managers/ObjectManager.js'
 import { svgTextToGeometry } from '../utils/svgImport.js'
 import { trackEvent } from '../utils/utmTracking.js'
-import { BUILD_MATERIALS, materialPatch, materialSelectable } from '../combat/buildMaterials.js'
+import { DEFAULT_BUILD_MATERIAL, materialPatch, materialSelectable } from '../combat/buildMaterials.js'
 
-// Battle chassis presets. Four are a plain box at a combat-useful footprint —
-// the proportions ARE the design choice (a long robot is hard to spin, a wide
-// one is hard to tip) — and the wedge is its own solid, sloped to deflect.
-// `scale` is applied right after the part is created, so each lands ready to
-// build on instead of needing three number fields first.
+// Battle chassis. Four are a plain box at a fighting footprint (the proportions
+// ARE the design choice: a long robot is hard to spin, a wide one is hard to
+// tip) and the wedge is its own solid, sloped to deflect. `scale` is applied
+// right after the part is created, so each lands ready to build on.
+// `thumb` = public/thumbs/<thumb>.webp (tools/thumbs/render-thumbs.cjs).
 const CHASSIS = [
-  { type: 'box',   label: 'Box',   icon: '⬛', scale: { x: 1.4, y: 0.6, z: 1.8 }, blurb: 'All-rounder' },
+  { type: 'box',   label: 'Box',   thumb: 'chassis_box',   scale: { x: 1.4, y: 0.6, z: 1.8 }, blurb: 'Good all round.' },
   // The wedge slopes along X, so it is laid lengthwise and its low end is the front.
-  { type: 'wedge', label: 'Wedge', icon: '◢', scale: { x: 1.8, y: 0.6, z: 1.4 }, front: '+x', blurb: 'Sloped front — rides under rammers' },
-  { type: 'box',   label: 'Long',  icon: '▬', scale: { x: 1.0, y: 0.6, z: 2.6 }, blurb: 'Hard to spin, strong nose' },
-  { type: 'box',   label: 'Low',   icon: '▭', scale: { x: 1.6, y: 0.35, z: 2.0 }, blurb: 'Low centre of mass — hard to tip' },
-  { type: 'box',   label: 'Wide',  icon: '⬜', scale: { x: 2.2, y: 0.6, z: 1.6 }, blurb: 'Stable, wide track' },
+  { type: 'wedge', label: 'Wedge', thumb: 'chassis_wedge', scale: { x: 1.8, y: 0.6, z: 1.4 }, front: '+x', blurb: 'Sloped front that gets under other robots.' },
+  { type: 'box',   label: 'Long',  thumb: 'chassis_long',  scale: { x: 1.0, y: 0.6, z: 2.6 }, blurb: 'Hard to spin, with a strong nose.' },
+  { type: 'box',   label: 'Low',   thumb: 'chassis_low',   scale: { x: 1.6, y: 0.35, z: 2.0 }, blurb: 'Stays low and is hard to tip.' },
+  { type: 'box',   label: 'Wide',  thumb: 'chassis_wide',  scale: { x: 2.2, y: 0.6, z: 1.6 }, blurb: 'Stands steady on a wide base.' },
 ]
 import ScribblePad from './ScribblePad.jsx'
 import { PRESETS, trialPresets, presetThumb, openPreset as loadPreset } from '../utils/presets.js'
@@ -108,16 +109,9 @@ export default function AssetLibrary() {
   const [dropOver, setDropOver]   = useState(false)
   const [importErr, setImportErr] = useState(null)
 
-  // Every part made here is built from the chosen material. It is applied at
-  // creation rather than offered afterwards, because "what is it made of?" is
-  // part of picking a shape, not a property you go hunting for later.
-  // Components with a fixed physical definition (boards, motors, batteries)
-  // ignore it — see materialSelectable.
+  // New parts start as plastic; the part box is where a player changes it.
   const withMaterial = (obj, type) => {
-    if (!obj?.id || !materialSelectable(type)) return obj
-    const key = useUiStore.getState().buildMaterial
-    if (!BUILD_MATERIALS[key]) return obj
-    updateObject(obj.id, materialPatch(obj, key))
+    if (obj?.id && materialSelectable(type)) updateObject(obj.id, materialPatch(obj, DEFAULT_BUILD_MATERIAL))
     return obj
   }
 
@@ -230,6 +224,11 @@ export default function AssetLibrary() {
     e.target.value = ''
   }
 
+  // One search box for everything in Design, battle parts and weapons included.
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const has = (...words) => !q || words.join(' ').toLowerCase().includes(q)
+
   const [presetBusy, setPresetBusy] = useState(null)
   // A visitor on trial sees just four other robots; everyone else sees them all.
   const trialRobot = useOnboardingStore((s) => (s.robotTutorialActive && !isCloudMode() ? s.robotTutorialRobot : null))
@@ -287,10 +286,28 @@ export default function AssetLibrary() {
     if (asset.type === 'model') requestFrame(id)
   }
 
+  const groups = SHAPE_GROUPS
+    .map((g) => ({ ...g, items: g.items.filter((it) => has(it.label, g.label, 'shape')) }))
+    .filter((g) => g.items.length)
+  const shownStarters = starters.filter((p) => has(p.label, 'starter project'))
+  const shownAssets = assets.filter((x) => has(x.name, 'my parts'))
+  const chassis = CHASSIS.filter((c) => has(c.label, 'battle bot chassis body make your strong'))
+  const weapons = matchingWeapons(q)
+  const nothing = q && !groups.length && !shownStarters.length && !shownAssets.length && !chassis.length && !weapons.length
+
   return (
     <div className="flex flex-col h-full overflow-y-auto px-2 pb-4">
+      <div className="sticky top-0 z-10 pt-2 pb-1" style={{ background: 'rgb(var(--g-900))' }}>
+        <label className="flex items-center gap-2 h-8 px-2 rounded-md" style={{ background: 'rgb(var(--g-800))', border: '1px solid rgb(var(--g-700))' }}>
+          <Icon name="search" size={14} style={{ color: 'rgb(var(--g-500))' }} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search parts and weapons" aria-label="Search parts and weapons"
+            data-testid="design-search" className="flex-1 min-w-0 bg-transparent text-[13px] focus:outline-none" />
+        </label>
+      </div>
+      {nothing && <div className="px-1 mt-3 text-[12px]" style={{ color: 'rgb(var(--g-500))' }}>Nothing matches "{query.trim()}".</div>}
+
       {/* ── Shapes ───────────────────────────────────────────────────────── */}
-      {SHAPE_GROUPS.map((group) => (
+      {groups.map((group) => (
         <section key={group.label}>
           <div className="ui-lib-head">{group.label === 'Basic' ? 'Basic shapes' : group.label}</div>
           <div className="grid grid-cols-3 gap-0.5">
@@ -313,13 +330,13 @@ export default function AssetLibrary() {
       ))}
 
       {/* ── Mechanical parts (wheels, caster, gear, fasteners) ─────────────── */}
-      <MechanicalLibrary />
+      <MechanicalLibrary query={q} />
 
       {/* ── Starter projects (ready-made projects) ───────────────────────── */}
-      <section data-tour="starter-projects">
+      <section data-tour="starter-projects" hidden={!shownStarters.length}>
         <div className="ui-lib-head">Starter projects</div>
         <div className="grid grid-cols-2 gap-2">
-          {starters.map((p) => (
+          {shownStarters.map((p) => (
             <button
               key={p.file}
               onClick={() => openPreset(p)}
@@ -334,8 +351,30 @@ export default function AssetLibrary() {
         </div>
       </section>
 
+      {/* ── Battle: bodies that make the bot strong, then weapons ──────────── */}
+      {chassis.length > 0 && (
+        <section data-tour="chassis-presets">
+          <div className="ui-lib-head">Make your battle bot strong</div>
+          <div className="grid grid-cols-3 gap-0.5">
+            {chassis.map((c) => (
+              <button key={c.label} onClick={() => addChassis(c)} data-testid={c.thumb}
+                title={`${c.label} chassis. ${c.blurb} Click to add it.`} className="ui-lib-card">
+                <span className="ui-lib-glyph"><img src={`${import.meta.env.BASE_URL}thumbs/${c.thumb}.webp`} alt="" loading="lazy" draggable={false} /></span>
+                <span className="ui-lib-label">{c.label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {weapons.length > 0 && (
+        <section id="battle-weapons" data-tour="battle-weapons">
+          <div className="ui-lib-head">Weapons</div>
+          <WeaponWorkshop query={q} />
+        </section>
+      )}
+
       {/* ── My parts: import a file or save a part; both stay listed here ── */}
-      <section>
+      <section hidden={!!q && !shownAssets.length}>
         <div className="ui-lib-head">My parts</div>
         <div
           className="rounded-md px-3 py-3 text-center cursor-pointer select-none transition-colors"
@@ -367,33 +406,13 @@ export default function AssetLibrary() {
           className="hidden"
           onChange={handleFilePick}
         />
-      {/* ── Battle chassis ───────────────────────────────────────────────── */}
-      <div className="px-2 pt-3" data-tour="chassis-presets">
-        <div className="text-[9px] uppercase tracking-wider mb-1.5 font-semibold text-orange-500">Battle chassis</div>
-        <div className="grid grid-cols-2 gap-1.5">
-          {CHASSIS.map((c) => (
-            <button
-              key={c.label}
-              onClick={() => addChassis(c)}
-              title={`${c.label} chassis — ${c.blurb}`}
-              className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-gray-800/70 border border-transparent hover:border-orange-500/40 hover:bg-orange-500/10 transition-all duration-150 text-left"
-            >
-              <span className="text-sm leading-none">{c.icon}</span>
-              <span className="min-w-0">
-                <span className="block text-[11px] font-medium text-gray-200 truncate">{c.label}</span>
-                <span className="block text-[9px] text-gray-500 truncate">{c.blurb}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
         {assets.length === 0 ? (
           <div className="mt-2 px-1 text-[12px] leading-relaxed" style={{ color: 'rgb(var(--g-500))' }}>
             Files you import stay here, so you can add them again later.
           </div>
         ) : (
           <div className="mt-2 grid grid-cols-3 gap-0.5">
-            {assets.map((asset) => (
+            {shownAssets.map((asset) => (
               <div key={asset._savedId} className="relative group">
                 <button
                   onClick={() => handleAddSaved(asset)}
@@ -424,7 +443,7 @@ export default function AssetLibrary() {
       {scribbling && <ScribblePad onCancel={() => setScribbling(false)}
         onDone={(pts) => { setScribbling(false); addObject('scribble', undefined, { scribblePoints: pts }); snapshot() }} />}
       {/* ── Code files imported from the C++ editor ───────────────────────── */}
-      <CodeLibrary />
+      {!q && <CodeLibrary />}
     </div>
   )
 }

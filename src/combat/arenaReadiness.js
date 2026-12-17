@@ -61,7 +61,7 @@ export function assessRobot(rootId) {
   // Duplicate ids would make bonds/damage ambiguous (a corrupt import).
   const seen = new Set(), dup = new Set()
   for (const o of scene.objects) { if (seen.has(o.id)) dup.add(o.id); seen.add(o.id) }
-  if (members.some(id => dup.has(id))) bad('Duplicate component ids in this robot — re-import the file')
+  if (members.some(id => dup.has(id))) bad('Duplicate component ids in this robot. Import the file again')
 
   // Bonds on this robot must point at real objects (a dangling bond is skipped
   // by the frame loop, so only warn).
@@ -80,9 +80,9 @@ export function assessRobot(rootId) {
   // Same weapon selection rule as CombatManager._captureRobot (longest range = LMB).
   const sorted = [...out.weapons].sort((a, b) => (b.range || 0) - (a.range || 0))
   out.primary = sorted[0] || null
-  out.secondary = sorted.length > 1 ? sorted[sorted.length - 1] : { name: 'Melee Strike', builtin: true }
-  if (!out.primary) warn('No weapon mounted — melee (RMB) only. Drag a ⚔ weapon from Electronics onto the robot.')
-  if (out.parts === 1) warn('Single part — a chassis with mounted parts fights better (more mass, more armor)')
+  out.secondary = sorted.length > 1 ? sorted[sorted.length - 1] : null
+  if (!out.primary) warn('No weapon mounted, so you can only ram. Add one from Weapons in Design.')
+  if (out.parts === 1) warn('Single part. A chassis with mounted parts fights better')
 
   try { out.stats = computeRobotStats(rootId) } catch { bad('Could not compute mass / stats for this robot') }
 
@@ -100,7 +100,7 @@ export function assessRobot(rootId) {
   // ── Drivetrain: can this robot actually move? ───────────────────────────────
   try {
     out.drive = drivetrainOf(rootId)
-    if (!out.drive.wheels) warn('No wheels or motors — this robot can still be shoved around, but it drives on the plain movement model')
+    if (!out.drive.wheels) warn('No wheels or motors, so it drives on the plain movement model')
   } catch { /* advisory */ }
 
   // ── Directional armour: what it is carrying, and where it is bare ───────────
@@ -109,7 +109,7 @@ export function assessRobot(rootId) {
     const plated = SIDES.filter(sd => out.armor.sides[sd].plates > 0)
     if (plated.length) {
       const bare = SIDES.filter(sd => out.armor.sides[sd].plates === 0)
-      if (bare.length) warn(`Unarmoured ${bare.map(sd => SIDE_LABEL[sd].toLowerCase()).join(', ')} — hits there land at full force`)
+      if (bare.length) warn(`Unarmoured ${bare.map(sd => SIDE_LABEL[sd].toLowerCase()).join(', ')}. Hits there land at full force`)
     }
   } catch { /* advisory */ }
 

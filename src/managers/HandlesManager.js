@@ -33,6 +33,7 @@ import { isNonPhysical } from './physics/robotics/sceneGraph.js'
 import { keepAboveFloor } from './floor.js'
 import { carryBonded, beginBondResize, refitBondResize, moveAssemblyTo, isBondChild } from './bondCarry.js'
 import { PIN_DEFS } from '../utils/electronicsFactory.js'
+import { beginWeaponResize, applyWeaponResize, uniformFactor, weaponSizeLabel } from './weaponResize.js'
 
 /** Live read-out while a part is resized / lifted / turned: text + position in the
  *  3D view (px), drawn next to the pointer by DragReadout. */
@@ -411,7 +412,9 @@ class HandlesManager {
 
     if (k.kind === 'corner' || k.kind === 'top' || k.kind === 'bottom' || k.kind === 'equal') {
       // Before anything moves: where the parts stuck to this one sit.
-      if (d.bondSnap === undefined) d.bondSnap = beginBondResize(this.targetId)
+      // A part of an imported weapon: the whole weapon resizes, evenly.
+      if (d.weapon === undefined) d.weapon = beginWeaponResize(this.targetId)
+      if (!d.weapon && d.bondSnap === undefined) d.bondSnap = beginBondResize(this.targetId)
       const equal = e.shiftKey   // keep proportions
       // Work in the part's rotated frame, coordinates relative to its origin.
       const lo = f.box.min, hi = f.box.max
@@ -468,6 +471,12 @@ class HandlesManager {
       // Scaling about the origin moves the anchor; shift the part to pin it.
       const dLocal = new THREE.Vector3(anchor.x * (1 - fac.x), anchor.y * (1 - fac.y), anchor.z * (1 - fac.z))
       const P = P0.clone().add(dLocal.applyQuaternion(f.quat))
+      if (d.weapon) {
+        applyWeaponResize(d.weapon, uniformFactor(fac))
+        useHandleDrag.setState({ label: weaponSizeLabel(d.weapon), x: e.clientX - bounds.left, y: e.clientY - bounds.top })
+        this._layout()
+        return true
+      }
       next = { position: { x: P.x, y: P.y, z: P.z }, scale: { x: s0.x * fac.x, y: s0.y * fac.y, z: s0.z * fac.z } }
       const sz = f.box.getSize(new THREE.Vector3())
       const r2 = (v) => Math.round(v * 100) / 100
@@ -561,7 +570,7 @@ class HandlesManager {
 
   pointerUp() {
     if (!this.drag) return false
-    const { tap, k, borrowed } = this.drag
+    const { tap, k, borrowed, weapon } = this.drag
     this.drag = null
     // A Shift-drag resize on a part that wasn't showing handles: give the handles back.
     if (borrowed) queueMicrotask(() => { if (!this.drag) { this.targetId = borrowed.prev; this._layout() } })
@@ -571,6 +580,11 @@ class HandlesManager {
     if (k.kind === 'slide' || k.kind === 'spin') {
       saveShaftPose(this.targetId)
       recordSnapshot(k.kind === 'slide' ? 'Slide on shaft' : 'Spin on shaft')
+      this._layout()
+      return true
+    }
+    if (weapon) {
+      recordSnapshot('Resize weapon')
       this._layout()
       return true
     }

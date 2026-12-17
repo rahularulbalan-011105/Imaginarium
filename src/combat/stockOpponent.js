@@ -43,6 +43,26 @@ const STOCK = {
   },
 }
 
+// The AI bots with a contact weapon (hammer, spinner, saw…). Same body and
+// plates as the Scrapper, so they weigh and handle the same; each is painted
+// like its lobby picture (components/battle/OpponentPreview.jsx LOOKS) so the
+// bot you are shown is the bot you fight.
+const BOT_LOOKS = {
+  hammer:             { body: '#0f6f69', trim: '#1b242c', deck: '#2dd4bf' },
+  'vertical-spinner': { body: '#b4430f', trim: '#1b242c', deck: '#fb923c' },
+  'hammer-saw':       { body: '#8f1d1d', trim: '#15191e', deck: '#ff5a4f' },
+  flipper:            { body: '#3f3f8f', trim: '#1b242c', deck: '#818cf8' },
+}
+function contactBot(kind) {
+  const o = OPPONENTS.find(x => x.id === kind)
+  if (!o) return null
+  const L = BOT_LOOKS[kind] || { body: '#115e59', trim: '#1f2937', deck: '#1f2937' }
+  return {
+    ...STOCK.brawler, name: o.name, weapon: null, contact: kind, color: L.body,
+    plates: STOCK.brawler.plates.map((p, i) => ({ ...p, color: i === 0 ? L.deck : L.trim })),
+  }
+}
+
 // ── Practice dummy ───────────────────────────────────────────────────────────
 // The Test Arena's target. Same construction as the Scrapper, but its size,
 // plating material and weapon are chosen by the player so they can try a build
@@ -92,6 +112,19 @@ async function meshReady(id, maxFrames = 240) {
   return objectManager.getMesh(id) || null
 }
 
+// A spoke and hub on each face, so a turning wheel is seen to turn. The flag
+// tells the arena to roll it (managers/arena/WheelRoll.js).
+function asRoller(mesh) {
+  mesh.userData.roller = true
+  const metal = new THREE.MeshStandardMaterial({ color: 0x9aa1ab, metalness: 0.7, roughness: 0.35 })
+  for (const face of [-1.03, 1.03]) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.08, 0.26), metal)
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.14, 16), metal)
+    spoke.position.y = hub.position.y = face
+    mesh.add(spoke, hub)
+  }
+}
+
 function bond(parentId, childId) {
   const pm = objectManager.getMesh(parentId), cm = objectManager.getMesh(childId)
   if (!pm || !cm) return
@@ -103,7 +136,7 @@ function bond(parentId, childId) {
 // every combatant at its spawn anyway). Resolves to the chassis (root) id.
 export async function spawnStockOpponent(kind = 'brawler', at = { x: 60, z: 60 }) {
   // `kind` is a STOCK key, or a ready-made spec (see dummySpec) for practice.
-  const spec = typeof kind === 'object' && kind ? kind : (STOCK[kind] || { ...STOCK.brawler, ...(OPPONENTS.find(o => o.id === kind) ? { name: OPPONENTS.find(o => o.id === kind).name, weapon: null, contact: kind, color: '#115e59', plates: STOCK.brawler.plates.map(p => ({ ...p, color: '#1f2937' })) } : {}) })
+  const spec = typeof kind === 'object' && kind ? kind : (STOCK[kind] || contactBot(kind) || STOCK.brawler)
   const scene = useSceneStore.getState()
   if (spec.weapon) await loadWeaponModel(spec.weapon)
 
@@ -124,6 +157,22 @@ export async function spawnStockOpponent(kind = 'brawler', at = { x: 60, z: 60 }
     await meshReady(pl.id)
     bond(ch.id, pl.id)
     ids.push(pl.id)
+  }
+
+  // Four wheels it stands and drives on. Real parts: a hit can knock one off.
+  const half = spec.chassis
+  const radius = half.y * 1.45, tread = half.y * 0.45
+  const out = Math.max(half.x, ...spec.plates.map(p => Math.abs(p.off[0]) + p.scale[0])) + tread
+  for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const wh = scene.addObject('cylinder', { x: at.x + sx * out, y: spec.chassis.y, z: at.z + sz * half.z * 0.58 })
+    scene.updateObject(wh.id, {
+      name: `${spec.name} wheel`, color: '#17191d', transient: 'arena',
+      scale: { x: radius, y: tread, z: radius }, rotation: { x: 0, y: 0, z: Math.PI / 2 },
+    })
+    const mesh = await meshReady(wh.id)
+    if (mesh) asRoller(mesh)
+    bond(ch.id, wh.id)
+    ids.push(wh.id)
   }
 
   // Weapon on top, nose along +Z like the chassis (the arena fires along facing).

@@ -1,4 +1,5 @@
 import { isWeaponType } from './weaponRegistry.js'
+import { isSolidPart } from '../managers/physics/MassCalculator.js'
 import { BUILD_MATERIALS, DEFAULT_BUILD_MATERIAL, buildMaterial } from './buildMaterials.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -12,9 +13,9 @@ export const PART_STATE = { HEALTHY: 0, DAMAGED: 1, SEVERE: 2, DETACHED: 3 }
 export const MOUNT_STATE = { HEALTHY: 0, DAMAGED: 1, WEAKENED: 2, CRITICAL: 3, FAILED: 4 }
 
 export const PART_TUNE = {
-  weaponMount: 0.42, partMountMin: 0.14, partMountMax: 0.34,
+  weaponMount: 0.24, partMountMin: 0.06, partMountMax: 0.13,
   mountAt: [0.25, 0.5, 0.78, 1],       // DAMAGED / WEAKENED / CRITICAL / FAILED (fraction of mount strength)
-  mountNear: 0.25, mountReach: 0.7, mountFar: 0.3, mountRadius: 0.9,
+  mountNear: 0.35, mountReach: 1.2, mountFar: 0.5, mountRadius: 0.9,
   partCapMin: 0.45, partCapMax: 0.9,   // part integrity (share of the structure budget)
   damagedAt: 0.3, severeAt: 0.65,      // part integrity used: ≥ 1 = WRECKED (no function, still attached)
   wreckedStrain: 1.5,
@@ -24,11 +25,19 @@ export const PART_TUNE = {
 }
 
 const BASE = BUILD_MATERIALS[DEFAULT_BUILD_MATERIAL]
-const ELECTRONICS = /^(arduino|subo|esp32|led|oled|buzzer|ldr_sensor|dht11|ultrasonic|ir_sensor|gas_sensor|color_sensor|servo)$/
-const CONTROLLER = /^(arduino|subo|esp32)$/
-const DRIVE = /^(motor|motor_bo|motor_dc)$/
-export const CRITICAL_KINDS = ['battery', 'controller', 'motor']
-export const ROLE_TOUGHNESS = { chassis: 0.85, armor: 0.8, drive: 1.0, weapon: 1.1, electronics: 1.25, part: 1.0 }
+// What each real part is to the robot. The board is the brain, the battery the
+// power, the driver feeds the motors, motors and wheels move it. Everything
+// electronic is a weak point: no shielding, and it breaks sooner than a block.
+const CONTROLLER = /^(arduino|subo|esp32|microbit|attiny85)$/
+const BATTERY = /^battery/
+const DRIVER = /^(l298n|motor_driver_l293d)$/
+const MOTOR = /^(motor|motor_bo|motor_dc|dc_motor|motor_enc|servo_cr)$/
+const CASTER = /^(caster|free_wheels)$/
+export const isTyre = (o) => !!o && !CASTER.test(o.type) && !MOTOR.test(o.type) && (o.type === 'wheel' || /wheel|tyre|tire|track/i.test(o.name || ''))
+export const CRITICAL_KINDS = ['battery', 'controller', 'driver', 'motor']
+export const ROLE_TOUGHNESS = { chassis: 0.85, armor: 0.8, drive: 1.0, weapon: 1.1, electronics: 1.35, part: 1.0 }
+/** How fast a part wears: a motor is a weak point, its rubber wheel is not. */
+export const toughnessOf = (o, role) => (MOTOR.test(o?.type) ? 1.3 : ROLE_TOUGHNESS[role] ?? 1)
 const STATE_HEALTH = [1, 0.85, 0.6, 0]
 const MOUNT_HEALTH = [1, 1, 0.9, 0.7, 0]
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
@@ -40,16 +49,20 @@ export function roleOf(o, { isRoot = false, carriesWheel = false } = {}) {
   const type = o?.type || ''
   if (isRoot) return 'chassis'
   if (isWeaponObject(o)) return 'weapon'
-  if (DRIVE.test(type) || carriesWheel) return 'drive'
-  if (ELECTRONICS.test(type)) return 'electronics'
-  return /wheel|tyre|tire|track/i.test(o?.name || '') ? 'drive' : 'armor'
+  if (MOTOR.test(type) || carriesWheel || isTyre(o)) return 'drive'
+  if (CASTER.test(type)) return 'part'
+  if (CONTROLLER.test(type) || BATTERY.test(type) || DRIVER.test(type)) return 'electronics'
+  return type && !isSolidPart(o) ? 'electronics' : 'armor'
 }
 
-/** Is losing it crippling? battery | controller | motor | null */
+/** Is losing it crippling? battery | controller | driver | motor | null */
 export function criticalOf(o, { carriesWheel = false } = {}) {
   const type = o?.type || ''
   if (CRITICAL_KINDS.includes(o?.critical)) return o.critical
-  return CONTROLLER.test(type) ? 'controller' : DRIVE.test(type) || carriesWheel ? 'motor' : null
+  if (CONTROLLER.test(type)) return 'controller'
+  if (BATTERY.test(type)) return 'battery'
+  if (DRIVER.test(type)) return 'driver'
+  return MOTOR.test(type) || carriesWheel ? 'motor' : null
 }
 
 /**
@@ -90,25 +103,37 @@ export function shieldOf(p) {
 
 /** The drivetrain, from its units: { units, left, right, mean }. */
 export function driveStateOf(parts) {
-  let n = 0, l = 0, ln = 0, r = 0, rn = 0, sum = 0
+  let n = 0, sum = 0
   for (const p of parts) {
     if (p.role !== 'drive') continue
     const h = partHealthOf(p)
     n++; sum += h
-    if (p.side >= 0) { l += h; ln++ }
-    if (p.side <= 0) { r += h; rn++ }
   }
   if (!n) return { units: 0, left: 1, right: 1, mean: 1 }
-  return { units: n, left: ln ? l / ln : sum / n, right: rn ? r / rn : sum / n, mean: sum / n }
+  // A side pushes through its motors AND its wheels: a motor whose wheel is gone
+  // pushes nothing, however healthy it is.
+  const avg = (list) => (list.length ? list.reduce((t, p) => t + partHealthOf(p), 0) / list.length : null)
+  const side = (keep) => {
+    const on = parts.filter(p => p.role === 'drive' && keep(p.side))
+    if (!on.length) return sum / n
+    const motors = avg(on.filter(p => !p.tyre)), tyres = avg(on.filter(p => p.tyre))
+    return (motors ?? 1) * (tyres ?? 1)
+  }
+  const left = side((x) => x >= 0), right = side((x) => x <= 0)
+  return { units: n, left, right, mean: (left + right) / 2 }
 }
 
 /** Power and brain. A system is LOST only when every part providing it is gone. */
 export function criticalStateOf(parts) {
-  const out = { power: 1, controller: 1, drive: 1, hasBattery: false, hasController: false, lostPower: false, lostController: false }
+  const out = { power: 1, controller: 1, drive: 1, hasBattery: false, hasController: false, lostPower: false, lostController: false, lostDrive: false }
   const mean = (kind) => { const l = parts.filter(p => p.critical === kind); return l.length ? l.reduce((n, p) => n + partHealthOf(p), 0) / l.length : null }
   const b = mean('battery'), c = mean('controller')
   if (b != null) { out.hasBattery = true; out.power = b; out.lostPower = b <= 0.001 }
   if (c != null) { out.hasController = true; out.controller = c; out.lostController = c <= 0.001 }
-  out.drive = driveStateOf(parts).mean
+  const d = driveStateOf(parts)
+  out.drive = d.mean
+  out.lostDrive = d.units > 0 && d.mean <= 0.001   // neither side can push
+  const drivers = mean('driver')                  // no driver left: the motors get nothing
+  if (drivers != null && drivers <= 0.001) out.lostDrive = true
   return out
 }
