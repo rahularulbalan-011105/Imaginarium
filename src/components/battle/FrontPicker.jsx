@@ -10,7 +10,7 @@ import { btnStyle } from './battleTheme.js'
 export const useFront = (rootId) => useSceneStore(s => (rootId && s.objects.some(o => o.id === rootId) ? resolveFront(rootId).front : null))
 
 /** Which way is forward? Each press turns it a quarter turn. */
-export default function FrontPicker({ rootId, style, onTurned }) {
+export default function FrontPicker({ rootId, style, className, onTurned }) {
   const front = useFront(rootId)
   const live = useCombatStore(s => s.arenaActive)
   if (!front || (live && combatManager.online)) return null     // not in the middle of a friend's match
@@ -21,5 +21,5 @@ export default function FrontPicker({ rootId, style, onTurned }) {
     frontIndicator.flash(rootId)
     recordSnapshot('Robot front')
   }
-  return <button style={{ ...btnStyle(), ...style }} data-testid="turn-front" data-front={front} onClick={turn}>{live ? '↻ Turn front (restarts the fight)' : '↻ Turn front'}</button>
+  return <button className={className} style={className ? style : { ...btnStyle(), ...style }} data-testid="turn-front" data-front={front} onClick={turn}>{live ? '↻ Turn front (restarts the fight)' : '↻ Turn front'}</button>
 }
