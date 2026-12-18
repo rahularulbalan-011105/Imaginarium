@@ -211,6 +211,29 @@ class ObjectManager {
   // ── Create ────────────────────────────────────────────────────────────────
 
   createMesh(obj) {
+    const object3d = this.buildObject3d(obj)
+    this._applyTransform(object3d, obj)
+    object3d.visible = this._shown(obj)
+    object3d.userData.arenaOnly = !!obj.transient
+    object3d.userData.designVisible = obj.visible !== false
+    object3d.userData.arenaHeld = !!(this.arenaHold && obj.transient && obj.visible !== false)
+    this.scene.add(object3d)
+    this.objects.set(obj.id, object3d)
+
+    // Register pins for interactive wire drawing
+    if (ELECTRONICS.has(obj.type) && wireManager.scene) {
+      wireManager.registerComponent(object3d, obj.id, obj.type)
+    }
+
+    return object3d
+  }
+
+  // A part's 3D object exactly as the editor draws it, NOT placed, added to the
+  // scene or registered. The battle lobby uses it to draw a friend's robot the
+  // same way their own editor does (motors, boards and their shafts included).
+  // `detached`: a catalogue part whose definitions are still loading gets an
+  // empty group instead of being queued for a rebuild.
+  buildObject3d(obj, { detached = false } = {}) {
     let object3d
 
     const catalogPart = getPart(obj.type)
@@ -221,7 +244,7 @@ class ObjectManager {
       // A saved catalogue part loading before the catalogue chunk: hold a
       // placeholder, rebuilt as soon as its definition registers.
       object3d = new THREE.Group()
-      _pendingParts.set(obj.id, obj)
+      if (!detached) _pendingParts.set(obj.id, obj)
     } else if (isGearMotorModel(obj)) {
       // N20 / metal gear motors: a motor_bo / motor_enc variant with its own model.
       object3d = createGearMotorGroup(obj.variant)
@@ -366,19 +389,6 @@ class ObjectManager {
     }
 
     if (!ELECTRONICS.has(obj.type)) applyHoleStyle(object3d, obj)
-
-    this._applyTransform(object3d, obj)
-    object3d.visible = this._shown(obj)
-    object3d.userData.arenaOnly = !!obj.transient
-    object3d.userData.designVisible = obj.visible !== false
-    object3d.userData.arenaHeld = !!(this.arenaHold && obj.transient && obj.visible !== false)
-    this.scene.add(object3d)
-    this.objects.set(obj.id, object3d)
-
-    // Register pins for interactive wire drawing
-    if (ELECTRONICS.has(obj.type) && wireManager.scene) {
-      wireManager.registerComponent(object3d, obj.id, obj.type)
-    }
 
     return object3d
   }
