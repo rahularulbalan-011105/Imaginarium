@@ -353,10 +353,10 @@ function TopBar() {
       paintable.length > 0 && <ColourMenu key="colour" parts={paintable} />,
       <Btn key="cut" glyph="cutShapes" label="Cut shapes" dataTour="tool-cut" title="Use this shape to cut a hole in another shape" onClick={() => startCut(one.id)} />,
       holeable && holeBtn,
-      <Btn key="slice" glyph="slice" label="Slice" title={sliceable || sliceOn ? 'Draw a line across the shape to cut it in two' : sliceTargetProblem(one)} active={sliceOn} disabled={!sliceable && !sliceOn} onClick={toggleSlice} />,
       <Btn key="attach" glyph="attach" label="Attach" dataTour="tool-surface" title="Click a face on each part to stick them together"
         active={surfaceOn} badge={patchCount > 0 ? patchCount : null} onClick={toggleAttach} />,
-      stuck && <Btn key="unstick" glyph="unstick" label="Split" title="Let go of the other part" onClick={() => unstick([one.id])} />,
+      stuck && <Sep key="unstick-sep" />,
+      stuck && <Btn key="unstick" glyph="unstick" label="Detach" title="Let go of the other part" onClick={() => unstick([one.id])} />,
       <Btn key="dup" glyph="copy" label="Duplicate" onClick={edit.duplicateSelection} />,
       <Btn key="settings" glyph="sliders" label="Advanced" title="Size, colour and more" active={cardOpen} onClick={toggleCard} />,
     ].filter(Boolean)
@@ -369,7 +369,8 @@ function TopBar() {
       one && isShaftMotor(one) && <MotorButton key="motor" motor={one} />,
       onShaft && <Btn key="flip" glyph="flip" label="Flip" title="Face it the other way on the shaft" onClick={() => flipOnShaft(one.id)} />,
       onShaft && <Btn key="off" glyph="takeoff" label="Detach" title="Take it off the shaft" onClick={() => unstick([one.id])} />,
-      stuck && <Btn key="unstick" glyph="unstick" label="Split" onClick={() => unstick([one.id])} />,
+      stuck && <Sep key="unstick-sep" />,
+      stuck && <Btn key="unstick" glyph="unstick" label="Detach" onClick={() => unstick([one.id])} />,
     ].filter(Boolean)
   }
 
@@ -382,10 +383,7 @@ function TopBar() {
       {selection && <>{selection}{!compact && <Sep />}</>}
       {clip > 0 && !n && <Btn glyph="paste" label="Paste" onClick={edit.paste} />}
       {!cutting && !onShaft && !compact && !holeOn && (sliceOn || isShape) && (
-        <>
-          <Btn glyph="cutShapes" label="Cut shapes" dataTour="tool-cut" title="Use a shape to cut a hole in another shape" onClick={() => startCut(one?.id)} />
-          <Btn glyph="slice" label="Slice" title={sliceable || sliceOn ? 'Draw a line across a shape to cut it in two' : sliceTargetProblem(one)} active={sliceOn} disabled={!sliceable && !sliceOn} onClick={toggleSlice} />
-        </>
+        <Btn glyph="cutShapes" label="Cut shapes" dataTour="tool-cut" title="Use a shape to cut a hole in another shape" onClick={() => startCut(one?.id)} />
       )}
       {!cutting && !onShaft && !compact && !holeOn && (surfaceOn || isShape || fixable) && (
         <Btn glyph="attach" label="Attach" dataTour="tool-surface" title="Click a face on each part to stick them together"
