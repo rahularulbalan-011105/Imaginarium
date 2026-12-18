@@ -22,7 +22,7 @@ import { recordSnapshot } from './history/editorDispatch.js'
 import { PIN_DEFS } from '../utils/electronicsFactory.js'
 import { saveShaftPose } from './shaftAdjust.js'
 import { bondGroup } from './floor.js'
-import { carryBonded, isPinned, rerootAssembly } from './bondCarry.js'
+import { carryBonded, isPinned, rerootAssembly, moveAssemblyTo } from './bondCarry.js'
 import { isShapeType } from '../components/selectionKinds.js'
 
 // ── feedback toast (rendered by Viewport in its bottom hint slot) ────────────
@@ -334,10 +334,41 @@ function keepBond(o) {
 }
 
 // ── explicit actions ─────────────────────────────────────────────────────────
+/** Clear space left between two parts that were just detached (scene units, 1 = 1 cm). */
+const DETACH_GAP = 0.6
+
+/**
+ * After a bond is cut, slide the child (with whatever is stuck to it) away from
+ * its old parent along the axis they met on, so they end up a small gap apart.
+ * Position only: rotation and size are untouched. Both stay free to move.
+ */
+function separateAfterDetach(parentId, childId) {
+  const cm = objectManager.getMesh(childId)
+  if (!cm) return
+  const P = visibleBox([parentId]), C = visibleBox([...carriedBy(childId)])
+  if (P.isEmpty() || C.isEmpty()) return
+  const pc = P.getCenter(new THREE.Vector3()), cc = C.getCenter(new THREE.Vector3())
+  const ps = P.getSize(new THREE.Vector3()), cs = C.getSize(new THREE.Vector3())
+  // The axis they were joined along = where the centres are furthest apart relative to the sizes.
+  let axis = 'y', best = -Infinity
+  for (const k of ['x', 'y', 'z']) {
+    const r = Math.abs(cc[k] - pc[k]) / ((ps[k] + cs[k]) / 2 || 1)
+    if (r > best) { best = r; axis = k }
+  }
+  const sign = cc[axis] >= pc[axis] ? 1 : -1
+  const need = (ps[axis] + cs[axis]) / 2 + DETACH_GAP - sign * (cc[axis] - pc[axis])
+  if (need <= 0) return                      // already clear of each other
+  cm.updateMatrixWorld(true)
+  const pos = cm.getWorldPosition(new THREE.Vector3())
+  pos[axis] += sign * need
+  moveAssemblyTo(childId, pos, cm.getWorldQuaternion(new THREE.Quaternion()))
+}
+
 /** Take parts off a shaft and/or break their bond to what they're stuck to. */
 export function unstick(ids = selectedIdsOf(useSceneStore.getState())) {
   const rig = useRigidStore.getState(), el = useElectronicsStore.getState(), s = useSceneStore.getState()
   let n = 0
+  const pulled = []
   for (const id of ids) {
     if (el.attachments[id]) {
       const wp = objectManager.detachMeshFromRotor(id)
@@ -350,8 +381,9 @@ export function unstick(ids = selectedIdsOf(useSceneStore.getState())) {
     const own = rig.getBonds().filter((b) => b.childId === id)
     // A part that isn't stuck to anything lets go of what's stuck to IT.
     const list = own.length ? own : rig.getBonds().filter((b) => b.parentId === id)
-    for (const b of list) { rig.removeBond(b.id); n++ }
+    for (const b of list) { rig.removeBond(b.id); n++; pulled.push([b.parentId, b.childId]) }
   }
+  for (const [pid, cid] of pulled) separateAfterDetach(pid, cid)
   if (n) { sceneManager.requestRender?.(400); recordSnapshot('Detach') }
   return n
 }
