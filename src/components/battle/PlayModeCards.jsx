@@ -1,5 +1,4 @@
 import './playMode.css'
-import Icon from '../ui/Icon.jsx'
 
 // The text laid over the hangar on the lobby's first screen: your robot's plate
 // on the left, the two kinds of match below. The lobby draws the hangar itself.
@@ -32,8 +31,8 @@ export function RobotPlate({ robotId, name, rating, mass, label, className = '',
 /** Pick who to run the simulation against. `mode` is the one pointed at; the hangar shows its rival. */
 export default function PlayModeCards({ mode, onHover, onBot, onFriend, friendOk, friendNote, robotId, name, rating, mass }) {
   const modes = [
-    { id: 'bot', icon: 'robot', title: 'Play with bot', line: 'Simulate a match against a computer-driven robot.', run: onBot },
-    { id: 'friend', icon: 'link', title: 'Play with friend', line: 'Share a room code and simulate online together.', run: onFriend, off: !friendOk && (friendNote || 'Not available') },
+    { id: 'bot', tag: 'Offline', title: 'Play with bot', run: onBot },
+    { id: 'friend', tag: 'Online', title: 'Play with friend', run: onFriend, off: !friendOk && (friendNote || 'Not available') },
   ]
   return (
     <>
@@ -42,13 +41,11 @@ export default function PlayModeCards({ mode, onHover, onBot, onFriend, friendOk
       <nav className="pm-modes" aria-label="Choose an opponent">
         {modes.map((m) => (
           <button key={m.id} data-testid={`lobby-mode-${m.id}`} className="pm-mode pm-card" data-on={mode === m.id}
-            onClick={m.run} disabled={!!m.off} onMouseEnter={() => onHover(m.id)} onFocus={() => onHover(m.id)}>
-            <i className="pm-card-icon" aria-hidden="true"><Icon name={m.icon} size={26} /></i>
+            onClick={m.run} disabled={!!m.off} title={m.off || undefined} onMouseEnter={() => onHover(m.id)} onFocus={() => onHover(m.id)}>
             <span className="pm-card-text">
+              <small>{m.tag}</small>
               <b>{m.title}</b>
-              <span>{m.off || m.line}</span>
             </span>
-            <i className="pm-card-go" aria-hidden="true"><Icon name="chevronRight" size={20} /></i>
           </button>
         ))}
       </nav>

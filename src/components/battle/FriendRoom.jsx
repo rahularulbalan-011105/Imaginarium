@@ -25,7 +25,7 @@ const NAME_KEY = 'constructa.playerName'
 const loadName = () => { try { return localStorage.getItem(NAME_KEY) || '' } catch { return '' } }
 
 /** One player's name, state and robot, as plain text over the stage. */
-function Seat({ p, you, onInvite, invited, local, children }) {
+function Seat({ p, you, local, children }) {
   const r = p?.robot
   const state = !p ? '' : !p.connected ? 'Reconnecting' : p.ready ? 'Ready' : 'Getting ready'
   // before your robot is sent, show its numbers as measured here
@@ -40,7 +40,6 @@ function Seat({ p, you, onInvite, invited, local, children }) {
       {rows && <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
       {p && !r && !you && <p>Choosing a robot…</p>}
       {!p && <p>Waiting for your friend to join…</p>}
-      {!p && <div className="pm-tools"><button onClick={onInvite}>{invited ? 'Link copied' : 'Invite a friend'}</button></div>}
       {children}
     </section>
   )
@@ -190,22 +189,23 @@ export default function FriendRoom({ playerId, name: robotName, rating, mass, on
               <button onClick={leave} data-testid="leave-room">Leave room</button>
             </div>
           </Seat>
-          <Seat p={them} onInvite={invite} invited={copied === 'link'} />
+          <Seat p={them}>
+            <div className="pm-room pm-room-card">
+              <span>Room code</span>
+              <em data-on={status === 'online'}>{status === 'online' ? 'Connected' : 'Reconnecting…'}</em>
+              <b data-testid="room-code">{room.code}</b>
+              <div className="pm-tools">
+                <button onClick={() => copy('code', room.code)} data-testid="copy-code">{copied === 'code' ? 'Copied' : 'Copy code'}</button>
+                {!them && <button onClick={invite} data-testid="copy-invite">{copied === 'link' ? 'Link copied' : 'Invite'}</button>}
+              </div>
+            </div>
+          </Seat>
         </div>
         <Scoreboard score={score} />
 
         <div className="pm-bottom">
           <div className="pm-mine">
             <Weapons robot={me?.robot} />
-            <div className="pm-room">
-              <span>Room code</span>
-              <b data-testid="room-code">{room.code}</b>
-              <div className="pm-tools">
-                <button onClick={() => copy('code', room.code)} data-testid="copy-code">{copied === 'code' ? 'Copied' : 'Copy code'}</button>
-                <button onClick={invite} data-testid="copy-invite">{copied === 'link' ? 'Copied' : 'Copy invite link'}</button>
-              </div>
-              <em data-on={status === 'online'}>{status === 'online' ? 'Connected' : 'Reconnecting…'}</em>
-            </div>
           </div>
 
           <div className="pm-setup">
