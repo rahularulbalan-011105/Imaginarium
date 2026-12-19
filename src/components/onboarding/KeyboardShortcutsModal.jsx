@@ -32,7 +32,7 @@ const GROUPS = [
   {
     title: 'View & selection',
     rows: [
-      ['G', 'Toggle grid'], ['A', 'Toggle axes'], ['F', 'Frame / fit selection'],
+      ['F', 'Frame / fit selection'],
       ['Tab', 'Hide / show the right side'],
       ['Esc', 'Deselect / cancel'],
     ],

@@ -29,7 +29,6 @@ import { pickHole, startHoleDrag, moveHoleDrag, endHoleDrag } from '../managers/
 import AttachAdjust from './AttachAdjust.jsx'
 import TopBar from './TopBar.jsx'
 import ClearAllButton from './ClearAllButton.jsx'
-import { outsideDesign } from './outsideDesign.js'
 import SurfaceAttachPrompt from './SurfaceAttachPrompt.jsx'
 import ExtrudePanel from './ExtrudePanel.jsx'
 import ViewGizmo from './ViewGizmo.jsx'
@@ -582,7 +581,6 @@ export default function Viewport() {
   const placing = usePlacement((s) => s.pending)
   const attachToast = useAttachToast((s) => s.toast)
   const rulerArmed = useToolsStore((s) => s.pickMode === 'ruler')
-  const away = useUiStore(outsideDesign)
   const downAt = useRef(null)   // mouse-down position: a click that moved is an orbit, not a placement
 
   const handleMouseDown = useCallback((e) => {
@@ -1202,7 +1200,7 @@ export default function Viewport() {
       <DragReadout />
       {!simActive && !WORKSPACE_PANELS.has(activePanel) && <TopBar />}
       {!simActive && !WORKSPACE_PANELS.has(activePanel) && <ClearAllButton />}
-      {!simActive && !surfaceToolActive && !away && <AttachAdjust />}
+      {!simActive && !surfaceToolActive && !WORKSPACE_PANELS.has(activePanel) && <AttachAdjust />}
 
       {/* Mode hints — one quiet toast at the bottom centre, so they never sit
           on top of the toolbar or the view cube. At most one shows at a time,

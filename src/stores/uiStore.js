@@ -1,26 +1,16 @@
 import { create } from 'zustand'
 import { presetFromUrl } from '../utils/presets.js'
 
-// Performance preferences (small, per-device) — localStorage, never the project.
+// Performance: the device is detected and resolution adapts by itself; only the
+// F9 overlay is remembered. Older saved profiles are ignored, because Settings no
+// longer offers a way to change them back.
 const PERF_KEY = 'constructa.performance.v1'
 const loadPerf = () => {
-  try { return { profile: 'auto', overrides: {}, overlay: false, ...JSON.parse(localStorage.getItem(PERF_KEY) || '{}') } }
-  catch { return { profile: 'auto', overrides: {}, overlay: false } }
+  let overlay = false
+  try { overlay = JSON.parse(localStorage.getItem(PERF_KEY) || '{}').overlay === true } catch { /* private mode */ }
+  return { profile: 'auto', overrides: {}, overlay }
 }
 const savePerf = (p) => { try { localStorage.setItem(PERF_KEY, JSON.stringify(p)) } catch { /* private mode */ } }
-
-// Tool names under the toolbar tiles (per-device; ON by default — icons alone are
-// hard to guess for beginners, NN/g "Icon Usability"; experts can turn it off).
-const LABELS_KEY = 'constructa.toolLabels'
-const loadToolLabels = () => { try { return localStorage.getItem(LABELS_KEY) !== '0' } catch { return true } }
-// Drop-to-attach (managers/attach.js): parts stick to what they're dropped on.
-// OFF by default — parts attach only when the user presses Stick / Mount.
-const STICK_KEY = 'constructa.autoStick'
-const loadAutoStick = () => { try { return localStorage.getItem(STICK_KEY) === '1' } catch { return false } }
-
-// Center axes of the selected part (managers/CenterLines.js); on by default.
-const CENTER_KEY = 'constructa.centerLines'
-const loadCenterLines = () => { try { return localStorage.getItem(CENTER_KEY) !== '0' } catch { return true } }
 
 export const useUiStore = create((set, get) => ({
   // Performance: 'auto' | 'low' | 'medium' | 'high' + advanced overrides
@@ -50,9 +40,10 @@ export const useUiStore = create((set, get) => ({
   // Smart alignment guides (Phase 5). `smartGuides` is the master toggle; the
   // two snap modes can be enabled independently (grid snap is `snapTranslate`).
   smartGuides: true,
-  centerLines: loadCenterLines(),
-  toolLabels: loadToolLabels(),
-  autoStick: loadAutoStick(),
+  centerLines: true,
+  toolLabels: true,
+  // Drop-to-attach (managers/attach.js): off — parts attach only with Attach.
+  autoStick: false,
   snapObject: true,    // center + edge alignment to other objects
   snapSurface: true,   // face / stacking (one object's face onto another's)
 
@@ -185,9 +176,9 @@ export const useUiStore = create((set, get) => ({
   setPrintBedVisible: (v) => set({ printBedVisible: v }),
   setPrintBedSizeMm: (v) => set({ printBedSizeMm: v }),
   setSmartGuides: (v) => set({ smartGuides: v }),
-  setCenterLines: (v) => { try { localStorage.setItem(CENTER_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ centerLines: v }) },
-  setAutoStick: (v) => { try { localStorage.setItem(STICK_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ autoStick: v }) },
-  setToolLabels: (v) => { try { localStorage.setItem(LABELS_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ toolLabels: v }) },
+  setCenterLines: (v) => set({ centerLines: v }),
+  setAutoStick: (v) => set({ autoStick: v }),
+  setToolLabels: (v) => set({ toolLabels: v }),
   setSnapObject:  (v) => set({ snapObject: v }),
   setSnapSurface: (v) => set({ snapSurface: v }),
 }))

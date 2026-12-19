@@ -511,7 +511,7 @@ function RealtimeBadge() {
   return (
     <span className="text-[10px] font-semibold px-2 py-0.5 rounded border"
       style={{ color: '#fbbf24', borderColor: 'rgba(251,191,36,0.4)', background: 'rgba(251,191,36,0.08)' }}
-      title="This computer can't run the simulation at full speed, so it runs in slow motion (the physics stays correct, just slower). Lower Settings → Performance → Profile, or choose Preview physics.">
+      title="This computer can't run the simulation at full speed, so it runs in slow motion (the physics stays correct, just slower). Closing other apps and browser tabs can help.">
       Slow motion · {Math.round(rt * 100)}% of real time
     </span>
   )

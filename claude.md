@@ -133,7 +133,7 @@ toolsapp/
     │   ├── PhysicsPanel.jsx        # Physics section: world/terrain/debug + body/actuator/joint/thermal/encoder + robot gait/balance/power/IMU + live telemetry
     │   ├── DrivePanel.jsx          # In-viewport sim HUD (wheeled + legged drive controls, serial log)
     │   ├── BattlePanel.jsx         # Robo-Sumo HUD + setup (local/online) + Physics-Arena launch (You vs AI)
-    │   ├── SettingsPanel.jsx       # Theme, grid/axes, snap, print bed, Performance (profile Auto/Low/Medium/High + advanced overrides)
+    │   ├── SettingsPanel.jsx       # Five options only: theme, move snap, rotate snap, smart guides, build plate (the rest are defaults)
     │   ├── PanelErrorBoundary.jsx  # Wraps each panel so a crash can't kill the editor
     │   ├── WelcomeOverlay.jsx      # First-run card (Teach me / Tour / Explore)
     │   ├── OverlayBridge.jsx       # Headless: mirrors onboarding flags into overlay coordinator
@@ -516,7 +516,7 @@ A Rapier-based, modular combat engine (distinct from the arcade Sumo). Launched 
 | `Ctrl+L` · `Ctrl+Shift+H` | Lock / unlock · Hide (Show all in the edit bar) |
 | `Delete`/`Backspace` | Delete selected / patches |
 | `1`–`0` | Add primitive (1 cyl · 2 cone · 3 cube · 4 sphere · 5 tetra · 6 sq-pyr · 7 pent-pyr · 8 octa · 9 dodeca · 0 rect-prism) |
-| `G`/`A` · `F` · `Shift+S` | Grid/Axes · Frame selection · Snap rotation to axes |
+| `F` · `Shift+S` | Frame selection · Snap rotation to axes |
 | `↑↓←→` | Nudge (Shift = Y); drives legged robot during legged sim |
 | **Battle** | P1 WASD / P2 arrows (editor shortcuts blocked while active) |
 | **Arena** | **WASD** move · **LMB** primary · **RMB** secondary · **F1–F4** camera views |
