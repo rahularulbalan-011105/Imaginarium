@@ -127,8 +127,6 @@ function AppEditor() {
   const duplicateObject = useSceneStore((s) => s.duplicateObject)
   const selectedId = useSceneStore((s) => s.selectedId)
   const secondaryId = useSceneStore((s) => s.secondaryId)
-  const toggleGrid = useSceneStore((s) => s.toggleGrid)
-  const toggleAxes = useSceneStore((s) => s.toggleAxes)
   const setTransformMode = useUiStore((s) => s.setTransformMode)
   const activePanel = useUiStore((s) => s.activePanel)
   const setActivePanel = useUiStore((s) => s.setActivePanel)
@@ -429,8 +427,6 @@ function AppEditor() {
           snapshot()
           break
         }
-        case 'g': case 'G': toggleGrid(); break
-        case 'a': case 'A': toggleAxes(); break
         case 'f': case 'F':
           if (selectedId) sceneManager.fitToView(selectedId); else sceneManager.fitAll(); break
         case 'Escape':
@@ -467,7 +463,7 @@ function AppEditor() {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedId, snapshot, undo, redo, addObject, insertObject, deleteSelected, duplicateObject, toggleGrid, toggleAxes, setTransformMode])
+  }, [selectedId, snapshot, undo, redo, addObject, insertObject, deleteSelected, duplicateObject, setTransformMode])
 
   const startRightResize = (e) => {
     e.preventDefault()
