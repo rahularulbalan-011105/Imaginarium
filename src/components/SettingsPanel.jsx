@@ -22,7 +22,7 @@ function Row({ icon, label, hint, active, valueLabel, onClick }) {
     <button
       onClick={onClick}
       aria-pressed={!!active}
-      className="settings-row w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors"
+      className="settings-row w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-left transition-colors"
       style={{ color: 'rgb(var(--g-200))' }}
     >
       <TrixIcon glyph={icon} size={26} mono muted={!active} flat />
@@ -53,7 +53,7 @@ export default function SettingsPanel() {
   const [theme, setTheme] = useState(getTheme)
 
   return (
-    <div className="p-3 flex flex-col gap-1.5">
+    <div className="p-2 flex flex-col gap-0.5">
       <Row icon={theme === 'dark' ? 'moon' : 'sun'} label="Theme" hint="Light or dark colours" active
         valueLabel={theme === 'dark' ? 'Dark' : 'Light'} onClick={() => setTheme(toggleTheme())} />
       <Row icon="magnet" label="Move snap" hint="Move parts in fixed steps" active={snapTranslate > 0}

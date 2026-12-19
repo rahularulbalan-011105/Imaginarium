@@ -19,6 +19,7 @@ import { saveJSONToFile, readJSONFile } from '../utils/export.js'
 import { useGearStore } from '../stores/gearStore.js'
 import { buildProjectSnapshot } from '../utils/helpers.js'
 import HelpMenu from './onboarding/HelpMenu.jsx'
+import SettingsMenu from './SettingsMenu.jsx'
 import { useOnboardingStore } from '../onboarding/onboardingStore.js'
 import Icon from './ui/Icon.jsx'
 import TrixIcon from './ui/TrixIcon.jsx'
@@ -92,7 +93,6 @@ export default function Header() {
   const [showMenu, setShowMenu]       = useState(false)
   const [showOpenDlg, setShowOpenDlg] = useState(false)
   const [savedProjects, setSavedProjects] = useState([])
-  const settingsOpen = useUiStore((s) => s.panelOpen && s.activePanel === 'settings')
   const [shareMsg, setShareMsg] = useState(null)
   const [autosave, setAutosave] = useState(null)   // { state:'saving'|'saved'|'error', at } from constructa:autosave
   const relAgo = (ts) => {
@@ -108,13 +108,6 @@ export default function Header() {
   // Register the header's floating layers as overlays so the View Cube yields.
   useOverlay('file-menu', showMenu)
   useOverlay('open-dialog', showOpenDlg)
-
-  const toggleSettings = () => {
-    const ui = useUiStore.getState()
-    if (settingsOpen) { ui.setPanelOpen(false); return }
-    ui.setRailHidden(false)
-    ui.setActivePanel('settings')
-  }
 
   // ── snapshot helper ───────────────────────────────────────────────────────
   const getSnapshot = useCallback(() =>
@@ -421,11 +414,7 @@ export default function Header() {
         {/* Help menu — tutorials, product tour, shortcuts, beginner guide */}
         <HelpMenu />
 
-        {/* Settings — theme, snap and the other workspace options (SettingsPanel) */}
-        <button onClick={toggleSettings} aria-pressed={settingsOpen} aria-label="Settings" title="Settings: theme, snap, grid and more"
-          className="w-8 h-8 flex items-center justify-center ui-icon-btn">
-          <Icon name="gear" size={16} />
-        </button>
+        <SettingsMenu />
 
         {/* File menu */}
         <div className="relative">
