@@ -2,7 +2,7 @@
 //   • a part you move or place RESTS on whatever is under it (Tinkercad style),
 //   • nothing attaches by itself: Stick together / Mount / Unstick act on the
 //     selection.
-// Optional drop-to-attach (Settings → "Stick parts when dropped", off by default):
+// Optional drop-to-attach (uiStore.autoStick, off by default):
 //   • when you let go a part STICKS to the part it touches (a rigid bond, the same
 //     one the Surface tool makes), and unsticks if you pulled it away,
 //   • a wheel dropped near a free motor shaft SNAPS onto the shaft
