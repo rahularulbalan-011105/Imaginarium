@@ -26,7 +26,7 @@ export const NAV = [
     { id: 'sim',     label: 'Controls',  panels: ['sim', 'physics'] },
     { id: 'robot',   label: 'Robot',     panels: ['robot'] },
   ] },
-  // Not on the rail: opened from File → Settings.
+  // Not on the rail: opened from the header's Settings button.
   { id: 'settings', label: 'Settings', icon: 'gear', trix: { name: 'settings' }, hidden: true, tabs: [
     { id: 'settings', label: 'Settings', panels: ['settings'] },
   ] },

@@ -11,6 +11,7 @@ import { ENVIRONMENTS } from '../managers/physics/EnvironmentConfig.js'
 import SimIssues, { SimModeBadge } from './SimIssues.jsx'
 import { PartSimControls, hasSimControls } from './PartControls.jsx'
 import Icon from './ui/IconClassic.jsx'
+import ClearAllButton from './ClearAllButton.jsx'
 
 const LEGGED_SPEED = 8     // scene units/s
 const LEGGED_TURN  = 1.8   // rad/s
@@ -234,6 +235,9 @@ export default function DrivePanel() {
   return (
     <div ref={paneRef} className="sim-pane absolute bottom-0 left-0 right-0 z-20 flex flex-col"
       style={{ height: extended ? pane.height : '', maxHeight: `calc(100% - ${VIEW_LEFT}px)`, background: 'rgb(var(--g-900))', borderTop: '1px solid rgb(var(--g-700))', boxShadow: '0 -4px 16px rgb(0 0 0 / 0.06)' }}>
+
+      {/* Bottom-right of the 3D view, riding on the pane's top edge. */}
+      <ClearAllButton position="bottom-full mb-2" />
 
       {/* Top edge: drag to resize, double-click to go back to the normal size. */}
       <div role="separator" aria-orientation="horizontal" aria-label="Resize the simulation panel"
