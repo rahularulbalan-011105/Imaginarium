@@ -28,6 +28,7 @@ import { holeClick } from '../managers/holeTool.js'
 import { pickHole, startHoleDrag, moveHoleDrag, endHoleDrag } from '../managers/holeDrag.js'
 import AttachAdjust from './AttachAdjust.jsx'
 import TopBar from './TopBar.jsx'
+import ClearAllButton from './ClearAllButton.jsx'
 import { outsideDesign } from './outsideDesign.js'
 import SurfaceAttachPrompt from './SurfaceAttachPrompt.jsx'
 import ExtrudePanel from './ExtrudePanel.jsx'
@@ -1200,6 +1201,7 @@ export default function Viewport() {
 
       <DragReadout />
       {!simActive && !WORKSPACE_PANELS.has(activePanel) && <TopBar />}
+      {!simActive && !WORKSPACE_PANELS.has(activePanel) && <ClearAllButton />}
       {!simActive && !surfaceToolActive && !away && <AttachAdjust />}
 
       {/* Mode hints — one quiet toast at the bottom centre, so they never sit
@@ -1273,7 +1275,7 @@ export default function Viewport() {
       {simActive && <DrivePanel />}
 
       {!simActive && (
-        <div data-dim-avoid className="absolute bottom-2 left-3 right-3 w-fit max-w-full truncate px-2 py-0.5 rounded-md text-[12px] font-medium text-[#4B5563] pointer-events-none select-none"
+        <div data-dim-avoid className="absolute bottom-2 left-3 right-32 w-fit max-w-full truncate px-2 py-0.5 rounded-md text-[12px] font-medium text-[#4B5563] pointer-events-none select-none"
           style={{ background: 'rgb(255 255 255 / 0.82)' }}>
           {/* Copy / duplicate / delete are keyboard-only, so say so while a part is selected. */}
           {selectedId
