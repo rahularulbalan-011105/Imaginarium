@@ -27,6 +27,7 @@ import HolePanel from './HolePanel.jsx'
 import { holeClick } from '../managers/holeTool.js'
 import { pickHole, startHoleDrag, moveHoleDrag, endHoleDrag } from '../managers/holeDrag.js'
 import AttachAdjust from './AttachAdjust.jsx'
+import ShaftPickCard from './ShaftPickCard.jsx'
 import TopBar from './TopBar.jsx'
 import ClearAllButton from './ClearAllButton.jsx'
 import SurfaceAttachPrompt from './SurfaceAttachPrompt.jsx'
@@ -1200,6 +1201,7 @@ export default function Viewport() {
       <DragReadout />
       {!simActive && !WORKSPACE_PANELS.has(activePanel) && <TopBar />}
       {!simActive && !WORKSPACE_PANELS.has(activePanel) && <ClearAllButton />}
+      {!simActive && !WORKSPACE_PANELS.has(activePanel) && <ShaftPickCard />}
       {!simActive && !surfaceToolActive && !WORKSPACE_PANELS.has(activePanel) && <AttachAdjust />}
 
       {/* Mode hints — one quiet toast at the bottom centre, so they never sit
