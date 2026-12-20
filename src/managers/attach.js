@@ -21,6 +21,7 @@ import { sceneManager } from './SceneManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
 import { PIN_DEFS } from '../utils/electronicsFactory.js'
 import { saveShaftPose } from './shaftAdjust.js'
+import { startAttachAdjust, startShaftAdjust } from './attachAdjust.js'
 import { bondGroup } from './floor.js'
 import { carryBonded, isPinned, rerootAssembly, moveAssemblyTo } from './bondCarry.js'
 import { isShapeType } from '../components/selectionKinds.js'
@@ -149,11 +150,11 @@ export function restOnSurface(rootIds, others) {
 // ── wheel → motor shaft ──────────────────────────────────────────────────────
 const SHAFT_MOTORS = new Set(['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo', 'servo_cr', 'stepper'])
 // Two kinds of shaft: a drive motor's takes a WHEEL; a servo horn or stepper
-// shaft takes a CAD part (an arm, a bracket, a gear) or a gripper.
+// shaft takes a CAD part (an arm, a bracket, a gear), a gripper or a wheel.
 const HORNS = new Set(['servo', 'stepper'])
 export const isHorn = (m) => HORNS.has(m?.type)
 const hornPart = (o) => o.type === 'gripper' || isShapeType(o.type)
-const fits = (part, motor) => SHAFT_MOTORS.has(motor.type) && (HORNS.has(motor.type) ? hornPart(part) : part.type === 'wheel')
+const fits = (part, motor) => SHAFT_MOTORS.has(motor.type) && (part.type === 'wheel' || (HORNS.has(motor.type) && hornPart(part)))
 const AXLE = { wheel: 'x' }   // the part's own axle in its local frame
 const REACH = { wheel: 3.0 }  // how close (scene units) to the shaft tip counts
 
@@ -209,6 +210,7 @@ function tryShaft(o, onto = null) {
   let best = null
   for (const m of useSceneStore.getState().objects) {
     if (!SHAFT_MOTORS.has(m.type) || !hasRoom(m) || (onto && m.id !== onto) || !fits(o, m)) continue
+    if (!onto && HORNS.has(m.type)) continue   // a drop never snaps by itself onto a servo / stepper
     const e = shaftEnds(m.id)
     if (!e) continue
     // Which end(s) can still take it: the second end only exists on a two-shaft motor.
@@ -524,10 +526,20 @@ export function mountSelection() {
   const rig = useRigidStore.getState()
   for (const b of rig.getBonds()) if (b.childId === mover.id) rig.removeBond(b.id)
   const relM = objectManager.computeChildRelativeMatrix(base.id, pos, rot)
-  if (relM) rig.addBond(base.id, mover.id, relM)
+  if (relM) {
+    // Remember the touching face (in the base's frame) for Slide / Rotate.
+    const baseMesh = objectManager.getMesh(base.id)
+    baseMesh.updateMatrixWorld(true)
+    const at = box.getCenter(new THREE.Vector3()).add(d)
+    at[axis] = sign > 0 ? surf.max[axis] : surf.min[axis]
+    const normal = new THREE.Vector3(); normal[axis] = sign
+    normal.applyQuaternion(baseMesh.getWorldQuaternion(new THREE.Quaternion()).invert())
+    rig.addBond(base.id, mover.id, relM, { x: normal.x, y: normal.y, z: normal.z }, baseMesh.worldToLocal(at))
+  }
   carryBonded(mover.id)   // what is stuck to it comes along (stored too)
   sceneManager.requestRender?.(400)
   recordSnapshot('Mount')
+  startAttachAdjust(base.id, mover.id)
   const where = axis === 'y' ? 'on top of' : 'on the side of'
   showAttachToast(`${mover.name} is mounted ${where} ${base.name}.`, [{ label: 'Unmount', onClick: () => unstick([mover.id]) }])
   return true
@@ -538,8 +550,7 @@ export function shaftTargetsFor(part) {
   const wheel = part?.type === 'wheel'
   if (!part || part.isHole || !(wheel || hornPart(part))) return null
   const objects = useSceneStore.getState().objects
-  const taken = new Set(Object.values(useElectronicsStore.getState().attachments))
-  const targets = objects.filter((m) => m.id !== part.id && !taken.has(m.id) && fits(part, m))
+  const targets = objects.filter((m) => m.id !== part.id && fits(part, m) && hasRoom(m))
   // A wheel always offers it (to say what is missing); a shape only when a servo is free.
   return wheel || targets.length ? targets : null
 }
@@ -601,7 +612,9 @@ function mountOnShaft(wheel, motor) {
     const p = wm.getWorldPosition(new THREE.Vector3())
     useSceneStore.getState().updateObject(wheel.id, { position: { x: p.x, y: p.y, z: p.z } })
   }
+  saveShaftPose(wheel.id)   // in this undo step, so undoing a later slide lands here
   recordSnapshot('Mount')
+  startShaftAdjust(motor.id, wheel.id)
   return true
 }
 
@@ -706,7 +719,7 @@ function hideGuide() { guide?.(); guide = null }
 export function startShaftPick(motorId, partId = null) {
   const motor = useSceneStore.getState().objects.find((o) => o.id === motorId)
   if (!motor) return
-  if (!partId && !partsFor(motor).length) { showAttachToast('Add a shape first (Design), then attach it.'); return }
+  if (!partId && !partsFor(motor).length) { showAttachToast('Add a shape or a wheel first (Design), then attach it.'); return }
   setMarker(null)
   hideAttachToast()
   const ui = useUiStore.getState()
@@ -765,6 +778,7 @@ export function confirmShaftPick() {
   useSceneStore.getState().selectObject(part.id)
   sceneManager.requestRender?.(400)
   recordSnapshot('Attach to shaft')
+  startShaftAdjust(motorId, part.id)
   return true
 }
 

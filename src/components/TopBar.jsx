@@ -13,7 +13,7 @@ import { recordSnapshot } from '../managers/history/editorDispatch.js'
 import {
   showAttachToast, hideAttachToast, unstick,
   attachmentOf, putOnShaft, isShaftMotor, isHorn, partsOn, hasRoom, slotsOn, partsFor, addPartToShaft,
-  startShaftPick, confirmShaftPick, cancelShaftPick,
+  startShaftPick, shaftTargetsFor,
 } from '../managers/attach.js'
 import { flipOnShaft } from '../managers/shaftAdjust.js'
 import { startCut, cutNow, cancelCut } from '../managers/cutMerge.js'
@@ -167,6 +167,21 @@ function MotorButton({ motor }) {
   )
 }
 
+/** A selected loose wheel: put it on a motor or servo with a free shaft. */
+function WheelButton({ wheel }) {
+  const motors = shaftTargetsFor(wheel) ?? []
+  return (
+    <ToolPopover id="wheel-menu" width={220} button={(open, toggle) => (
+      <Btn glyph="wheelAttach" label="Attach part" title="Put this wheel on a motor or servo shaft" primary active={open} onClick={toggle} />
+    )}>
+      <div className="flex flex-col max-h-64 overflow-y-auto">
+        {motors.map((m) => <button key={m.id} data-close className="tool-popover-row" onClick={() => putOnShaft(wheel.id, m.id)}>{m.name}</button>)}
+        {!motors.length && <span className="px-2 py-1.5 text-[11.5px]">No free shaft. Add a motor or servo from Electronics.</span>}
+      </div>
+    </ToolPopover>
+  )
+}
+
 function TopBar() {
   const objs = useSceneStore(useShallow((s) => selectedIdsOf(s).map((id) => s.objects.find((o) => o.id === id)).filter(Boolean)))
   const anyHidden = useSceneStore((s) => s.objects.some((o) => o.visible === false))
@@ -199,20 +214,7 @@ function TopBar() {
   }, [section])
   // Hidden on the full-screen views, and on another section until a part is clicked.
   if (simActive || fullScreen || (away && !objs.length)) return null
-  if (shaftPick) {
-    const motor = useSceneStore.getState().objects.find((o) => o.id === shaftPick.motorId)
-    const word = motor?.type === 'stepper' ? 'stepper' : 'servo'
-    return (
-      <div className="toolrail">
-        <div data-tour="toolbar" role="toolbar" aria-label="Edit tools" className="topbar">
-          {!shaftPick.hit && <span className="pick-banner" role="status">Now click a spot on a glowing part</span>}
-          {shaftPick.hit && <span className="pick-banner" role="status">Good! Now press “Attach to {word}”</span>}
-          {shaftPick.hit && <Btn label={`Attach to ${word}`} primary onClick={confirmShaftPick} />}
-          <Btn label="Cancel" onClick={cancelShaftPick} />
-        </div>
-      </div>
-    )
-  }
+  if (shaftPick) return null   // its buttons float beside the object (ShaftPickCard)
 
   const n = objs.length
   const one = n === 1 ? objs[0] : null
@@ -290,6 +292,7 @@ function TopBar() {
       !onShaft && <Btn key="copy" glyph="copy" label="Duplicate" onClick={edit.duplicateSelection} />,
       holeable && holeBtn,
       one && isShaftMotor(one) && <MotorButton key="motor" motor={one} />,
+      one?.type === 'wheel' && !onShaft && !one.isHole && <WheelButton key={`wheel-${one.id}`} wheel={one} />,
       onShaft && <Btn key="flip" glyph="flip" label="Flip" title="Face it the other way on the shaft" onClick={() => flipOnShaft(one.id)} />,
       onShaft && <Btn key="off" glyph="takeoff" label="Detach" title="Take it off the shaft" onClick={() => unstick([one.id])} />,
       stuck && <Sep key="unstick-sep" />,
