@@ -89,19 +89,23 @@ export const CATEGORIES = [
     ],
   },
 ]
+
+// Single parts not offered, from sections that are otherwise shown.
+const HIDDEN_PARTS = new Set(['attiny85'])
+
 // Weapon parts (weapon_*) are no longer offered here. Their code stays, so
 // projects that already have them still open.
 
 // Sections not offered in the library. The parts themselves still exist, so
 // projects that already use them open and simulate as before.
-const HIDDEN_CATEGORIES = new Set(['basic', 'input', 'ics'])
+const HIDDEN_CATEGORIES = new Set(['basic', 'input', 'ics', 'semis', 'power', 'breadboards', 'instruments', 'comms'])
 
 // Catalogue parts (src/parts) join the built-in sections by key; new keys get
 // their own section, in PART_CATEGORIES order.
 function mergedCategories() {
   const cats = CATEGORIES.map(c => ({ ...c, items: [...c.items] }))
   for (const p of allParts()) {
-    if (HIDDEN_CATEGORIES.has(p.category)) continue
+    if (HIDDEN_CATEGORIES.has(p.category) || HIDDEN_PARTS.has(p.type)) continue
     let cat = cats.find(c => c.key === p.category)
     if (!cat) {
       const meta = PART_CATEGORIES.find(c => c.key === p.category)
@@ -115,10 +119,7 @@ function mergedCategories() {
 }
 const matches = (item, q) => !q || [item.label, item.desc, item.type, item.tinkercad, item.usage].some(t => t && t.toLowerCase().includes(q))
 
-const SOON = [
-  { key: 'power', label: 'Power',         note: 'Batteries, supplies and regulators are coming soon.' },
-  { key: 'comms', label: 'Communication', note: 'Wi-Fi, Bluetooth and radio modules are coming soon.' },
-]
+const SOON = []
 
 
 const THUMB = (type) => `${import.meta.env.BASE_URL}thumbs/${type}.webp`
