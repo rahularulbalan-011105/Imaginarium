@@ -23,7 +23,7 @@ export const MOTORS = {
                   speedText: 'Very high', torqueText: 'Low',         weightText: 'Very light' },
   standard:     { id: 'standard',     label: 'Standard',     speed: 1.0, torque: 1.0,  weightKg: 0.025, power: 1.0,
                   speedText: 'Medium',    torqueText: 'Medium',      weightText: 'Medium' },
-  hightorque:   { id: 'hightorque',   label: 'High-torque',  speed: 0.45, torque: 2.6, weightKg: 0.060, power: 2.2,
+  hightorque:   { id: 'hightorque',   label: 'High-torque',  speed: 0.7, torque: 2.6, weightKg: 0.060, power: 2.2,
                   speedText: 'Low',       torqueText: 'High',        weightText: 'Heavy' },
   turbo:        { id: 'turbo',        label: 'Geared turbo', speed: 1.4, torque: 1.5,  weightKg: 0.045, power: 1.8,
                   speedText: 'High',      torqueText: 'Medium-high', weightText: 'Heavy' },
@@ -31,8 +31,10 @@ export const MOTORS = {
 export const MOTOR_IDS = Object.keys(MOTORS)
 export const DEFAULT_MOTOR = 'standard'
 
-/** Parts that carry their own motor (and so move). A wheel uses its host's. */
-export const MOTOR_TYPES = new Set(['servo', 'servo_cr', 'motor', 'motor_bo', 'motor_dc', 'dc_motor', 'motor_enc'])
+/** Continuously rotating drive components shared by every simulation path. */
+export const CONTINUOUS_MOTOR_TYPES = new Set(['servo_cr', 'motor', 'motor_bo', 'motor_dc', 'dc_motor', 'motor_enc'])
+/** Parts that carry a motor (position servos included). A wheel uses its host's. */
+export const MOTOR_TYPES = new Set(['servo', ...CONTINUOUS_MOTOR_TYPES])
 export const isMotorPart = (obj) => MOTOR_TYPES.has(obj?.type)
 
 /** The chosen motor of a motor part (anything else: the Standard). */
@@ -44,16 +46,28 @@ export const motorPowerMul  = (obj) => (isMotorPart(obj) ? motorOf(obj).power  :
 export const motorMassDelta = (obj) => (isMotorPart(obj) ? motorOf(obj).weightKg - MOTORS[DEFAULT_MOTOR].weightKg : 0)
 
 /**
+ * How fast a legged robot can step, from its leg servos' motor speeds (1 =
+ * Standard). Cadence and walking speed scale with it, so each step keeps its
+ * shape and slow motors are not asked to swing faster than they can.
+ * Floors (measured on the starter robots): a biped needs the full slow-down to
+ * stay up; a trotting 4+ leg robot is dynamic and tips over below 0.75.
+ */
+export function gaitPace(speedMuls, legs = 4) {
+  const s = speedMuls.filter(Number.isFinite)
+  if (!s.length) return 1
+  return Math.max(legs === 2 ? 0.3 : 0.75, Math.min(1.5, s.reduce((a, b) => a + b, 0) / s.length))
+}
+
+/**
  * The part whose motor moves `obj`: a motor part is its own host; a wheel is
- * driven by the motor it is attached to; everything else (body, plates, plain
- * legs) cannot move → null (no Motor section).
+ * driven by the motor it is attached to — a Wheel part, or anything else (a
+ * wheel model, a disc) riding the shaft of a turning motor. Everything else
+ * (body, plates, plain legs) cannot move → null (no Motor section).
  */
 export function motorHostOf(obj, objects, attachments) {
   if (!obj) return null
   if (isMotorPart(obj)) return obj
-  if (obj.type === 'wheel') {
-    const host = objects?.find((o) => o.id === attachments?.[obj.id])
-    return isMotorPart(host) ? host : null
-  }
-  return null
+  const host = objects?.find((o) => o.id === attachments?.[obj.id])
+  if (obj.type === 'wheel') return isMotorPart(host) ? host : null
+  return CONTINUOUS_MOTOR_TYPES.has(host?.type) ? host : null
 }

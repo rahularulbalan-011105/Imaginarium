@@ -11,6 +11,7 @@ import { weaponById, WEAPON_PRESET_DIR } from '../../combat/weaponCatalogue.js'
 import { partRole } from '../../combat/contactWeapons.js'
 import { B } from './battleTheme.js'
 import { makePlatform } from './stageFx.js'
+import { settledPoses } from './settledPoses.js'
 
 const PRIMITIVE = /^(box|sphere|cylinder|cone|torus|tetrahedron|octahedron|dodecahedron|wedge|.*pyramid.*|.*prism.*|capsule)$/
 
@@ -20,15 +21,10 @@ export async function buildSent(robot) {
   for (const raw of robot.parts) {
     const p = unpack(raw)
     let json = p.geometryJSON, obj = null
-    const wid = p.weaponId || byId.get(p.weaponAssembly)?.weaponId, w = weaponById(wid)
-    if (!json && p.type === 'csg' && w) {
-      if (!files.has(wid)) files.set(wid, fetch(`${import.meta.env.BASE_URL}${WEAPON_PRESET_DIR}/${w.model.file}.json`).then(r => r.json()).catch(() => null))
-      json = (await files.get(wid))?.objects.find(o => partRole(o) === partRole(p))?.geometryJSON
-    }
-    if (!json && !PRIMITIVE.test(p.type)) {
-      const key = p.modelKey || p.type
-      try { await ensureModels([key]); obj = cloneModel(key) } catch { /* drawn as a block */ }
-    }
+    const { wid, w } = weaponOf(p)
+    if (!json && p.type === 'csg' && w) json = (await files.get(wid))?.objects.find(o => partRole(o) === partRole(p))?.geometryJSON
+    const key = p.modelKey || p.type
+    if (!json && !PRIMITIVE.test(p.type) && loaded.has(key)) { try { obj = cloneModel(key) } catch { /* drawn as a block */ } }
     if (!obj) {
       let geo = null
       try { geo = json ? new THREE.BufferGeometryLoader().parse(json) : PRIMITIVE.test(p.type) ? createGeometry(p.type) : null } catch { /* drawn as a block */ }
@@ -37,8 +33,9 @@ export async function buildSent(robot) {
       own.push(geo, mat)
       obj = new THREE.Mesh(geo, mat)
     }
-    obj.position.set(p.position.x, p.position.y, p.position.z)
-    obj.rotation.set(p.rotation.x, p.rotation.y, p.rotation.z)
+    const at = pose.get(p.id) || p
+    obj.position.set(at.position.x, at.position.y, at.position.z)
+    obj.rotation.set(at.rotation.x, at.rotation.y, at.rotation.z)
     obj.scale.multiply(new THREE.Vector3(p.scale.x, p.scale.y, p.scale.z))
     g.add(obj)
   }
@@ -92,7 +89,7 @@ export function frontMarker(robotId, r, color, own) {
 
 // The player's real robot on a turntable: the editor's own geometry and
 // materials, drawn by a second small renderer that is thrown away on close.
-export default function RobotPreview({ robotId = null, robot = null, color = B.orange, front = null, label = 'Your robot', duel = false }) {
+export default function RobotPreview({ robotId = null, robot = null, color = B.orange, front = null, label = 'Your robot', facing = null }) {
   const host = useRef(null), angle = useRef(0.5)
   useEffect(() => {
     const el = host.current
@@ -119,9 +116,8 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
     if (mark) turn.add(mark)
     const stage = makePlatform(r, new THREE.Color(color).getHex(), own, 0x2dd4bf)
     const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(3, 6, 4)
-    const warm = new THREE.DirectionalLight(0xf97316, 1.6); warm.position.set(-5, 2, -3)
-    const cool = new THREE.DirectionalLight(0x2dd4bf, 1.1); cool.position.set(5, 2, -4)
-    scene.add(turn, stage.group, key, warm, cool, new THREE.HemisphereLight(0xdfe8ff, 0x20242a, 1.1))
+    const fill = new THREE.DirectionalLight(0xffffff, 0.8); fill.position.set(-5, 3, -3)
+    scene.add(turn, stage.group, key, fill, new THREE.HemisphereLight(0xffffff, 0x8a8880, 1.3))
 
     const cam = new THREE.PerspectiveCamera(34, 1, 0.1, r * 30)
     const size = () => {
@@ -137,15 +133,13 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
     const ro = new ResizeObserver(size); ro.observe(el)
     const still = useGameStore.getState().fx?.reducedMotion
     let raf = 0, last = performance.now()
-    turn.rotation.y = angle.current
+    // Facing a rival: stand still, nose turned towards them.
+    const fixed = facing === null ? null : facing - (nose?.yaw ?? 0)
+    turn.rotation.y = fixed ?? angle.current
     const tick = (t) => {
       raf = requestAnimationFrame(tick)
       const dt = Math.min(0.05, Math.max(0, t - last) / 1000)
-      if (!still) {
-        if (duel) { turn.rotation.y = 0.5 + Math.sin(t / 1000 * 0.5) * 0.45; inner.position.y = -box.min.y + Math.sin(t / 1000 * 2) * r * 0.025 }   // sways toward the rival, hovers
-        else turn.rotation.y += dt * 0.45
-      }
-      stage.update(dt, t / 1000, still)
+      if (!still && fixed === null) turn.rotation.y += dt * 0.45
       last = t
       angle.current = turn.rotation.y
       renderer.render(scene, cam)
@@ -159,6 +153,6 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
     if (dead) stop()
     })()
     return () => { dead = true; stop?.() }
-  }, [robotId, robot, front, duel])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [robotId, robot, front, facing])   // eslint-disable-line react-hooks/exhaustive-deps
   return <div ref={host} style={{ position: 'absolute', inset: 0 }} aria-label={label} role="img" />
 }

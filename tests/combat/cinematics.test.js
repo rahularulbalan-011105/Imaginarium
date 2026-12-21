@@ -45,10 +45,10 @@ describe('weapon families', () => {
 describe('titles', () => {
   it('never claims what did not happen', () => {
     expect(titleFor({ level: 'heavy' })).toBeNull()
-    expect(titleFor({ level: 'critical' })).toBe('CRITICAL HIT!')
-    expect(titleFor({ level: 'destructive', weaponBroke: true })).toBe('WEAPON BROKEN!')
-    expect(titleFor({ level: 'destructive', armorBreak: true })).toBe('ARMOUR DESTROYED!')
-    expect(titleFor({ flip: true })).toBe('AMAZING FLIP!')
+    expect(titleFor({ level: 'critical' })).toBe('Critical hit')
+    expect(titleFor({ level: 'destructive', weaponBroke: true })).toBe('Weapon broken')
+    expect(titleFor({ level: 'destructive', armorBreak: true })).toBe('Armour destroyed')
+    expect(titleFor({ flip: true })).toBe('Flipped')
   })
 })
 
@@ -158,7 +158,7 @@ describe('slow motion', () => {
   it('the final replay fits its time budget', () => {
     const d = pickDecisive([{ t: 15, type: 'hit', attackerId: 'A', targetId: 'B', rank: 3 }, { t: 15.2, type: 'ko', targetId: 'B' }], { winnerId: 'A', loserId: 'B', method: 'knockout' })
     const real = replayLength(d.from, d.to, d.focusT, P)
-    expect(real).toBeGreaterThan(4)
+    expect(real).toBeGreaterThan(2.5)
     expect(real).toBeLessThanOrEqual(P.maxReal)
   })
 })

@@ -116,11 +116,10 @@ export default function OpponentPreview({ kind, color = B.teal, label = 'Opponen
     robot.position.y = 0
     const r = 2.9
     const turn = new THREE.Group(); turn.add(robot)
-    const stage = makePlatform(r, new THREE.Color(color).getHex(), own, 0xf97316)
+    const stage = makePlatform(r, new THREE.Color(color).getHex(), own)
     const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(3, 6, 4)
-    const warm = new THREE.DirectionalLight(0xf97316, 1.2); warm.position.set(5, 2, -3)
-    const cool = new THREE.DirectionalLight(0x2dd4bf, 1.6); cool.position.set(-5, 2, -4)
-    scene.add(turn, stage.group, key, warm, cool, new THREE.HemisphereLight(0xdfe8ff, 0x20242a, 1.1))
+    const fill = new THREE.DirectionalLight(0xffffff, 0.8); fill.position.set(-5, 3, -3)
+    scene.add(turn, stage.group, key, fill, new THREE.HemisphereLight(0xffffff, 0x8a8880, 1.3))
 
     const cam = new THREE.PerspectiveCamera(34, 1, 0.1, r * 30)
     const size = () => {
@@ -140,14 +139,12 @@ export default function OpponentPreview({ kind, color = B.teal, label = 'Opponen
       raf = requestAnimationFrame(tick)
       const dt = Math.min(0.05, Math.max(0, t - last) / 1000); last = t
       const s = (t - t0) / 1000
-      // Faces the player (left) and sways a little; weapons keep working.
-      turn.rotation.y = still ? -0.6 : -0.6 + Math.sin(s * 0.5) * 0.4
+      // Stands facing the player (left); its weapon keeps working.
+      turn.rotation.y = -0.9
       if (!still) {
         for (const [o, ax, rate] of spin) o.rotation[ax] += dt * rate
         if (swing) swing.rotation.x = -0.9 + (Math.sin(s * 1.6) * 0.5 + 0.5) * 0.95   // raised → down on the floor
       }
-      stage.update(dt, s, still)
-      if (!still) robot.position.y = Math.sin(s * 2 + 1) * r * 0.025
       renderer.render(scene, cam)
     }
     raf = requestAnimationFrame(tick)

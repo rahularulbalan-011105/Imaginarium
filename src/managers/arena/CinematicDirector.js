@@ -109,7 +109,7 @@ export class CinematicDirector {
         const h = this._lastHit.get(id)
         if (h && t - h.t < 1.6 && h.attackerId && h.attackerId !== id && ['flipper', 'lifter', 'spinner-v', 'striker'].includes(h.family)) {
           R.flippedAt = t
-          this._emit({ type: 'flip', t, attackerId: h.attackerId, targetId: id, rank: rankOf('critical'), level: 'critical', title: 'AMAZING FLIP!', point: h.point, normal: h.normal, dir: h.dir, family: h.family })
+          this._emit({ type: 'flip', t, attackerId: h.attackerId, targetId: id, rank: rankOf('critical'), level: 'critical', title: 'Flipped', point: h.point, normal: h.normal, dir: h.dir, family: h.family })
         }
       }
       // Its middle under the floor, in a pit: it fell in. Once per robot.

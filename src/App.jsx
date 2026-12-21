@@ -15,6 +15,7 @@ import ProductTour from './components/onboarding/ProductTour.jsx'
 import CoachGate from './components/onboarding/CoachGate.jsx'
 import RobotTutorial from './components/onboarding/RobotTutorial.jsx'
 import CloudSaveBar from './components/CloudSaveBar.jsx'
+import { PERSISTENT_SLICES } from './utils/persistentSlices.js'
 import StaleBuildNotice from './components/StaleBuildNotice.jsx'
 import { initCloudSync } from './managers/CloudProjectManager.js'
 import { readMcpSetting } from './mcp/mcpFlag.js'
@@ -27,9 +28,6 @@ import { useElectronicsStore } from './stores/electronicsStore.js'
 import { useRigidStore } from './stores/rigidStore.js'
 import { useSurfaceStore } from './stores/surfaceStore.js'
 import { useGearStore } from './stores/gearStore.js'
-import { useJointStore } from './stores/jointStore.js'
-import { usePhysicsStore } from './stores/physicsStore.js'
-import { useRobotStore } from './stores/robotStore.js'
 import { useHistory } from './hooks/useHistory.js'
 import { resetBaseline } from './managers/history/editorDispatch.js'
 import { jointManager } from './managers/JointManager.js'
@@ -56,6 +54,7 @@ import { trackEvent } from './utils/utmTracking.js'
 import { loadCSG } from './utils/csgLib.js'
 import * as edit from './managers/editActions.js'
 import { hasGearbox, gearSpeedFactor, ratioOf } from './utils/gearMotor.js'
+import { motorSpeedMul } from './utils/motors.js'
 import DialogHost from './components/ui/dialog.jsx'
 
 const SHAPE_KEYS = { '1': 'cylinder', '2': 'cone', '3': 'box', '4': 'sphere', '5': 'tetrahedron', '6': 'pyramid', '7': 'pentpyramid', '8': 'octahedron', '9': 'dodecahedron', '0': 'rectprism' }
@@ -234,7 +233,8 @@ function AppEditor() {
         const objs = useSceneStore.getState().objects
         for (const [id, speed] of Object.entries(speeds)) {
           const o = objs.find(x => x.id === id)
-          objectManager.animateMotor(id, hasGearbox(o) ? speed * gearSpeedFactor(ratioOf(o)) : speed)
+          const gearboxSpeed = hasGearbox(o) ? gearSpeedFactor(ratioOf(o)) : 1
+          objectManager.animateMotor(id, speed * gearboxSpeed * motorSpeedMul(o) * (simulationManager.motorLoad[id] ?? 1))
         }
         for (const [id, brightness] of Object.entries(simulationManager.ledBrightness)) {
           objectManager.animateLed(id, brightness)
@@ -358,13 +358,7 @@ function AppEditor() {
     storageManager.enableAutoSave(
       () => buildProjectSnapshot(useSceneStore.getState(), useElectronicsStore.getState()),
       30000,
-      // Persistent slices only — selection, simulation state etc. never dirty it.
-      [
-        [useSceneStore, s => s.objects], [useSceneStore, s => s.projectName],
-        [useElectronicsStore, s => s.connections], [useElectronicsStore, s => s.code], [useElectronicsStore, s => s.attachments],
-        [useRigidStore, s => s.bonds], [useJointStore, s => s.joints], [useSurfaceStore, s => s.patches],
-        [useRobotStore, s => s.blueprints], [usePhysicsStore, s => s.worldPhysics], [usePhysicsStore, s => s.gravity],
-      ],
+      PERSISTENT_SLICES,
     )
     return () => storageManager.disableAutoSave()
   }, [])

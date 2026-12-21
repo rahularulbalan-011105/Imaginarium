@@ -126,7 +126,7 @@ describe('build budget', () => {
 
   it('has caps that let a real robot exist', () => {
     expect(DEFAULT_BUDGET.massKg).toBeGreaterThan(1)
-    expect(DEFAULT_BUDGET.points).toBeGreaterThan(pointsForPart({ type: 'weapon_rocket' }))
+    expect(DEFAULT_BUDGET.points).toBeNull()   // weight is the only budget
   })
 })
 

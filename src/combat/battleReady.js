@@ -80,7 +80,7 @@ export function battleReadiness(assessed) {
     return {
       ready: true, blocking: false, fix: 'weapon',
       headline: 'Add a weapon to fight back',
-      detail: 'You can still ram and use your melee strike, but a weapon gives you reach.',
+      detail: 'You can still ram, but a weapon does far more.',
     }
   }
 
@@ -113,7 +113,7 @@ export const FIX_TARGET = {
   pick:   { label: 'Build a robot', panel: 'library' },
   build:  { label: 'Edit Robot',    panel: 'library' },
   drive:  { label: 'Add a motor',   panel: 'electronics' },
-  weapon: { label: 'Add a weapon',  panel: 'electronics' },
+  weapon: { label: 'Add a weapon',  panel: 'library' },
   size:   { label: 'Edit Robot',    panel: 'properties' },
   none:   null,
 }

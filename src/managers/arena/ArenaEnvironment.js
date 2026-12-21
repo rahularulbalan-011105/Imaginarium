@@ -37,8 +37,8 @@ const C = {
 // "Studio White": matte off-white, light grey, black, ONE red accent. Modern and
 // tech (recessed light seams, glass barrier, LED ring, control tower), no ornament.
 const M_ = {
-  bg: 0xe9e7e2, floor: '#efede8', ink: 0x15171a, inkHex: '#15171a', red: 0xd8261c, redHex: '#d8261c',
-  white: 0xf4f3ef, panel: 0xe4e2dc, mid: 0xcfcdc7, under: 0xbdbbb5, apron: 0xd9d7d1,
+  bg: 0xbfc0bd, floor: '#c3c4c1', ink: 0x15171a, inkHex: '#15171a', red: 0xd8261c, redHex: '#d8261c',
+  white: 0xcfd0cd, panel: 0xbfc0bd, mid: 0xa9aba9, under: 0x929493, apron: 0xb2b3b0,
 }
 
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')] }
@@ -104,7 +104,7 @@ class ArenaEnvironment {
     // is a quad carrying the slice of the painted floor texture that belongs to
     // it, which keeps the markings continuous across the seams.
     const floorMat = minimal
-      ? std({ map: floorTex, roughness: 0.82, metalness: 0.02 })
+      ? std({ map: floorTex, color: 0xb4b5b3, roughness: 0.82, metalness: 0.02 })
       : std({ map: floorTex, roughnessMap: roughTex, roughness: 0.5, metalness: 0.38 })
     // World x,z → uv of the full painted square. The plane convention is
     // u → +X and the canvas top → −Z, so v runs the other way.
@@ -258,7 +258,7 @@ class ArenaEnvironment {
     })
     g.add(heads, lenses)
     // Studio White: soft, even light — a bright fill, no coloured rim lights.
-    const hemi = minimal ? new THREE.HemisphereLight(0xffffff, 0xcfcdc7, 1.05) : new THREE.HemisphereLight(0xdfe9ff, 0x3a342c, 0.6)
+    const hemi = minimal ? new THREE.HemisphereLight(0xffffff, 0xcfcdc7, 0.85) : new THREE.HemisphereLight(0xdfe9ff, 0x3a342c, 0.6)
     g.add(hemi)
     // Warm + cool rim accents grazing the walls (cheap, no shadows, limited reach).
     if (!minimal) for (const [x, z, col] of [[-half + 3, 0, 0xf97316], [half - 3, 0, 0x2dd4bf]]) {
@@ -555,7 +555,7 @@ class ArenaEnvironment {
   // White panel barrier: seamless panels with thin black joints and one red pin per panel.
   _paintWallMinimal() {
     const [cv, ctx] = canvas(1024, 256), w = 1024 / 8
-    ctx.fillStyle = '#f2f1ed'; ctx.fillRect(0, 0, 1024, 256)
+    ctx.fillStyle = '#cccdca'; ctx.fillRect(0, 0, 1024, 256)
     const sh = ctx.createLinearGradient(0, 0, 0, 256); sh.addColorStop(0, 'rgba(255,255,255,.5)'); sh.addColorStop(1, 'rgba(0,0,0,.14)')
     ctx.fillStyle = sh; ctx.fillRect(0, 0, 1024, 256)
     for (let i = 0; i < 8; i++) {

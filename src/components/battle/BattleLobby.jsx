@@ -8,7 +8,7 @@ import { contactWeaponsOn } from '../../managers/ContactWeaponManager.js'
 import { robotOptions, assemblyMembers } from '../../utils/robotAssembly.js'
 import { assessMatch } from '../../combat/arenaReadiness.js'
 import { battleReadiness } from '../../combat/battleReady.js'
-import { rateRobot } from '../../combat/robotRating.js'
+import { WEIGHT_LIMIT_KG } from '../../combat/battleSpec.js'
 import { OPPONENTS } from '../../combat/stockOpponent.js'
 import { DIFFICULTIES, foeFor } from '../../combat/opponentDesigns.js'
 import { weaponById, WEAPON_THUMB_DIR } from '../../combat/weaponCatalogue.js'
@@ -55,7 +55,6 @@ function Lobby() {
   const match = useMemo(() => assessMatch(playerId, 'stock', null), [playerId, objects, bonds, ruleset])   // eslint-disable-line react-hooks/exhaustive-deps
   const me = match.player
   const ready = useMemo(() => battleReadiness(me), [me])
-  const rating = useMemo(() => (me?.stats ? rateRobot(me, me.armor) : null), [me])
   const weapons = useMemo(() => (playerId ? contactWeaponsOn(playerId) : []), [playerId, objects, bonds])   // eslint-disable-line react-hooks/exhaustive-deps
   const guns = (me?.weapons || []).filter(w => !w.contact)
   const can = !!playerId && match.level !== 'invalid'
@@ -71,6 +70,10 @@ function Lobby() {
 
   const fight = () => combatManager.startArena([playerId], { difficulty, stock: true, opponentWeapon: foe, mode })
   const s = me?.stats
+
+  const thumb = (id) => `${import.meta.env.BASE_URL}${WEAPON_THUMB_DIR}/${weaponById(id).model.thumb}.webp`
+  const level = DIFFICULTIES.find(d => d[0] === difficulty)?.[1]
+  const warn = !!ready.headline && ready.fix !== 'none'
 
   return (
     <div data-theme="dark" data-testid="battle-lobby" style={{ position: 'fixed', inset: 0, zIndex: 110, background: B.bg, color: B.text, display: 'flex', flexDirection: 'column', overflow: 'auto' }}>

@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo } from 'react'
-import WeaponWorkshop from './battle/WeaponWorkshop.jsx'
 import { ensureModels, isModelLoaded, hasModel, loadModel, modelKeyOf } from '../utils/modelLoader.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { usePlacement, placeCardProps } from '../managers/placement.js'
@@ -95,7 +94,7 @@ export const CATEGORIES = [
 
 // Sections not offered in the library. The parts themselves still exist, so
 // projects that already use them open and simulate as before.
-const HIDDEN_CATEGORIES = new Set(['basic', 'input', 'ics'])
+const HIDDEN_CATEGORIES = new Set(['basic', 'input', 'ics', 'semis', 'power', 'breadboards', 'instruments', 'comms'])
 
 // Catalogue parts (src/parts) join the built-in sections by key; new keys get
 // their own section, in PART_CATEGORIES order.
@@ -116,10 +115,7 @@ function mergedCategories() {
 }
 const matches = (item, q) => !q || [item.label, item.desc, item.type, item.tinkercad, item.usage].some(t => t && t.toLowerCase().includes(q))
 
-const SOON = [
-  { key: 'power', label: 'Power',         note: 'Batteries, supplies and regulators are coming soon.' },
-  { key: 'comms', label: 'Communication', note: 'Wi-Fi, Bluetooth and radio modules are coming soon.' },
-]
+const SOON = []
 
 
 const THUMB = (type) => `${import.meta.env.BASE_URL}thumbs/${type}.webp`
@@ -140,7 +136,6 @@ export default function ElectronicsLibrary() {
   const ALL_CATEGORIES = useMemo(() => mergedCategories(), [ready])
   const [cat, setCat] = useState('all')
   // Collapsed by default: twelve thumbnails are a lot to meet before you have looked for a motor.
-  const [showWeapons, setShowWeapons] = useState(false)
   const [query, setQuery] = useState('')
   // Click picks the part up; a click on the grid places it (managers/placement.js).
   // Models load on demand: the GLB starts loading when the part is picked up and
@@ -182,17 +177,6 @@ export default function ElectronicsLibrary() {
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-4">
-        {/* The battle weapons sit in the same library as every other part. */}
-        <div id="battle-weapons" data-tour="battle-weapons" className="mt-2 mb-2">
-          <button onClick={() => setShowWeapons(v => !v)} aria-expanded={showWeapons}
-            data-testid="battle-weapons-toggle"
-            className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border transition-colors"
-            style={{ borderColor: 'rgb(var(--a-600) / 0.5)', background: 'rgb(var(--a-500) / 0.08)' }}>
-            <span className="text-[12px] font-semibold" style={{ color: 'rgb(var(--a-400))' }}>⚔ Battle Weapons: 12 designs</span>
-            <span className="text-[11px]" style={{ color: 'rgb(var(--g-500))' }}>{showWeapons ? '▾' : '▸'}</span>
-          </button>
-          {showWeapons && <div className="mt-2"><WeaponWorkshop /></div>}
-        </div>
         {groups.map((g) => (
           <section key={g.key}>
             <div className="ui-lib-head">{g.label}</div>

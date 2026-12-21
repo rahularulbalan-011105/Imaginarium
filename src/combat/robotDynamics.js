@@ -113,9 +113,9 @@ export function upright(body, r, dt, now, { k, c, min }) {
  * mass × closing speed), so it is dominated by the lighter of the two.
  */
 export function ramDamage(closing, ma, mb) {
-  if (closing < 6) return 0
+  if (closing < 3) return 0
   const mu = (ma * mb) / Math.max(1e-3, ma + mb)
-  return balanceRam(1.1 * (closing - 6) * Math.max(0.35, Math.min(2.5, mu / 4)))
+  return balanceRam(1.1 * (closing - 3) * Math.max(0.35, Math.min(2.5, mu / 12)))
 }
 
 // ── Recovery ────────────────────────────────────────────────────────────────

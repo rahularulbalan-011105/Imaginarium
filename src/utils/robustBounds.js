@@ -32,6 +32,15 @@ const HELPER_FLAGS = ['isPin', 'isPinSphere', 'isPinLabel', 'isSelectionOutline'
 
 const isHelper = (o) => { const u = o.userData; return !!u && HELPER_FLAGS.some(f => u[f]) }
 
+// Like traverseVisible, but a battle opponent hidden only until the arena has
+// placed it (`userData.arenaHeld`, ObjectManager.setArenaHold) still counts:
+// it is real, just not on screen yet.
+function traverseShown(o, cb) {
+  if (!o.visible && !o.userData?.arenaHeld) return
+  cb(o)
+  for (const c of o.children) traverseShown(c, cb)
+}
+
 /**
  * Expand `target` by the robust bounds of `root` and its visible descendants.
  * `frame` (optional Matrix4) is applied after matrixWorld, so bounds can be taken
@@ -43,7 +52,7 @@ export function expandByRobust(target, root, frame = null) {
   const area = [], lo = [[], [], []], hi = [[], [], []]
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), tri = new THREE.Triangle(A, B, C)
   let total = 0
-  root.traverseVisible((o) => {
+  traverseShown(root, (o) => {
     if (!o.isMesh || !o.geometry || isHelper(o)) return
     const pos = o.geometry.attributes?.position
     if (!pos || pos.count < 3) return

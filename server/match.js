@@ -35,6 +35,10 @@ import { armorProfile, sideOfHit } from '../src/combat/armorSides.js'
 import { getWeapon, weaponForType, isWeaponType } from '../src/combat/weaponRegistry.js'
 import { stabilitySystem } from '../src/combat/StabilitySystem.js'
 import { heatSystem } from '../src/combat/HeatSystem.js'
+import { stepImpacts } from '../src/combat/impactDamage.js'
+import { motorStutter, lagInput } from '../src/combat/partFaults.js'
+import { registerParts } from '../src/parts/registry.js'
+import catalogue from '../src/parts/catalog/index.js'
 import { statusEffectSystem } from '../src/combat/StatusEffectSystem.js'
 import { judgeScore, makeTelemetry } from '../src/combat/judge.js'
 import { floorSlabs, catchSlab, solidFloor, isRingOut, cageBlocks } from '../src/combat/arenaLayout.js'
@@ -64,6 +68,10 @@ export async function initPhysics() {
   await _rapierReady
 }
 
+// The same parts catalogue the editor has, so an Arduino or a battery weighs the
+// same online as in Practice.
+registerParts(catalogue)
+
 /** Measure a sanitized robot with the editor's registries. SYNCHRONOUS — see the header. */
 export function measure(robot) {
   const prevScene = useSceneStore.getState().objects
@@ -78,7 +86,9 @@ export function measure(robot) {
     try { armor = armorProfile(robot.rootId) } catch { /* an unplated robot is simply bare */ }
     return {
       stats,
-      fairness: assessFairnessJSON({ objects: robot.parts, bonds: robot.bonds, attachments: robot.attachments }),
+      // The shape of a saved project file. Without the joints the check sees only
+      // loose parts, judges the biggest one and passes a robot of any weight.
+      fairness: assessFairnessJSON({ objects: robot.parts, rigid: { bonds: robot.bonds }, electronics: { attachments: robot.attachments } }),
       armor,
       extent: extentOf(robot.parts),
       body: robot.body || null,
@@ -402,12 +412,26 @@ export class Match {
     const grip = traction(r.body, r, now)
     if (!grip) return
     const auth = stabilitySystem.authority(actor), ds = r.parts?.drive() || { units: 0 }
-    const mul = ds.units ? (ds.left + ds.right) / 2 : 1, authority = Math.min(1, 2 * mul) * grip
+    const left = ds.left * motorStutter(ds.left, now, 0), right = ds.right * motorStutter(ds.right, now, 1)
+    input = lagInput(r, input, now, r.parts?.critical().controller ?? 1)
+    const mul = ds.units ? (left + right) / 2 : 1, authority = Math.min(1, 2 * mul) * grip
     drive(r.body, r, input, {
       maxSpeed: s.maxSpeed * auth.move * heatSystem.moveMult(actor) * statusEffectSystem.moveMult(actor) * mul,
       accel: (s.accelGain ?? ACCEL_GAIN) * authority, turn: s.turnRate * auth.turn * mul, turnGain: TURN_GAIN * authority,
-      pull: ds.units ? (ds.right - ds.left) * s.turnRate * 0.45 : 0,
+      pull: ds.units ? (right - left) * s.turnRate * 0.45 : 0,
     })
+  }
+
+  /** Wall slams, hard landings and stalled motors (combat/impactDamage.js). */
+  impacts(now) {
+    for (const [id, a] of this.actors) {
+      const r = this.robots.get(id)
+      if (a.state === 'destroyed') continue
+      const hit = stepImpacts(r.body, r, { input: this.inputs.get(id), maxSpeed: this.measured.get(id).stats.maxSpeed, arenaHalf: this.plan.half, dt: STEP, now, grip: traction(r.body, r, now) })
+      if (hit.heat) a.heat = Math.min(a.heatMax, a.heat + hit.heat)
+      if (hit.wall + hit.fall) this.damage.apply({ targetId: id, damageType: 'collision', amounts: { armor: hit.wall + hit.fall } })
+      if (!this.live) return
+    }
   }
 
   // ── Damage ────────────────────────────────────────────────────────────────
@@ -446,7 +470,7 @@ export class Match {
       const kind = evt.damageType === 'explosion' ? 'blast' : evt.damageType === 'kinetic' ? 'kinetic' : 'collision'
       for (const p of r.parts.hit(part, Math.max(evt.impact || 0, dealt), kind, this.local(r, evt.hitPoint))) this.partLost(r, p)
       const c = r.parts.critical()
-      if (!a.powerDown && ((c.hasBattery && c.lostPower) || (c.hasController && c.lostController))) a.powerDown = true
+      if (!a.powerDown && ((c.hasBattery && c.lostPower) || (c.hasController && c.lostController) || c.lostDrive)) a.powerDown = true
     }
     if (a.core <= 0 && this.live && a.state !== 'destroyed') {
       a.state = 'destroyed'
@@ -496,7 +520,7 @@ export class Match {
         const c = t.body.translation()
         this.damage.apply({
           targetId: t.id, sourceId: s.id, damageType: 'collision', hitDir: dir, hitPoint: { x: c.x - dir.x * t.radius, y: c.y, z: c.z - dir.z * t.radius },
-          amounts: { armor: Math.round(dmg * k), stability: Math.round(dmg * (k === 1 ? 0.6 : 0.3)), heat: Math.round(dmg * (k === 1 ? 0.5 : 0.35)) },
+          amounts: { armor: Math.round(dmg * k), stability: Math.round(dmg * (k === 1 ? 0.6 : 0.3)) },
         })
       }
       strike(hit, from, 1, d)
@@ -589,6 +613,7 @@ export class Match {
         // Every part that has taken damage, by how much of it is left (0..1): the
         // whole damage picture, so a reconnect or a missed event still shows it.
         ...(r.parts ? (() => { const ph = {}; for (const q of r.parts.parts) { const k = r.parts.integrity(q.id); if (k < 0.995 && !r.lost.has(q.id)) ph[q.id] = r2(k) } return Object.keys(ph).length ? { ph } : {} })() : {}),
+        th: r2(this.inputs.get(id).fwd || 0),
         seq: this.inputs.get(id).seq,
       })
     }
@@ -606,7 +631,6 @@ function makeWeapon({ type, partId }) {
 export function assignSlots(actor) {
   const sorted = [...actor.weapons].sort((a, b) => (getWeapon(b.key)?.range || 0) - (getWeapon(a.key)?.range || 0))
   sorted.forEach((w, i) => { w.slot = sorted.length > 1 && i === sorted.length - 1 ? 'secondary' : 'primary' })
-  if (actor.weapons.length < 2) actor.weapons.push({ key: 'melee', slot: 'secondary', ammo: 999, reloading: false, nextAt: 0 })
 }
 
 const round = (n) => Math.round((n || 0) * 100) / 100

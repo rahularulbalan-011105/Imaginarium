@@ -34,7 +34,7 @@ export const BALANCE = {
     'grabber-claws': 1,
   },
   // Ramming (robot body into robot body).
-  ram: 0.5,
+  ram: 0.32,
   // No single hit, after all of the above, takes more than this.
   maxPerHit: 40,
 
@@ -44,7 +44,7 @@ export const BALANCE = {
   selfWear: 0.45,
   // Counted out: how long a robot may stay helpless. A robot on its back can
   // still press Recover, so it gets longer than one with no power left.
-  knockout: { powerless: 10, overturned: 20 },
+  knockout: { powerless: 0, overturned: 20 },
 
   // How well a damaged weapon still works, by its health (0..1).
   stages: [

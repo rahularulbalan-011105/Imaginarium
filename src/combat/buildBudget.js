@@ -11,13 +11,15 @@ import { assessFairness, capsFor, pointsForPart, RULESETS } from './fairnessRule
 //
 // Mass is the physical limit, points are the loadout limit. See fairnessRules
 // for the other five caps (weapons, parts, armour layers, wheels, dimensions)
-// and for the measured note on why the default cap is 60 kg rather than the
-// 8 kg a "middleweight" label would suggest.
+// and for the measured note on why the default ruleset has no weight cap.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** The default ruleset's two headline caps, for tests and for display. */
+/**
+ * The two headline numbers, for tests and for display. Standard does not cap
+ * weight, so `massKg` here is only the full-scale mark of the weight bar.
+ */
 export const DEFAULT_BUDGET = {
-  massKg: RULESETS.standard.caps.massKg,
+  massKg: 60,
   points: RULESETS.standard.caps.points,
 }
 

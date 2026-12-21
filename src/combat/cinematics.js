@@ -25,7 +25,8 @@ export const CINEMATIC = {
   // interpolated frames; 10 s covers an approach, a hit and the aftermath.
   hz: 30,
   seconds: 10,
-  final:    { before: 2.2, after: 2.4, slow: 0.3, slowSpan: [-0.4, 0.9], maxReal: 9, reveal: 1.6 },
+  critical: { before: 1.0, after: 0.8, slow: 0.45, slowSpan: [-0.25, 0.4], maxReal: 3 },
+  final:    { before: 1.3, after: 1.1, slow: 0.55, slowSpan: [-0.25, 0.45], maxReal: 4, reveal: 0.7 },
   // How long before a pit fall / knockout a hit can still be what caused it.
   causeWindow: { pit: 6, knockout: 8 },
 }
@@ -67,11 +68,11 @@ export function weaponFamily(weaponKey, damageType = null) {
 
 /** The one title an impact has earned — only ever one the event supports. */
 export function titleFor({ level, weaponBroke, armorBreak, partBroke, flip, family } = {}) {
-  if (flip) return 'AMAZING FLIP!'
-  if (weaponBroke) return 'WEAPON BROKEN!'
-  if (armorBreak) return 'ARMOUR DESTROYED!'
-  if (partBroke) return family === 'gun' ? 'PART SHOT OFF!' : 'PART KNOCKED OFF!'
-  if (level === 'critical') return 'CRITICAL HIT!'
+  if (flip) return 'Flipped'
+  if (weaponBroke) return 'Weapon broken'
+  if (armorBreak) return 'Armour destroyed'
+  if (partBroke) return family === 'gun' ? 'Part shot off' : 'Part knocked off'
+  if (level === 'critical') return 'Critical hit'
   return null
 }
 

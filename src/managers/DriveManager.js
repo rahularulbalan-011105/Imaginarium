@@ -23,6 +23,7 @@ import { resolveRobotConfig } from './physics/robotics/config.js'
 import { frontFromView, inferForward } from './physics/robotics/forwardAxis.js'
 import { servoWiring, servoWiringIssues, engineIssue, makeIssue } from './physics/robotics/diagnosis.js'
 import { sideSpeedScale, rollingLoadNm, loadFactor, driveRating, hasGearbox, DEFAULT_WHEEL_RADIUS_M } from '../utils/gearMotor.js'
+import { CONTINUOUS_MOTOR_TYPES, gaitPace, motorSpeedMul } from '../utils/motors.js'
 import { reportIssue, clearIssues } from './simIssues.js'
 import { sceneManager } from './SceneManager.js'
 import { getCurrentQuality } from '../utils/devicePerformance.js'
@@ -49,7 +50,7 @@ export function loadRobotics() {
 export function preparePhysics() { return Promise.all([physicsManager.init(), loadRobotics()]) }
 
 // servo_cr = continuous-rotation servo: a drive motor that speaks Servo.write (utils/continuousServo.js)
-const MOTOR_TYPES    = new Set(['motor', 'motor_bo', 'motor_dc', 'motor_enc', 'servo_cr'])
+const MOTOR_TYPES    = CONTINUOUS_MOTOR_TYPES
 const DRIVE_BODY_ID  = 'robot_drive'
 const MAX_V          = 200  // max vertical fall speed (scene units/s) — clamps gravity accumulation
 
@@ -495,6 +496,7 @@ class DriveManager {
         // world −Z: a duck built facing ±X otherwise walked sideways.
         this._yawOffset    = this._leggedYawOffset(legSys)
         this._turnWarned   = null
+        this._legPace      = gaitPace(topLevel.filter(o => o.type === 'servo').map(motorSpeedMul), legSys.legs.length)
         usePhysicsStore.getState().setLeggedCaps(legSys.caps)
         usePhysicsStore.getState().setIsLeggedRobot(true)
         usePhysicsStore.getState().setSimMode(this._leggedBlocked ? 'blocked' : 'simplified')
@@ -1263,14 +1265,17 @@ class DriveManager {
     const loadOf = (motor) => rollingLoadNm({ massKg, gravity, rollingFriction, wheelRadiusM: wheelRadiusM(motor), driveMotors })
     const L = sideSpeedScale(this._leftIds, byId, loadOf)
     const R = sideSpeedScale(this._rightIds, byId, loadOf)
-    // Each motor's own load factor, for encoders: they count the REAL (loaded) speed.
+    // Each motor's own load factor feeds encoder counts and the rendered shaft speed.
     simulationManager.motorLoad = {}
     for (const id of new Set([...this._leftIds, ...this._rightIds])) {
       const m = byId.get(id)
-      if (hasGearbox(m)) simulationManager.motorLoad[id] = loadFactor(driveRating(m).stallNm, loadOf(m))
+      simulationManager.motorLoad[id] = loadFactor(driveRating(m).stallNm, loadOf(m))
     }
     this._drive.speedScaleLeft  = L.scale
     this._drive.speedScaleRight = R.scale
+    // Mecanum drives every wheel on its own, so it needs each motor's own scale.
+    this._motorScale = Object.fromEntries([...new Set([...this._leftIds, ...this._rightIds])]
+      .map(id => [id, sideSpeedScale([id], byId, loadOf).scale]))
     const worst = Math.min(L.worst, R.worst)
     clearIssues('cad:gear')
     if (worst <= 0) {
@@ -1587,7 +1592,7 @@ class DriveManager {
       // forward, sideways and turning together (utils/mecanum.js)
       const d = this._drive
       const t = solveTwist(this._mecanum.wheels.map(w => ({
-        ...w, v: d.pwmToVelocity(mSpeeds[w.id] ?? 0, w.radius) * ((w.left ? d.speedScaleLeft : d.speedScaleRight) ?? 1),
+        ...w, v: d.pwmToVelocity(mSpeeds[w.id] ?? 0, w.radius) * (this._motorScale?.[w.id] ?? 1),
       })))
       v = t.vx; omega = t.omega
       // sideways: the same mass lag as forward (PhysicsIntegrator: τ = 0.12 s/kg)
@@ -1894,6 +1899,8 @@ class DriveManager {
       }
       turn = 0
     }
+    speed *= this._legPace ?? 1        // the servos' motor choice sets the walking pace
+    turn  *= this._legPace ?? 1
     // Keep the gait engine off whenever the code is animating legs itself (so we
     // never fight the sketch's Servo.write), but still let the body translate.
     const skipGait = rawCodeWalk || (speed === 0 && turn === 0)

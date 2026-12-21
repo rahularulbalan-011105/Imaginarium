@@ -16,6 +16,7 @@ import { storageManager } from '../managers/StorageManager.js'
 import { backToDashboard } from '../managers/CloudProjectManager.js'
 import { clear as clearHistory } from '../managers/history/editorDispatch.js'
 import { saveJSONToFile, readJSONFile } from '../utils/export.js'
+import { useGearStore } from '../stores/gearStore.js'
 import { buildProjectSnapshot } from '../utils/helpers.js'
 import HelpMenu from './onboarding/HelpMenu.jsx'
 import { useOnboardingStore } from '../onboarding/onboardingStore.js'
@@ -28,6 +29,27 @@ import { useHistoryStore } from '../stores/historyStore.js'
 import { undo as historyUndo, redo as historyRedo } from '../managers/history/editorDispatch.js'
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '')
+// Cloud icon showing whether the project is safely saved in this browser.
+function SaveStatus({ state, at }) {
+  const ago = at ? Math.max(0, Math.round((Date.now() - at) / 1000)) : 0
+  const when = ago < 10 ? 'just now' : ago < 60 ? `${ago} seconds ago` : `${Math.round(ago / 60)} min ago`
+  // 'dirty' = something just changed in the workspace and is waiting to be written.
+  const busy = state === 'saving' || state === 'dirty'
+  const label = busy ? 'Saving…' : state === 'error' ? 'Couldn’t save in this browser' : `All changes saved · ${when}`
+  const color = state === 'error' ? '#dc2626' : busy ? '#F97316' : '#16a34a'
+  return (
+    <span role="status" aria-label={label} title={label} className="flex items-center justify-center w-6 h-8 shrink-0" style={{ color }}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+        className={busy ? 'animate-pulse' : undefined}>
+        <path d="M17.5 19H8a5 5 0 1 1 1.1-9.88A6 6 0 0 1 20.5 11.5 3.75 3.75 0 0 1 17.5 19Z" />
+        {busy && <path d="M12 9.5v5m0 0-2-2m2 2 2-2" />}
+        {state === 'saved' && <path d="m9.5 13.5 2 2 3.5-4" />}
+        {state === 'error' && <path d="M12 10v3.5M12 16.5h.01" />}
+      </svg>
+    </span>
+  )
+}
+
 function HistoryButton({ kind }) {
   const stack = useHistoryStore((s) => s[kind])
   const label = stack.length ? stack[kind === 'undo' ? stack.length - 1 : 0] : null
@@ -147,6 +169,8 @@ export default function Header() {
     if (data.rigid?.bonds     !== undefined) setBonds(data.rigid.bonds)
     if (data.joints?.joints   !== undefined) setJoints(data.joints.joints)
     setBlueprints(data.robots?.blueprints ?? {})   // absent in 1.0 files → cleared
+    useGearStore.setState({ meshPairs: data.gears?.meshPairs ?? [] })
+    useElectronicsStore.setState({ sensorValues: data.electronics?.sensorValues ?? {} })
     usePhysicsStore.getState().loadPhysics(data)    // absent in older files → defaults
     clearHistory()   // discard undo history; adopt the loaded/new doc as baseline
     frameWhenBuilt(data.objects || [])
@@ -225,7 +249,7 @@ export default function Header() {
       window.dispatchEvent(new Event('constructa:saved'))   // → soft email capture
       window.dispatchEvent(new CustomEvent('constructa:autosave', { detail: { state: 'saved', at: Date.now() } }))
     } catch (e) {
-      window.dispatchEvent(new CustomEvent('constructa:autosave', { detail: { state: 'error', at: Date.now() } }))
+      window.dispatchEvent(new CustomEvent('constructa:autosave', { detail: { state: 'error', message: `${e?.name}: ${e?.message}`, at: Date.now() } }))
       throw e
     } finally {
       setSaving(false)
@@ -366,7 +390,9 @@ export default function Header() {
     if (!file) return
     try {
       const data = await readJSONFile(file)
-      applyProjectData(data)
+      if (!data || !Array.isArray(data.objects)) throw new Error('Not a project file')
+      await applyProjectData(data)
+      window.dispatchEvent(new CustomEvent('constructa:project-applied'))
     } catch {
       tellUser({ title: 'Could not open that file', message: 'It is not a Constructa project file (.json).' })
     }
@@ -393,6 +419,10 @@ export default function Header() {
           className="bg-transparent text-[13px] font-medium px-2 h-8 rounded-md w-48 min-w-0 border border-transparent hover:border-gray-600 focus:border-gray-500 focus:outline-none"
         />
 
+        {/* Autosave status, right next to the name: cloud + tick when saved, a spinner
+            while saving, a red cloud when the browser refused the save. */}
+        {autosave && <SaveStatus state={autosave.state} at={autosave.at} />}
+
         {/* Global undo / redo — the one editor history (editorDispatch). Ctrl/Cmd+Z,
             Ctrl/Cmd+Y and Shift+Ctrl/Cmd+Z keep working via App's key handler. */}
         <div className="flex items-center gap-1 ml-1" role="group" aria-label="History">
@@ -404,7 +434,7 @@ export default function Header() {
 
         {/* Autosave runs quietly; only a failure is shown (so work is never lost silently). */}
         {autosave?.state === 'error' && (
-          <span title="Your project could not be saved in this browser" className="text-[12px] whitespace-nowrap mr-1" style={{ color: '#dc2626' }}>
+          <span title={`Your project could not be saved in this browser. ${autosave.message ?? ''}`} className="text-[12px] whitespace-nowrap mr-1" style={{ color: '#dc2626' }}>
             Couldn’t save
           </span>
         )}
@@ -440,6 +470,8 @@ export default function Header() {
                 <MenuItem onClick={() => { setShowMenu(false); handleSave() }} label="Save" keys={isMac ? '⌘S' : 'Ctrl+S'} />
                 <MenuItem onClick={handleOpenDialog}  label="Open…" keys={isMac ? '⌘O' : 'Ctrl+O'} />
                 <div className="my-1" style={{ borderTop: '1px solid rgb(var(--g-700))' }} />
+                <MenuItem onClick={handleExportJSON}  label="Export project (.json)" />
+                <MenuItem onClick={handleImportClick} label="Import project (.json)" />
                 <MenuItem onClick={handleExportSTL}   label="Download STL for 3D printing" />
               </div>
             </>

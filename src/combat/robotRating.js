@@ -88,7 +88,7 @@ export function rateRobot(assessed, armor = null) {
   const strength = {
     value: clamp(Math.round(strengthRaw), 1, 5),
     why: !dps
-      ? 'No weapon mounted — it fights by ramming and with its melee strike.'
+      ? 'No weapon mounted — it fights by ramming.'
       : dps > REF.dps.hi * 0.6
         ? 'Heavily armed.'
         : 'Armed, and heavy enough to shove.',

@@ -11,13 +11,12 @@ import { ELEC_TYPES, pinRole, wireStyle, isDuplicate, friendlyPin, ROLE_LABEL, R
 import { spreadParts } from '../utils/spreadParts.js'
 import { finishWiringPart } from '../utils/wiringFinish.js'
 import ConnectionMenu from './ConnectionMenu.jsx'
-import Icon from './ui/IconClassic.jsx'
 import { useWiringHint } from '../onboarding/wiringHint.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Wiring view — a 3D bench of its own. The electronics are render copies of
 // their live CAD meshes (shared geometry + materials, same size), standing on a
-// table and seen at an angle that can be turned (right-drag). Wires are 3D
+// table and seen at an angle that can be turned (left-drag empty space). Wires are 3D
 // jumper cables between the parts' own pin points. Nothing here moves the
 // design: dragging a part saves `obj.wiringOffset` (wiring view only), and the
 // points placed on a wire are saved as `connection.route`.
@@ -224,7 +223,8 @@ export default function WiringView({ onClose }) {
 
   const surfRef = useRef(null)
   const drag    = useRef(null)      // { type:'part'|'wire'|'pan'|'orbit'|'segment'|'point'|'end', … }
-  const orbited = useRef(false)     // the last right-drag turned the view (so it isn't a right-click)
+  const orbited = useRef(false)     // the last right-drag moved the view (so it isn't a right-click)
+  const pointerId = useRef(null)
   const [parts, setParts]       = useState([])
   const [loadTick, setLoadTick] = useState(0)
   const [size, setSize]         = useState({ w: 0, h: 0 })
@@ -524,28 +524,39 @@ export default function WiringView({ onClose }) {
   const onSurfaceDown = (e) => {
     surfRef.current.focus({ preventScroll: true })
     if (drag.current) return
-    if (e.button === 2) {                               // right-drag turns the bench
+    // Camera buttons match the main workspace: right / middle drag pans
+    // (Shift / Ctrl / Cmd turns instead), Alt+left turns.
+    const turn = () => { drag.current = { type: 'orbit', sx: e.clientX, sy: e.clientY, v: view, moved: false }; capture() }
+    const pan = () => {
+      const g0 = pointerAt(e)
+      if (g0) { drag.current = { type: 'pan', g0, sx: e.clientX, sy: e.clientY, v: view, moved: false }; capture() }
+    }
+    if (e.button === 1 || e.button === 2) {
+      e.preventDefault()                                // no middle-click autoscroll
       orbited.current = false
-      drag.current = { type: 'orbit', sx: e.clientX, sy: e.clientY, v: view, moved: false }
+      if (e.shiftKey || e.ctrlKey || e.metaKey) turn(); else pan()
       return
     }
-    const near = e.button === 0 ? pinAt(e, draft?.fromPinId) : null
+    if (e.button !== 0) return
+    if (e.altKey) { turn(); return }
+    const near = pinAt(e, draft?.fromPinId)
     if (near) { pinDown(near)(e); return }
-    if (draft && e.button === 0) {                     // drawing: click = bend here
+    if (draft) {                                       // drawing: click = bend here
       const w = pointerAt(e, draftH())
       if (w) setDraft(d => ({ ...d, route: [...d.route, { x: w.x, y: w.y }] }))
       return
     }
     setSelWire(null)
-    const id = e.button === 0 ? pickPart(e) : null
+    const id = pickPart(e)
     const g = pointerAt(e)
     if (id && g) {
       drag.current = { type: 'part', id, from: g, o: offsetOf(id), moved: false }
-    } else if (g) {
-      const p = local(e)
-      drag.current = { type: 'pan', g0: g, p0: p, v: view }
+    } else if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      turn()                                           // left-drag on empty space turns the view
     }
   }
+  // Keep a camera drag going when the pointer leaves the bench (as OrbitControls does).
+  const capture = () => { if (pointerId.current != null) surfRef.current.setPointerCapture(pointerId.current) }
 
   const onMove = (e) => {
     const d = drag.current
@@ -554,10 +565,13 @@ export default function WiringView({ onClose }) {
       if (!d.moved && Math.hypot(dx, dy) < 4) return
       d.moved = true
       autoFramed = false
-      setView({ ...d.v, yaw: d.v.yaw - dx * 0.008, pitch: clamp(d.v.pitch + dy * 0.006, PITCH_MIN, PITCH_MAX) })
+      const k = 2 * Math.PI / (size.h || 1)            // same turn speed as OrbitControls
+      setView({ ...d.v, yaw: d.v.yaw - dx * k, pitch: clamp(d.v.pitch + dy * k, PITCH_MIN, PITCH_MAX) })
       return
     }
     if (d?.type === 'pan') {
+      if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return
+      d.moved = true
       // Keep the bench point that was grabbed under the pointer (measured with the start camera).
       const cam = new THREE.PerspectiveCamera(); placeCamera(cam, d.v, size)
       const p = local(e), g = planeAt(p.x, p.y, 0, cam)
@@ -600,7 +614,7 @@ export default function WiringView({ onClose }) {
 
   const onUp = (e) => {
     const d = drag.current; drag.current = null
-    if (d?.type === 'orbit') { orbited.current = d.moved; return }
+    if (d?.type === 'orbit' || d?.type === 'pan') { orbited.current = d.moved; return }
     // Dragged from a pin: letting go near another pin connects them; letting go
     // anywhere else keeps the wire in hand, to carry on by clicking.
     if (d?.type === 'wire' && d.moved && e?.type === 'mouseup') {
@@ -709,13 +723,13 @@ export default function WiringView({ onClose }) {
     <div className="absolute inset-0 flex flex-col" style={{ background: 'rgb(var(--g-950))' }}>
       <div className="flex items-center gap-3 px-4 h-11 shrink-0" style={{ background: 'rgb(var(--g-900))', borderBottom: '1px solid rgb(var(--g-700) / 0.55)' }}>
         <span className="flex items-center gap-1.5 text-sm font-bold" style={{ color: 'rgb(var(--g-100))' }}>
-          <span style={{ color: 'rgb(var(--a-600))' }}><Icon name="zap" size={15} /></span> Wiring
+          Wiring
         </span>
-        <span className="text-[11px] truncate min-w-0 flex-1" style={{ color: 'rgb(var(--g-400))' }}>
+        <span className="text-[13px] truncate min-w-0 flex-1" style={{ color: 'rgb(var(--g-400))', fontFamily: "'Trebuchet MS', 'Segoe UI', 'Helvetica Neue', sans-serif" }}>
           {reconnect ? 'Click the new pin for this wire (Esc to cancel)'
             : draft ? 'Click to bend the wire · click a pin to finish · Backspace removes a point · Esc cancels'
             : endDrag ? 'Let go on a pin to move this end of the wire'
-            : 'Click a pin to start a wire · drag a part to move it · right-drag to turn · scroll to zoom'}
+            : 'Click a pin to start a wire · drag a part to move it · drag empty space to turn · right-drag to pan · scroll to zoom'}
         </span>
         <button onClick={() => fit(true)} className="ui-btn" title="Show everything (F)">Fit</button>
         <button onClick={onClose} className="ui-btn ui-btn-primary">Done</button>
@@ -729,6 +743,7 @@ export default function WiringView({ onClose }) {
           background: 'linear-gradient(#f4f7fb, #ffffff 70%)',
           cursor: draft || reconnect ? 'crosshair' : drag.current?.type === 'orbit' ? 'grabbing' : 'default',
         }}
+        onPointerDown={(e) => { pointerId.current = e.pointerId }}
         onMouseDown={onSurfaceDown}
         onMouseMove={onMove}
         onMouseUp={onUp}

@@ -22,8 +22,28 @@ class StorageManager {
     // Private/embedded modes can lack IndexedDB — fail with a clear message
     // instead of a ReferenceError; the editor keeps working without local saves.
     if (typeof indexedDB === 'undefined') throw new Error('Local storage (IndexedDB) is unavailable in this browser mode — use File → Export to keep your work')
+    // No fixed version: asking for 1 fails for good (VersionError) once the
+    // database on this origin is newer.
+    let db = await this._request()
+    // A database without the table (an interrupted first run, another app on
+    // this origin) never gets an upgrade event by itself — bump it to add one.
+    if (!db.objectStoreNames.contains(STORE)) {
+      const next = db.version + 1
+      db.close()
+      db = await this._request(next)
+    }
+    // The browser can drop the connection (site data cleared, another tab
+    // upgrading). Forget it so the next save opens a fresh one.
+    const forget = () => { if (this.db === db) this.db = null }
+    db.onclose = forget
+    db.onversionchange = () => { db.close(); forget() }
+    this.db = db
+    return db
+  }
+
+  _request(version) {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION)
+      const req = indexedDB.open(DB_NAME, version)
       req.onupgradeneeded = (e) => {
         const db = e.target.result
         if (!db.objectStoreNames.contains(STORE)) {
@@ -33,7 +53,7 @@ class StorageManager {
           db.createObjectStore(REPLAY_STORE, { keyPath: 'id' })
         }
       }
-      req.onsuccess = (e) => { this.db = e.target.result; resolve(this.db) }
+      req.onsuccess = (e) => resolve(e.target.result)
       req.onerror = (e) => reject(e.target.error)
     })
   }
@@ -50,7 +70,8 @@ class StorageManager {
         try { localStorage.setItem(LAST_KEY, data.projectId) } catch { /* storage blocked */ }
         resolve(data.projectId)
       }
-      tx.onerror = (e) => reject(e.target.error)
+      // A full disk / quota aborts the transaction, sometimes with no error event.
+      tx.onabort = () => reject(tx.error ?? new Error('save was aborted'))
     })
   }
 
@@ -61,8 +82,8 @@ class StorageManager {
   }
 
   // Broadcast autosave status so the header indicator can reflect it.
-  _emitStatus(state) {
-    try { window.dispatchEvent(new CustomEvent('constructa:autosave', { detail: { state, at: Date.now() } })) } catch { /* SSR/no-window */ }
+  _emitStatus(state, message) {
+    try { window.dispatchEvent(new CustomEvent('constructa:autosave', { detail: { state, message, at: Date.now() } })) } catch { /* SSR/no-window */ }
   }
 
   async loadProject(id) {
@@ -170,14 +191,14 @@ class StorageManager {
       if (!data) return
       // Never autosave the blank scene a page load starts with: it would become
       // the "last project" and hide the real one before it is restored.
-      if (!data.objects?.length && this._lastSaved == null) { this._dirty = false; return }
+      if (!data.objects?.length && this._lastSaved == null) { this._dirty = false; this._emitStatus('saved'); return }
       // Dirty-check: skip the write entirely when nothing changed since last save.
       const serial = this._serialize(data)
       this._dirty = false
-      if (serial && serial === this._lastSaved) return
+      if (serial && serial === this._lastSaved) { this._emitStatus('saved'); return }   // ends the header's "changed" blink
       this._emitStatus('saving')
       try { await this.saveProject(data); this._emitStatus('saved') }
-      catch (e) { console.error(e); this._dirty = true; this._emitStatus('error') }
+      catch (e) { console.error(e); this._dirty = true; this._emitStatus('error', `${e?.name}: ${e?.message}`) }
     }
     this._flush = () => { clearTimeout(this._debounce); this._debounce = null; return save() }
 
@@ -185,6 +206,7 @@ class StorageManager {
       store.subscribe((st, prev) => {
         if (sel(st) === sel(prev)) return
         this._dirty = true
+        this._emitStatus('dirty')   // the header's save icon blinks until the write lands
         clearTimeout(this._debounce)
         this._debounce = setTimeout(this._flush, DEBOUNCE_MS)
       }))

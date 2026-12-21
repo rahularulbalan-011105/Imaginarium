@@ -51,7 +51,7 @@ export default function WeaponScalePanel({ selectedId }) {
           resized is the whole assembly, and a player should never have to
           work out whether they happened to click the root. */}
       <div className="text-[9px] leading-snug mb-1.5" style={{ color: 'rgb(var(--g-500))' }}>
-        Resizes the whole weapon — all {partCount} parts{isRoot ? '' : ', not just this one'}.
+        Resizes the whole weapon, all {partCount} parts{isRoot ? '' : ', not just this one'}.
       </div>
 
       <div className="flex gap-1 mb-1.5">
@@ -84,7 +84,7 @@ export default function WeaponScalePanel({ selectedId }) {
         <button onClick={() => setEditing(v => !v)} data-testid="weapon-edit-parts"
           className="flex-1 py-1 rounded text-[10px] font-semibold border"
           style={{ borderColor: 'rgb(var(--g-700))', color: 'rgb(var(--g-300))' }}>
-          {editing ? '✓ Done' : '✎ Edit parts'}
+          {editing ? 'Done' : 'Edit parts'}
         </button>
       </div>
 
@@ -92,7 +92,7 @@ export default function WeaponScalePanel({ selectedId }) {
         <div className="text-[9px] leading-snug mt-1.5 rounded px-2 py-1.5"
           style={{ background: 'rgb(var(--g-900) / 0.6)', color: 'rgb(var(--g-400))' }}>
           Pick a single part in <b>Overview</b> to move or resize it on its own.
-          The usual gizmo works there — come back here to resize the whole weapon again.
+          The usual gizmo works there. Come back here to resize the whole weapon again.
         </div>
       )}
     </div>

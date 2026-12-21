@@ -1,3 +1,4 @@
+import { weaponById } from '../combat/weaponCatalogue.js'
 import * as THREE from 'three'
 import { physicsManager } from './physics/PhysicsManager.js'
 import { objectManager } from './ObjectManager.js'
@@ -9,6 +10,8 @@ import { assemblyMembers } from '../utils/robotAssembly.js'
 import { computeRobotStats } from '../combat/CombatStats.js'
 import { damageManager } from '../combat/DamageManager.js'
 import { stabilitySystem } from '../combat/StabilitySystem.js'
+import { stepImpacts } from '../combat/impactDamage.js'
+import { motorStutter, lagInput, faultText } from '../combat/partFaults.js'
 import { heatSystem } from '../combat/HeatSystem.js'
 import { statusEffectSystem } from '../combat/StatusEffectSystem.js'
 import { weaponManager } from './WeaponManager.js'
@@ -23,7 +26,7 @@ import { ArenaHazards, hazardDamage } from '../combat/arenaHazards.js'
 import { MODES, modeOf, verdict, DEFAULT_MODE, isCage } from '../combat/battleModes.js'
 import { weaponStage, BALANCE, koSecondsFor } from '../combat/battleBalance.js'
 import { structureLinks, weaponGroupOf, remainingBox } from '../combat/structure.js'
-import { reshapeChassis } from '../combat/robotDynamics.js'
+import { reshapeChassis, airborne } from '../combat/robotDynamics.js'
 import { judgeScore, makeTelemetry } from '../combat/judge.js'
 import { combatRandom, newSeed } from '../combat/rng.js'
 import { BattleAnalytics, engineeringTips } from '../combat/BattleAnalytics.js'
@@ -64,6 +67,7 @@ import { aiScaleFor } from '../combat/robotScale.js'
 const UP = new THREE.Vector3(0, 1, 0)
 
 // Tuning (scene units; 1 su = 5 cm). Tweak freely — all combat feel lives here.
+import { WheelRoll } from './arena/WheelRoll.js'
 import { contactWeapons, weaponFrames } from './ContactWeaponManager.js'
 import { actionsForKey, battleKeys, modeFor, normKey } from '../combat/battleControls.js'
 import { CONTACT_WEAPONS } from '../combat/contactWeapons.js'
@@ -89,7 +93,7 @@ const TURN_GAIN  = 0.9     // steering responsiveness — how hard we drive towa
 // Both multiply the same maxSpeed; tune REVERSE_SCALE down later for real "backpedal" feel.
 const REVERSE_SCALE = 1.0
 
-const IMPACT_MIN = 6       // min closing speed (su/s) to deal ram damage
+const IMPACT_MIN = 3       // min closing speed (su/s) to deal ram damage
 const IMPACT_K   = 1.1     // damage per (su/s) of closing speed above the floor
 const HIT_CD     = 0.4     // seconds between ram-damage events per pair
 // Reference reduced mass for ram damage: a pair of ~8 kg robots (the medium /
@@ -124,8 +128,12 @@ const PARTS_HZ_MS   = 250
 // Self-flip: a hard torque impulse about the robot's own forward axis, gated by
 // a cooldown and by still having power. It is a chance to recover, not a reset.
 
+// A scene name as a person would say it: "arduino_1" → "Arduino".
+const niceName = (n) => { const t = String(n || 'part').replace(/_\d+$/, '').replace(/_/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1) }
+
 class CombatManager {
   constructor() {
+    this._wheelRoll = new WheelRoll()
     this._robots = []          // [{ id, name, team, bodyId, movers[], radius, mass }]
     this._actors = {}          // id -> runtime actor (armor/core/heat/stability/state)
     this._orig   = {}          // id -> saved transform (restore on stop)
@@ -207,8 +215,11 @@ class CombatManager {
     this._mode = modeOf(mode)
     this._config = { ids: [...ids], difficulty: opts.difficulty || 'normal', stock, opponentData: fileOpp, practice: this._practice, opponentWeapon: opts.opponentWeapon || null, mode: this._mode.id }
     trackEvent('arena_started', { robots: ids.length + (stock ? 1 : 0), difficulty: this._config.difficulty, stock })
-    useCombatStore.getState().sync({ practice: opts.practice || null, mode: this._mode.id, arenaActive: true, status: 'loading', message: '', winnerTeam: null, difficulty: this._config.difficulty, result: null, paused: false, elapsed: 0, notices: [] })
+    useCombatStore.getState().sync({ practice: opts.practice || null, mode: this._mode.id, arenaActive: true, status: 'loading', message: '', winnerTeam: null, difficulty: this._config.difficulty, result: null, paused: false, elapsed: 0, notices: [], hits: {} })
     const token = this._startToken = (this._startToken || 0) + 1
+    // The opponent is built off to the side; keep it out of sight until _build
+    // has put it on its start (otherwise it hangs in the air beside the arena).
+    objectManager.setArenaHold(true)
     Promise.resolve()
       .then(() => physicsManager.init())
       .then(() => { try { this._gravityWas = physicsManager.world.gravity; physicsManager.world.gravity = { x: 0, y: -ARENA_GRAVITY, z: 0 } } catch { /* read-only build */ } })
@@ -317,6 +328,8 @@ class CombatManager {
     sceneManager.detachTransform()
 
     this._robots = []
+    this._dustSeen = null
+    this._wheelRoll.clear()
     this._actors = {}
     const n = ids.length
     // Measure every robot as built (unscaled editor pose), then size the AI
@@ -353,6 +366,7 @@ class CombatManager {
       }
     })
 
+    objectManager.setArenaHold(false)   // every robot is on its start now
     if (this._robots.length < 2) { this.stop(); return }
     const ai = this._robots[1]
     if (ai && ai.scale !== 1) console.log(`[Combat] AI "${useSceneStore.getState().objects.find(o => o.id === ai.id)?.name}" scaled ×${ai.scale.toFixed(2)} to match the player's robot`)
@@ -395,6 +409,7 @@ class CombatManager {
         a._prevArmor = a.armor
         a._prevCore = a.core
         this._effects.onHit(id, pos, result, evt, { armorBreak, isPlayerTarget: id === this._playerId })
+        this._sayHit(id, evt, dealt)
         const st = this._stats[id] || (this._stats[id] = { hits: 0, dealt: 0, taken: 0, partsLost: 0 })
         st.taken += dealt
         if (this._tel[id]) this._tel[id].taken += dealt
@@ -610,7 +625,7 @@ class CombatManager {
     if (this._player || this._practice || globalThis.__ARENA_NO_INTRO) { this._introEnd = 0; return }
     this._introEnd = performance.now() + COUNT_MS + (quick ? 0 : INTRO_MS)
     this._noseMark(true)
-    if (!quick && !useGameStore.getState().fx?.reducedMotion) arenaCameraManager.cinematic({ x: 0, y: 2, z: 0, radius: Math.min(this.plan.half * 0.92, this.plan.spawns[0].x * -1 + Math.max(...this.plan.robots.map(r => r.l)) + 4), height: 9 * Math.max(0.8, this.plan.view) })
+    if (!quick && !useGameStore.getState().fx?.reducedMotion) arenaCameraManager.cinematic({ x: 0, y: 2, z: 0, radius: Math.min(this.plan.half * 0.92, Math.abs(this.plan.spawns[0].x) + Math.max(...this.plan.robots.map(r => r.l)) + 4), height: 9 * Math.max(0.8, this.plan.view) })
     this._syncIntro()
   }
 
@@ -697,10 +712,9 @@ class CombatManager {
 
   _sayLoss({ robotId, weapon, wheel, armour, name }) {
     const mine = robotId === this._playerId
-    const who = mine ? 'Your' : `${this._actors[robotId]?.name || 'Enemy'}'s`
     const what = (name || 'part').replace(/_\d+$/, '').replace(/^Weapon_/, '').replace(/_/g, ' ')
-    const line = weapon ? `${who} weapon detached — weapon disabled` : wheel ? `${who} wheel lost` : armour ? `${who} armour broken off` : `${who} ${what} broke off`
-    useCombatStore.getState().notify(line)
+    const [title, detail] = weapon ? ['Weapon torn off', 'No more weapon'] : wheel ? ['Wheel lost', 'Harder to drive'] : armour ? ['Armour torn off', 'Less protection'] : [`${niceName(what)} broke off`, '']
+    useCombatStore.getState().notify({ mine, kind: weapon ? 'weapon' : wheel ? 'wheel' : armour ? 'armour' : 'part', title, detail })
     useCombatStore.getState().callout(weapon ? 'WEAPON DETACHED!' : wheel ? 'WHEEL LOST!' : `${what.toUpperCase()} TORN OFF`, 'break')
   }
 
@@ -721,10 +735,9 @@ class CombatManager {
     this._analytics?.onPartWrecked(robotId, part, this._matchSeconds())
     // A weapon's own pieces are summed up by _weaponNotices (one line per weapon).
     if (!part || part.role !== 'drive') return
-    const who = robotId === this._playerId ? 'Your' : `${this._actors[robotId]?.name || 'Enemy'}'s`
     const obj = useSceneStore.getState().objects.find(o => o.id === part.id)
     const what = obj?.name ? obj.name.replace(/_\d+$/, '').replace(/^Weapon_/, '').replace(/_/g, ' ') : part.role === 'weapon' ? 'weapon' : 'drive unit'
-    useCombatStore.getState().notify(`${who} ${what} ${part.role === 'weapon' ? 'destroyed — offline' : 'wrecked — mobility down'}`)
+    useCombatStore.getState().notify({ mine: robotId === this._playerId, kind: 'wheel', title: `${niceName(what)} wrecked`, detail: 'Harder to drive' })
     useCombatStore.getState().callout(`${what.toUpperCase()} DESTROYED!`, 'break')
   }
 
@@ -804,6 +817,7 @@ class CombatManager {
     for (const rs of snap.robots) {
       const id = this._netMap?.[rs.id], a = this._actors[id]
       if (!a) continue
+      const wasDown = !!a.powerDown
       Object.assign(a, { armor: rs.armor, core: rs.core, armorMax: rs.max?.[0] ?? a.armorMax, coreMax: rs.max?.[1] ?? a.coreMax, heat: rs.heat, stability: rs.stability, staggered: !!rs.staggered, overheated: !!rs.overheated, powerDown: !!rs.powerDown })
       if (rs.state === 'destroyed' && a.state !== 'destroyed') { a.state = 'destroyed'; this._director.note({ type: 'ko', targetId: id }); this._effects.onDestroyed(id) }
       contactWeapons.rigs(id).forEach((rig, i) => {
@@ -817,6 +831,11 @@ class CombatManager {
       if (rs.lost || rs.wrecked || rs.ph) {
         const here = (x) => (id === this._playerId ? x : this._oppIds?.get(x) ?? x)
         this._effects.syncRemote(id, (rs.lost || []).map(here), (rs.wrecked || []).map(here), rs.ph ? Object.fromEntries(Object.entries(rs.ph).map(([k, v]) => [here(k), v])) : null)
+      }
+      // Online the server decides who is down; this screen only says why.
+      if (!wasDown && rs.powerDown) {
+        const cs = this._effects.criticalState(id)
+        this._sayDown(id, a, !!(cs?.hasBattery && cs.lostPower), !!(cs?.hasController && cs.lostController))
       }
       const gun = rs.ammo?.find(g => g[0] !== 'melee'), def = gun && getWeapon(gun[0])
       useCombatStore.getState().patchActor(id, {
@@ -847,6 +866,7 @@ class CombatManager {
     this._effects.onHit(id, new THREE.Vector3(p.x, p.y, p.z), { armorDealt: evt.armor, coreDealt: evt.core }, {
       damageType: evt.dtype === 'kinetic' ? null : evt.dtype, sourceId: src, weaponKey: evt.weapon, crit: evt.crit, hitPoint: evt.at, hitDir: evt.dir, impact: (evt.armor || 0) + (evt.core || 0),
     }, { armorBreak: false, isPlayerTarget: id === this._playerId })
+    this._sayHit(id, { weaponKey: evt.weapon, sourceId: src, damageType: evt.dtype }, (evt.armor || 0) + (evt.core || 0))
     if (src === this._playerId && id !== src) useCombatStore.getState().sync({ hitMarkerAt: performance.now() })
   }
 
@@ -918,6 +938,8 @@ class CombatManager {
     arenaCameraManager.update(dt)
     arenaEnvironment.update(sceneManager.camera)
     weaponManager.stepVFX(dt)
+    const theirs = Object.fromEntries(Object.entries(this._netBuf[this._netBuf.length - 1]?.robots || {}).map(([id, s]) => [id, { fwd: s?.th || 0 }]))
+    this._markFloor(dt, { ...theirs, [this._playerId]: input })
     this._effects.step(dt)
     if (arenaCameraManager.mode !== this._lastCamMode) {
       this._lastCamMode = arenaCameraManager.mode
@@ -1263,6 +1285,12 @@ class CombatManager {
         useCombatStore.getState().callout(`${a.name.toUpperCase()}: OVERHEAT!`, 'warn')
       }
       this._prevOverheat[r.id] = a.overheated
+      const rb = physicsManager.getBody(r.bodyId)
+      if (rb && a.state !== 'destroyed') {
+        const hit = stepImpacts(rb, r, { input: this._lastInput?.[r.id], maxSpeed: r.stats?.maxSpeed ?? MAX_SPEED, arenaHalf: this.plan.half, dt, now, grip: traction(rb, r, now) })
+        if (hit.heat) a.heat = Math.min(a.heatMax, a.heat + hit.heat)
+        if (hit.wall + hit.fall) damageManager.apply({ targetId: r.id, damageType: 'collision', amounts: { armor: hit.wall + hit.fall } })
+      }
       this._checkCritical(r, a, now)
       // Heat climbing toward the cut-out: warn BEFORE the weapon dies, because
       // after it dies the information is useless.
@@ -1344,6 +1372,7 @@ class CombatManager {
     // 4. Arena camera (chase the player), combat VFX/damage-numbers, movement audio.
     arenaCameraManager.update(dt)
     arenaEnvironment.update(sceneManager.camera)
+    this._markFloor(dt)
     this._effects.step(dt)
     // 5. Remember this frame for the replay of the winning moment.
     this._director.record(dt)
@@ -1506,6 +1535,83 @@ class CombatManager {
     this._checkFinalReplay()
   }
 
+  // "Hammer hit your left wheel −42", under the health bar of whoever took it.
+  _sayHit(targetId, evt, dealt) {
+    if (!(dealt > 0.5) || evt?.damageType === 'burn') return
+    const by = evt?.weaponKey ? (weaponById(evt.weaponKey)?.name || getWeapon(evt.weaponKey)?.name) : null
+    const who = by || (evt?.sourceId && evt.sourceId !== targetId ? 'Ram' : 'Crash')
+    const impact = this._effects.lastImpact
+    const part = impact?.targetId === targetId && impact.partId ? this._effects.partsStatus(targetId)?.find(p => p.id === impact.partId) : null
+    let what = 'body'
+    if (part && part.role !== 'chassis') {
+      const side = part.role === 'drive' ? (part.side > 0 ? 'left ' : part.side < 0 ? 'right ' : '') : ''
+      what = part.critical === 'controller' ? 'board' : part.critical === 'battery' ? 'battery' : part.critical === 'driver' ? 'motor driver'
+        : part.role === 'drive' ? side + (part.critical === 'motor' ? 'motor' : 'wheel') : part.role === 'weapon' ? 'weapon' : 'armour'
+    }
+    const text = `${who} hit ${targetId === this._playerId ? 'your' : 'its'} ${what}`
+    const store = useCombatStore.getState(), last = store.hits?.[targetId], at = performance.now()
+    // the same thing again straight away adds up instead of flickering
+    const damage = last && last.text === text && at - last.at < 1200 ? last.damage + dealt : dealt
+    if (damage < 2) return
+    store.sync({ hits: { ...store.hits, [targetId]: { text, damage, at } } })
+  }
+
+  // What each robot is doing on the floor, for skids and scratches.
+  _markFloor(dt, inputs = this._lastInput) {
+    const list = []
+    for (const r of this._robots) {
+      const body = physicsManager.getBody(r.bodyId)
+      if (!body) continue
+      const at = body.translation()
+      list.push({
+        id: r.id, pos: at, quat: body.rotation(), size: { x: r.size?.x || 8, z: r.size?.z || 8 },
+        throttle: this._actors[r.id]?.state === 'destroyed' ? 0 : (inputs?.[r.id]?.fwd ?? 0),
+        tipped: (r.tilt ?? 0) > TIP_ANGLE || !!useCombatStore.getState().actors[r.id]?.tipped,   // online: the server's word
+        airborne: airborne(body, r.half),
+      })
+    }
+    this._effects.floorMarks(dt, list, this.plan)
+    this._skidDust(dt, list)
+    this._wheelRoll.step(dt, this._robots, list, (id) => this._motorCommand(id, inputs?.[id]))
+  }
+
+  // What this robot's drive motors are being told to do, or null if they cannot
+  // run at all (destroyed, or no battery / controller left).
+  _motorCommand(id, input) {
+    const r = this._robots.find(x => x.id === id), a = this._actors[id]
+    if (!r || !a || a.state === 'destroyed' || a.powerDown) return null
+    return { speed: (input?.fwd ?? 0) * (r.stats?.maxSpeed ?? MAX_SPEED), turn: -(input?.turn ?? 0) * (r.stats?.turnRate ?? TURN_RATE) }
+  }
+
+  // A robot shoved, spun or skidding sideways leaves puffs of dust behind.
+  // Wheels cannot drive sideways, so sideways speed is what was done TO it.
+  // Worked out from where it is, which this screen knows online too.
+  _skidDust(dt, list) {
+    if (!(dt > 0)) return
+    const seen = (this._dustSeen ||= new Map())
+    for (const r of list) {
+      let s = seen.get(r.id)
+      if (!s) seen.set(r.id, s = { x: r.pos.x, z: r.pos.z, side: 0, wait: 0 })
+      const vx = (r.pos.x - s.x) / dt, vz = (r.pos.z - s.z) / dt
+      s.x = r.pos.x; s.z = r.pos.z
+      const q = r.quat
+      const fx = 2 * (q.x * q.z + q.w * q.y), fz = 1 - 2 * (q.x * q.x + q.y * q.y)
+      const side = Math.abs(vx * fz - vz * fx) / (Math.hypot(fx, fz) || 1)
+      // A jump (a reset, a correction) is not a skid.
+      s.side += ((side < 60 ? side : 0) - s.side) * Math.min(1, dt * 14)
+      s.wait -= dt
+      if (s.side > 3.5 && s.wait <= 0 && r.pos.y < r.size.z) {
+        s.wait = 0.07
+        this._effects.skidDust(r.id, r.pos, r.size, Math.min(1, (s.side - 3.5) / 14))
+      }
+    }
+  }
+
+  /** What is failing on a robot right now, for the HUD. */
+  faultOf(id) {
+    return faultText(this._effects.driveState?.(id), this._effects.criticalState?.(id)?.controller)
+  }
+
   _drive(body, r, input) {
     // Stagger (stability), overheat (heat) and slows (status) throttle control.
     const actor = this._actors[r.id]
@@ -1517,8 +1623,12 @@ class CombatManager {
     const ds = this._effects.driveState(r.id)
     const grip = traction(body, r, performance.now())
     if (grip === 0) return
-    const driveMul = ds.units ? (ds.left + ds.right) / 2 : 1
-    const pull = ds.units ? ds.right - ds.left : 0          // + → the left side is weaker → veers left
+    // Damaged motors cut out now and then; a damaged board answers late.
+    const at = performance.now()
+    const left = ds.left * motorStutter(ds.left, at, 0), right = ds.right * motorStutter(ds.right, at, 1)
+    input = lagInput(r, input, at, this._effects.criticalState(r.id)?.controller ?? 1)
+    const driveMul = ds.units ? (left + right) / 2 : 1
+    const pull = ds.units ? right - left : 0                // + → the left side is weaker → veers left
     const maxSpeed = (r.stats?.maxSpeed ?? MAX_SPEED) * moveMult * driveMul
     const baseTurn = (r.stats?.turnRate ?? TURN_RATE) * auth.turn
     // One working side still pushes, brakes and steers; authority fades only as
@@ -1591,13 +1701,19 @@ class CombatManager {
    * plain shapes) can never be disabled this way — `hasBattery` /
    * `hasController` are false and this does nothing at all.
    */
+  _sayDown(id, actor, downPower, downBrain) {
+    const mine = id === this._playerId
+    const title = downBrain && downPower ? 'Board and battery destroyed' : downBrain ? 'Controller destroyed' : downPower ? 'Battery destroyed' : 'Drive destroyed'
+    useCombatStore.getState().notify({ mine, kind: 'ko', title, detail: mine ? 'You are out of the fight' : `${actor.name.replace(/_\d+$/, '')} is out of the fight` })
+  }
+
   _checkCritical(r, actor, now) {
     const cs = this._effects.criticalState(r.id)
     if (!cs) return
     actor.critical = cs
     const downPower = cs.hasBattery && cs.lostPower
     const downBrain = cs.hasController && cs.lostController
-    const down = downPower || downBrain
+    const down = downPower || downBrain || cs.lostDrive
     if (down === !!actor.powerDown && downBrain === !!actor.brainDead) return   // no change
 
     const wasDown = !!actor.powerDown
@@ -1608,9 +1724,9 @@ class CombatManager {
       // One permanent `disabled` effect — StatusEffectSystem already zeroes
       // movement for it, so the drive path needs no special case.
       actor.effects = [...(actor.effects || []), { type: 'disabled', magnitude: 1, expiresAt: Infinity }]
-      const what = downPower && downBrain ? 'power and controller' : downPower ? 'power' : 'controller'
-      useCombatStore.getState().notify(`${actor.name}: ${what} destroyed — disabled`)
-      useCombatStore.getState().callout(`${actor.name.toUpperCase()} DISABLED — ${String(what).toUpperCase()} GONE`, 'ko')
+      const what = downPower && downBrain ? 'power and controller' : downPower ? 'power' : downBrain ? 'controller' : 'drive'
+      this._sayDown(r.id, actor, downPower, downBrain)
+      useCombatStore.getState().callout(`${actor.name.toUpperCase()} DISABLED, ${String(what).toUpperCase()} GONE`, 'ko')
       this._effects.onDisabled?.(r.id, r.id === this._playerId)
       this._analytics?.onDisabled(r.id, what, this._matchSeconds())
     } else if (!down && wasDown) {
@@ -1657,12 +1773,12 @@ class CombatManager {
     }
     damageManager.apply({
       targetId: defender, sourceId: aggressor, damageType: 'collision',
-      amounts: { armor: dmg, stability: Math.round(dmg * 0.6), heat: Math.round(dmg * 0.5) },
+      amounts: { armor: dmg, stability: Math.round(dmg * 0.6) },
       hitPoint: atDef, hitDir: into,
     })
     damageManager.apply({
       targetId: aggressor, sourceId: defender, damageType: 'collision',
-      amounts: { armor: Math.round(dmg * 0.3), stability: Math.round(dmg * 0.3), heat: Math.round(dmg * 0.35) },
+      amounts: { armor: Math.round(dmg * 0.3), stability: Math.round(dmg * 0.3) },
       hitPoint: atAgg, hitDir: into ? { x: -into.x, y: 0, z: -into.z } : null,
     })
   }
@@ -1755,7 +1871,7 @@ class CombatManager {
       const v = body.linvel()
       const helpless = a.powerDown || (Math.hypot(v.x, v.z) < KO_MOVE && (r.tilt ?? 0) > TIP_ANGLE)
       a.koFor = helpless ? (a.koFor || 0) + dt : 0
-      const limit = koSecondsFor(a.powerDown), left = helpless ? Math.max(0, limit - a.koFor) : null
+      const limit = koSecondsFor(a.powerDown), left = helpless && limit > 0 ? Math.max(0, limit - a.koFor) : null   // a dead robot is out at once: nothing to count
       if (left !== a.koLeft) {
         a.koLeft = left
         useCombatStore.getState().patchActor(r.id, { koLeft: left == null ? null : Math.ceil(left) })
@@ -1924,7 +2040,7 @@ class CombatManager {
     arenaAudio.releaseAll()   // a flame held at the final tick must not roar over the horn
     this._effects.onMatchEnd()
     useCombatStore.getState().callout(
-      winner ? `${(this._actors[winner.id]?.name || 'WINNER').toUpperCase()} WINS BY ${method || 'KNOCKOUT'}` : 'DRAW',
+      winner ? `${this._actors[winner.id]?.name || 'Winner'} wins by ${(method || 'knockout').toLowerCase()}` : 'Draw',
       'ko')
     arenaCameraManager.setDirector(false)
     contactWeapons.quietAll()
@@ -2016,7 +2132,7 @@ class CombatManager {
     const last = this._director.lastHitOn(robotId)
     this._onCineEvent(this._director.note({
       type: 'hit', targetId: robotId, attackerId: last?.attackerId ?? null, family: last?.family ?? null,
-      rank: rankOf('destructive'), level: 'destructive', title: 'WEAPON BROKEN!', weaponBroke: true,
+      rank: rankOf('destructive'), level: 'destructive', title: 'Weapon broken', weaponBroke: true,
       point: P ? { x: P.x, y: P.y, z: P.z } : last?.point, normal: { x: 0, y: 1, z: 0 }, dir: last?.dir,
     }))
   }
@@ -2380,6 +2496,7 @@ class CombatManager {
   // ── Teardown ────────────────────────────────────────────────────────────────
   stop() {
     this._active = false
+    objectManager.setArenaHold(false)
     this._wpnStage = {}
     // Give the editor its own gravity back.
     if (this._gravityWas) { try { physicsManager.world.gravity = this._gravityWas } catch { /* read-only build */ } this._gravityWas = null }
@@ -2436,6 +2553,8 @@ class CombatManager {
     }
     this._orig = {}
     this._robots = []
+    this._dustSeen = null
+    this._wheelRoll.clear()
     this._actors = {}
     this._hitClock = {}
     this._stats = {}

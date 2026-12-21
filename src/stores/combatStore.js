@@ -1,18 +1,5 @@
 import { create } from 'zustand'
-import { DEFAULT_RULESET, RULESETS, setActiveRuleset } from '../combat/fairnessRules.js'
-
-// The competitive ruleset in force, remembered between sessions. fairnessRules
-// holds the caps; this only remembers which set the player picked, and pushes
-// it back so pure build code (CombatStats, the Builder card) can read it
-// without importing a React store.
-const RULESET_KEY = 'arena.ruleset'
-function loadRuleset() {
-  try {
-    const k = localStorage.getItem(RULESET_KEY)
-    if (k && RULESETS[k]) return k
-  } catch (_) { /* private mode */ }
-  return DEFAULT_RULESET
-}
+import { DEFAULT_RULESET, setActiveRuleset } from '../combat/fairnessRules.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // combatStore — runtime state for the physics-based Arena (co-op combat) mode.
@@ -62,7 +49,9 @@ export function makeActor({ id, name, team = 0, armorMax = 100, coreMax = 100, h
 
 let noticeSeq = 0
 let tickerSeq = 0
-const INITIAL_RULESET = setActiveRuleset(loadRuleset())
+// No picker in the UI, so every session starts on the default: a ruleset saved
+// by an older version would otherwise be stuck with no way to change it.
+const INITIAL_RULESET = setActiveRuleset(DEFAULT_RULESET)
 
 export const useCombatStore = create((set) => ({
   arenaActive: false,
@@ -105,6 +94,7 @@ export const useCombatStore = create((set) => ({
   //   scores: { [id]: {damage,aggression,control,total} } }
   result: null,
   notices: [],         // [{ id, text, at }] — short combat callouts (component lost, …), capped
+  hits: {},            // robot id → { text, damage, at }: the latest hit it took
 
   setArena: (v) => set({ arenaActive: v }),
 
@@ -121,7 +111,8 @@ export const useCombatStore = create((set) => ({
   // Generic HUD push (status/message/winner), mirroring gameStore.sync.
   sync: (partial) => set(partial),
 
-  notify: (text) => set((s) => ({ notices: [...s.notices.slice(-3), { id: ++noticeSeq, text, at: performance.now() }] })),
+  // `n`: a plain line, or { title, detail, kind, mine } for a damage card.
+  notify: (n) => set((s) => ({ notices: [...s.notices.slice(-5), { ...(typeof n === 'string' ? { title: n, mine: true, kind: 'part' } : n), id: ++noticeSeq, at: performance.now() }] })),
 
   // A broadcast-worthy moment. `tone`: 'hit' | 'break' | 'warn' | 'ko'.
   callout: (text, tone = 'hit') => set((s) => ({
@@ -130,7 +121,6 @@ export const useCombatStore = create((set) => ({
 
   setRuleset: (key) => set(() => {
     const k = setActiveRuleset(key)
-    try { localStorage.setItem(RULESET_KEY, k) } catch (_) { /* private mode */ }
     return { ruleset: k }
   }),
 

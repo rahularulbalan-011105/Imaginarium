@@ -166,6 +166,8 @@ export class WeaponUnit {
       partId: at?.partId ?? null, hitNormal: N ? { x: N.x, y: N.y, z: N.z } : null,
     })
     host.onHit?.(robot, this, t, impact)
+    // A spinner's own frame takes a tenth of the blow it lands.
+    if (this.def.kind === 'spinner' && impact >= 5) host.apply({ targetId: robot.id, damageType: 'collision', amounts: { armor: Math.round(impact * 0.1) } })
     // Hitting things wears the weapon out too.
     if (impact > 0) host.wear?.(robot, this, impact * BALANCE.selfWear)
   }
