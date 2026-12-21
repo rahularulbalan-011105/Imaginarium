@@ -17,7 +17,7 @@ import { buildCage } from './cageVenue.js'
 //              posts outside the inner face, amber top rail, cyan floor strip,
 //              faint protective shield panes + frames
 //   venue      corner light towers + spotlights, perimeter truss with lamps,
-//              tiered stands with an instanced crowd, an enclosing hall with
+//              tiered stands, an enclosing hall with
 //              its own fog / background, championship banners, scoreboards
 //   lighting   hemisphere fill + four tower spotlights (no extra shadow maps;
 //              the editor's sun keeps casting the shadows)
@@ -265,7 +265,7 @@ class ArenaEnvironment {
       const p = new THREE.PointLight(col, 60 * far, 34 * far, 2); p.position.set(x, 6, z); g.add(p)
     }
 
-    // ── PER-SIDE VENUE: truss + lamps, stands + crowd, signage ──
+    // ── PER-SIDE VENUE: truss + lamps, stands, signage ──
     // Each side of the venue is its own group, so update(camera) can hide the
     // side the chase camera has pulled back behind (big robots / F2) — the
     // architecture never blocks the fight; the other three sides stay up.
@@ -282,11 +282,6 @@ class ArenaEnvironment {
     const tierMat = minimal ? std({ color: M_.white, roughness: 0.9, metalness: 0 }) : std({ color: 0x353c46, roughness: 0.85, metalness: 0.2 })
     const riserGeo = geo(new THREE.BoxGeometry(1, minimal ? 0.1 : 0.06, minimal ? 0.1 : 0.06))
     const riserMat = minimal ? basic({ color: M_.ink }) : basic({ color: 0x2bc6e0, toneMapped: false, transparent: true, opacity: 0.55 })
-    const bodyGeo = geo(new THREE.CapsuleGeometry(0.26, 0.55, 2, 6))
-    const crowdMat = std({ roughness: 0.9, metalness: 0 })
-    const palette = minimal ? [0xa9a7a1, 0xbdbbb5, 0x8d8b86, 0xcfcdc7, 0x6f6d69, 0xa9a7a1] : [0x23282f, 0x2a3038, 0x1e2329, 0x31373f, 0x5a2f12, 0x134e4a]
-    const col = new THREE.Color()
-    const rand = rng(7)
     const span = standIn * 2 - 4
     const instanced = []
     this._overhead = []          // truss + lamp pods (hidden in steep top-down views)
@@ -318,15 +313,11 @@ class ArenaEnvironment {
       const lamps = new THREE.InstancedMesh(lampGeo, lampMat, minimal ? 1 : 6)
       if (minimal) lamps.setMatrixAt(0, M.makeScale(0.001, 0.001, 0.001))   // none: the LED ring is the light
       else for (let i = 1; i < 7; i++) lamps.setMatrixAt(i - 1, M.makeTranslation(...at(-R + (2 * R * i) / 7, trussY - 0.3, R)))
-      // stands (7 tiers) + riser light strips + spectators
-      const tierMats = [], crowdPos = []
+      // stands (7 tiers) + riser light strips
+      const tierMats = []
       for (let k = 0; k < tiers; k++) {
         const out = standIn + k * tierD + tierD / 2, h = (k + 1) * tierH, len = span + k * tierD * 2
         tierMats.push({ out, h, len })
-        for (let u = -len / 2 + 0.7; u < len / 2 - 0.7; u += 1.05 + rand() * 0.5) {
-          if (rand() < (minimal ? 0.55 : 0.22)) continue   // Studio White: a sparse, quiet crowd
-          crowdPos.push([u, h, out + (rand() - 0.5) * 0.6])
-        }
       }
       const yawQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, axis === 'z' ? 0 : Math.PI / 2, 0))
       const stands = new THREE.InstancedMesh(tierGeo, tierMat, tiers)
@@ -335,14 +326,9 @@ class ArenaEnvironment {
         stands.setMatrixAt(i, M.compose(P.set(...at(0, t.h / 2, t.out)), yawQ, sc.set(t.len, t.h, tierD)))
         risers.setMatrixAt(i, M.compose(P.set(...at(0, t.h + 0.03, t.out - tierD / 2)), yawQ, sc.set(t.len, 1, 1)))
       })
-      const crowd = new THREE.InstancedMesh(bodyGeo, crowdMat, crowdPos.length)
-      crowdPos.forEach(([u, h, o], i) => {
-        crowd.setMatrixAt(i, M.compose(P.set(...at(u, h + 0.55, o)), Q.identity(), sc.setScalar(0.9 + rand() * 0.25)))
-        crowd.setColorAt(i, col.setHex(palette[Math.floor(rand() * palette.length)]))
-      })
-      sg.add(truss, lamps, stands, risers, crowd)
+      sg.add(truss, lamps, stands, risers)
       this._overhead.push(truss, lamps)
-      instanced.push(truss, lamps, stands, risers, crowd)
+      instanced.push(truss, lamps, stands, risers)
     }
 
     // ── HALL (the world beyond the venue: lit interior instead of a white void) ──

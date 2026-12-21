@@ -7,7 +7,7 @@ export const foeFor = (difficulty) => DIFFICULTY_FOE[difficulty] || DIFFICULTY_F
 export const DIFFICULTIES = [
   ['easy', 'Easy', 'Slow reactions. Fights with a hammer.'],
   ['normal', 'Normal', 'Fights with a vertical spinner.'],
-  ['hard', 'Hard', 'Fast reactions. Fights with a hammer and a saw.'],
+  ['hard', 'Hard', 'Fast reactions. Fights with a saw on a swinging arm.'],
 ]
 
 // A picture-grade stand-in for each stock bot (shapes only, nose along +Z). Fed to

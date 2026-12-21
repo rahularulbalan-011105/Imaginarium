@@ -10,6 +10,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { mergePresetParts } from '../utils/mergePreset.js'
 import { mountFrameFor } from '../utils/weaponMount.js'
 import { weaponById, WEAPON_PRESET_DIR } from './weaponCatalogue.js'
+import { BOT_BODIES, wheelsOf } from './botBodies.js'
 
 // The training bots. Each carries a real weapon a player could mount too.
 export const OPPONENTS = [
@@ -43,23 +44,16 @@ const STOCK = {
   },
 }
 
-// The AI bots with a contact weapon (hammer, spinner, saw…). Same body and
-// plates as the Scrapper, so they weigh and handle the same; each is painted
-// like its lobby picture (components/battle/OpponentPreview.jsx LOOKS) so the
-// bot you are shown is the bot you fight.
-const BOT_LOOKS = {
-  hammer:             { body: '#0f6f69', trim: '#1b242c', deck: '#2dd4bf' },
-  'vertical-spinner': { body: '#b4430f', trim: '#1b242c', deck: '#fb923c' },
-  'hammer-saw':       { body: '#8f1d1d', trim: '#15191e', deck: '#ff5a4f' },
-  flipper:            { body: '#3f3f8f', trim: '#1b242c', deck: '#818cf8' },
-}
+// The AI bots with a contact weapon. Each difficulty's bot has a body of its own
+// (botBodies.js, which also draws its lobby picture); any other takes the Scrapper's.
 function contactBot(kind) {
   const o = OPPONENTS.find(x => x.id === kind)
   if (!o) return null
-  const L = BOT_LOOKS[kind] || { body: '#115e59', trim: '#1f2937', deck: '#1f2937' }
+  const B = BOT_BODIES[kind]
+  if (!B) return { ...STOCK.brawler, name: o.name, weapon: null, contact: kind, color: '#3f3f8f' }
   return {
-    ...STOCK.brawler, name: o.name, weapon: null, contact: kind, color: L.body,
-    plates: STOCK.brawler.plates.map((p, i) => ({ ...p, color: i === 0 ? L.deck : L.trim })),
+    name: o.name, weapon: null, contact: kind, color: B.color, chassis: B.chassis, tyre: B.tyre, hub: B.hub, wheels: wheelsOf(B),
+    plates: B.parts.map(p => ({ shape: p.shape, off: p.at, scale: p.size, rot: p.rot, color: p.color })),
   }
 }
 
@@ -114,9 +108,9 @@ async function meshReady(id, maxFrames = 240) {
 
 // A spoke and hub on each face, so a turning wheel is seen to turn. The flag
 // tells the arena to roll it (managers/arena/WheelRoll.js).
-function asRoller(mesh) {
+function asRoller(mesh, color = 0x9aa1ab) {
   mesh.userData.roller = true
-  const metal = new THREE.MeshStandardMaterial({ color: 0x9aa1ab, metalness: 0.7, roughness: 0.35 })
+  const metal = new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.4 })
   for (const face of [-1.03, 1.03]) {
     const spoke = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.08, 0.26), metal)
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.14, 16), metal)
@@ -146,10 +140,11 @@ export async function spawnStockOpponent(kind = 'brawler', at = { x: 60, z: 60 }
   const ids = [ch.id]
 
   for (const p of spec.plates) {
-    const pl = scene.addObject('box', { x: at.x + p.off[0], y: spec.chassis.y + p.off[1], z: at.z + p.off[2] })
+    const pl = scene.addObject(p.shape || 'box', { x: at.x + p.off[0], y: spec.chassis.y + p.off[1], z: at.z + p.off[2] })
     scene.updateObject(pl.id, {
       name: `${spec.name} plate`, color: p.color, transient: 'arena',
       scale: { x: p.scale[0], y: p.scale[1], z: p.scale[2] },
+      ...(p.rot ? { rotation: { x: p.rot[0], y: p.rot[1], z: p.rot[2] } } : {}),
       // A practice dummy's plating is real armour: the material decides both
       // what it weighs and what it stops, exactly as on a player's robot.
       ...(spec.material ? { physics: { material: spec.material } } : {}),
@@ -159,18 +154,19 @@ export async function spawnStockOpponent(kind = 'brawler', at = { x: 60, z: 60 }
     ids.push(pl.id)
   }
 
-  // Four wheels it stands and drives on. Real parts: a hit can knock one off.
+  // The wheels it stands and drives on. Real parts: a hit can knock one off.
   const half = spec.chassis
   const radius = half.y * 1.45, tread = half.y * 0.45
   const out = Math.max(half.x, ...spec.plates.map(p => Math.abs(p.off[0]) + p.scale[0])) + tread
-  for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-    const wh = scene.addObject('cylinder', { x: at.x + sx * out, y: spec.chassis.y, z: at.z + sz * half.z * 0.58 })
+  const wheels = spec.wheels || [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sz]) => ({ x: sx * out, y: 0, z: sz * half.z * 0.58, r: radius, t: tread }))
+  for (const w of wheels) {
+    const wh = scene.addObject('cylinder', { x: at.x + w.x, y: spec.chassis.y + w.y, z: at.z + w.z })
     scene.updateObject(wh.id, {
-      name: `${spec.name} wheel`, color: '#17191d', transient: 'arena',
-      scale: { x: radius, y: tread, z: radius }, rotation: { x: 0, y: 0, z: Math.PI / 2 },
+      name: `${spec.name} wheel`, color: spec.tyre || '#17191d', transient: 'arena',
+      scale: { x: w.r, y: w.t, z: w.r }, rotation: { x: 0, y: 0, z: Math.PI / 2 },
     })
     const mesh = await meshReady(wh.id)
-    if (mesh) asRoller(mesh)
+    if (mesh) asRoller(mesh, spec.hub)
     bond(ch.id, wh.id)
     ids.push(wh.id)
   }
