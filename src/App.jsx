@@ -16,7 +16,7 @@ import CoachGate from './components/onboarding/CoachGate.jsx'
 import RobotTutorial from './components/onboarding/RobotTutorial.jsx'
 import CloudSaveBar from './components/CloudSaveBar.jsx'
 import { initCloudSync } from './managers/CloudProjectManager.js'
-import { readMcpSetting } from './mcp/mcpFlag.js'
+// import { readMcpSetting } from './mcp/mcpFlag.js'   // MCP disabled, see below
 import KeyboardShortcutsModal from './components/onboarding/KeyboardShortcutsModal.jsx'
 import OverlayBridge from './components/OverlayBridge.jsx'
 import { useSceneStore } from './stores/sceneStore.js'
@@ -327,10 +327,12 @@ function AppEditor() {
 
   // Claude (MCP) bridge — opt-in per browser with ?mcp (src/mcp/mcpFlag.js). The
   // bridge and its tools are a lazy chunk; nothing loads unless it is switched on.
-  useEffect(() => {
-    const { enabled, port } = readMcpSetting()
-    if (enabled) import('./mcp/mcpBridge.js').then((m) => m.startMcpBridge(port))
-  }, [])
+  // DISABLED for now: to bring it back, uncomment this effect, the readMcpSetting
+  // import and <StatusBar /> below.
+  // useEffect(() => {
+  //   const { enabled, port } = readMcpSetting()
+  //   if (enabled) import('./mcp/mcpBridge.js').then((m) => m.startMcpBridge(port))
+  // }, [])
 
   // First the "Start Session" banner is shown (StartSessionBanner). When the user
   // starts it, the banner is removed and it launches the puppy mission itself —
@@ -489,7 +491,7 @@ function AppEditor() {
         {panelOpen && !codeOpen && <ContextPanel width={rightWidth} />}
         <NavRail />
       </div>
-      <StatusBar />
+      {/* <StatusBar /> */}
 
       {/* ── Onboarding layer (UI-only; observes state, never mutates it) ── */}
       {/* Mirrors onboarding flags into the overlay coordinator so the View Cube
