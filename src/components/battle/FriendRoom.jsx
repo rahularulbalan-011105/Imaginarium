@@ -6,69 +6,78 @@
 // addresses, no accounts.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useOnlineStore } from '../../stores/onlineStore.js'
 import { onlineBattle, lastRoom } from '../../managers/net/onlineBattle.js'
 import { onlineArena } from '../../managers/net/onlineArena.js'
 import { CODE_LENGTH, PHASE } from '../../net/protocol.js'
 import { weaponById, WEAPON_THUMB_DIR } from '../../combat/weaponCatalogue.js'
 import { weaponForType } from '../../combat/weaponRegistry.js'
-import RobotPreview from './RobotPreview.jsx'
+import { useSceneStore } from '../../stores/sceneStore.js'
+import Hangar from './Hangar.jsx'
+import { plainName, RobotPlate } from './PlayModeCards.jsx'
+import ArenaPicker from './ArenaPicker.jsx'
 import FrontPicker, { useFront } from './FrontPicker.jsx'
-import { Screen, Floor, Side, Chip } from './BattleScreen.jsx'
-import { DEFAULT_MODE } from '../../combat/battleModes.js'
-import { B, head, btnStyle, goStyle } from './battleTheme.js'
-import { roomScore, totalRecord } from '../../managers/net/battleRecord.js'
+import { DEFAULT_MODE, arenaForMode } from '../../combat/battleModes.js'
+import { roomScore } from '../../managers/net/battleRecord.js'
+import './playMode.css'
 
 const NAME_KEY = 'constructa.playerName'
 const loadName = () => { try { return localStorage.getItem(NAME_KEY) || '' } catch { return '' } }
-const field = { width: '100%', background: B.raised, color: B.text, border: `1px solid ${B.line}`, borderRadius: 6, padding: '12px 14px', fontSize: 15 }
 
-function Seat({ p, you, robotId, robot, onInvite, invited }) {
-  const r = p?.robot, front = useFront(you ? robotId : null)
-  const who = you ? 'me' : 'them'
+/** One player's name, state and robot, as plain text over the stage. */
+function Seat({ p, you, local, children }) {
+  const r = p?.robot
   const state = !p ? '' : !p.connected ? 'Reconnecting' : p.ready ? 'Ready' : 'Getting ready'
+  // before your robot is sent, show its numbers as measured here
+  const rows = r
+    ? [['Robot', plainName(r.name)], ['Health', r.health], ['Weight', `${r.mass} kg`], ['Parts', r.parts]]
+    : you && local
   return (
-    <Side right={!you} data-testid={`seat-${who}`} name={p?.name || 'Your friend'}
-      note={p && (you ? `You, ${state.toLowerCase()}` : state)}
-      bottom={r && <>
-        <Chip>{r.name.replace(/_\d+$/, '')}, {r.mass} kg, {r.parts} parts</Chip>
-        {r.weapons.map((w, i) => {
-          const c = weaponById(w)
-          return <Chip key={i} img={c && `${import.meta.env.BASE_URL}${WEAPON_THUMB_DIR}/${c.model.thumb}.webp`}>{c?.name || weaponForType(w)?.name || 'Weapon'}</Chip>
-        })}
-        {!r.weapons.length && <Chip>No weapon, it has to ram</Chip>}
-      </>}>
-      {p && (you || robot)
-        ? <RobotPreview key={you ? robotId : `${p.playerId}:${robot.rev}`} robotId={you ? robotId : null} robot={you ? null : robot.robot} color={you ? B.orange : B.teal} front={front} facing={you ? 1.05 : -1.05} />
-        : (
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 12 }}>
-            <span style={{ color: B.inkDim, fontSize: 16, fontWeight: 600 }}>{p ? 'Choosing a robot' : 'Waiting for your friend to join'}</span>
-            {!p && <button onClick={onInvite} style={btnStyle()}>{invited ? 'Link copied' : 'Invite a friend'}</button>}
-          </div>
-        )}
-    </Side>
+    <section className={`pm-plate ${you ? 'pm-you' : 'pm-foe'}`} aria-label={you ? 'You' : 'Your friend'} data-testid={`seat-${you ? 'me' : 'them'}`}>
+      <small>{you ? 'You' : 'Friend'}</small>
+      <h2>{p?.name || 'Your friend'}</h2>
+      {p && <p className="pm-state" data-ready={p.connected && p.ready}>{state}</p>}
+      {rows && <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+      {p && !r && !you && <p>Choosing a robot…</p>}
+      {!p && <p>Waiting for your friend to join…</p>}
+      {children}
+    </section>
   )
 }
 
-/** Between the two: the score in this room, and your count over all friend battles. */
-function Scoreboard({ score, total, them }) {
-  const played = score.wins + score.losses + score.draws
-  const lead = score.wins - score.losses
+/** A player's weapons, with their pictures. */
+function Weapons({ robot, right }) {
+  if (!robot) return <div aria-hidden="true" />
   return (
-    <div data-testid="scoreboard" style={{ background: B.bg, color: B.text, borderRadius: 8, padding: '14px 18px', textAlign: 'center', minWidth: 150 }}>
-      <div data-testid="room-score" style={{ ...head(48), fontVariantNumeric: 'tabular-nums' }}>
-        <span style={{ color: B.orange }}>{score.wins}</span><span style={{ color: B.dim, padding: '0 8px' }}>:</span><span style={{ color: B.teal }}>{score.losses}</span>
-      </div>
-      {played > 0 && <div style={{ fontSize: 13, fontWeight: 600, marginTop: 4 }}>{lead > 0 ? 'You lead' : lead < 0 ? `${them?.name || 'Your friend'} leads` : 'All square'}{score.draws > 0 ? `, ${score.draws} drawn` : ''}</div>}
-      <div data-testid="total-record" title="Every friend battle played in this browser" style={{ fontSize: 12, color: B.dim, marginTop: 6 }}>
-        All time: {total.wins} won, {total.losses} lost{total.draws > 0 ? `, ${total.draws} drawn` : ''}
-      </div>
+    <div className="pm-chips" data-right={!!right}>
+      {robot.weapons.map((w, i) => {
+        const c = weaponById(w)
+        return (
+          <span key={i}>
+            {c && <img src={`${import.meta.env.BASE_URL}${WEAPON_THUMB_DIR}/${c.model.thumb}.webp`} alt="" width={44} height={33} />}
+            {c?.name || weaponForType(w)?.name || 'Weapon'}
+          </span>
+        )
+      })}
+      {!robot.weapons.length && <span>No weapon: it will have to ram</span>}
     </div>
   )
 }
 
-export default function FriendRoom({ playerId, onClose, onControls, onEdit }) {
+/** Between the robots: the VS badge and this room's score. */
+function Scoreboard({ score }) {
+  return (
+    <div className="pm-score" data-testid="scoreboard">
+      <div className="pm-vs" aria-hidden="true"><span>VS</span></div>
+      <b data-testid="room-score"><i>{score.wins}</i> : <u>{score.losses}</u></b>
+    </div>
+  )
+}
+
+const SPLIT = ['.pm-split-stats', '.pm-side']   // the hangar fits the robot between these
+
+export default function FriendRoom({ playerId, name: robotName, rating, mass, onClose }) {
   const room = useOnlineStore(s => s.room)
   const status = useOnlineStore(s => s.status)
   const error = useOnlineStore(s => s.error)
@@ -80,6 +89,7 @@ export default function FriendRoom({ playerId, onClose, onControls, onEdit }) {
   const [code, setCode] = useState(() => onlineBattle.constructor.codeFromUrl?.() || '')
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState('')
+  const [way, setWay] = useState('create')   // the choice pointed at before a room exists
 
   const inRoom = !!room?.code
   // Back in after a reload: the seat may still be held.
@@ -102,11 +112,16 @@ export default function FriendRoom({ playerId, onClose, onControls, onEdit }) {
   const them = room?.players?.find(p => p.playerId !== onlineBattle.you)
   const busyPhase = [PHASE.loading, PHASE.countdown, PHASE.active, PHASE.paused].includes(room?.phase)
   const agreed = room?.agreed || null
-  // There is one battle type, so it is picked for you; the server still wants
-  // both players to have picked it.
+  const pickMode = (m) => run(() => onlineBattle.setMode(m))()
+  // Start on the usual arena: the server needs both players to agree on one before Ready.
+  const autoPicked = useRef('')
   useEffect(() => {
-    if (inRoom && me && !me.mode && !busyPhase) onlineBattle.setMode(DEFAULT_MODE)
-  }, [inRoom, me?.mode, busyPhase])   // eslint-disable-line react-hooks/exhaustive-deps
+    if (!inRoom || !me || busy || busyPhase) return
+    if (me.mode) { autoPicked.current = ''; return }
+    if (autoPicked.current === room.code) return   // one try per room, so a refusal can't loop
+    autoPicked.current = room.code
+    pickMode(DEFAULT_MODE)
+  }, [inRoom, me?.mode, !!me, busy, busyPhase])   // eslint-disable-line react-hooks/exhaustive-deps
   const score = roomScore(room?.code, them?.playerId)
   const invite = () => copy('link', onlineBattle.inviteLink())
 
@@ -117,57 +132,96 @@ export default function FriendRoom({ playerId, onClose, onControls, onEdit }) {
     if (sent?.ok) await onlineBattle.setReady(true)
   })
 
+  const revision = useSceneStore(st => st.objects.length)
+  const front = useFront(playerId)
+  const theirs = them && robots[them.playerId]
+
   if (!inRoom) {
+    const joinOn = way === 'join' || code.length > 0
     return (
-      <Screen testid="friend-room" title="Play a friend" back={onClose} backLabel="Back">
-        <div style={{ flex: 1, display: 'flex', flexWrap: 'wrap' }}>
-          <div style={{ flex: '1 1 380px', minHeight: 300, position: 'relative', background: B.floor }}>
-            {playerId && <RobotPreview key={playerId} robotId={playerId} />}
-          </div>
-          <div style={{ flex: '0 1 440px', margin: '0 auto', display: 'grid', alignContent: 'center', gap: 14, padding: 36 }}>
-            <label style={{ fontSize: 14, color: B.dim, display: 'grid', gap: 6 }}>Your name
-              <input value={name} onChange={e => remember(e.target.value)} maxLength={16} placeholder="First name" data-testid="player-name" style={field} />
+      <div className="pm" data-testid="friend-room">
+        <Hangar robotId={playerId} revision={revision} mode="friend" rival={false} between={SPLIT} />
+        <div className="pm-ui pm-split">
+          <RobotPlate className="pm-split-stats" robotId={playerId} name={robotName} rating={rating} mass={mass} />
+          <div className="pm-side">
+
+          <div className="pm-join">
+            <label className="pm-name">
+              <span>Your name</span>
+              <input value={name} onChange={e => remember(e.target.value)} maxLength={16} placeholder="Pick a first name" data-testid="player-name" />
             </label>
-            <button onClick={create} disabled={busy} data-testid="create-room" style={goStyle(!busy)}>Create a room</button>
-            <div style={{ fontSize: 14, color: B.dim, marginTop: 16 }}>Or join with a code</div>
-            <form onSubmit={e => { e.preventDefault(); if (code.length === CODE_LENGTH) join() }} style={{ display: 'flex', gap: 8 }}>
-              <input value={code} onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="Room code" maxLength={CODE_LENGTH} data-testid="join-code" aria-label="Room code" style={{ ...field, letterSpacing: '0.2em', fontWeight: 700 }} />
-              <button type="submit" disabled={busy || code.length < CODE_LENGTH} data-testid="join-room" style={{ ...btnStyle(), opacity: code.length < CODE_LENGTH ? 0.5 : 1 }}>Join</button>
-            </form>
-            {error && <div role="alert" data-testid="room-error" style={{ fontSize: 14, color: '#FECACA' }}>{error}</div>}
-            {status === 'connecting' && <div style={{ fontSize: 14, color: B.dim }}>Connecting</div>}
+            <nav className="pm-modes" aria-label="Make or join a room">
+              <button className="pm-mode" data-on={!joinOn} onMouseEnter={() => setWay('create')} onFocus={() => setWay('create')}
+                onClick={create} disabled={busy || !playerId} data-testid="create-room">
+                <b>Create room</b>
+                <span>{playerId ? 'Get a code to send your friend.' : 'Build a robot first'}</span>
+              </button>
+              <form className="pm-mode" data-on={joinOn} onMouseEnter={() => setWay('join')} onFocus={() => setWay('join')}
+                onSubmit={e => { e.preventDefault(); if (code.length === CODE_LENGTH) join() }}>
+                <b>Join room</b>
+                <span className="pm-joinrow">
+                  <input value={code} onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="Room code" maxLength={CODE_LENGTH} data-testid="join-code" aria-label="Room code" className="pm-code" />
+                  <button type="submit" className="pm-go" disabled={busy || !playerId || code.length < CODE_LENGTH} data-testid="join-room">Join</button>
+                </span>
+              </form>
+            </nav>
+            {error && <p role="alert" className="pm-note" data-bad="true" data-testid="room-error">{error}</p>}
+            {status === 'connecting' && <p className="pm-note">Connecting…</p>}
+          </div>
           </div>
         </div>
-      </Screen>
+      </div>
     )
   }
 
-  const off = busy || busyPhase || !playerId || (!agreed && !me?.ready)
-  const hint = notice ? notice : busyPhase ? 'Building the arena' : !them ? 'Send your friend the code or the link.' : !them.connected ? 'Your friend is reconnecting.' : me?.ready ? `Waiting for ${them.name}.` : them.ready ? `${them.name} is ready.` : 'Win by knockout or pit.'
+  const cant = busy || busyPhase || !playerId || (!agreed && !me?.ready)
   return (
-    <Screen testid="friend-room" back={onEdit} backLabel="Back to editor" title={<>Room <span data-testid="room-code" style={{ color: B.orange, letterSpacing: '.08em' }}>{room.code}</span></>}
-      right={<>
-        <button style={btnStyle()} onClick={() => copy('code', room.code)} data-testid="copy-code">{copied === 'code' ? 'Copied' : 'Copy code'}</button>
-        <button style={btnStyle()} onClick={invite} data-testid="copy-invite">{copied === 'link' ? 'Copied' : 'Copy invite link'}</button>
-        <span style={{ fontSize: 13, color: status === 'online' ? B.teal : '#FDE68A' }}>{status === 'online' ? 'Connected' : 'Reconnecting'}</span>
-      </>}
-      footer={<>
-        <span data-testid="room-hint" role="status" style={{ fontSize: 14, color: B.dim }}>{hint}</span>
-        <div style={{ marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-          {!busyPhase && !me?.ready && <FrontPicker rootId={playerId} />}
-          <button style={btnStyle()} onClick={onControls}>Controls</button>
-          <button style={btnStyle()} onClick={onEdit} data-testid="change-robot">Change robot</button>
-          <button style={btnStyle()} onClick={leave} data-testid="leave-room">Leave room</button>
-          <button onClick={ready} disabled={off} data-testid="ready-up" style={me?.ready ? { ...btnStyle(), ...head(24), padding: '14px 40px' } : goStyle(!off)}>{me?.ready ? 'Not ready' : 'I’m ready'}</button>
+    <div className="pm" data-testid="friend-room">
+      <Hangar robotId={playerId} revision={revision} mode="friend" duel rival={false} front={front} other={theirs?.robot || null} otherKey={theirs ? `${them.playerId}:${theirs.rev}` : ''} />
+      <div className="pm-ui">
+        <div className="pm-top">
+          <Seat p={me} you local={rating && [
+            ['Speed', `${Math.round(rating.numbers.topSpeed)} cm/s`],
+            ['Damage', rating.numbers.damagePerSecond >= 0.5 ? `${Math.round(rating.numbers.damagePerSecond)} per second` : 'No weapon'],
+            ['Weight', `${(mass || 0).toFixed(1)} kg`],
+          ]}>
+            <div className="pm-tools">
+              {!busyPhase && !me?.ready && <FrontPicker rootId={playerId} className="pm-btn" />}
+              <button onClick={leave} data-testid="leave-room">Leave room</button>
+            </div>
+          </Seat>
+          <Seat p={them}>
+            <div className="pm-room pm-room-card">
+              <span>Room code</span>
+              <em data-on={status === 'online'}>{status === 'online' ? 'Connected' : 'Reconnecting…'}</em>
+              <b data-testid="room-code">{room.code}</b>
+              <div className="pm-tools">
+                <button onClick={() => copy('code', room.code)} data-testid="copy-code">{copied === 'code' ? 'Copied' : 'Copy code'}</button>
+                {!them && <button onClick={invite} data-testid="copy-invite">{copied === 'link' ? 'Link copied' : 'Invite'}</button>}
+              </div>
+            </div>
+          </Seat>
         </div>
-      </>}>
-      <Floor middle={<Scoreboard score={score} total={totalRecord()} them={them} />}>
-        <Seat p={me} you robotId={playerId} />
-        <Seat p={them} robot={them && robots[them.playerId]} onInvite={invite} invited={copied === 'link'} />
-      </Floor>
-      {(rejected || error) && (
-        <div role="alert" data-testid={rejected ? 'robot-rejected' : 'room-error'} style={{ background: '#3A1418', color: '#FECACA', padding: '10px 20px', fontSize: 14 }}>{rejected || error}</div>
-      )}
-    </Screen>
+        <Scoreboard score={score} />
+
+        <div className="pm-bottom">
+          <div className="pm-mine">
+            <Weapons robot={me?.robot} />
+          </div>
+
+          <div className="pm-setup">
+            {(rejected || error) && <p role="alert" className="pm-note" data-bad="true" data-testid={rejected ? 'robot-rejected' : 'room-error'}>{rejected || error}</p>}
+            <p data-testid="room-hint">{notice ? notice : busyPhase ? 'Building the arena…' : !them ? '' : !them.connected ? 'Your friend is reconnecting.' : me?.ready ? `Waiting for ${them.name}.` : them.ready ? `${them.name} is ready.` : ''}</p>
+            {!busyPhase && <ArenaPicker value={me?.mode} onChange={pickMode} disabled={busy} />}
+            {!busyPhase && them?.mode && me?.mode && them.mode !== me.mode && <p data-testid="arena-differs">{them.name} picked {arenaForMode(them.mode)?.name || 'another arena'}. Pick the same one to start.</p>}
+            <div className="pm-acts">
+              <button className={me?.ready ? 'pm-plain' : 'pm-go'} onClick={ready} disabled={cant} data-testid="ready-up" title={agreed ? '' : 'Waiting for your friend'}>{me?.ready ? 'Not ready' : 'I’m ready'}</button>
+            </div>
+          </div>
+
+          <Weapons robot={them?.robot} right />
+        </div>
+      </div>
+    </div>
   )
 }

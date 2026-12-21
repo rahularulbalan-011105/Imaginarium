@@ -20,9 +20,10 @@ import { explosionSystem } from '../combat/ExplosionSystem.js'
 import { getWeapon, weaponForType, isWeaponType } from '../combat/weaponRegistry.js'
 import { armorProfile, sideOfHit, SIDES } from '../combat/armorSides.js'
 import { computeMassProperties, comHeightFraction, stanceRatio } from '../combat/massProperties.js'
-import { floorSlabs, catchSlab, solidFloor, isRingOut } from '../combat/arenaLayout.js'
-import { envelopeOf, planArena, planOverPit, steerClear, seatView } from '../combat/arenaPlan.js'
-import { MODES, modeOf, verdict, DEFAULT_MODE } from '../combat/battleModes.js'
+import { floorSlabs, catchSlab, solidFloor, isRingOut, cageBlocks } from '../combat/arenaLayout.js'
+import { envelopeOf, planArena, planOverPit, steerClear } from '../combat/arenaPlan.js'
+import { ArenaHazards, hazardDamage } from '../combat/arenaHazards.js'
+import { MODES, modeOf, verdict, DEFAULT_MODE, isCage } from '../combat/battleModes.js'
 import { weaponStage, BALANCE, koSecondsFor } from '../combat/battleBalance.js'
 import { structureLinks, weaponGroupOf, remainingBox } from '../combat/structure.js'
 import { reshapeChassis, airborne } from '../combat/robotDynamics.js'
@@ -150,7 +151,6 @@ class CombatManager {
     this._mouse = { primary: false, secondary: false }
     this._effects = new CombatEffectsManager()
     this._director = new CinematicDirector()   // instant replays (arena/CinematicDirector.js)
-    this._cineWant = null                       // a critical hit waiting for its aftermath to be recorded
     this._finalWant = null                      // the match-winning replay, likewise
     this._ai = new ArenaAIController()
     this._config = null        // { ids, difficulty, stock } — what startArena was asked for (rematch)
@@ -341,9 +341,7 @@ class CombatManager {
     const scales = ids.map((id, i) => (i === 0 || this._net || !measured[i] || !pSize) ? 1 : aiScaleFor(pSize, measured[i].box.getSize(new THREE.Vector3())))
     // The arena these robots need (combat/arenaPlan.js). Online, the server's.
     const bodies = ids.map((id, i) => this._outline(id, measured[i], scales[i]))
-    // Online the plan is the server's, in its seat order; this screen lists its
-    // own robot first, so it reads the plan from its own seat (arenaPlan.seatView).
-    const plan = this._net?.arena ? seatView(this._net.arena, this._net.seat || 0) : planArena(bodies, { pits: this._mode.pits })
+    const plan = this._net?.arena || planArena(bodies, { pits: this._mode.pits, cage: !this._practice && isCage(this._mode.id) })
     if (!plan.ok) { this.stop(); useCombatStore.getState().notify(plan.reason); useGameStore.getState().sync({ battleError: plan.reason }); return }
     useGameStore.getState().sync({ battleError: null })
     this.plan = plan
@@ -534,6 +532,8 @@ class CombatManager {
     arenaCameraManager.activate({
       camera: sceneManager.camera, orbitControls: sceneManager.orbitControls,
       playerRobot: this._robots[0], view: plan.view,
+      // The Cage is watched like television: one high camera that keeps both robots in frame.
+      tv: plan.cage ? { half: plan.half, side: Math.sign(plan.spawns[this._robots.findIndex(r => r.id === this._playerId)]?.x ?? -1) || -1, ids: this._robots.map(r => r.bodyId), span: Math.max(...plan.robots.map(r => Math.max(r.w, r.l))) } : null,
     })
     this._effects.configure({
       scene: sceneManager.scene, camera: sceneManager.camera,
@@ -808,6 +808,7 @@ class CombatManager {
     const late = lag - this._netOffset
     this._netJitter = Math.max(late, (this._netJitter ?? 30) * 0.985)
     this._netAt = now
+    this._netFought = snap.phase === 'active' ? { ms: snap.fought || 0, at: now } : null
     buf.push({ t: snap.t, robots: Object.fromEntries(snap.robots.map(r => [this._netMap?.[r.id], r])) })
     if (buf.length > 60) buf.shift()
     const store = useCombatStore.getState(), remaining = Math.ceil((snap.remaining ?? 0) / 1000)
@@ -944,6 +945,7 @@ class CombatManager {
       this._lastCamMode = arenaCameraManager.mode
       useCombatStore.getState().sync({ cameraMode: arenaCameraManager.mode })
     }
+    if (this._netFought && this._active) arenaEnvironment.setHazards(this._netFought.ms + Math.min(400, now - this._netFought.at) - delay)
     this._updateAim()
     this._director.record(dt)
     this._checkFinalReplay()
@@ -1235,6 +1237,7 @@ class CombatManager {
         const b = this._practice?.behaviour
         const at = body.translation(), q = body.rotation()
         input = steerClear(this.plan, at, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), body.linvel(), input, r.env)
+        if (this._hazards && r.env && this._config?.difficulty !== 'easy') input = this._hazards.avoid(now - this._startAt - this._pausedFor, at, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), input, r.env)
         if (b === 'stationary') input = { fwd: 0, turn: 0, primary: false, secondary: false, aim: input.aim }
         else if (b === 'moving') input = { ...input, primary: false, secondary: false }
       }
@@ -1258,6 +1261,13 @@ class CombatManager {
 
     // 2. Step the world ONCE, then resolve ram damage from contact events.
     this._stepWorld(dt, now, true)
+    // The Cage's saws and screws (combat/arenaHazards.js; the battle server runs the same).
+    if (this._hazards) {
+      const t = now - this._startAt - this._pausedFor
+      const up = this._robots.filter(r => !r.recover && this._actors[r.id]?.state !== 'destroyed' && physicsManager.getBody(r.bodyId))
+      this._hazards.step(dt, t, up.map(r => { r.body = physicsManager.getBody(r.bodyId); return r }), now, h => { if (this._active) damageManager.apply(hazardDamage(h)) })
+      arenaEnvironment.setHazards(t)
+    }
 
     // 2b. Tick per-robot combat systems: stability drain/stagger, heat cooling,
     // status effects — then mirror the live meters/flags to the HUD.
@@ -1364,9 +1374,8 @@ class CombatManager {
     arenaEnvironment.update(sceneManager.camera)
     this._markFloor(dt)
     this._effects.step(dt)
-    // 5. Remember this frame for instant replays; start one a big hit earned.
+    // 5. Remember this frame for the replay of the winning moment.
     this._director.record(dt)
-    if (this._cineWant && this._director.now >= this._cineWant.at) { const w = this._cineWant; this._cineWant = null; this._startCritical(w.evt) }
     if (arenaCameraManager.mode !== this._lastCamMode) {
       this._lastCamMode = arenaCameraManager.mode
       useCombatStore.getState().sync({ cameraMode: arenaCameraManager.mode })
@@ -1673,7 +1682,7 @@ class CombatManager {
     const actor = this._actors[r.id], body = physicsManager.getBody(r.bodyId)
     if (!actor || !body || this._net || actor.state === 'destroyed' || actor.powerDown) return false
     const others = this._robots.filter(o => o !== r).map(o => ({ ...o.body.translation(), radius: o.radius }))
-    if (!beginRecover(body, r, now, others, { half: this.plan.half, pitInner: this.plan.pits ? this.plan.pitInner : null })) return false
+    if (!beginRecover(body, r, now, others, { half: this.plan.half, pitInner: this.plan.pits ? this.plan.pitInner : null, inset: this.plan.cage?.depth })) return false
     this._effects.onFlip?.(r.id, r.id === this._playerId)
     this._analytics?.onFlip(r.id, this._matchSeconds())
     return true
@@ -2059,8 +2068,8 @@ class CombatManager {
 
   // ── Instant replays ─────────────────────────────────────────────────────────
   // CinematicDirector records the last ten seconds and plays moments back from
-  // that recording. These hooks decide WHEN: a big hit in a local match, and
-  // the moment that won any match. Nothing here changes what happened.
+  // that recording. These hooks decide WHEN: once, after the bell, for
+  // the moment that won. The fight itself is never stopped. Nothing here changes what happened.
 
   _beginCinematics() {
     const fx = useGameStore.getState().fx || {}
@@ -2077,7 +2086,7 @@ class CombatManager {
       meshes.push(...this._effects.trackedMeshes(r.id))
     }
     this._effects.configureTrails(sceneManager.scene, moving)
-    this._cineWant = this._finalWant = null
+    this._finalWant = null
     if (this._player) { this._director.clear(); return }       // watching a saved replay: nothing to record
     this._director.begin({
       robots: this._robots.map(r => ({ id: r.id, root: r.movers[0]?.mesh, radius: r.radius || 2, height: (r.half?.y || 1) * 2 })),
@@ -2089,35 +2098,15 @@ class CombatManager {
     this._effects.onImpact((e) => this._onCineEvent(this._director.note(e)))
   }
 
-  /** Every graded moment: a title if it earned one, a replay if it earned one. */
+  /** Every graded moment: a title if it earned one. (The replay waits for the end.) */
   _onCineEvent(e) {
     if (!e) return
     if (e.type === 'land') this._effects.onLanding(e.targetId, e.point, e.speed)
     if (e.type === 'pit') arenaAudio.play('pit_fall', { minGap: 0.5 })
     const store = useCombatStore.getState()
-    if (e.title && (e.rank ?? 0) >= CINEMATIC.replayMinRank && performance.now() - (store.impactTitle?.at || 0) > 1500) {
-      store.sync({ impactTitle: { text: e.title, at: performance.now(), mine: e.targetId === this._playerId } })
+    if (e.title && (e.rank ?? 0) >= CINEMATIC.titleMinRank && performance.now() - (store.impactTitle?.at || 0) > 1500) {
+      store.sync({ impactTitle: { text: e.title, at: performance.now() } })
     }
-    // A local match only: online, nobody can be made to stop and watch while
-    // the other player keeps fighting. The moment is still in the recording,
-    // and the winning one is replayed for both when the match is over.
-    const fx = useGameStore.getState().fx
-    if (this._net || !this._active || fx?.cinematics === false || this._cineWant || store.status !== 'fighting') return
-    if (!this._director.canReplay(e)) return
-    this._cineWant = { evt: e, at: e.t + CINEMATIC.critical.after * 0.8 }   // let the reaction be recorded first
-  }
-
-  _startCritical(evt) {
-    if (!this._active || this._net || this._paused || useCombatStore.getState().status !== 'fighting') return
-    this._cineAt = performance.now()
-    this._releaseInput()
-    arenaAudio.stopMove(); arenaAudio.releaseAll()
-    // The match is held still underneath: no input, no AI, no physics, no clock.
-    this._director.playCritical(evt, () => {
-      this._pausedFor += performance.now() - this._cineAt
-      this._last = performance.now()
-      this._releaseInput()
-    })
   }
 
   _stepCinematic() {
@@ -2157,9 +2146,7 @@ class CombatManager {
     const key = /PIT|RING/.test(method || '') ? 'pit' : /KNOCKOUT/.test(method || '') ? 'knockout' : null
     const loser = winner ? this._robots.find(r => r.id !== winner.id) : null
     if (!key || !winner || !loser || this._player || useGameStore.getState().fx?.cinematics === false || !this._director.buffer) return false
-    if (this._director.playing) this._director.skip()       // a critical replay gives way to the final one
-    this._cineWant = null
-    this._finalWant = { at: this._director.now + (key === 'pit' ? 0.8 : 1.1), key, winner, loser, title: key === 'pit' ? 'PIT ELIMINATION!' : 'KNOCKOUT!' }
+    this._finalWant = { at: this._director.now + (key === 'pit' ? 1.6 : 2.2), key, winner, loser, title: key === 'pit' ? 'PIT ELIMINATION!' : 'KNOCKOUT!' }
     useCombatStore.getState().sync({ cinematic: { kind: 'pending' } })
     return true
   }
@@ -2450,10 +2437,17 @@ class CombatManager {
       this._wallIds.push(slab.id)
     }
 
+    this._hazards = this.plan.cage ? new ArenaHazards(this.plan) : null
+    const fixtures = cageBlocks(this.plan)   // The Cage's floor screws and their housings: solid, like the walls
+    for (const b of fixtures) {
+      physicsManager.createStaticObstacle(b.id, b.center, b.half, GROUPS.wall)
+      this._wallIds.push(b.id)
+    }
+
     arenaEnvironment.build({
       scene: sceneManager.scene, renderer: sceneManager.renderer, camera: sceneManager.camera, grid: sceneManager.grid, axes: sceneManager.axes,
       half: H, wallH, wallT, pitSize, pitInner, pits, pitDepth: Math.max(16, -this.plan.catchY * 0.8), spawns: this.plan.spawns, robots: this.plan.robots,
-      theme: arenaTheme(),   // looks only — the physics above is identical for every theme
+      theme: this.plan.cage ? 'cage' : arenaTheme(), fixtures, plan: this.plan,
     })
     this._arena = arenaEnvironment.group
   }
@@ -2531,7 +2525,7 @@ class CombatManager {
     this.aim.visible = false; this.aim.impactVisible = false
     // An instant replay puts its meshes back before the editor's are restored.
     this._director.clear()
-    this._cineWant = this._finalWant = null
+    this._finalWant = null
     arenaCameraManager.cinematic(null)
     // Restore the shared camera + tear down arena camera/effects/audio.
     arenaCameraManager.stop()

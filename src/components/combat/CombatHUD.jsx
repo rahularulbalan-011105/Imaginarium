@@ -411,7 +411,7 @@ function WeaponSlots({ player }) {
 
 const keyName = (k) => ({ ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ' ': 'Space' }[k] ?? (k || '').toUpperCase())
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-const CAM_LABELS = { default: 'Combat', shoulder: 'Shoulder (F1)', tactical: 'Tactical (F2)', orbit: 'Orbit (F3)', topdown: 'Top-Down (F4)' }
+const CAM_LABELS = { tv: 'TV', default: 'Combat', shoulder: 'Shoulder (F1)', tactical: 'Tactical (F2)', orbit: 'Orbit (F3)', topdown: 'Top-Down (F4)' }
 
 // Damage cards, under the health bar of the robot it happened to.
 const CARD_ICON = {

@@ -32,7 +32,6 @@ export class CinematicDirector {
     this._meshes = []
     this._roots = new Map()      // robotId → { index, restY, lastY, vy, air, upT, upright, pit, size }
     this._lastHit = new Map()    // targetId → last hit event on it
-    this._lastReplayAt = -Infinity
     this._saved = null
   }
 
@@ -142,23 +141,7 @@ export class CinematicDirector {
   /** The last recorded hit on a robot (who, with what, where). */
   lastHitOn(id) { return this._lastHit.get(id) || null }
 
-  /** Can a mid-match replay play now? (Practice only — the caller checks that.) */
-  canReplay(evt) {
-    if (!this.buffer || this.playing) return false
-    return (evt.rank ?? 0) >= CINEMATIC.replayMinRank && evt.t - this._lastReplayAt >= CINEMATIC.minInterval
-  }
-
   // ── Playback ────────────────────────────────────────────────────────────────
-
-  /** A mid-match critical hit (Practice). */
-  playCritical(evt, onDone) {
-    const C = CINEMATIC.critical, B = this.buffer
-    if (!B || !B.size) return false
-    const from = Math.max(B.start, evt.t - C.before), to = Math.min(B.end, evt.t + C.after)
-    if (to - from < 0.5) return false
-    this._lastReplayAt = evt.t
-    return this._play({ kind: 'critical', from, to, focusT: evt.t, profile: C, focus: evt, attackerId: evt.attackerId, targetId: evt.targetId, title: evt.title || 'Critical hit' }, onDone)
-  }
 
   /** The match-winning moment (see pickDecisive). */
   playFinal(d, { winnerId, loserId, title }, onDone) {
@@ -254,8 +237,7 @@ export class CinematicDirector {
     const half = this._plan?.half ?? 26
     const still = this.reducedMotion
     let phase, style
-    if (P.kind === 'critical') { phase = 'impact'; style = 'impact' }
-    else if (P.t < P.focusT - 0.6) { phase = 'overview'; style = 'overview' }
+    if (P.t < P.focusT - 0.6) { phase = 'overview'; style = 'overview' }
     else if (P.t < P.focusT + 0.9) { phase = 'impact'; style = 'impact' }
     else { phase = 'aftermath'; style = 'aftermath' }
     if (phase !== P.phase) {
@@ -312,6 +294,5 @@ export class CinematicDirector {
     this._meshes = []
     this._roots.clear()
     this._lastHit.clear()
-    this._lastReplayAt = -Infinity
   }
 }
