@@ -15,9 +15,9 @@ describe('impact severity', () => {
     expect(classifyImpact({ frac: 0.01, partBroke: true }).level).toBe('destructive')
     expect(classifyImpact({ frac: 0.01, weaponBroke: true }).rank).toBe(rankOf('destructive'))
   })
-  it('only critical and up are worth a replay', () => {
-    expect(classifyImpact({ frac: 0.08 }).rank).toBeLessThan(CINEMATIC.replayMinRank)
-    expect(classifyImpact({ frac: 0.2 }).rank).toBeGreaterThanOrEqual(CINEMATIC.replayMinRank)
+  it('only critical and up are worth a banner', () => {
+    expect(classifyImpact({ frac: 0.08 }).rank).toBeLessThan(CINEMATIC.titleMinRank)
+    expect(classifyImpact({ frac: 0.2 }).rank).toBeGreaterThanOrEqual(CINEMATIC.titleMinRank)
   })
 })
 

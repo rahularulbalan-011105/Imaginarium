@@ -16,8 +16,9 @@ import { weaponForType } from '../../combat/weaponRegistry.js'
 import { useSceneStore } from '../../stores/sceneStore.js'
 import Hangar from './Hangar.jsx'
 import { plainName, RobotPlate } from './PlayModeCards.jsx'
+import ArenaPicker from './ArenaPicker.jsx'
 import FrontPicker, { useFront } from './FrontPicker.jsx'
-import { DEFAULT_MODE } from '../../combat/battleModes.js'
+import { DEFAULT_MODE, arenaForMode } from '../../combat/battleModes.js'
 import { roomScore } from '../../managers/net/battleRecord.js'
 import './playMode.css'
 
@@ -112,7 +113,7 @@ export default function FriendRoom({ playerId, name: robotName, rating, mass, on
   const busyPhase = [PHASE.loading, PHASE.countdown, PHASE.active, PHASE.paused].includes(room?.phase)
   const agreed = room?.agreed || null
   const pickMode = (m) => run(() => onlineBattle.setMode(m))()
-  // Only one battle is offered, so pick it for you: the server still needs both players to agree before Ready.
+  // Start on the usual arena: the server needs both players to agree on one before Ready.
   const autoPicked = useRef('')
   useEffect(() => {
     if (!inRoom || !me || busy || busyPhase) return
@@ -211,6 +212,8 @@ export default function FriendRoom({ playerId, name: robotName, rating, mass, on
           <div className="pm-setup">
             {(rejected || error) && <p role="alert" className="pm-note" data-bad="true" data-testid={rejected ? 'robot-rejected' : 'room-error'}>{rejected || error}</p>}
             <p data-testid="room-hint">{notice ? notice : busyPhase ? 'Building the arena…' : !them ? '' : !them.connected ? 'Your friend is reconnecting.' : me?.ready ? `Waiting for ${them.name}.` : them.ready ? `${them.name} is ready.` : ''}</p>
+            {!busyPhase && <ArenaPicker value={me?.mode} onChange={pickMode} disabled={busy} />}
+            {!busyPhase && them?.mode && me?.mode && them.mode !== me.mode && <p data-testid="arena-differs">{them.name} picked {arenaForMode(them.mode)?.name || 'another arena'}. Pick the same one to start.</p>}
             <div className="pm-acts">
               <button className={me?.ready ? 'pm-plain' : 'pm-go'} onClick={ready} disabled={cant} data-testid="ready-up" title={agreed ? '' : 'Waiting for your friend'}>{me?.ready ? 'Not ready' : 'I’m ready'}</button>
             </div>

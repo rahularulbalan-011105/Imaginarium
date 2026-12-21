@@ -20,14 +20,11 @@ import { contactWeapon } from './contactWeapons.js'
 export const CINEMATIC = {
   // Impact size = the hit / the robot's whole structure (armour + core).
   severity: { normal: 0.02, heavy: 0.06, critical: 0.12 },
-  // Instant replays during a match (Practice only — see CinematicDirector).
-  replayMinRank: 3,            // critical and up
-  minInterval: 20,             // s between two mid-match replays
+  titleMinRank: 3,             // critical and up get a banner during the fight
   // The rolling memory. 30 Hz is twice what a smooth slow-motion needs between
   // interpolated frames; 10 s covers an approach, a hit and the aftermath.
   hz: 30,
   seconds: 10,
-  critical: { before: 1.6, after: 1.2, slow: 0.25, slowSpan: [-0.35, 0.7], maxReal: 5 },
   final:    { before: 2.2, after: 2.4, slow: 0.3, slowSpan: [-0.4, 0.9], maxReal: 9, reveal: 1.6 },
   // How long before a pit fall / knockout a hit can still be what caused it.
   causeWindow: { pit: 6, knockout: 8 },

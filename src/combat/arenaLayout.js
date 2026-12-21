@@ -74,6 +74,27 @@ export function catchSlab(half = ARENA_HALF, y = CATCH_Y) {
   return { id: 'arena_catch', center: { x: 0, y, z: 0 }, half: { x: half + 2, y: 1, z: half + 2 } }
 }
 
+/**
+ * The Cage's solid fixtures: four floor screws, two on each end wall (±x), each
+ * lying between two steel housings. Physics (browser and server) and visuals
+ * all use these boxes. [] for every other arena.
+ */
+export function cageBlocks(plan) {
+  const c = plan?.cage
+  if (!c) return []
+  const out = [], len = c.to - c.from, block = Math.min(len * 0.27, c.depth * 1.5), face = plan.half - plan.wallT / 2
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const add = (kind, a, b, depth, h) => out.push({
+      id: `arena_cage_${out.length}`, kind, sx, sz,
+      center: { x: sx * (face - depth / 2), y: h / 2, z: (sz * (a + b)) / 2 }, half: { x: depth / 2, y: h / 2, z: (b - a) / 2 },
+    })
+    add('housing', c.from, c.from + block, c.depth, c.h)
+    add('screw', c.from + block, c.to - block, c.depth * 1.1, c.h * 0.85)     // proud of the housings, or no robot could reach it
+    add('housing', c.to - block, c.to, c.depth, c.h)
+  }
+  return out
+}
+
 /** Centres of the four corner pits. */
 export function pitCenters(half = ARENA_HALF, size = PIT_SIZE) {
   const c = half - size / 2

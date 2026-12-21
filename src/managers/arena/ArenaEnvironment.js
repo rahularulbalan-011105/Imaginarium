@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { buildCage } from './cageVenue.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ArenaEnvironment — how the BattleBot Arena LOOKS (visuals only).
@@ -49,7 +50,7 @@ class ArenaEnvironment {
 
   // scene, renderer: the shared editor scene; half: arena half-width (walls at ±half);
   // wallH / wallT: the collision walls' height + thickness.
-  build({ scene, renderer, camera = null, grid, axes, half = 26, wallH = 3, wallT = 0.6, pitSize = 7, pitInner = 19, pits = true, pitDepth = 16, spawns = null, robots = null, theme = 'industrial' }) {
+  build({ scene, renderer, camera = null, grid, axes, half = 26, wallH = 3, wallT = 0.6, pitSize = 7, pitInner = 19, pits = true, pitDepth = 16, spawns = null, robots = null, theme = 'industrial', fixtures = [], plan = null }) {
     this.dispose()
     // 'minimal' = Studio White (see MINIMAL below); anything else = the original industrial hall.
     const minimal = theme === 'minimal'
@@ -72,18 +73,24 @@ class ArenaEnvironment {
       grid, gridVis: grid?.visible, axes, axesVis: axes?.visible,
       renderer, exposure: renderer?.toneMappingExposure,
       camera, near: camera?.near,
+      env: scene.environment, envK: scene.environmentIntensity,
     }
     // Depth precision: the editor camera's near plane (0.01) is for close-up
     // modelling; at arena range (F2 / F4 sit 50–90 su away) it can't separate
     // the floor's layers. No chase view comes within 0.1 su of anything.
     if (camera && camera.near < 0.1) { camera.near = 0.1; camera.updateProjectionMatrix() }
+    if (grid) grid.visible = false
+    if (axes) axes.visible = false
+    if (theme === 'cage') {
+      buildCage(this, { scene, renderer, plan, wallH, wallT, fixtures, own, tex, std, basic, rng, canvas })
+      scene.add(g)
+      return this
+    }
     const bgColor = minimal ? M_.bg : C.hall
     scene.background = new THREE.Color(bgColor)
     // Everything past the walls is set out for a 26 su arena; `far` carries it out.
     const far = Math.max(1, half / 26), R0 = Math.max(120, (half + 24) * 1.75)
     scene.fog = new THREE.Fog(bgColor, (minimal ? 90 : 70) * far, (minimal ? 220 : 175) * far)
-    if (grid) grid.visible = false
-    if (axes) axes.visible = false
     if (renderer) renderer.toneMappingExposure = minimal ? 1.0 : 1.15
 
     // ── FLOOR (top flush with y = 0, exactly where the physics ground is) ──
@@ -413,6 +420,9 @@ class ArenaEnvironment {
     this._sides['-x'].visible = !(p.x < -h)
   }
 
+  /** The Cage: pose the saws and screws for `t` ms into the round. Nothing to do elsewhere. */
+  setHazards() {}
+
   // Scoreboards: names + match clock (redrawn at most once a second).
   setMatch(player, enemy) { if (!this._board) return; this._board.player = player || 'YOU'; this._board.enemy = enemy || 'ENEMY'; this._board.t = -1; this._drawBoard(0) }
   setClock(seconds) { if (this._board && seconds !== this._board.t) this._drawBoard(seconds) }
@@ -439,8 +449,7 @@ class ArenaEnvironment {
     ctx.fillStyle = grd; ctx.fillRect(0, 0, W, H)
     ctx.strokeStyle = C.amberHex; ctx.lineWidth = 8; ctx.strokeRect(10, 10, W - 20, H - 20)
     ctx.fillStyle = C.amberHex; ctx.font = 'bold 54px "Segoe UI", Arial, sans-serif'; ctx.textAlign = 'center'
-    ctx.fillText('CONSTRUCTA ARENA', W / 2, 92)
-    ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 30px "Segoe UI", Arial, sans-serif'; ctx.fillText('ROBOT BATTLE', W / 2, 138)
+    ctx.fillText('ROBOT BATTLE', W / 2, 108)
     const name = (s) => String(s).replace(/_\d+$/, '').replace(/_/g, ' ').slice(0, 16).toUpperCase()
     ctx.font = 'bold 52px "Segoe UI", Arial, sans-serif'
     ctx.fillStyle = C.amberHex; ctx.textAlign = 'left'; ctx.fillText(name(b.player), 60, 290)
@@ -620,7 +629,7 @@ class ArenaEnvironment {
     ctx.fillStyle = '#10161f'; ctx.fillRect(0, 0, 1024, 128)
     ctx.fillStyle = C.amberHex; ctx.fillRect(0, 0, 1024, 8); ctx.fillRect(0, 120, 1024, 8)
     ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 64px "Segoe UI", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.fillText('CONSTRUCTA ROBOT BATTLE', 512, 68)
+    ctx.fillText('ROBOT BATTLE', 512, 68)
     ctx.fillStyle = C.cyanHex; ctx.fillRect(40, 56, 24, 24); ctx.fillRect(960, 56, 24, 24)
     return cv
   }
@@ -683,11 +692,13 @@ class ArenaEnvironment {
     this.aimTargets = []
     this._board = null
     this._minimal = false
+    delete this.setHazards            // back to the do-nothing one
     this._sides = null
     this._overhead = null
     const s = this._saved
     if (s) {
       s.scene.background = s.background; s.scene.fog = s.fog
+      s.scene.environment = s.env; s.scene.environmentIntensity = s.envK
       if (s.grid) s.grid.visible = s.gridVis
       if (s.axes) s.axes.visible = s.axesVis
       if (s.renderer && s.exposure != null) s.renderer.toneMappingExposure = s.exposure

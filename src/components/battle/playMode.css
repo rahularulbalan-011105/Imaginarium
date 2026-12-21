@@ -76,6 +76,12 @@
 .pm-level { padding: 0 4px 8px; cursor: pointer; font: inherit; font-size: clamp(22px, 2.2vw, 28px); font-weight: 600; text-shadow: inherit; color: var(--soft); background: none; border: 0; border-bottom: 3px solid transparent; transition: color .15s ease, border-color .15s ease; }
 .pm-level:hover { color: #fff; }
 .pm-level[data-on="true"] { color: #fff; border-bottom-color: #f97316; }
+.pm-arenas { display: flex; gap: 12px; }
+.pm-arena { display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; cursor: pointer; font: inherit; font-size: 15px; font-weight: 600; text-shadow: none; color: var(--soft); background: #0b0d10b8; border: 2px solid transparent; border-radius: 8px; }
+.pm-arena svg { border-radius: 4px; }
+.pm-arena:hover:not(:disabled) { color: #fff; }
+.pm-arena[data-on="true"] { color: #fff; border-color: #f97316; }
+.pm-arena:disabled { cursor: default; opacity: .6; }
 .pm-go { padding: 12px 48px; cursor: pointer; font: inherit; font-size: 17px; font-weight: 700; text-shadow: none; color: #1a0b02; background: #f97316; border: 0; border-radius: 8px; }
 .pm-go:hover:not(:disabled) { background: #fb923c; }
 .pm-link { padding: 2px 0; cursor: pointer; font: inherit; font-size: 14px; text-shadow: inherit; color: var(--soft); background: none; border: 0; text-decoration: underline; text-underline-offset: 4px; }

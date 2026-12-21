@@ -16,9 +16,10 @@ import { onlineBattle, onlineAvailable, lastRoom } from '../../managers/net/onli
 import { useOnlineStore } from '../../stores/onlineStore.js'
 import Hangar from './Hangar.jsx'
 import FriendRoom from './FriendRoom.jsx'
+import ArenaPicker from './ArenaPicker.jsx'
 import FrontPicker, { useFront } from './FrontPicker.jsx'
 import PlayModeCards, { plainName, RobotPlate } from './PlayModeCards.jsx'
-import { DEFAULT_MODE } from '../../combat/battleModes.js'
+import { DEFAULT_MODE, arenaForMode } from '../../combat/battleModes.js'
 import { B, btnStyle } from './battleTheme.js'
 
 const recall = (k, d) => { try { return localStorage.getItem(k) || d } catch { return d } }
@@ -46,7 +47,7 @@ function Lobby() {
   const foe = foeFor(difficulty)   // difficulty picks the bot; the picture shows who it is
   const foeInfo = OPPONENTS.find(o => o.id === foe)
   const stars = { easy: 1, normal: 2, hard: 3 }[difficulty] || 2
-  const mode = DEFAULT_MODE   // only the Ultimate Battle is offered
+  const [mode, setMode] = useState(() => { const m = recall('arena.mode', DEFAULT_MODE); return arenaForMode(m) ? m : DEFAULT_MODE })   // the arena picks the mode
   const [hover, setHover] = useState('bot')   // the match type pointed at on the first screen
   const [stage, setStage] = useState('choose')   // 'choose' = bot or friend · 'bot' = set up a match vs the AI
   const [friend, setFriend] = useState(() => !!(onlineAvailable() && (onlineBattle.constructor.codeFromUrl?.() || useOnlineStore.getState().room?.code || lastRoom())))
@@ -126,6 +127,7 @@ function Lobby() {
                   </div>
 
                   <div className="pm-setup">
+                    <ArenaPicker value={mode} onChange={m => { setMode(m); keep('arena.mode', m) }} />
                     <div className="pm-levels" role="radiogroup" aria-label="Difficulty">
                       {DIFFICULTIES.map(([id, text, hint]) => (
                         <button key={id} role="radio" aria-checked={difficulty === id} title={hint} className="pm-level" data-on={difficulty === id} data-testid={`level-${id}`}

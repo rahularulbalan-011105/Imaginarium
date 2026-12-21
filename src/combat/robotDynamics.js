@@ -123,8 +123,8 @@ export const RECOVER_COOLDOWN = 5   // s
 const RECOVER_TIME = 0.5            // s
 
 /** The nearest clear floor: inside the walls, off the pits, inside nobody. */
-export function safeSpot(r, p, others, { half, pitInner = null }) {
-  const rad = Math.min(r.radius, half / 2), lim = half - rad - 0.6
+export function safeSpot(r, p, others, { half, pitInner = null, inset = 0 }) {
+  const rad = Math.min(r.radius, half / 2), lim = half - inset - rad - 0.6
   const inPit = (x, z) => pitInner != null && Math.abs(x) > pitInner - rad * 0.8 && Math.abs(z) > pitInner - rad * 0.8
   const clamp = (v) => Math.max(-lim, Math.min(lim, v))
   const step = Math.max(1, rad / 4)                // a big robot needs a wider look

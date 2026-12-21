@@ -37,9 +37,10 @@ import { stabilitySystem } from '../src/combat/StabilitySystem.js'
 import { heatSystem } from '../src/combat/HeatSystem.js'
 import { statusEffectSystem } from '../src/combat/StatusEffectSystem.js'
 import { judgeScore, makeTelemetry } from '../src/combat/judge.js'
-import { floorSlabs, catchSlab, solidFloor, isRingOut } from '../src/combat/arenaLayout.js'
+import { floorSlabs, catchSlab, solidFloor, isRingOut, cageBlocks } from '../src/combat/arenaLayout.js'
 import { envelopeOf, planArena, planOverPit } from '../src/combat/arenaPlan.js'
-import { modeOf, verdict } from '../src/combat/battleModes.js'
+import { ArenaHazards, hazardDamage } from '../src/combat/arenaHazards.js'
+import { modeOf, verdict, isCage } from '../src/combat/battleModes.js'
 import { koSecondsFor } from '../src/combat/battleBalance.js'
 import { stanceRatio } from '../src/combat/massProperties.js'
 import { GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, chassisDesc, drive, ramDamage, stepRecover, tiltOf, traction, upright, reshapeChassis } from '../src/combat/robotDynamics.js'
@@ -151,7 +152,7 @@ export class Match {
       this.heard.set(p.id, 0)
     }
     for (const a of this.actors.values()) assignSlots(a)
-    this.plan = planArena([...this.measured.values()].map(outline), { pits: this.mode.pits })
+    this.plan = planArena([...this.measured.values()].map(outline), { pits: this.mode.pits, cage: isCage(this.mode.id) })
     if (!this.plan.ok) throw new Error(this.plan.reason)
 
     this.damage.configure({
@@ -181,6 +182,8 @@ export class Match {
       block({ x: 0, y: wallH / 2, z: d }, { x: H, y: wallH / 2, z: wallT / 2 }, GROUPS.wall)
       block({ x: d, y: wallH / 2, z: 0 }, { x: wallT / 2, y: wallH / 2, z: H }, GROUPS.wall)
     }
+    for (const b of cageBlocks(this.plan)) block(b.center, b.half, GROUPS.wall)
+    this.hazards = this.plan.cage ? new ArenaHazards(this.plan) : null
     this.robots = new Map()
     let i = 0
     for (const id of this.actors.keys()) this.robots.set(id, this._robot(id, i++))
@@ -312,6 +315,7 @@ export class Match {
       this.score(id, r, actor)
     }
     this.physics(now, true)
+    if (this.live && this.hazards) this.hazards.step(STEP, this.activeMs, [...this.robots.values()].filter(r => !r.recover && this.actors.get(r.id).state !== 'destroyed'), now, (h) => { if (this.live) this.damage.apply(hazardDamage(h)) })
     if (this.live) this.guns.step(STEP)
     if (this.live) this.pits()
     if (this.live) this.countOut()
@@ -390,7 +394,7 @@ export class Match {
 
   recover(r, now) {
     const others = [...this.robots.values()].filter(o => o !== r).map(o => ({ ...o.body.translation(), radius: o.radius }))
-    return beginRecover(r.body, r, now, others, { half: this.plan.half, pitInner: this.plan.pitInner })
+    return beginRecover(r.body, r, now, others, { half: this.plan.half, pitInner: this.plan.pits ? this.plan.pitInner : null, inset: this.plan.cage?.depth })
   }
 
   drive(id, actor, input, now) {
@@ -588,7 +592,7 @@ export class Match {
         seq: this.inputs.get(id).seq,
       })
     }
-    this.emit('snapshot', { tick: this.tick, t: Date.now(), phase: this.phase, remaining: Math.max(0, this.matchMs - this.activeMs), robots })
+    this.emit('snapshot', { tick: this.tick, t: Date.now(), phase: this.phase, remaining: Math.max(0, this.matchMs - this.activeMs), fought: Math.round(this.activeMs), robots })
   }
 }
 

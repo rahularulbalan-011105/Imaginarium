@@ -29,6 +29,15 @@ export const MODES = {
     timeout: 'judges', stalemate: 'draw',
   },
 }
+// The arenas on offer. Each comes with its own way to win, so picking one picks
+// the mode, and online both players agree on an arena by agreeing on its mode.
+export const ARENAS = [
+  { id: 'studio', name: 'Pit Arena', mode: 'COMBINED', hint: 'White studio with four pits. Win by knockout or pit.' },
+  { id: 'cage', name: 'The Cage', mode: 'KNOCKOUT_ONLY', hint: 'Dark steel box with floor screws and no pits. Win by knockout.' },
+]
+export const arenaForMode = (mode) => ARENAS.find(a => a.mode === mode) || null
+export const isCage = (mode) => arenaForMode(mode)?.id === 'cage'
+
 export const MODE_IDS = Object.keys(MODES)
 export const DEFAULT_MODE = 'COMBINED'
 export const isMode = (id) => MODE_IDS.includes(id)
