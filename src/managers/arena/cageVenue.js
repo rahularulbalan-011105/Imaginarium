@@ -1,11 +1,10 @@
 import * as THREE from 'three'
-import { makeCrowd } from './cageCrowd.js'
 import { ArenaHazards, HAZARD, padSize } from '../../combat/arenaHazards.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The Cage — how it LOOKS: a televised steel combat box. Scuffed dark floor with
 // a blue and a red start square, a painted centre mark, saw slots, yellow ribbed
-// bumpers under tall clear walls, a crew booth, a standing crowd in the dark.
+// bumpers under tall clear walls, a crew booth, empty stands in the dark.
 //
 // Drawing only. Solid shapes come from cageBlocks() (combat/arenaLayout.js), the
 // saws' and screws' behaviour from combat/arenaHazards.js; both are shared with
@@ -107,12 +106,10 @@ export function buildCage(env, { scene, renderer, plan, wallH, wallT, fixtures, 
   }
   env.setHazards(0)
 
-  // ── The crowd, the booth and the lights, one group a side ──
+  // ── The stands, the booth and the lights, one group a side ──
   env._sides = {}
   env._overhead = []
-  const rand = rng(19), lamp = basic({ color: 0xf4f8ff, toneMapped: false })
-  const people = makeCrowd({ own, std, rand, scale: far })
-  const DARK = [0x101217, 0x181b22, 0x0d0e12, 0x20232b, 0x2a2d35, 0x3a3d44], RED = [0xa3141f, 0x7d1019, 0xc02330, 0x15171c], BLUE = [0x16527a, 0x1e6d9c, 0x101217, 0x20232b]
+  const lamp = basic({ color: 0xf4f8ff, toneMapped: false })
   const boothW = Math.min(size * 0.42, 22 * far)
   const neon = { '-z': tex(paintNeon(canvas, '#cfe4ff', '#5aa6ff')), '+z': tex(paintNeon(canvas, '#cfe4ff', '#5aa6ff')), '-x': tex(paintNeon(canvas, '#bfeaff', '#18a0e8')), '+x': tex(paintNeon(canvas, '#ffd0d4', '#ff2438')) }
   // Light shafts: soft at their edges, and gone close to the camera (a flat cone shows as hard triangles).
@@ -124,19 +121,14 @@ export function buildCage(env, { scene, renderer, plan, wallH, wallT, fixtures, 
   const beamGeo = own(new THREE.CylinderGeometry(0.7 * rt, 7 * far, 1, 24, 1, true))
   for (const [axis, sgn, key] of SIDES) {
     const side = new THREE.Group(); side.name = 'venue' + key; env._sides[key] = side; g.add(side)
-    const fans = [], steps = [], rails = [], along = axis === 'z' ? 0 : Math.PI / 2, facing = yawOf(axis, sgn)
+    const steps = [], rails = [], along = axis === 'z' ? 0 : Math.PI / 2, facing = yawOf(axis, sgn)
     for (let k = 0; k < 5; k++) {
       const out = half + (3.2 + k * 2.3) * far, y = (k * 1.25 + 0.4) * far, len = size + k * 3 * far
       steps.push([...at(axis, sgn, 0, y / 2 - 0.3, out), len, y + 0.6, 2.3 * far, along])
       rails.push([...at(axis, sgn, 0, y + 0.02, out - 1.1 * far), len, 0.06 * far, 0.06 * far, along])
-      for (let u = -len / 2 + 1; u < len / 2 - 1; u += (0.95 + rand() * 0.75) * far) {
-        if (key === '-z' && Math.abs(u) < boothW / 2 + far) continue
-        fans.push([...at(axis, sgn, u, y, out + (rand() - 0.5) * far), facing])
-      }
     }
     many(box, dark, steps, side)
     many(box, basic({ color: key === '+x' ? 0x7a1020 : key === '-x' ? 0x0f5580 : 0x3a4654 }), rails, side)
-    people(fans, side, key === '+x' ? [...RED, ...DARK] : key === '-x' ? [...BLUE, ...DARK] : [...DARK, ...DARK, 0x7d1019, 0x16527a])
     // Work lights behind the stands, lamps on the truss, and the haze they light.
     const y = glassTop + 7 * rt, lows = [], tops = [], cans = []
     for (let i = 0; i < 7; i++) lows.push([...at(axis, sgn, -half + (size * (i + 0.5)) / 7, 8.6 * far, half + 14.5 * far), 1.8 * far, 0.22 * far, 0.2, along])
@@ -152,13 +144,13 @@ export function buildCage(env, { scene, renderer, plan, wallH, wallT, fixtures, 
       shaft.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, top.sub(low).normalize())
       side.add(shaft); env._overhead.push(shaft)
     }
-    // Neon signs in the dark behind the crowd.
+    // Neon signs in the dark behind the stands.
     const sign = basic({ map: neon[key], transparent: true, toneMapped: false, depthWrite: false })
     const signGeo = own(new THREE.PlaneGeometry(20 * far, 10 * far))
     for (const u of [-0.62, 0.62]) add(new THREE.Mesh(signGeo, sign), ...at(axis, sgn, u * half, 13.5 * far, half + 15 * far), side).rotation.y = facing
   }
 
-  // Crew booth over the far wall: lit from inside, screens at the back, crew at the glass.
+  // Crew booth over the far wall: lit from inside, screens at the back.
   const by = wallH + 0.9 * far, bh = 4 * far, bz = -half - 2.6 * far, booth = env._sides['-z']
   cube(dark, boothW, 0.4 * far, 4.4 * far, 0, by - 0.2 * far, bz, booth)
   cube(frame, boothW + far, 0.6 * far, 4.8 * far, 0, by + bh, bz, booth)
@@ -166,8 +158,6 @@ export function buildCage(env, { scene, renderer, plan, wallH, wallT, fixtures, 
   many(box, frame, [-1, -0.67, -0.33, 0, 0.33, 0.67, 1].map(t => [t * boothW / 2, by + bh / 2, bz + 2.2 * far, 0.2 * far, bh, 0.2 * far]), booth)
   many(box, lamp, [-0.3, 0.3].map(t => [t * boothW, by + bh - 0.4 * far, bz, boothW * 0.3, 0.1 * far, 0.3 * far]), booth)
   many(box, basic({ color: 0x2f7fb8, toneMapped: false }), [-0.38, -0.13, 0.13, 0.38].map(t => [t * boothW, by + bh * 0.62, bz - 1.8 * far, boothW * 0.17, bh * 0.36, 0.1]), booth)
-  const inBooth = (ts, shirts) => people(ts.map(t => [t * boothW, by, bz + 0.9 * far, 0]), booth, shirts, 0)
-  inBooth([-0.43, -0.37, -0.28], DARK); inBooth([-0.08, 0.03, 0.12], [0xe6e8ea, 0x15171c]); inBooth([0.24, 0.31, 0.38, 0.44], RED)
   // The booth's glass is a lean-out window: angled panes above the name.
   const front = new THREE.Mesh(own(new THREE.PlaneGeometry(boothW, bh)), glass)
   add(front, 0, by + bh / 2, bz + 2.35 * far, booth)

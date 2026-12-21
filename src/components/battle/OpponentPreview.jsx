@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three-stdlib'
 import { useGameStore } from '../../stores/gameStore.js'
 import { B } from './battleTheme.js'
 import { makePlatform } from './stageFx.js'
+import { BOT_BODIES, wheelsOf, standOf } from '../../combat/botBodies.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The opponent, drawn as a proper little fighting robot on the same kind of
@@ -12,9 +13,9 @@ import { makePlatform } from './stageFx.js'
 // ─────────────────────────────────────────────────────────────────────────────
 
 const LOOKS = {
-  hammer:             { body: 0x0f6f69, trim: 0x1b242c, accent: 0x2dd4bf, steel: 0x9aa7b3 },
-  'vertical-spinner': { body: 0xb4430f, trim: 0x1b242c, accent: 0xfb923c, steel: 0xc9d1d9 },
-  'hammer-saw':       { body: 0x8f1d1d, trim: 0x15191e, accent: 0xff5a4f, steel: 0xe5e7eb },
+  hammer:             { trim: 0x1b242c, accent: 0x2dd4bf, steel: 0x9aa7b3 },
+  'vertical-spinner': { trim: 0x1b242c, accent: 0xfb923c, steel: 0xc9d1d9 },
+  'hammer-saw':       { trim: 0x15191e, accent: 0xff5a4f, steel: 0xe5e7eb },
 }
 
 function stripes(a, b) {
@@ -33,61 +34,59 @@ export function build(kind, own) {
   const rbox = (w, h, d, r = 0.1) => { const g = new RoundedBoxGeometry(w, h, d, 3, r); own.push(g); return g }
   const cyl = (rt, rb, h, seg = 32) => { const g = new THREE.CylinderGeometry(rt, rb, h, seg); own.push(g); return g }
   const mesh = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); return o }
-  const body = mat(L.body, { metalness: 0.55, roughness: 0.38 }), trim = mat(L.trim, { metalness: 0.6, roughness: 0.5 })
+  const trim = mat(L.trim, { metalness: 0.6, roughness: 0.5 })
   const steel = mat(L.steel, { metalness: 0.85, roughness: 0.25 }), glow = mat(L.accent, { emissive: L.accent, emissiveIntensity: 1.4 })
   const tex = stripes('#f5b53d', '#14181d'); own.push(tex)
   const hazard = mat(0xffffff, { map: tex, metalness: 0.2, roughness: 0.6 })
-  const rubber = mat(0x0d0f12, { roughness: 0.9, metalness: 0.05 })
+  const blade = mat(0x0f7a55, { metalness: 0.7, roughness: 0.35 })
   const robot = new THREE.Group()
 
-  // hull, skirts, wedge nose
-  robot.add(mesh(rbox(2.0, 0.62, 2.7, 0.14), body, 0, 0.62, 0))
-  for (const s of [-1, 1]) {
-    robot.add(mesh(rbox(0.16, 0.5, 2.3, 0.06), trim, s * 1.08, 0.5, 0))
-    robot.add(mesh(rbox(0.06, 0.2, 1.2, 0.02), glow, s * 1.17, 0.58, 0))
+  // The body the fight builds, at the lobby's size.
+  const D = BOT_BODIES[kind] || BOT_BODIES.hammer, K = 0.56, C = D.chassis, stand = standOf(D)
+  const hull = new THREE.Group(); hull.scale.setScalar(K); hull.position.y = stand * K; robot.add(hull)
+  const paint = {}, tone = (c) => (paint[c] ||= mat(c))
+  const shapes = {
+    box: ([x, y, z]) => rbox(x * 2, y * 2, z * 2, Math.min(x, y, z) * 0.4),
+    cylinder: ([x, y]) => cyl(x, x, y * 2), cone: ([x, y]) => cyl(0, x, y * 2),
+    sphere: ([x, y, z]) => { const g = new THREE.SphereGeometry(1, 24, 16).scale(x, y, z); own.push(g); return g },
   }
-  const wedge = mesh(rbox(2.0, 0.14, 0.9, 0.05), steel, 0, 0.42, 1.55); wedge.rotation.x = 0.28; robot.add(wedge)
-  const deck = mesh(rbox(1.5, 0.08, 0.9, 0.03), hazard, 0, 0.97, -0.85); robot.add(deck)
-  robot.add(mesh(rbox(1.3, 0.1, 1.1, 0.04), trim, 0, 0.98, 0.25))
-  // eyes + antenna
-  for (const s of [-1, 1]) robot.add(mesh(rbox(0.34, 0.1, 0.06, 0.02), glow, s * 0.42, 0.82, 1.37))
-  robot.add(mesh(cyl(0.025, 0.025, 0.9, 8), steel, -0.8, 1.45, -1.1), mesh(cyl(0.06, 0.06, 0.08, 12), glow, -0.8, 1.92, -1.1))
-  // bolts
-  for (const x of [-0.55, 0.55]) for (const z of [-0.2, 0.7]) robot.add(mesh(cyl(0.05, 0.05, 0.06, 10), steel, x, 1.05, z))
-  // wheels: tyre + hub + cap
-  for (const x of [-1.2, 1.2]) for (const z of [-0.95, 0.95]) {
-    const w = new THREE.Group(); w.position.set(x, 0.46, z)
-    const t = mesh(cyl(0.46, 0.46, 0.4, 28), rubber); t.rotation.z = Math.PI / 2
-    const h = mesh(cyl(0.26, 0.26, 0.44, 20), trim); h.rotation.z = Math.PI / 2
-    const c = mesh(cyl(0.1, 0.1, 0.48, 12), glow); c.rotation.z = Math.PI / 2
-    w.add(t, h, c); robot.add(w)
+  hull.add(mesh(rbox(C.x * 2, C.y * 2, C.z * 2, 0.16), tone(D.color)))
+  for (const p of D.parts) { const m = mesh(shapes[p.shape](p.size), tone(p.color), ...p.at); if (p.rot) m.rotation.set(...p.rot); hull.add(m) }
+  const tyre = mat(D.tyre, { roughness: 0.9, metalness: 0.05 })
+  for (const w of wheelsOf(D)) {
+    const g = new THREE.Group(); g.position.set(w.x, w.y, w.z); g.rotation.z = Math.PI / 2
+    g.add(mesh(cyl(w.r, w.r, w.t * 2), tyre), mesh(cyl(w.r * 0.52, w.r * 0.52, w.t * 2.12, 20), tone(D.hub)), mesh(cyl(w.r * 0.2, w.r * 0.2, w.t * 2.3, 12), trim))
+    hull.add(g)
   }
+  // Weapons stand on this body's deck and at its nose.
+  const top = (stand + C.y) * K - 0.93, nose = C.z * K - 1.35
+  const arms = new THREE.Group(); arms.position.y = top; robot.add(arms)
 
   const spin = []   // [object, axis, rate]
   let swing = null  // hammer pivot
   const addHammer = () => {
-    const pivot = new THREE.Group(); pivot.position.set(0, 1.05, -0.9)
+    const pivot = new THREE.Group(); pivot.position.set(0, 1.05, -0.9 - nose * 0.6)
     pivot.add(mesh(rbox(0.5, 0.5, 0.4, 0.08), trim, 0, 0, 0))
     const arm = mesh(rbox(0.22, 0.22, 2.1, 0.06), steel, 0, 0, 1.05)
     const headG = new THREE.Group(); headG.position.set(0, 0, 2.15)
     headG.add(mesh(rbox(1.1, 0.78, 0.8, 0.1), steel))
     headG.add(mesh(rbox(1.14, 0.2, 0.84, 0.04), hazard, 0, 0.0, 0))
     headG.add(mesh(rbox(0.28, 0.3, 0.1, 0.03), glow, 0, 0.0, 0.43))
-    pivot.add(arm, headG); robot.add(pivot); swing = pivot
+    pivot.add(arm, headG); arms.add(pivot); swing = pivot
   }
   if (kind === 'hammer') addHammer()
-  if (kind === 'hammer-saw') {
-    addHammer()
-    const arm = mesh(rbox(0.3, 0.2, 0.9, 0.05), trim, 0, 0.5, 1.9); robot.add(arm)
-    const saw = new THREE.Group(); saw.position.set(0, 0.52, 2.3)
-    saw.add(mesh(cyl(0.95, 0.95, 0.07, 48), steel))
-    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, t = mesh(rbox(0.16, 0.07, 0.22, 0.01), steel, Math.cos(a) * 1.0, 0, Math.sin(a) * 1.0); t.rotation.y = -a + 0.6; saw.add(t) }
-    saw.add(mesh(cyl(0.2, 0.2, 0.16, 16), glow))
-    robot.add(saw); spin.push([saw, 'y', 14])
+  if (kind === 'hammer-saw') {      // one saw on the end of a swinging arm
+    const pivot = new THREE.Group(); pivot.position.set(0, 1.05, -0.2)
+    pivot.add(mesh(rbox(0.5, 0.5, 0.4, 0.08), trim), mesh(rbox(0.22, 0.22, 1.9, 0.06), trim, 0, 0, 0.95))
+    const saw = new THREE.Group(); saw.position.set(0.2, 0, 1.9)
+    const plate = mesh(cyl(0.7, 0.7, 0.09, 48), blade), hub = mesh(cyl(0.16, 0.16, 0.5, 16), steel)
+    plate.rotation.z = hub.rotation.z = Math.PI / 2; saw.add(plate, hub)
+    for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2, t = mesh(rbox(0.09, 0.2, 0.13, 0.01), blade, 0, Math.sin(a) * 0.74, Math.cos(a) * 0.74); t.rotation.x = 0.6 - a; saw.add(t) }
+    pivot.add(saw); arms.add(pivot); swing = pivot; spin.push([saw, 'x', 14])
   }
   if (kind === 'vertical-spinner') {
-    for (const s of [-1, 1]) robot.add(mesh(rbox(0.16, 0.7, 0.5, 0.05), trim, s * 0.62, 0.88, 1.5))
-    const disc = new THREE.Group(); disc.position.set(0, 1.05, 1.75)
+    for (const s of [-1, 1]) arms.add(mesh(rbox(0.16, 0.7, 0.5, 0.05), trim, s * 0.62, 0.88, 1.5 + nose))
+    const disc = new THREE.Group(); disc.position.set(0, 1.05, 1.75 + nose)
     const d = mesh(cyl(1.05, 1.05, 0.26, 56), steel); d.rotation.z = Math.PI / 2; disc.add(d)
     const hub = mesh(cyl(0.3, 0.3, 0.56, 20), glow); hub.rotation.z = Math.PI / 2; disc.add(hub)
     for (let i = 0; i < 3; i++) {
@@ -95,7 +94,7 @@ export function build(kind, own) {
       const tooth = mesh(rbox(0.3, 0.42, 0.34, 0.05), hazard, 0, Math.sin(a) * 1.08, Math.cos(a) * 1.08)
       tooth.rotation.x = -a; disc.add(tooth)
     }
-    robot.add(disc); spin.push([disc, 'x', 12])
+    arms.add(disc); spin.push([disc, 'x', 12])
   }
   return { robot, spin, swing }
 }

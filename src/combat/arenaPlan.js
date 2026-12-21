@@ -21,11 +21,12 @@ import { contactWeapon } from './contactWeapons.js'
 export const PLAN = {
   version: 1,
   maxRobot: 46,                         // su, longest side. Past this: refused, in words.
-  minHalf: 17, maxHalf: 115,
+  minHalf: 25, maxHalf: 150,
+  room: 1.5,                            // how roomy the open floor is; 1 = just enough to fit both robots
   play: { base: 6, perLength: 0.8 },   // floor between the pits, each way from the middle
   minInner: 11,
   pit: { min: 5, clearance: 1.03, extra: 0.5 },
-  gap: { perLength: 0.6, min: 8, max: 22 },   // nose to nose at the start
+  gap: { perLength: 0.8, min: 11, max: 28 },   // nose to nose at the start
   edge: 2,                              // su kept clear of the walls at the start
   wall: { min: 3, perHeight: 0.6, max: 9 },
   cage: { perHalf: 0.1, min: 2, max: 6, side: 12 },   // how far The Cage's floor screws stand in from the walls
@@ -98,9 +99,9 @@ export function planArena(robots, { pits = true, cage = false } = {}) {
   const gap = clamp(PLAN.gap.perLength * L, PLAN.gap.min, PLAN.gap.max)
   // Both the same distance from the middle, whoever is longer.
   const start = r1(Math.max(...robots.map(r => r.l)) / 2 + gap / 2)
-  const inner = Math.max(PLAN.minInner, PLAN.play.base + PLAN.play.perLength * L, Math.max(...robots.map(r => r.w)) / 2 + 3)
-  // No pits in The Cage, so no floor is set aside for them: tighter, walls close behind both robots.
-  const beyond = cage ? Math.max(inner, Math.max(...robots.map(r => r.w)) / 2 + PLAN.cage.side) : inner + pitSize
+  const fit = Math.max(PLAN.minInner, PLAN.play.base + PLAN.play.perLength * L, Math.max(...robots.map(r => r.w)) / 2 + 3), inner = fit * PLAN.room
+  // No pits in The Cage, so no floor is set aside for them.
+  const beyond = cage ? Math.max(fit, Math.max(...robots.map(r => r.w)) / 2 + PLAN.cage.side, start + Math.max(...robots.map(r => r.l)) / 2 + PLAN.edge) * PLAN.room : inner + pitSize
   const open = r1(clamp(Math.max(beyond, start + Math.max(...robots.map(r => r.l)) / 2 + PLAN.edge), PLAN.minHalf, PLAN.maxHalf))
   const depth = cage ? r1(clamp(open * PLAN.cage.perHalf, PLAN.cage.min, PLAN.cage.max)) : 0
   const half = r1(open + depth)
@@ -116,7 +117,7 @@ export function planArena(robots, { pits = true, cage = false } = {}) {
     fallY: -r1(Math.max(1.5, 0.35 * tall)),
     catchY: -r1(Math.max(22, 1.4 * L + 8)),
     out: half + 4,
-    centreR: r1((cage ? inner : open - pitSize) * 0.52),
+    centreR: r1((cage ? fit * 1.15 : open - pitSize) * 0.52),
     spawns: spawns.map(s => ({ ...s, yaw: Math.atan2(-s.x, -s.z) })),
     robots: robots.map(r => ({ w: r1(r.w), l: r1(r.l), h: r1(r.h) })),
     view: r1(open / 26),                // 1 = the arena every camera was tuned in
