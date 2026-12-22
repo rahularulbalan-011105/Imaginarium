@@ -35,7 +35,7 @@ const CHASSIS = [
   { type: 'box',   label: 'Wide',  thumb: 'chassis_wide',  scale: { x: 2.2, y: 0.6, z: 1.6 }, blurb: 'Stands steady on a wide base.' },
 ]
 import ScribblePad from './ScribblePad.jsx'
-import { PRESETS, trialPresets, presetThumb, openPreset as loadPreset } from '../utils/presets.js'
+import { PRESETS, BATTLE_ROBOT_PRESETS, trialPresets, presetThumb, openPreset as loadPreset } from '../utils/presets.js'
 import { useOnboardingStore } from '../onboarding/onboardingStore.js'
 import { isCloudMode } from '../managers/CloudProjectManager.js'
 import { usePlacement, placeCardProps } from '../managers/placement.js'
@@ -262,6 +262,19 @@ export default function AssetLibrary() {
     setPresetBusy(null)
   }
 
+  const starterCard = (p) => (
+    <button
+      key={p.file}
+      onClick={() => openPreset(p)}
+      disabled={presetBusy !== null}
+      title={`${p.blurb} Opens the ${p.label} project (replaces what is on screen).`}
+      className="starter-card"
+    >
+      <img src={presetThumb(p.file)} alt="" loading="lazy" decoding="async" draggable={false} />
+      <span className="starter-card-label">{presetBusy === p.file ? 'Opening…' : p.label}</span>
+    </button>
+  )
+
   const handleAddSaved = (asset) => {
     const id = uuidv4()
     // A saved model sits wholly above the grid, like a fresh import.
@@ -290,10 +303,12 @@ export default function AssetLibrary() {
     .map((g) => ({ ...g, items: g.items.filter((it) => has(it.label, g.label, 'shape')) }))
     .filter((g) => g.items.length)
   const shownStarters = starters.filter((p) => has(p.label, 'starter project'))
+  // The trial keeps to its four robots.
+  const shownBattleRobots = trialRobot !== null ? [] : BATTLE_ROBOT_PRESETS.filter((p) => has(p.label, 'battle robots starter project'))
   const shownAssets = assets.filter((x) => has(x.name, 'my parts'))
   const chassis = CHASSIS.filter((c) => has(c.label, 'battle bot chassis body make your strong'))
   const weapons = matchingWeapons(q)
-  const nothing = q && !groups.length && !shownStarters.length && !shownAssets.length && !chassis.length && !weapons.length
+  const nothing = q && !groups.length && !shownStarters.length && !shownBattleRobots.length && !shownAssets.length && !chassis.length && !weapons.length
 
   return (
     <div className="flex flex-col h-full overflow-y-auto px-2 pb-4">
@@ -333,22 +348,19 @@ export default function AssetLibrary() {
       <MechanicalLibrary query={q} />
 
       {/* ── Starter projects (ready-made projects) ───────────────────────── */}
-      <section data-tour="starter-projects" hidden={!shownStarters.length}>
-        <div className="ui-lib-head">Starter projects</div>
-        <div className="grid grid-cols-2 gap-2">
-          {shownStarters.map((p) => (
-            <button
-              key={p.file}
-              onClick={() => openPreset(p)}
-              disabled={presetBusy !== null}
-              title={`${p.blurb} Opens the ${p.label} project (replaces what is on screen).`}
-              className="starter-card"
-            >
-              <img src={presetThumb(p.file)} alt="" loading="lazy" decoding="async" draggable={false} />
-              <span className="starter-card-label">{presetBusy === p.file ? 'Opening…' : p.label}</span>
-            </button>
-          ))}
-        </div>
+      <section data-tour="starter-projects" hidden={!shownStarters.length && !shownBattleRobots.length}>
+        {shownStarters.length > 0 && (
+          <>
+            <div className="ui-lib-head">Starter projects</div>
+            <div className="grid grid-cols-2 gap-2">{shownStarters.map(starterCard)}</div>
+          </>
+        )}
+        {shownBattleRobots.length > 0 && (
+          <div data-testid="battle-robot-starters">
+            <div className="ui-lib-head">Battle Robots</div>
+            <div className="grid grid-cols-2 gap-2">{shownBattleRobots.map(starterCard)}</div>
+          </div>
+        )}
       </section>
 
       {/* ── Battle: bodies that make the bot strong, then weapons ──────────── */}

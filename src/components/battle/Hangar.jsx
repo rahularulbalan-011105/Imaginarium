@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { useGameStore } from '../../stores/gameStore.js'
 import { copyRobot, frontMarker, buildSent } from './RobotPreview.jsx'
 import { build } from './OpponentPreview.jsx'
@@ -70,6 +71,9 @@ export default function Hangar({ robotId, revision, mode = 'bot', rival = null, 
 
     const own = [], scene = new THREE.Scene()
     scene.background = new THREE.Color(STAGE)
+    // The editor lights metal with a room reflection (SceneManager). Without one a metallic part is
+    // black, and every weapon is metal, so it vanished into the dark stage.
+    { const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04); scene.environment = env.texture; scene.environmentIntensity = 0.35; own.push(env); pm.dispose() }
     scene.fog = new THREE.Fog(STAGE, 24, 46)
     scene.add(buildStage(own, duel))
 
