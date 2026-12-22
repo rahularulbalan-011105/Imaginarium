@@ -15,6 +15,8 @@ export const PRESETS = [
   { file: 'humanoid',        label: 'Humanoid robot',    blurb: 'Monitor-head humanoid: 18 servos and an IMU. It walks swinging its clawed arms, and stops to wave when it sees you.' },
   { file: 'k-1000',          label: 'K-1000 walker',     blurb: 'Four-legged patrol robot with a camera head. Twelve strong servos on a servo driver; it turns away from walls.' },
   { file: 'solarvision-rover', label: 'Solarvision rover', blurb: 'Two-wheel rover with a screen face and two arms that carry a ball and lift it to show you.' },
+  { file: 'aurel-r4-arm',    label: 'AUREL R4 Arm',      blurb: 'A jointed robot arm on a round base. An editable model.' },
+  { file: 'hexapod',         label: 'Hexapod',           blurb: 'A six-legged robot on a metal plate. An editable model.' },
   { file: 'simple-claw',     label: 'Robot claw',        blurb: 'A servo-driven gripper that opens and closes.' },
   { file: 'single-leg',      label: 'Robot leg',         blurb: 'One jointed leg, the start of a walking robot.' },
   { file: 'robotic-head',    label: 'Robot head',        blurb: 'A head that turns on a servo.' },
@@ -39,10 +41,13 @@ export const BATTLE_ROBOT_PRESETS = [
 // The robots a new visitor is offered: one is opened from the landing page, the
 // other four are what the trial shows in Starter projects (RobotTutorial).
 const TRIAL_FILES = ['robot-dog', 'mars-rover', 'humanoid', 'solarvision-rover', '2-wheel-chassis', 'k-1000']
+// Robot models added later; shown after the original four.
+const EXTRA_TRIAL_FILES = ['aurel-r4-arm', 'hexapod']
 export const trialPresets = (openLabel) => TRIAL_FILES
   .map((f) => PRESETS.find((p) => p.file === f))
   .filter((p) => p && p.label !== openLabel)
   .slice(0, 4)
+  .concat(EXTRA_TRIAL_FILES.map((f) => PRESETS.find((p) => p.file === f)).filter((p) => p && p.label !== openLabel))
 
 // Battle weapons, listed in Design > Library only (not on the start screen).
 export const WEAPON_PRESETS = [
