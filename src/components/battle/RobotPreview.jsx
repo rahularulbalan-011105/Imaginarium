@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { objectManager } from '../../managers/ObjectManager.js'
 import { robotHeading } from '../../combat/robotFront.js'
 import { assemblyMembers } from '../../utils/robotAssembly.js'
@@ -17,9 +18,23 @@ const PRIMITIVE = /^(box|sphere|cylinder|cone|torus|tetrahedron|octahedron|dodec
 
 // A friend's robot, from what their browser sent: shapes, not a picture.
 export async function buildSent(robot) {
-  const g = new THREE.Group(), byId = new Map(robot.parts.map(p => [p.id, p])), files = new Map(), own = []
-  for (const raw of robot.parts) {
-    const p = unpack(raw)
+  const g = new THREE.Group(), byId = new Map(robot.parts.map(p => [p.id, p])), own = []
+  const parts = robot.parts.map(unpack)
+  const pose = settledPoses(robot)
+  const weaponOf = (p) => { const wid = p.weaponId || byId.get(p.weaponAssembly)?.weaponId; return { wid, w: weaponById(wid) } }
+  // Everything it needs (models, weapon files) loads at once, not part by part.
+  const files = new Map()
+  for (const p of parts) {
+    const { wid, w } = weaponOf(p)
+    if (!p.geometryJSON && p.type === 'csg' && w && !files.has(wid)) files.set(wid, fetch(`${import.meta.env.BASE_URL}${WEAPON_PRESET_DIR}/${w.model.file}.json`).then(r => r.json()).catch(() => null))
+  }
+  const keys = [...new Set(parts.filter(p => !p.geometryJSON && !PRIMITIVE.test(p.type) && !(p.type === 'csg' && weaponOf(p).w)).map(p => p.modelKey || p.type))]
+  const loaded = new Set()
+  await Promise.all([
+    ...files.values(),
+    ...keys.map(k => ensureModels([k]).then(() => loaded.add(k)).catch(() => { /* drawn as a block */ })),
+  ])
+  for (const p of parts) {
     let json = p.geometryJSON, obj = null
     const { wid, w } = weaponOf(p)
     if (!json && p.type === 'csg' && w) json = (await files.get(wid))?.objects.find(o => partRole(o) === partRole(p))?.geometryJSON
@@ -107,6 +122,9 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
     const scene = new THREE.Scene(), inner = new THREE.Group(), box = new THREE.Box3(), own = []
     if (sent) { inner.add(sent.g); own.push(...sent.own); box.setFromObject(sent.g) }
     else copyRobot(robotId, inner, box)
+    // The editor lights metal with a room reflection (SceneManager). Without one a metallic part is
+    // black, and every weapon is metal, so it vanished into the dark stage.
+    { const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04); scene.environment = env.texture; scene.environmentIntensity = 0.35; own.push(env); pm.dispose() }
     if (box.isEmpty()) box.set(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 1, 1))
     const c = box.getCenter(new THREE.Vector3()), r = Math.max(1, box.getSize(new THREE.Vector3()).length() / 2)
     inner.position.set(-c.x, -box.min.y, -c.z)

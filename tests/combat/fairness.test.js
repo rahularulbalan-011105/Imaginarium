@@ -169,7 +169,7 @@ describe('the caps', () => {
   })
 
   it('reports every violation at once, not just the first', () => {
-    const v = checkCaps({ ...base, mass: 99, weapons: 9, parts: 99 }, caps({ massKg: 60 }))
+    const v = checkCaps({ ...base, mass: 99, weapons: 9, parts: 150 }, caps({ massKg: 60 }))
     expect(v.violations.length).toBeGreaterThanOrEqual(3)
   })
 
@@ -217,7 +217,7 @@ describe('an imported opponent', () => {
   })
 
   it('blocks an over-capacity file against the active ruleset', () => {
-    const objects = Array.from({ length: 40 }, (_, i) => obj(`p${i}`))
+    const objects = Array.from({ length: 120 }, (_, i) => obj(`p${i}`))
     const bonds = {}
     objects.slice(1).forEach((o, i) => { bonds[`b${i}`] = { parentId: 'p0', childId: o.id } })
     const f = assessFairnessJSON(file(objects, bonds))

@@ -22,6 +22,20 @@ export const PRESETS = [
   { file: 'name-plate',      label: 'Name plate',        blurb: 'A 3D-printable sign with your name.' },
 ]
 
+// Battle Robots: the second group in Design > Starter projects. Editable models
+// only (tools/presets/make-battle-robots.mjs): no motors, wiring or code.
+const battleRobot = (file, label, blurb) => ({ file: `battle-robot-${file}`, label, blurb })
+export const BATTLE_ROBOT_PRESETS = [
+  battleRobot('wedge', 'Wedge Bot', 'A low, sloped nose on four wheels.'),
+  battleRobot('vertical-spinner', 'Vertical Spinner Bot', 'An upright disc held between two front supports.'),
+  battleRobot('horizontal-spinner', 'Horizontal Spinner Bot', 'A flat bar mounted above the top deck.'),
+  battleRobot('lifter', 'Lifter Bot', 'Two long forks on raised lift arms.'),
+  battleRobot('flipper', 'Flipper Bot', 'A large tilted plate hinged at the back.'),
+  battleRobot('drum', 'Drum Bot', 'A toothed drum between two front cheeks.'),
+  battleRobot('tracked', 'Tracked Battle Bot', 'Two tracks and a sensor turret.'),
+  battleRobot('four-wheel', 'Four-Wheel Battle Bot', 'Big wheels, bumpers and an armoured cabin.'),
+]
+
 // The robots a new visitor is offered: one is opened from the landing page, the
 // other four are what the trial shows in Starter projects (RobotTutorial).
 const TRIAL_FILES = ['robot-dog', 'mars-rover', 'humanoid', 'solarvision-rover', '2-wheel-chassis', 'k-1000']
@@ -56,7 +70,7 @@ export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_$
 /** Look a preset up by its file slug. Only listed presets can be opened. */
 export function findPreset(file) {
   if (!file) return null
-  return PRESETS.find((p) => p.file === file) || WEAPON_PRESETS.find((p) => p.file === file) || null
+  return [...PRESETS, ...BATTLE_ROBOT_PRESETS, ...WEAPON_PRESETS].find((p) => p.file === file) || null
 }
 
 /**
@@ -65,7 +79,7 @@ export function findPreset(file) {
  * and the preset's name instead of "Untitled Project".
  */
 export async function fetchPresetData({ file, label }) {
-  const res = await fetch(`${import.meta.env.BASE_URL}presets/${file}.json`)
+  const res = await fetch(`${import.meta.env.BASE_URL}presets/${file}.json`, { cache: 'no-cache' })   // revalidate: a cached older copy of a preset must never win
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const data = await res.json()
   if (!data || !Array.isArray(data.objects)) throw new Error('not a Constructa project file')

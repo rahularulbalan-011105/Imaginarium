@@ -15,7 +15,7 @@ import { mountFrameFor } from '../../utils/weaponMount.js'
 import { mergePresetIntoScene } from '../../utils/mergePreset.js'
 import * as THREE from 'three'
 import { useSceneStore } from '../../stores/sceneStore.js'
-import { robotOptions, buildAssemblies } from '../../utils/robotAssembly.js'
+import { robotOptions, buildAssemblies, assemblyMembers } from '../../utils/robotAssembly.js'
 import { objectManager } from '../../managers/ObjectManager.js'
 import { usePlacement, cancelPlacement } from '../../managers/placement.js'
 import { trackEvent } from '../../utils/utmTracking.js'
@@ -30,15 +30,24 @@ export function matchingWeapons(query = '') {
   return WEAPONS_CATALOGUE.filter(w => `${w.name} ${WEAPON_CATEGORIES[w.category].label} weapon battle`.toLowerCase().includes(query))
 }
 
-/** The robot (assembly) whose footprint contains the ground point, or null. */
+/**
+ * The robot (assembly) the ground point is on, or the nearest one within a hand's width of it
+ * (a drop that just misses the edge still means "this robot", not "leave it on the floor"), or null.
+ * Of several, the bigger robot wins a tie: loose one-part pieces are not what anyone aims at.
+ */
+const DROP_REACH = 4
 function robotAtPoint(pt) {
   const box = new THREE.Box3(), tmp = new THREE.Box3()
+  let best = null, bestD = Infinity
   for (const a of buildAssemblies()) {
     box.makeEmpty()
     for (const id of a.memberIds) { const m = objectManager.getMesh(id); if (m) { m.updateWorldMatrix(true, false); box.union(tmp.setFromObject(m)) } }
-    if (!box.isEmpty() && pt.x >= box.min.x && pt.x <= box.max.x && pt.z >= box.min.z && pt.z <= box.max.z) return a.rootId
+    if (box.isEmpty()) continue
+    const dx = Math.max(box.min.x - pt.x, 0, pt.x - box.max.x), dz = Math.max(box.min.z - pt.z, 0, pt.z - box.max.z)
+    const d = Math.hypot(dx, dz) - a.memberIds.length * 1e-3
+    if (d < bestD) { bestD = d; best = a.rootId }
   }
-  return null
+  return bestD <= DROP_REACH ? best : null
 }
 
 /**
@@ -95,6 +104,11 @@ function Detail({ w, onBack }) {
       if (!res.ok) throw new Error(`could not load the weapon (HTTP ${res.status})`)
       const data = await res.json()
       const out = mergePresetIntoScene(data, { targetRootId: target, label: w.name, weaponId: w.id, mountFrame: target ? mountFrameFor(target) : null })
+      const sizeOf = (id) => assemblyMembers(id).length
+      const biggest = robots.reduce((m, r) => Math.max(m, sizeOf(r.id)), 0)
+      if (out.ok && target && sizeOf(target) * 2 < biggest) {
+        out.warnings = [...(out.warnings || []), `This went onto a small group of ${sizeOf(target)} parts, not your main robot (${biggest} parts). Parts that are not attached to each other count as separate robots in a battle: pick your main robot in "Add to", or attach the loose parts first.`]
+      }
       setResult(out)
       if (out.ok) {
         trackEvent('weapon_added', { weapon: w.id, variant })

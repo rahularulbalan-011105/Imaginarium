@@ -82,7 +82,7 @@ export const RULESETS = {
     caps: {
       massKg: 60, points: null,
       maxWeapons: 2, maxDuplicateWeapon: 2,
-      maxTotalParts: 24, maxArmorPlatesPerSide: 2,
+      maxTotalParts: 100, maxArmorPlatesPerSide: 2,
       maxWheels: 8, maxMotors: 8,
       // The arena is sized to the robots in it (combat/arenaPlan.js), so this is
       // only the size past which no arena is made.

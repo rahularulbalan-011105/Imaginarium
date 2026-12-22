@@ -46,13 +46,16 @@ export const DEFAULT_WHEEL = { size: 'medium', tread: 'standard', gear: 'balance
 
 const MOTOR = /^(motor|motor_bo|motor_dc)$/
 const WHEEL_NAME = /wheel|tyre|tire|track/i
+// Fittings that carry a wheel's name ("Front left wheel hub cap", "Left wheel guard",
+// "Left track top plate") but do not drive: they are not wheels.
+const WHEEL_FITTING = /\b(hub|cap|guard|fender|cover|housing|roller|top|bottom|plate|stripe)\b/i
 
 /** Is this scene object something the drivetrain is built from? */
 export function isDrivePart(obj, attachments = null) {
   if (!obj) return false
   if (MOTOR.test(obj.type)) return true
-  if (WHEEL_NAME.test(obj.name || '')) return true
-  if (obj.wheel) return true
+  if (obj.type === 'wheel' || obj.wheel) return true
+  if (WHEEL_NAME.test(obj.name || '') && !WHEEL_FITTING.test(obj.name || '')) return true
   // A part riding a motor's rotor is part of that motor's drive unit.
   const att = attachments || useElectronicsStore.getState().attachments || {}
   return !!att[obj.id]
