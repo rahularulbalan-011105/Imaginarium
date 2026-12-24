@@ -169,7 +169,7 @@ describe('the caps', () => {
   })
 
   it('reports every violation at once, not just the first', () => {
-    const v = checkCaps({ ...base, mass: 99, weapons: 9, parts: 99 }, caps())
+    const v = checkCaps({ ...base, mass: 99, weapons: 9, parts: 150 }, caps({ massKg: 60 }))
     expect(v.violations.length).toBeGreaterThanOrEqual(3)
   })
 
@@ -217,7 +217,7 @@ describe('an imported opponent', () => {
   })
 
   it('blocks an over-capacity file against the active ruleset', () => {
-    const objects = Array.from({ length: 40 }, (_, i) => obj(`p${i}`))
+    const objects = Array.from({ length: 120 }, (_, i) => obj(`p${i}`))
     const bonds = {}
     objects.slice(1).forEach((o, i) => { bonds[`b${i}`] = { parentId: 'p0', childId: o.id } })
     const f = assessFairnessJSON(file(objects, bonds))
@@ -263,7 +263,7 @@ describe('capacity meters', () => {
   })
 
   it('marks a meter over its cap and never fills past full', () => {
-    const m = capacityMeters({ ...verdict(), mass: 200 }).find(x => x.key === 'mass')
+    const m = capacityMeters({ ...verdict({ massKg: 60 }), mass: 200 }).find(x => x.key === 'mass')
     expect(m.over).toBe(true)
     expect(m.frac).toBe(1)
   })

@@ -1,36 +1,54 @@
-import { useState } from 'react'
-import RobotPreview from './RobotPreview.jsx'
-import OpponentPreview from './OpponentPreview.jsx'
-import { B, head, goStyle } from './battleTheme.js'
+import './playMode.css'
 
-/** One half of the screen. The whole half is the button. */
-function Half({ testid, ink, title, line, cta, note, onClick, disabled, divide, children }) {
-  const [hot, setHot] = useState(false)
-  const lit = hot && !disabled
+// The text laid over the hangar on the lobby's first screen: your robot's plate
+// on the left, the two kinds of match below. The lobby draws the hangar itself.
+
+// The editor names merged shapes "Subtract_Box_1_Box_2_copy…": not a name to show anyone.
+export const plainName = (name) => {
+  const n = (name || '').replace(/_\d+$/, '')
+  return !n || n.length > 24 || /^(Subtract|Union|Intersect|CSG|Group|Box|Cylinder)(_|$)/i.test(n) ? 'My robot' : n.replace(/_/g, ' ')
+}
+
+/** Your robot's name and numbers; `label` is a small line over the name; children go under them. */
+export function RobotPlate({ robotId, name, rating, mass, label, className = '', children }) {
+  const stats = rating ? [
+    ['Speed', `${Math.round(rating.numbers.topSpeed)} cm/s`],
+    ['Damage', rating.numbers.damagePerSecond >= 0.5 ? `${Math.round(rating.numbers.damagePerSecond)} per second` : 'No weapon'],
+    ['Weight', `${(mass || 0).toFixed(1)} kg`],
+  ] : null
   return (
-    <button data-testid={testid} onClick={onClick} disabled={disabled}
-      onMouseEnter={() => setHot(true)} onMouseLeave={() => setHot(false)} onFocus={() => setHot(true)} onBlur={() => setHot(false)}
-      style={{ flex: '1 1 340px', minHeight: 360, position: 'relative', display: 'flex', flexDirection: 'column', padding: 0, border: 0, borderLeft: divide ? `3px solid ${B.paint}` : 0, textAlign: 'center', color: B.ink, cursor: disabled ? 'not-allowed' : 'pointer', background: lit ? '#D6D4CE' : B.floor, transition: 'background .15s', outlineOffset: -4 }}>
-      <span style={{ flex: 1, position: 'relative', width: '100%', pointerEvents: 'none' }}>{children}</span>
-      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '0 24px 44px' }}>
-        <span style={{ ...head(52), color: ink }}>{title}</span>
-        <span style={{ fontSize: 15, color: B.inkDim }}>{line}</span>
-        <span style={{ ...goStyle(!disabled), display: 'inline-block', marginTop: 8 }}>{disabled ? note || 'Not available' : cta}</span>
-      </span>
-    </button>
+    <section className={`pm-plate ${className}`} aria-label="Your robot">
+      {label && <small>{label}</small>}
+      <h2 title={name}>{robotId ? plainName(name) : 'No robot yet'}</h2>
+      {stats
+        ? <dl data-testid="lobby-stats">{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        : <p>Build a robot and it will stand here.</p>}
+      {children}
+    </section>
   )
 }
 
-/** The first screen of the Battle Lobby: pick how you want to fight. */
-export default function PlayModeCards({ onBot, onFriend, friendOk, friendNote, foe, playerId, front }) {
+/** Pick who to run the simulation against. `mode` is the one pointed at; the hangar shows its rival. */
+export default function PlayModeCards({ mode, onHover, onBot, onFriend, friendOk, friendNote, robotId, name, rating, mass }) {
+  const modes = [
+    { id: 'bot', tag: 'Offline', title: 'Play with bot', run: onBot },
+    { id: 'friend', tag: 'Online', title: 'Play with friend', run: onFriend, off: !friendOk && (friendNote || 'Not available') },
+  ]
   return (
-    <div data-testid="lobby-choose" style={{ flex: 1, display: 'flex', flexWrap: 'wrap' }}>
-      <Half testid="lobby-mode-bot" ink={B.tealInk} title="AI bot" line="Play against the computer." cta="Play vs AI" onClick={onBot}>
-        <OpponentPreview kind={foe} color={B.teal} label="AI bot" />
-      </Half>
-      <Half testid="lobby-mode-friend" divide ink={B.orangeInk} title="Multiplayer" line="Play a friend online." cta="Play a friend" onClick={onFriend} disabled={!friendOk} note={friendNote}>
-        {playerId && <RobotPreview key={playerId} robotId={playerId} front={front} />}
-      </Half>
-    </div>
+    <>
+      <RobotPlate robotId={robotId} name={name} rating={rating} mass={mass} />
+
+      <nav className="pm-modes" aria-label="Choose an opponent">
+        {modes.map((m) => (
+          <button key={m.id} data-testid={`lobby-mode-${m.id}`} className="pm-mode pm-card" data-on={mode === m.id}
+            onClick={m.run} disabled={!!m.off} title={m.off || undefined} onMouseEnter={() => onHover(m.id)} onFocus={() => onHover(m.id)}>
+            <span className="pm-card-text">
+              <small>{m.tag}</small>
+              <b>{m.title}</b>
+            </span>
+          </button>
+        ))}
+      </nav>
+    </>
   )
 }

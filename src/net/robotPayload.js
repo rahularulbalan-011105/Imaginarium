@@ -21,6 +21,7 @@
 // server never builds it: collisions use the measured boxes.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { isProfileId } from '../combat/battleProfiles.js'
 import { MOTORS } from '../utils/motors.js'
 import { ROBOT_SCHEMA_VERSION, LIMITS } from './protocol.js'
 import { buildMaterial } from '../combat/buildMaterials.js'
@@ -32,7 +33,7 @@ import MASS from '../combat/weaponMass.json'
 // a field added to the editor later cannot leak into the protocol by accident.
 const PART_FIELDS = ['id', 'name', 'type', 'position', 'rotation', 'scale', 'color', 'material',
                      'visible', 'modelKey', 'armorSide', 'critical', 'breakable', 'wheel', 'front',
-                     'weaponId', 'weaponAssembly', 'weaponPart', 'geo', 'attach',
+                     'weaponId', 'weaponAssembly', 'weaponPart', 'geo', 'attach', 'battleProfile',
                      'deform', 'fillet', 'filletSegments', 'filletMode', 'filletAxis', 'filletCorners',
                      'textContent', 'textSize', 'textHeight', 'teeth', 'module', 'faceWidth', 'bore']
 // Plain shape settings: numbers, short words, small lists. Nothing executable.
@@ -109,6 +110,7 @@ export function sanitizeRobotPayload(payload) {
       p.geo = g
     }
     if (contactWeapon(raw.weaponId)) p.weaponId = raw.weaponId
+    if (isProfileId(raw.battleProfile)) p.battleProfile = raw.battleProfile
     if (typeof raw.weaponAssembly === 'string') p.weaponAssembly = raw.weaponAssembly.slice(0, 80)
     if (typeof raw.weaponPart === 'string') p.weaponPart = raw.weaponPart.slice(0, 20)
     if (raw.wheel && typeof raw.wheel === 'object') {

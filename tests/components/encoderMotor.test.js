@@ -33,6 +33,7 @@ describe('encoder model', () => {
     expect(outputRpm(-127.5, 48)).toBeCloseTo(-gearSpecs(48).rpm / 2, 9)
     expect(outputRpm(255, 220)).toBeLessThan(outputRpm(255, 48))
     expect(outputRpm(255, 48, 0.5)).toBeCloseTo(gearSpecs(48).rpm / 2, 9)
+    expect(outputRpm(255, 48, 1, 1.8)).toBeCloseTo(gearSpecs(48).rpm * 1.8, 9)
     const after = stepRpm(0, 100, 0.06)
     expect(after).toBeGreaterThan(60); expect(after).toBeLessThan(65)    // 1 − e⁻¹ ≈ 63 %
   })

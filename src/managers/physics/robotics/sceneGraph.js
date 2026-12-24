@@ -14,12 +14,12 @@
 // free continuous joints; jointStore hinge/revolute/slider/ball → passive joints.
 import * as THREE from 'three'
 import { getMassForObject } from '../MassCalculator.js'
-import { motorSpeedMul, motorTorqueMul, motorPowerMul, motorMassDelta } from '../../../utils/motors.js'
+import { CONTINUOUS_MOTOR_TYPES, motorSpeedMul, motorTorqueMul, motorPowerMul, motorMassDelta } from '../../../utils/motors.js'
 import { SERVO_PRESETS, DEFAULT_SERVO_PRESET } from './ServoActuator.js'
 import { resolveObjectPhysics, resolveServoConfig, resolveJointConfig } from './config.js'
 
 const SERVO_TYPES = new Set(['servo'])
-const MOTOR_TYPES = new Set(['motor', 'motor_dc', 'motor_bo', 'motor_enc', 'servo_cr'])   // free-spinning shafts (servo_cr = continuous servo)
+const MOTOR_TYPES = CONTINUOUS_MOTOR_TYPES   // free-spinning shafts (servo_cr = continuous servo)
 const CONTROLLER_TYPES = new Set(['arduino', 'subo'])
 const DEG = Math.PI / 180
 const TOUCH = 0.05   // su — AABB tolerance for "physically touching"
@@ -396,6 +396,7 @@ export function buildGraphFromScene(opts) {
       spec.stallCurrent = (spec.stallCurrent ?? base.stallCurrent) * motorPowerMul(host)
       actuators.push({
         id: `act_${hostId}`, jointId: jid, kind: 'servo', componentId: hostId,
+        speedMul: motorSpeedMul(host),
         spec: { ...spec, minAngle: -Math.PI / 2, maxAngle: Math.PI / 2 }, thermal,
         encoder: encoder?.enabled === false ? false : encoder,
       })

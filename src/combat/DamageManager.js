@@ -72,7 +72,10 @@ export class DamageManager {
     // front genuinely protects the robot, not just its outer layer. Stability
     // and heat are unaffected: a plate stops damage, not a shove.
     const def = (this._defense && (evt.hitDir || evt.hitPoint)) ? this._defense(evt) : null
-    const resist = Number.isFinite(def?.resist) ? Math.max(0, def.resist) : 1
+    const plating = Number.isFinite(def?.resist) ? Math.max(0, def.resist) : 1
+    // Robot attack and defence (battleProfiles.js); 1 for any ordinary build.
+    const attack = (evt.sourceId != null && this._getActor(evt.sourceId)?.attack) || 1
+    const resist = plating * attack / (actor.defence || 1)
 
     // Crit: hitting an already-exposed core does bonus core damage.
     let coreDmg = (amt.core || 0) * resist
@@ -105,7 +108,7 @@ export class DamageManager {
       coreDealt: coreTotal, armorDealt: armorDmg - overflow,
       // Which side took it, and how much the plating absorbed — the HUD marks
       // the side, and the effects layer plays a harder clang off thick armour.
-      side: def?.side ?? null, resist, deflected: resist < 0.995,
+      side: def?.side ?? null, resist: plating, deflected: plating < 0.995,
     }
     if (this._onApplied) this._onApplied(evt.targetId, result, evt)
     return result

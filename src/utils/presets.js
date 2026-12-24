@@ -2,6 +2,7 @@
 // fetched on demand). Opening one loads it as the current project through the
 // same `constructa:load-project` path a saved project uses. Pictures live in
 // public/thumbs/preset_<file>.webp (tools/thumbs/render-preset-thumbs.cjs).
+import { BATTLE_PROFILES } from '../combat/battleProfiles.js'
 import { v4 as uuidv4 } from 'uuid'
 
 export const PRESETS = [
@@ -15,6 +16,8 @@ export const PRESETS = [
   { file: 'humanoid',        label: 'Humanoid robot',    blurb: 'Monitor-head humanoid: 18 servos and an IMU. It walks swinging its clawed arms, and stops to wave when it sees you.' },
   { file: 'k-1000',          label: 'K-1000 walker',     blurb: 'Four-legged patrol robot with a camera head. Twelve strong servos on a servo driver; it turns away from walls.' },
   { file: 'solarvision-rover', label: 'Solarvision rover', blurb: 'Two-wheel rover with a screen face and two arms that carry a ball and lift it to show you.' },
+  { file: 'aurel-r4-arm',    label: 'AUREL R4 Arm',      blurb: 'A jointed robot arm on a round base. An editable model.' },
+  { file: 'hexapod',         label: 'Hexapod',           blurb: 'A six-legged robot on a metal plate. An editable model.' },
   { file: 'simple-claw',     label: 'Robot claw',        blurb: 'A servo-driven gripper that opens and closes.' },
   { file: 'single-leg',      label: 'Robot leg',         blurb: 'One jointed leg, the start of a walking robot.' },
   { file: 'robotic-head',    label: 'Robot head',        blurb: 'A head that turns on a servo.' },
@@ -22,13 +25,34 @@ export const PRESETS = [
   { file: 'name-plate',      label: 'Name plate',        blurb: 'A 3D-printable sign with your name.' },
 ]
 
+// Battle Robots: the second group in Design > Starter projects. Each carries
+// catalogue weapons and a stat profile (combat/battleProfiles.js); rebuilt by
+// tools/presets/upgrade-battle-robots.cjs.
+const battleRobot = (file, label, weapons) => {
+  const p = BATTLE_PROFILES[file], pct = (v) => Math.round(v * 100)
+  return { file: `battle-robot-${file}`, label, blurb: `${weapons}. ${p.style}. HP ${pct(p.hp)}%, attack ${pct(p.attack)}%, speed ${pct(p.speed)}%, defence ${pct(p.defence)}%.` }
+}
+export const BATTLE_ROBOT_PRESETS = [
+  battleRobot('wedge', 'Wedge Bot', 'Lifter forks, crusher jaw, vertical spinner'),
+  battleRobot('vertical-spinner', 'Vertical Spinner Bot', 'Vertical spinner, hammer saw, grabber claws'),
+  battleRobot('horizontal-spinner', 'Horizontal Spinner Bot', 'Flipper, bar spinner, disc spinner'),
+  battleRobot('lifter', 'Lifter Bot', 'Lifter forks, hammer, grabber claws'),
+  battleRobot('flipper', 'Flipper Bot', 'Flipper, pickaxe sting, vertical spinner'),
+  battleRobot('drum', 'Drum Bot', 'Drum spinner, eggbeater, crusher jaw'),
+  battleRobot('tracked', 'Tracked Battle Bot', 'Lifter forks, hammer, disc spinner'),
+  battleRobot('four-wheel', 'Four-Wheel Battle Bot', 'Eggbeater, hammer saw, grabber claws'),
+]
+
 // The robots a new visitor is offered: one is opened from the landing page, the
 // other four are what the trial shows in Starter projects (RobotTutorial).
 const TRIAL_FILES = ['robot-dog', 'mars-rover', 'humanoid', 'solarvision-rover', '2-wheel-chassis', 'k-1000']
+// Robot models added later; shown after the original four.
+const EXTRA_TRIAL_FILES = ['aurel-r4-arm', 'hexapod']
 export const trialPresets = (openLabel) => TRIAL_FILES
   .map((f) => PRESETS.find((p) => p.file === f))
   .filter((p) => p && p.label !== openLabel)
   .slice(0, 4)
+  .concat(EXTRA_TRIAL_FILES.map((f) => PRESETS.find((p) => p.file === f)).filter((p) => p && p.label !== openLabel))
 
 // Battle weapons, listed in Design > Library only (not on the start screen).
 export const WEAPON_PRESETS = [
@@ -56,7 +80,7 @@ export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_$
 /** Look a preset up by its file slug. Only listed presets can be opened. */
 export function findPreset(file) {
   if (!file) return null
-  return PRESETS.find((p) => p.file === file) || WEAPON_PRESETS.find((p) => p.file === file) || null
+  return [...PRESETS, ...BATTLE_ROBOT_PRESETS, ...WEAPON_PRESETS].find((p) => p.file === file) || null
 }
 
 /**
@@ -65,7 +89,7 @@ export function findPreset(file) {
  * and the preset's name instead of "Untitled Project".
  */
 export async function fetchPresetData({ file, label }) {
-  const res = await fetch(`${import.meta.env.BASE_URL}presets/${file}.json`)
+  const res = await fetch(`${import.meta.env.BASE_URL}presets/${file}.json`, { cache: 'no-cache' })   // revalidate: a cached older copy of a preset must never win
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const data = await res.json()
   if (!data || !Array.isArray(data.objects)) throw new Error('not a Constructa project file')

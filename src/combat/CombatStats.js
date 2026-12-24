@@ -3,6 +3,7 @@ import { effectiveBuildMaterial } from './buildMaterials.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { drivetrainOf } from './wheelSpec.js'
+import { profileOf } from './battleProfiles.js'
 import { armorProfile, SIDES, BARE_RESIST } from './armorSides.js'
 import { assessBudget, DEFAULT_BUDGET } from './buildBudget.js'
 import { isWeaponType, weaponForType } from './weaponRegistry.js'
@@ -55,8 +56,9 @@ export function computeRobotStats(rootId) {
   const drive = drivetrainOf(rootId)
   const motorSpeed = motorSpeedOf(objs)
   const slow = weightFactor(mass)
-  const armorBase = Math.round(clamp(FRAME_HP + blockStrength(objs) * HP_PER_BLOCK_KG, FRAME_HP, MAX_ARMOR_HP))
-  const coreBase  = CORE_HP
+  const profile = profileOf(objs)
+  const armorBase = Math.round(clamp(FRAME_HP + blockStrength(objs) * HP_PER_BLOCK_KG, FRAME_HP, MAX_ARMOR_HP) * profile.hp)
+  const coreBase  = Math.round(CORE_HP * profile.hp)
 
   return {
     class: cls,
@@ -73,7 +75,9 @@ export function computeRobotStats(rootId) {
     // speed, and every extra kg slows speed, acceleration and turning
     // (battleSpec.js). Wheel size, tread and gear do not change it.
     motorSpeed,
-    maxSpeed:  battleSpeed(mass, motorSpeed),            // su/s
+    maxSpeed:  battleSpeed(mass, motorSpeed) * profile.speed, // su/s
+    attack:    profile.attack,                          // damage dealt ×
+    defence:   profile.defence,                         // damage taken ÷
     accelGain: clamp(0.66 * slow, 0.2, 0.95),
     turnRate:  clamp(5.4 * slow, 2.2, 7.2),              // rad/s target yaw rate
     drive,                                              // { wheels, configured, speed, accel, turn, grip }
@@ -140,8 +144,8 @@ export function builderStats(rootId) {
   return {
     stats, budget, armor,
     bars: {
-      // With an uncapped ruleset (Open) there is no mass cap to measure
-      // against, so the bar falls back to the Standard cap as a reference —
+      // With no mass cap (Open, Standard) there is nothing to measure
+      // against, so the bar falls back to a reference weight —
       // otherwise the weight bar would read empty however heavy the robot is.
       weight:    { value: stats.mass,     frac: clamp(budget.massFrac || stats.mass / DEFAULT_BUDGET.massKg, 0, 1), unit: 'kg', over: budget.over.includes('mass') },
       speed:     { value: stats.maxSpeed, frac: norm(stats.maxSpeed, 0, 45),  unit: 'su/s' },

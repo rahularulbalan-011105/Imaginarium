@@ -120,7 +120,7 @@ export default function BattleControls({ rootId = null, weapons = [], onClose })
           </section>
         </div>
         <div style={{ borderTop: `1px solid ${B.line}`, marginTop: 12, paddingTop: 12, display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center', fontSize: 13 }}>
-          {[['audio', 'Sound'], ['reducedMotion', 'Less camera movement'], ['hints', 'Show key hints'], ['cinematics', 'Instant replays']].map(([k, l]) => (
+          {[['audio', 'Sound'], ['reducedMotion', 'Less camera movement'], ['hints', 'Show key hints'], ['cinematics', 'Final replay']].map(([k, l]) => (
             <label key={k} style={{ display: 'flex', gap: 7, alignItems: 'center', cursor: 'pointer' }}>
               <input type="checkbox" checked={k === 'cinematics' ? fx[k] !== false : !!fx[k]} onChange={e => setOption(k, e.target.checked)} />{l}
             </label>

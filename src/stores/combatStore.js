@@ -1,10 +1,5 @@
 import { create } from 'zustand'
-import { DEFAULT_RULESET, RULESETS, setActiveRuleset } from '../combat/fairnessRules.js'
-
-// The competitive ruleset in force. fairnessRules holds the caps; this pushes
-// the choice back so pure build code (CombatStats, the Builder card) can read it
-// without importing a React store. The game has no picker: it is the default.
-const RULESET_KEY = 'arena.ruleset'
+import { DEFAULT_RULESET, setActiveRuleset } from '../combat/fairnessRules.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // combatStore — runtime state for the physics-based Arena (co-op combat) mode.
@@ -54,6 +49,8 @@ export function makeActor({ id, name, team = 0, armorMax = 100, coreMax = 100, h
 
 let noticeSeq = 0
 let tickerSeq = 0
+// No picker in the UI, so every session starts on the default: a ruleset saved
+// by an older version would otherwise be stuck with no way to change it.
 const INITIAL_RULESET = setActiveRuleset(DEFAULT_RULESET)
 
 export const useCombatStore = create((set) => ({
@@ -124,7 +121,6 @@ export const useCombatStore = create((set) => ({
 
   setRuleset: (key) => set(() => {
     const k = setActiveRuleset(key)
-    try { localStorage.setItem(RULESET_KEY, k) } catch (_) { /* private mode */ }
     return { ruleset: k }
   }),
 

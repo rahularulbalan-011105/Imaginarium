@@ -3,6 +3,7 @@ import { useRigidStore } from '../stores/rigidStore.js'
 import { useJointStore } from '../stores/jointStore.js'
 import { usePhysicsStore } from '../stores/physicsStore.js'
 import { useRobotStore } from '../stores/robotStore.js'
+import { useGearStore } from '../stores/gearStore.js'
 import { objectManager } from '../managers/ObjectManager.js'
 
 export const r3 = (v) => Math.round(v * 1000) / 1000
@@ -63,11 +64,13 @@ export function buildProjectSnapshot(sceneState, electronicsState) {
       attachments: transientIds.size ? Object.fromEntries(Object.entries(electronicsState.attachments || {}).filter(([o, m]) => !transientIds.has(o) && !transientIds.has(m))) : electronicsState.attachments,
       blocksJson: electronicsState.blocksJson ?? null,
       blocksCode: electronicsState.blocksCode ?? null,
+      sensorValues: electronicsState.sensorValues ?? {},
     } : undefined,
     surface: { patches: surfaceState.patches },
     rigid:   { bonds:   transientIds.size ? Object.fromEntries(Object.entries(rigidState.bonds).filter(([, b]) => !transientIds.has(b.parentId) && !transientIds.has(b.childId))) : rigidState.bonds },
     joints:  { joints:  jointState.joints  },
     robots:  { blueprints: robotState.blueprints },
+    gears:   { meshPairs: useGearStore.getState().meshPairs },
     // World physics (gravity, timestep, solver, terrain). Sparse; absent in older
     // files, which then load with defaults (see physics/robotics/config.js).
     physics: usePhysicsStore.getState().serializePhysics(),

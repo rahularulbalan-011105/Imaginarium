@@ -171,7 +171,7 @@ export function mergePresetParts(data, opts = {}) {
   for (let i = 0; i < 20; i++) { const b = bonds.find(x => x.childId === hub); if (!b) break; hub = b.parentId }
   // Bolt it straight onto the robot, facing the way the robot faces.
   const mounted = !!(opts.mountFrame && targetRootId && weapon)
-  if (mounted) mountCopies(copies, opts.mountFrame, weapon)
+  if (mounted) mountCopies(copies, opts.mountFrame, weapon, opts.place)
   // Riders hang from a motor or servo already; a bond as well would fight it.
   const riders = new Set(Object.keys(data?.electronics?.attachments || {}).map(newId).filter(Boolean))
   const byNewId = new Map(copies.map(c => [c.id, c]))
@@ -214,7 +214,7 @@ export function mergePresetParts(data, opts = {}) {
   // what stops the import factor ever being applied a second time on load.
   const hubCopy = byNewId.get(hub)
   if (hubCopy) {
-    hubCopy.assemblyScale = 1
+    hubCopy.assemblyScale = s / WEAPON_IMPORT_SCALE
     if (opts.weaponId) hubCopy.weaponId = opts.weaponId
   }
   // EXPLICIT OWNERSHIP. Every part records the weapon it belongs to, so
@@ -305,14 +305,28 @@ export function mergePresetIntoScene(data, opts = {}) {
  * Stand the weapon on the robot: front-mounted weapons sit low against its nose,
  * swinging ones on its back. Weapon front (−X) becomes the robot's front (+Z).
  */
-function mountCopies(copies, frame, weapon) {
-  const w = new THREE.Box3(), v = new THREE.Vector3()
+function mountCopies(copies, frame, weapon, place = null) {
+  const w = new THREE.Box3(), baseBox = new THREE.Box3(), v = new THREE.Vector3()
+  const sourceEuler = new THREE.Euler(), sourceQ = new THREE.Quaternion(), s = new THREE.Vector3()
+  const transform = new THREE.Matrix4()
+  const fixed = new Set(weapon.fixed || [])
   for (const c of copies) {
     const a = c.geometryJSON?.data?.attributes?.position?.array
-    if (a) for (let i = 0; i < a.length; i += 3) w.expandByPoint(v.set(a[i] * c.scale.x + c.position.x, a[i + 1] * c.scale.y + c.position.y, a[i + 2] * c.scale.z + c.position.z))
-    else if (c.type === 'box') {
-      for (const k of [-1, 1]) w.expandByPoint(v.set(c.position.x + k * c.scale.x, c.position.y + k * c.scale.y, c.position.z + k * c.scale.z))
-    } else w.expandByPoint(v.set(c.position.x, c.position.y, c.position.z))
+    sourceEuler.set(c.rotation?.x || 0, c.rotation?.y || 0, c.rotation?.z || 0)
+    sourceQ.setFromEuler(sourceEuler)
+    s.set(c.scale?.x ?? 1, c.scale?.y ?? 1, c.scale?.z ?? 1)
+    transform.compose(v.set(c.position.x, c.position.y, c.position.z), sourceQ, s)
+    const target = fixed.has(c.weaponPart) ? baseBox : null
+    const bounds = new THREE.Box3()
+    if (a) {
+      for (let i = 0; i < a.length; i += 3) bounds.expandByPoint(v.set(a[i], a[i + 1], a[i + 2]).applyMatrix4(transform))
+    } else if (c.type === 'box') {
+      for (let x of [-1, 1]) for (let y of [-1, 1]) for (let z of [-1, 1]) {
+        bounds.expandByPoint(v.set(x, y, z).applyMatrix4(transform))
+      }
+    } else bounds.expandByPoint(v.set(c.position.x, c.position.y, c.position.z))
+    w.union(bounds)
+    if (target) target.union(bounds)
   }
   const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
   const b = frame.box, mid = b.getCenter(new THREE.Vector3()), depth = b.max.z - b.min.z
@@ -320,18 +334,28 @@ function mountCopies(copies, frame, weapon) {
   const front = weapon.mount === 'front' && !rig
   // Author x maps to −z: the weapon's rear (max x) is its minimum z.
   const from = new THREE.Vector3(front ? w.max.x : (w.min.x + w.max.x) / 2, w.min.y, (w.min.z + w.max.z) / 2)
-  if (!front && !rig) {
-    const base = copies.filter(c => weapon.fixed.includes(c.weaponPart)).map(c => c.geometryJSON?.data?.attributes?.position?.array).filter(Boolean)
-    let lo = Infinity, hi = -Infinity
-    for (const a of base) for (let i = 0; i < a.length; i += 3) { lo = Math.min(lo, a[i]); hi = Math.max(hi, a[i]) }
-    if (Number.isFinite(lo)) from.x = ((lo + hi) / 2) * copies[0].scale.x + copies[0].position.x
+  if (!front && !rig && !baseBox.isEmpty()) {
+    const baseCenter = baseBox.getCenter(new THREE.Vector3())
+    from.set(baseCenter.x, baseBox.min.y, baseCenter.z)
   }
-  const to = front ? new THREE.Vector3(mid.x, b.min.y + 0.12, b.max.z + 0.02) : new THREE.Vector3(mid.x, b.max.y + 0.01, mid.z + (rig ? 0 : depth * 0.12))
-  const q = frame.q.clone().multiply(turn), pq = new THREE.Quaternion(), e = new THREE.Euler()
+  const to = front
+    ? new THREE.Vector3(mid.x, b.min.y + 0.12, b.max.z + 0.02)
+    : new THREE.Vector3(mid.x, frame.mountY ?? b.max.y + 0.01, mid.z + (rig ? 0 : depth * 0.12))
+  // A robot carrying several weapons says where each goes (in the robot's own
+  // frame): `at` front | deck | rear, then an offset, facing `yaw` round from it.
+  if (place) {
+    if (place.at === 'front') to.set(mid.x, b.min.y + 0.12, b.max.z + 0.02)
+    if (place.at === 'rear') to.set(mid.x, b.min.y + 0.12, b.min.z - 0.02)
+    if (place.at === 'deck') to.set(mid.x, frame.mountY ?? b.max.y + 0.01, mid.z)
+    if (place.at !== 'deck') from.set(w.max.x, w.min.y, (w.min.z + w.max.z) / 2)
+    to.x += place.x || 0; to.y += place.y || 0; to.z += place.z || 0
+    turn.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), place.yaw ?? (place.at === 'rear' ? Math.PI : 0)))
+  }
+  const mountQ = frame.q.clone().multiply(turn), pq = new THREE.Quaternion(), e = new THREE.Euler()
   for (const c of copies) {
     v.set(c.position.x, c.position.y, c.position.z).sub(from).applyQuaternion(turn).add(to).applyQuaternion(frame.q)
     c.position = { x: v.x, y: v.y, z: v.z }
-    pq.setFromEuler(e.set(c.rotation?.x || 0, c.rotation?.y || 0, c.rotation?.z || 0)).premultiply(q)
+    pq.setFromEuler(e.set(c.rotation?.x || 0, c.rotation?.y || 0, c.rotation?.z || 0)).premultiply(mountQ)
     e.setFromQuaternion(pq)
     c.rotation = { x: e.x, y: e.y, z: e.z }
   }

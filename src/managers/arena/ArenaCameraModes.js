@@ -53,6 +53,14 @@ export const CAMERA_MODES = {
     distance: 7.5, height: 1.5, pitchDeg: -6, fov: 78, sideOffset: 1.6,
     followYaw: true, orbit: false, lookAhead: 0.4, armSmooth: 0.2,
   },
+  // TV — The Cage's broadcast camera: high in a corner behind your start square,
+  // panning and zooming to keep both robots in frame (ArenaCameraManager._stepTv).
+  // The numbers here are only what the chase rig blends from when leaving it.
+  tv: {
+    key: 'tv', label: 'TV',
+    distance: 24, height: 17, pitchDeg: 42, fov: 45, sideOffset: 0,
+    followYaw: true, orbit: false, lookAhead: 0, armSmooth: 0.3,
+  },
   // F4 — TOP DOWN. Strategy view, world-fixed north-up.
   topdown: {
     key: 'topdown', label: 'Top-Down',

@@ -3,6 +3,8 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { objectManager } from '../managers/ObjectManager.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
 import { weaponForType } from './weaponRegistry.js'
+import { MOTOR_TYPES } from '../utils/motors.js'
+import { inferForward } from '../managers/physics/robotics/forwardAxis.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Robot front — which side of a robot is its nose.
@@ -12,10 +14,13 @@ import { weaponForType } from './weaponRegistry.js'
 // editor carries the front with it. Saved / exported / duplicated like any
 // object field.
 //
-// When it isn't set, the front is INFERRED from the mounted weapons: their
-// barrels (mount.forward through each weapon's pose), expressed in the root's
-// frame, summed and snapped to the nearest of the four axes — a combat robot's
-// guns point out of its nose. No weapons (or barrels that cancel out) → '+z',
+// When it isn't set, the front is INFERRED: first from the mounted weapons —
+// their barrels (mount.forward through each weapon's pose), expressed in the
+// root's frame, summed and snapped to the nearest of the four axes, as a combat
+// robot's guns point out of its nose; else from the wheels — a wheel rolls at
+// right angles to its motor shaft, so the shafts give the axis and a distance
+// sensor (ultrasonic / IR, the robot's "eyes") picks the end, the same rule the
+// simulator drives by (forwardAxis.js). No clue at all → '+z',
 // the convention the arena, the Robo-Sumo `front` control and every built-in
 // model use (local +Z forward, yaw = atan2(fwd.x, fwd.z)). An explicit setting
 // always wins.
@@ -61,11 +66,57 @@ export function inferFrontFromWeapons(rootId) {
   return Math.abs(sum.x) > Math.abs(sum.z) ? (sum.x > 0 ? '+x' : '-x') : (sum.z > 0 ? '+z' : '-z')
 }
 
-/** The robot's front: explicit `front` on the root, else inferred from its weapons, else +Z. */
+/**
+ * Pure: the front (in the root part's frame) from the wheels. `axles` = world
+ * shaft directions of the drive motors, `motors`/`eyes` = their world XZ
+ * positions and the distance sensors', `q` = the root's world rotation.
+ * Without an eye the axis is still right; the end nearer the default is kept.
+ */
+export function frontFromWheels(axles, motors, eyes, q) {
+  if (!axles.length) return null
+  const center = { x: motors.reduce((s, m) => s + m.x, 0) / motors.length, z: motors.reduce((s, m) => s + m.z, 0) / motors.length }
+  const f = inferForward(axles.map(a => ({ type: 'revolute', axis: a })), center, eyes, null)
+  if (!f) return null
+  const seen = eyes.some(e => Math.abs((e.x - center.x) * f.x + (e.z - center.z) * f.z) > 0.2)
+  const way = (k) => levelAxis(k, q).applyQuaternion(q)
+  let best = null, score = -2
+  for (const k of FRONTS) {
+    const w = way(k), d = (w.x * f.x + w.z * f.z) / (Math.hypot(w.x, w.z) || 1)
+    const v = seen ? d : Math.abs(d)          // no eye: either end of the axis will do
+    if (v > score + 1e-6) { score = v; best = k }
+  }
+  return score > 0.7 ? best : null
+}
+
+/** Front implied by the robot's drive wheels (and distance sensors), or null. */
+export function inferFrontFromWheels(rootId) {
+  const root = objectManager.getMesh(rootId)
+  if (!root) return null
+  const byId = new Map(useSceneStore.getState().objects.map(o => [o.id, o]))
+  const axles = [], motors = [], eyes = []
+  const q = new THREE.Quaternion(), p = new THREE.Vector3()
+  for (const id of assemblyMembers(rootId)) {
+    const t = byId.get(id)?.type
+    const m = objectManager.getMesh(id)
+    if (!m) continue
+    m.updateWorldMatrix(true, false)
+    if (t === 'ultrasonic' || t === 'ir_sensor') { m.getWorldPosition(p); eyes.push({ x: p.x, z: p.z }); continue }
+    if (!MOTOR_TYPES.has(t) || t === 'servo') continue   // a positional servo turns an arm, not a wheel
+    const n = m.userData?.rotorAxis ?? 'y'
+    const a = new THREE.Vector3(n === 'x' ? 1 : 0, n === 'y' ? 1 : 0, n === 'z' ? 1 : 0).applyQuaternion(m.getWorldQuaternion(q))
+    if (Math.hypot(a.x, a.z) < 0.7) continue          // a vertical shaft can't drive a wheel along the ground
+    axles.push({ x: a.x, y: a.y, z: a.z })
+    m.getWorldPosition(p); motors.push({ x: p.x, z: p.z })
+  }
+  root.updateWorldMatrix(true, false)
+  return frontFromWheels(axles, motors, eyes, root.getWorldQuaternion(new THREE.Quaternion()))
+}
+
+/** The robot's front: explicit `front` on the root, else inferred from its weapons, then its wheels, else +Z. */
 export function resolveFront(rootId) {
   const obj = useSceneStore.getState().objects.find(o => o.id === rootId)
   if (FRONTS.includes(obj?.front)) return { front: obj.front, auto: false }
-  const inferred = inferFrontFromWeapons(rootId)
+  const inferred = inferFrontFromWeapons(rootId) ?? inferFrontFromWheels(rootId)
   return { front: inferred ?? DEFAULT_FRONT, auto: true }
 }
 export function frontOf(rootObj) { return normalizeFront(rootObj?.front) }

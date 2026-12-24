@@ -1,6 +1,7 @@
 import { useSceneStore } from '../stores/sceneStore.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
+import { CONTINUOUS_MOTOR_TYPES, motorSpeedMul, motorTorqueMul } from '../utils/motors.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Wheels and gearing — how a robot's drivetrain turns into movement.
@@ -45,13 +46,16 @@ export const DEFAULT_WHEEL = { size: 'medium', tread: 'standard', gear: 'balance
 
 const MOTOR = /^(motor|motor_bo|motor_dc)$/
 const WHEEL_NAME = /wheel|tyre|tire|track/i
+// Fittings that carry a wheel's name ("Front left wheel hub cap", "Left wheel guard",
+// "Left track top plate") but do not drive: they are not wheels.
+const WHEEL_FITTING = /\b(hub|cap|guard|fender|cover|housing|roller|top|bottom|plate|stripe)\b/i
 
 /** Is this scene object something the drivetrain is built from? */
 export function isDrivePart(obj, attachments = null) {
   if (!obj) return false
   if (MOTOR.test(obj.type)) return true
-  if (WHEEL_NAME.test(obj.name || '')) return true
-  if (obj.wheel) return true
+  if (obj.type === 'wheel' || obj.wheel) return true
+  if (WHEEL_NAME.test(obj.name || '') && !WHEEL_FITTING.test(obj.name || '')) return true
   // A part riding a motor's rotor is part of that motor's drive unit.
   const att = attachments || useElectronicsStore.getState().attachments || {}
   return !!att[obj.id]
@@ -82,19 +86,21 @@ export function wheelMultipliers(obj) {
 }
 
 /**
- * The robot's drivetrain as a whole: the mean of its wheels' multipliers.
+ * The robot's drivetrain as a whole: the mean of its wheels' multipliers, times
+ * the mean of its drive motors' choice (utils/motors.js: speed → top speed and
+ * turn rate, torque → acceleration).
  *
- * `configured` counts wheels the author actually set up; when it is 0 the
- * multipliers are all 1 and nothing about driving changes.
+ * `configured` counts wheels the author actually set up; when it is 0 and every
+ * motor is Standard the multipliers are all 1 and nothing about driving changes.
  */
 export function drivetrainOf(rootId) {
   const byId = new Map(useSceneStore.getState().objects.map(o => [o.id, o]))
   const attachments = useElectronicsStore.getState().attachments || {}
-  const wheels = []
-  for (const id of assemblyMembers(rootId)) {
-    const o = byId.get(id)
-    if (o && isDrivePart(o, attachments)) wheels.push(o)
-  }
+  const members = assemblyMembers(rootId).map(id => byId.get(id)).filter(Boolean)
+  const wheels = members.filter(o => isDrivePart(o, attachments))
+  const motors = members.filter(o => CONTINUOUS_MOTOR_TYPES.has(o.type))
+  const mean = (of) => motors.length ? motors.reduce((s, o) => s + of(o), 0) / motors.length : 1
+  const motorSpeed = mean(motorSpeedMul), motorTorque = mean(motorTorqueMul)
   const configured = wheels.filter(o => o.wheel).length
   if (!wheels.length) return { wheels: 0, configured: 0, speed: 1, accel: 1, turn: 1, grip: 1 }
 
@@ -104,7 +110,7 @@ export function drivetrainOf(rootId) {
     speed += m.speed; accel += m.accel; turn += m.turn; grip += m.grip
   }
   const n = wheels.length
-  return { wheels: n, configured, speed: speed / n, accel: accel / n, turn: turn / n, grip: grip / n }
+  return { wheels: n, configured, speed: (speed / n) * motorSpeed, accel: (accel / n) * motorTorque, turn: (turn / n) * motorSpeed, grip: grip / n }
 }
 
 /** One-line description of a wheel, for the Properties panel and tooltips. */

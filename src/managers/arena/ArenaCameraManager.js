@@ -59,12 +59,14 @@ export class ArenaCameraManager {
 
   get shakeRef() { return this.shake }
 
-  activate({ camera, orbitControls, playerRobot, view = 1 }) {
+  activate({ camera, orbitControls, playerRobot, view = 1, tv = null }) {
+    this._tv = tv ? { ...tv, look: null } : null
+    this._home = tv ? 'tv' : DEFAULT_MODE
     this._view = view
     this._camera = camera
     this._controls = orbitControls
     this._playerId = playerRobot?.bodyId ?? playerRobot?.id ?? null
-    this._mode = DEFAULT_MODE
+    this._mode = this._home
     this.shake.reset()
     // Camera shake is the player's choice (gameStore.fx.shake); 0 = none.
     this.shake.setScale(useGameStore.getState().fx?.shake ?? 1)
@@ -97,7 +99,7 @@ export class ArenaCameraManager {
         // Taking the camera by hand overrides the director until it is turned
         // back on — an operator who presses a key means it.
         this._manual = true
-        this.setMode(this._mode === next ? DEFAULT_MODE : next)   // press again → back to Default
+        this.setMode(this._mode === next ? this._home : next)   // press again → back to Default
       }
     }
     this._onMouseMove = (e) => {
@@ -110,7 +112,9 @@ export class ArenaCameraManager {
   }
 
   setMode(key) {
-    if (!CAMERA_MODES[key]) return
+    if (!CAMERA_MODES[key] || (key === 'tv' && !this._tv)) return
+    if (this._mode === 'tv' && key !== 'tv') this._rig._initialized = false     // cut to the chase view, don't fly there
+    if (key === 'tv' && this._mode !== 'tv') this._tv.look = null
     this._mode = key
     this._rig.setModeTarget(CAMERA_MODES[key])
   }
@@ -119,7 +123,7 @@ export class ArenaCameraManager {
 
   /** C: Combat → Follow (close) → Overview (high) → Top-down → Combat. */
   cycle() {
-    const order = ['default', 'shoulder', 'tactical', 'topdown']
+    const order = [...(this._tv ? ['tv'] : []), 'default', 'shoulder', 'tactical', 'topdown']
     this._manual = true
     this.setMode(order[(order.indexOf(this._mode) + 1) % order.length])
   }
@@ -199,7 +203,8 @@ export class ArenaCameraManager {
     this._stepDirector(dt)
     const body = physicsManager.getBody(this._playerId)
     if (!body) return
-    this._rig.update(dt, body)
+    if (this._mode === 'tv') this._stepTv(dt)
+    else this._rig.update(dt, body)
     // Shake: positional jitter + small pitch/yaw on top of the settled pose
     // (never a roll — we only rotateX/rotateY in camera-local space).
     this.shake.update(dt)
@@ -215,6 +220,34 @@ export class ArenaCameraManager {
     }
   }
 
+  /** The Cage's broadcast camera: stays up in its corner, pans and zooms. */
+  _stepTv(dt) {
+    const tv = this._tv, cam = this._camera, H = tv.half
+    const at = tv.ids.map(id => physicsManager.getBody(id)?.translation()).filter(Boolean)
+    if (!at.length) return
+    const want = new THREE.Vector3()
+    for (const p of at) want.add(new THREE.Vector3(p.x, 0, p.z))
+    want.divideScalar(at.length * 2)     // half way to the middle of the floor, so the arena stays in the picture
+    const first = !tv.look
+    if (first) { tv.look = want.clone(); tv.fov = 0 }
+    const k = 1 - Math.exp(-dt * 2.6)
+    tv.look.lerp(want, k)
+    // Behind your corner and over the wall, leaning in a little toward the fight.
+    cam.position.set(tv.side * H * 0.8 + tv.look.x * 0.25, H * 0.98, H * 1.22 + tv.look.z * 0.2)
+    cam.up.set(0, 1, 0)
+    cam.lookAt(tv.look)
+    // Wide enough for most of the floor, and wider still if a robot would leave the frame.
+    const f = cam.getWorldDirection(new THREE.Vector3()), right = new THREE.Vector3().crossVectors(f, _UP).normalize(), up = new THREE.Vector3().crossVectors(right, f)
+    let tan = 0
+    for (const p of at) {
+      const d = new THREE.Vector3(p.x, p.y, p.z).sub(cam.position), z = Math.max(1, d.dot(f)), pad = tv.span * 0.62
+      tan = Math.max(tan, (Math.abs(d.dot(up)) + pad) / z, (Math.abs(d.dot(right)) + pad) / z / (cam.aspect || 1.6))
+    }
+    const fov = Math.max(50, Math.min(64, THREE.MathUtils.radToDeg(Math.atan(tan)) * 2 + 3))
+    tv.fov = first ? fov : tv.fov + (fov - tv.fov) * k
+    if (Math.abs(cam.fov - tv.fov) > 0.02) { cam.fov = tv.fov; cam.updateProjectionMatrix() }
+  }
+
   addShake(amount) { this.shake.add(amount) }
 
   /** Re-read the player's shake preference (called when they change it). */
@@ -228,7 +261,7 @@ export class ArenaCameraManager {
     this._manual = false
     this._hold = this._quiet = 0
     if (on) { this._shot = 'combat'; this.setMode(DIRECTOR.combat.mode) }
-    else this.setMode(DEFAULT_MODE)
+    else this.setMode(this._home || DEFAULT_MODE)
   }
 
   get directing() { return this._director && !this._manual }
@@ -281,6 +314,8 @@ export class ArenaCameraManager {
     this._saved = null
     this._cut = null
     this._cine = null
+    this._tv = null
+    this._home = DEFAULT_MODE
     this._playerId = null
     this._director = false
     this._manual = false

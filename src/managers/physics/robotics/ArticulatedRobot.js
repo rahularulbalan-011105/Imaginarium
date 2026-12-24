@@ -23,6 +23,7 @@ import { validateGraph, topology, jointPathTo, linkLowestPoint } from './Physics
 import { L, torqueToSU, forceToN, inertiaToSI } from './units.js'
 import { ModuleHost } from '../../../robot/ModuleHost.js'
 import { gearSpecs, hasGearbox, ratioOf } from '../../../utils/gearMotor.js'
+import { gaitPace } from '../../../utils/motors.js'
 
 const SLIP_SPEED_SU = 0.2      // 1 cm/s — stick/slip threshold for foot friction
 const MOTOR_OFF_DAMPING = 1e-9 // effectively zero force (see _applyServo)
@@ -337,6 +338,7 @@ export class ArticulatedRobot {
       this.legLength = legLength
       if (g.stabilityMargin == null) this.stabilityMargin = 0.3 * legScale(legLength)
       this.gait = new GaitController(this.legs.map(l => l.neutral), this.axes, { legLength, ...(g.locomotion?.gait ?? {}) })
+      this.gait.pace = gaitPace(this.legs.flatMap(l => l.actuatorIds).map(a => this.actuators.get(a)?.spec.speedMul), this.legs.length)
       this.balance = new BalanceController({ legLength, ...(g.locomotion?.balance ?? {}) })
     }
   }

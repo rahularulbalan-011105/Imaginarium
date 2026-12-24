@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { buildCage } from './cageVenue.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ArenaEnvironment — how the BattleBot Arena LOOKS (visuals only).
@@ -16,7 +17,7 @@ import * as THREE from 'three'
 //              posts outside the inner face, amber top rail, cyan floor strip,
 //              faint protective shield panes + frames
 //   venue      corner light towers + spotlights, perimeter truss with lamps,
-//              tiered stands with an instanced crowd, an enclosing hall with
+//              tiered stands, an enclosing hall with
 //              its own fog / background, championship banners, scoreboards
 //   lighting   hemisphere fill + four tower spotlights (no extra shadow maps;
 //              the editor's sun keeps casting the shadows)
@@ -49,7 +50,7 @@ class ArenaEnvironment {
 
   // scene, renderer: the shared editor scene; half: arena half-width (walls at ±half);
   // wallH / wallT: the collision walls' height + thickness.
-  build({ scene, renderer, camera = null, grid, axes, half = 26, wallH = 3, wallT = 0.6, pitSize = 7, pitInner = 19, pits = true, pitDepth = 16, spawns = null, robots = null, theme = 'industrial' }) {
+  build({ scene, renderer, camera = null, grid, axes, half = 26, wallH = 3, wallT = 0.6, pitSize = 7, pitInner = 19, pits = true, pitDepth = 16, spawns = null, robots = null, theme = 'industrial', fixtures = [], plan = null }) {
     this.dispose()
     // 'minimal' = Studio White (see MINIMAL below); anything else = the original industrial hall.
     const minimal = theme === 'minimal'
@@ -72,18 +73,24 @@ class ArenaEnvironment {
       grid, gridVis: grid?.visible, axes, axesVis: axes?.visible,
       renderer, exposure: renderer?.toneMappingExposure,
       camera, near: camera?.near,
+      env: scene.environment, envK: scene.environmentIntensity,
     }
     // Depth precision: the editor camera's near plane (0.01) is for close-up
     // modelling; at arena range (F2 / F4 sit 50–90 su away) it can't separate
     // the floor's layers. No chase view comes within 0.1 su of anything.
     if (camera && camera.near < 0.1) { camera.near = 0.1; camera.updateProjectionMatrix() }
+    if (grid) grid.visible = false
+    if (axes) axes.visible = false
+    if (theme === 'cage') {
+      buildCage(this, { scene, renderer, plan, wallH, wallT, fixtures, own, tex, std, basic, rng, canvas })
+      scene.add(g)
+      return this
+    }
     const bgColor = minimal ? M_.bg : C.hall
     scene.background = new THREE.Color(bgColor)
     // Everything past the walls is set out for a 26 su arena; `far` carries it out.
     const far = Math.max(1, half / 26), R0 = Math.max(120, (half + 24) * 1.75)
     scene.fog = new THREE.Fog(bgColor, (minimal ? 90 : 70) * far, (minimal ? 220 : 175) * far)
-    if (grid) grid.visible = false
-    if (axes) axes.visible = false
     if (renderer) renderer.toneMappingExposure = minimal ? 1.0 : 1.15
 
     // ── FLOOR (top flush with y = 0, exactly where the physics ground is) ──
@@ -258,7 +265,7 @@ class ArenaEnvironment {
       const p = new THREE.PointLight(col, 60 * far, 34 * far, 2); p.position.set(x, 6, z); g.add(p)
     }
 
-    // ── PER-SIDE VENUE: truss + lamps, stands + crowd, signage ──
+    // ── PER-SIDE VENUE: truss + lamps, stands, signage ──
     // Each side of the venue is its own group, so update(camera) can hide the
     // side the chase camera has pulled back behind (big robots / F2) — the
     // architecture never blocks the fight; the other three sides stay up.
@@ -275,11 +282,6 @@ class ArenaEnvironment {
     const tierMat = minimal ? std({ color: M_.white, roughness: 0.9, metalness: 0 }) : std({ color: 0x353c46, roughness: 0.85, metalness: 0.2 })
     const riserGeo = geo(new THREE.BoxGeometry(1, minimal ? 0.1 : 0.06, minimal ? 0.1 : 0.06))
     const riserMat = minimal ? basic({ color: M_.ink }) : basic({ color: 0x2bc6e0, toneMapped: false, transparent: true, opacity: 0.55 })
-    const bodyGeo = geo(new THREE.CapsuleGeometry(0.26, 0.55, 2, 6))
-    const crowdMat = std({ roughness: 0.9, metalness: 0 })
-    const palette = minimal ? [0xa9a7a1, 0xbdbbb5, 0x8d8b86, 0xcfcdc7, 0x6f6d69, 0xa9a7a1] : [0x23282f, 0x2a3038, 0x1e2329, 0x31373f, 0x5a2f12, 0x134e4a]
-    const col = new THREE.Color()
-    const rand = rng(7)
     const span = standIn * 2 - 4
     const instanced = []
     this._overhead = []          // truss + lamp pods (hidden in steep top-down views)
@@ -311,15 +313,11 @@ class ArenaEnvironment {
       const lamps = new THREE.InstancedMesh(lampGeo, lampMat, minimal ? 1 : 6)
       if (minimal) lamps.setMatrixAt(0, M.makeScale(0.001, 0.001, 0.001))   // none: the LED ring is the light
       else for (let i = 1; i < 7; i++) lamps.setMatrixAt(i - 1, M.makeTranslation(...at(-R + (2 * R * i) / 7, trussY - 0.3, R)))
-      // stands (7 tiers) + riser light strips + spectators
-      const tierMats = [], crowdPos = []
+      // stands (7 tiers) + riser light strips
+      const tierMats = []
       for (let k = 0; k < tiers; k++) {
         const out = standIn + k * tierD + tierD / 2, h = (k + 1) * tierH, len = span + k * tierD * 2
         tierMats.push({ out, h, len })
-        for (let u = -len / 2 + 0.7; u < len / 2 - 0.7; u += 1.05 + rand() * 0.5) {
-          if (rand() < (minimal ? 0.55 : 0.22)) continue   // Studio White: a sparse, quiet crowd
-          crowdPos.push([u, h, out + (rand() - 0.5) * 0.6])
-        }
       }
       const yawQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, axis === 'z' ? 0 : Math.PI / 2, 0))
       const stands = new THREE.InstancedMesh(tierGeo, tierMat, tiers)
@@ -328,14 +326,9 @@ class ArenaEnvironment {
         stands.setMatrixAt(i, M.compose(P.set(...at(0, t.h / 2, t.out)), yawQ, sc.set(t.len, t.h, tierD)))
         risers.setMatrixAt(i, M.compose(P.set(...at(0, t.h + 0.03, t.out - tierD / 2)), yawQ, sc.set(t.len, 1, 1)))
       })
-      const crowd = new THREE.InstancedMesh(bodyGeo, crowdMat, crowdPos.length)
-      crowdPos.forEach(([u, h, o], i) => {
-        crowd.setMatrixAt(i, M.compose(P.set(...at(u, h + 0.55, o)), Q.identity(), sc.setScalar(0.9 + rand() * 0.25)))
-        crowd.setColorAt(i, col.setHex(palette[Math.floor(rand() * palette.length)]))
-      })
-      sg.add(truss, lamps, stands, risers, crowd)
+      sg.add(truss, lamps, stands, risers)
       this._overhead.push(truss, lamps)
-      instanced.push(truss, lamps, stands, risers, crowd)
+      instanced.push(truss, lamps, stands, risers)
     }
 
     // ── HALL (the world beyond the venue: lit interior instead of a white void) ──
@@ -413,6 +406,9 @@ class ArenaEnvironment {
     this._sides['-x'].visible = !(p.x < -h)
   }
 
+  /** The Cage: pose the saws and screws for `t` ms into the round. Nothing to do elsewhere. */
+  setHazards() {}
+
   // Scoreboards: names + match clock (redrawn at most once a second).
   setMatch(player, enemy) { if (!this._board) return; this._board.player = player || 'YOU'; this._board.enemy = enemy || 'ENEMY'; this._board.t = -1; this._drawBoard(0) }
   setClock(seconds) { if (this._board && seconds !== this._board.t) this._drawBoard(seconds) }
@@ -439,8 +435,7 @@ class ArenaEnvironment {
     ctx.fillStyle = grd; ctx.fillRect(0, 0, W, H)
     ctx.strokeStyle = C.amberHex; ctx.lineWidth = 8; ctx.strokeRect(10, 10, W - 20, H - 20)
     ctx.fillStyle = C.amberHex; ctx.font = 'bold 54px "Segoe UI", Arial, sans-serif'; ctx.textAlign = 'center'
-    ctx.fillText('CONSTRUCTA ARENA', W / 2, 92)
-    ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 30px "Segoe UI", Arial, sans-serif'; ctx.fillText('ROBOT BATTLE', W / 2, 138)
+    ctx.fillText('ROBOT BATTLE', W / 2, 108)
     const name = (s) => String(s).replace(/_\d+$/, '').replace(/_/g, ' ').slice(0, 16).toUpperCase()
     ctx.font = 'bold 52px "Segoe UI", Arial, sans-serif'
     ctx.fillStyle = C.amberHex; ctx.textAlign = 'left'; ctx.fillText(name(b.player), 60, 290)
@@ -620,7 +615,7 @@ class ArenaEnvironment {
     ctx.fillStyle = '#10161f'; ctx.fillRect(0, 0, 1024, 128)
     ctx.fillStyle = C.amberHex; ctx.fillRect(0, 0, 1024, 8); ctx.fillRect(0, 120, 1024, 8)
     ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 64px "Segoe UI", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.fillText('CONSTRUCTA ROBOT BATTLE', 512, 68)
+    ctx.fillText('ROBOT BATTLE', 512, 68)
     ctx.fillStyle = C.cyanHex; ctx.fillRect(40, 56, 24, 24); ctx.fillRect(960, 56, 24, 24)
     return cv
   }
@@ -683,11 +678,13 @@ class ArenaEnvironment {
     this.aimTargets = []
     this._board = null
     this._minimal = false
+    delete this.setHazards            // back to the do-nothing one
     this._sides = null
     this._overhead = null
     const s = this._saved
     if (s) {
       s.scene.background = s.background; s.scene.fog = s.fog
+      s.scene.environment = s.env; s.scene.environmentIntensity = s.envK
       if (s.grid) s.grid.visible = s.gridVis
       if (s.axes) s.axes.visible = s.axesVis
       if (s.renderer && s.exposure != null) s.renderer.toneMappingExposure = s.exposure
