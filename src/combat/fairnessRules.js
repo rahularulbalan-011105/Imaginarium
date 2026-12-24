@@ -81,7 +81,7 @@ export const RULESETS = {
     key: 'standard', label: 'Standard', hint: 'The house rules. Roomy for an ordinary build, but stops lag-boxes and armour stacking.',
     caps: {
       massKg: 60, points: null,
-      maxWeapons: 2, maxDuplicateWeapon: 2,
+      maxWeapons: 3, maxDuplicateWeapon: 2,
       maxTotalParts: 100, maxArmorPlatesPerSide: 2,
       maxWheels: 8, maxMotors: 8,
       // The arena is sized to the robots in it (combat/arenaPlan.js), so this is
