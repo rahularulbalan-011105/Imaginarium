@@ -1,4 +1,5 @@
-// Stage 3 of the Battle Robots build: mounts each robot's catalogue weapon.
+// Stage 3 of the Battle Robots build: mounts each robot's catalogue weapons and
+// tags its chassis with its stat profile (src/combat/battleProfiles.js).
 //
 //   node tools/presets/make-battle-robots.mjs
 //   node tools/presets/upgrade-drivetrain.mjs
@@ -15,16 +16,29 @@ const path = require('node:path')
 const base = process.env.BASE || 'http://localhost:5173/Imaginarium/'
 const DIR = path.join(__dirname, '..', '..', 'public', 'presets')
 
-// slug -> { weapon id, preset file, body parts the catalogue weapon replaces }
+// slug -> catalogue weapons, each with where it goes (see `place` in mergePreset.js:
+// at front | deck | rear, x/y/z offset in the robot's frame, yaw). `scale` is the
+// import scale (the default is 0.5).
+const front = (id, o = {}) => ({ id, at: 'front', ...o })
+const deck = (id, o = {}) => ({ id, at: 'deck', ...o })
+const rear = (id, o = {}) => ({ id, at: 'rear', ...o })
 const PLAN = {
-  'wedge':              { id: 'hammer',                file: 'model-hammer',                  drop: [] },
-  'vertical-spinner':   { id: 'vertical-spinner',      file: 'model-vertical-spinner',        drop: [/disc support|Spinner disc|Disc axle|Disc centre cap|disc tooth/i] },
-  'horizontal-spinner': { id: 'horizontal-bar-spinner', file: 'model-horizontal-bar-spinner', drop: [/Spinner mount|Spinner shaft|Spinner bar|bar tip|Bar cap/i] },
-  'lifter':             { id: 'lifter-forks',          file: 'model-lifter-forks',            drop: [/fork|lift arm|pivot bracket|Arm pivot/i] },
-  'flipper':            { id: 'flipper',               file: 'model-flipper',                 drop: [/Flipper plate|Flipper hinge|hinge block|support sleeve|support rod|Front lip/i] },
-  'drum':               { id: 'drum-spinner',          file: 'model-drum-spinner',            drop: [/drum cheek|^Drum$|Drum axle|Drum tooth/i] },
-  'tracked':            { id: 'crusher-jaw',           file: 'model-crusher-jaw',             drop: [] },
-  'four-wheel':         { id: 'eggbeater',             file: 'model-eggbeater',               drop: [] },
+  'wedge':              [front('lifter-forks'), deck('crusher-jaw', { z: 4.5 }), rear('vertical-spinner')],
+  'vertical-spinner':   [front('vertical-spinner'), deck('hammer-saw', { z: -0.9 }), rear('grabber-claws')],
+  'horizontal-spinner': [front('flipper'), deck('horizontal-bar-spinner'), rear('horizontal-disc-spinner')],
+  'lifter':             [front('lifter-forks'), deck('hammer', { z: 3.2 }), rear('grabber-claws')],
+  'flipper':            [front('flipper'), deck('pickaxe-sting', { z: 2.8 }), rear('vertical-spinner')],
+  'drum':               [front('drum-spinner', { x: -2.1 }), front('eggbeater', { x: 2.5 }), rear('crusher-jaw')], // side by side: a jaw on the deck cannot reach past the drum
+  'tracked':            [front('lifter-forks'), deck('hammer', { z: 3.5 }), rear('horizontal-disc-spinner')],
+  'four-wheel':         [front('eggbeater'), deck('hammer-saw'), rear('grabber-claws')],
+}
+// The primitive stand-ins for weapons: the catalogue models replace them.
+const DROP = {
+  'vertical-spinner':   [/disc support|Spinner disc|Disc axle|Disc centre cap|disc tooth/i],
+  'horizontal-spinner': [/Spinner mount|Spinner shaft|Spinner bar|bar tip|Bar cap/i],
+  'lifter':             [/fork|lift arm|pivot bracket|Arm pivot/i],
+  'flipper':            [/Flipper plate|Flipper hinge|hinge block|support sleeve|support rod|Front lip/i],
+  'drum':               [/drum cheek|^Drum$|Drum axle|Drum tooth/i],
 }
 
 ;(async () => {
@@ -37,12 +51,12 @@ const PLAN = {
   await page.goto(base, { waitUntil: 'networkidle' }); await page.waitForTimeout(1500)
 
   for (const [slug, plan] of Object.entries(PLAN)) {
-    if (only && only !== slug) continue
+    if (only && !only.split(',').includes(slug)) continue
     const file = path.join(DIR, `battle-robot-${slug}.json`)
     const body = JSON.parse(fs.readFileSync(file, 'utf8'))
-    // always rebuild from the unarmed body: strip a weapon left by an earlier run
-    const dropRes = plan.drop.map(r => r.source)
-    const out = await page.evaluate(async ({ base, body, plan, dropRes }) => {
+    // always rebuild from the unarmed body: strip weapons left by an earlier run
+    const dropRes = (DROP[slug] || []).map(r => r.source)
+    const out = await page.evaluate(async ({ base, body, plan, dropRes, slug }) => {
       const urls = performance.getEntriesByType('resource').map(e => e.name)
       const mod = (p) => import(urls.find(u => u.includes(p)) ?? base + p)
       const { useSceneStore } = await mod('src/stores/sceneStore.js')
@@ -51,30 +65,38 @@ const PLAN = {
       const { mergePresetIntoScene } = await mod('src/utils/mergePreset.js')
       const { mountFrameFor } = await mod('src/utils/weaponMount.js')
       const { buildProjectSnapshot } = await mod('src/utils/helpers.js')
+      const { weaponById } = await mod('src/combat/weaponCatalogue.js')
 
       // the body, minus any weapon an earlier run mounted and minus the stand-in parts
       const drop = dropRes.map(s => new RegExp(s, 'i'))
       const gone = new Set(body.objects.filter(o => o.weaponAssembly || o.weaponId || drop.some(r => r.test(o.name))).map(o => o.id))
       body.objects = body.objects.filter(o => !gone.has(o.id))
       for (const [k, b] of Object.entries(body.rigid.bonds)) if (gone.has(b.childId) || gone.has(b.parentId)) delete body.rigid.bonds[k]
+      body.objects[0].battleProfile = slug
 
       window.dispatchEvent(new CustomEvent('constructa:load-project', { detail: body }))
       await new Promise(r => setTimeout(r, 3500))
       const root = useSceneStore.getState().objects[0].id
-      const data = await (await fetch(`${base}presets/weapons/${plan.file}.json`, { cache: 'no-cache' })).json()
-      const res = mergePresetIntoScene(data, { targetRootId: root, label: plan.id, weaponId: plan.id, mountFrame: mountFrameFor(root) })
-      if (!res.ok) return { error: res.reason }
-      await new Promise(r => setTimeout(r, 1500))
+      const done = []
+      for (const w of plan) {
+        const file = weaponById(w.id).model.file   // the library's own model
+        const data = await (await fetch(`${base}presets/${file}.json`, { cache: 'no-cache' })).json()
+        const { id, scale, ...place } = w
+        const res = mergePresetIntoScene(data, { targetRootId: root, label: weaponById(id).name, weaponId: id, mountFrame: mountFrameFor(root), place, scale })
+        if (!res.ok || !res.mounted) return { error: `${id}: ${res.reason || 'not mounted'}` }
+        done.push(`${id} x${res.parts}`)
+        await new Promise(r => setTimeout(r, 1200))
+      }
       const snap = buildProjectSnapshot(useSceneStore.getState(), useElectronicsStore.getState())
-      return { snap, warnings: res.warnings, mounted: res.mounted, parts: res.parts }
-    }, { base, body, plan, dropRes })
+      return { snap, done }
+    }, { base, body, plan, dropRes, slug })
     if (out.error) { console.log(slug, 'FAILED:', out.error); continue }
     const snap = out.snap
     snap.name = body.name; snap.projectId = body.projectId
     snap.objects.forEach(o => { if (o.metadata) { o.metadata.createdAt = '2026-12-21T00:00:00.000Z'; o.metadata.updatedAt = '2026-12-21T00:00:00.000Z' } })
     snap.created = snap.modified = '2026-12-21T00:00:00.000Z'
     fs.writeFileSync(file, JSON.stringify(snap, null, 2) + '\n')
-    console.log(slug, '->', snap.objects.length, 'parts, weapon', plan.id, 'x' + out.parts, 'mounted', out.mounted, (out.warnings || []).join('; '))
+    console.log(slug, '->', snap.objects.length, 'parts:', out.done.join(', '))
   }
   await browser.close()
 })()

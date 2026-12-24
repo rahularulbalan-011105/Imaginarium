@@ -359,7 +359,7 @@ class CombatManager {
       const plated = robot.armor && SIDES.some(k => robot.armor.sides[k].plates > 0)
       this._actors[id] = {
         ...makeActor({
-          id, name, team: i, armorMax: s.armorMax, coreMax: s.coreMax, heatMax: s.heatMax, stabilityMax: s.stabilityMax,
+          id, name, team: i, armorMax: s.armorMax, coreMax: s.coreMax, heatMax: s.heatMax, stabilityMax: s.stabilityMax, attack: s.attack, defence: s.defence,
           armorSides: plated ? robot.armor.sides : null,
         }),
         class: s.class,

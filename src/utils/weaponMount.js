@@ -46,7 +46,8 @@ export function mountFrameFor(rootId) {
   const origin = localOrigin.clone().applyQuaternion(q)
   const down = new THREE.Vector3(0, -1, 0).applyQuaternion(q).normalize()
   const ray = new THREE.Raycaster(origin, down, 0, Math.max(20, depth * 4))
-  const hit = ray.intersectObjects(meshes, true).find(h => !isWeapon(byId.get(objectManager.resolveId(h.object))))
+  ray.camera = new THREE.PerspectiveCamera() // pin labels are sprites: without one the ray throws
+  const hit = ray.intersectObjects(meshes, true).find(h => h.object.isMesh && !isWeapon(byId.get(objectManager.resolveId(h.object))))
   const mountY = hit ? hit.point.clone().applyQuaternion(q.clone().invert()).y + 0.01 : box.max.y + 0.01
   return { q, box, mountY }
 }

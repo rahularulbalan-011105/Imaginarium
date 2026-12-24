@@ -171,7 +171,7 @@ export function mergePresetParts(data, opts = {}) {
   for (let i = 0; i < 20; i++) { const b = bonds.find(x => x.childId === hub); if (!b) break; hub = b.parentId }
   // Bolt it straight onto the robot, facing the way the robot faces.
   const mounted = !!(opts.mountFrame && targetRootId && weapon)
-  if (mounted) mountCopies(copies, opts.mountFrame, weapon)
+  if (mounted) mountCopies(copies, opts.mountFrame, weapon, opts.place)
   // Riders hang from a motor or servo already; a bond as well would fight it.
   const riders = new Set(Object.keys(data?.electronics?.attachments || {}).map(newId).filter(Boolean))
   const byNewId = new Map(copies.map(c => [c.id, c]))
@@ -214,7 +214,7 @@ export function mergePresetParts(data, opts = {}) {
   // what stops the import factor ever being applied a second time on load.
   const hubCopy = byNewId.get(hub)
   if (hubCopy) {
-    hubCopy.assemblyScale = 1
+    hubCopy.assemblyScale = s / WEAPON_IMPORT_SCALE
     if (opts.weaponId) hubCopy.weaponId = opts.weaponId
   }
   // EXPLICIT OWNERSHIP. Every part records the weapon it belongs to, so
@@ -305,7 +305,7 @@ export function mergePresetIntoScene(data, opts = {}) {
  * Stand the weapon on the robot: front-mounted weapons sit low against its nose,
  * swinging ones on its back. Weapon front (−X) becomes the robot's front (+Z).
  */
-function mountCopies(copies, frame, weapon) {
+function mountCopies(copies, frame, weapon, place = null) {
   const w = new THREE.Box3(), baseBox = new THREE.Box3(), v = new THREE.Vector3()
   const sourceEuler = new THREE.Euler(), sourceQ = new THREE.Quaternion(), s = new THREE.Vector3()
   const transform = new THREE.Matrix4()
@@ -341,6 +341,16 @@ function mountCopies(copies, frame, weapon) {
   const to = front
     ? new THREE.Vector3(mid.x, b.min.y + 0.12, b.max.z + 0.02)
     : new THREE.Vector3(mid.x, frame.mountY ?? b.max.y + 0.01, mid.z + (rig ? 0 : depth * 0.12))
+  // A robot carrying several weapons says where each goes (in the robot's own
+  // frame): `at` front | deck | rear, then an offset, facing `yaw` round from it.
+  if (place) {
+    if (place.at === 'front') to.set(mid.x, b.min.y + 0.12, b.max.z + 0.02)
+    if (place.at === 'rear') to.set(mid.x, b.min.y + 0.12, b.min.z - 0.02)
+    if (place.at === 'deck') to.set(mid.x, frame.mountY ?? b.max.y + 0.01, mid.z)
+    if (place.at !== 'deck') from.set(w.max.x, w.min.y, (w.min.z + w.max.z) / 2)
+    to.x += place.x || 0; to.y += place.y || 0; to.z += place.z || 0
+    turn.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), place.yaw ?? (place.at === 'rear' ? Math.PI : 0)))
+  }
   const mountQ = frame.q.clone().multiply(turn), pq = new THREE.Quaternion(), e = new THREE.Euler()
   for (const c of copies) {
     v.set(c.position.x, c.position.y, c.position.z).sub(from).applyQuaternion(turn).add(to).applyQuaternion(frame.q)

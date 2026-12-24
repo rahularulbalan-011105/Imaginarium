@@ -2,6 +2,7 @@
 // fetched on demand). Opening one loads it as the current project through the
 // same `constructa:load-project` path a saved project uses. Pictures live in
 // public/thumbs/preset_<file>.webp (tools/thumbs/render-preset-thumbs.cjs).
+import { BATTLE_PROFILES } from '../combat/battleProfiles.js'
 import { v4 as uuidv4 } from 'uuid'
 
 export const PRESETS = [
@@ -24,18 +25,22 @@ export const PRESETS = [
   { file: 'name-plate',      label: 'Name plate',        blurb: 'A 3D-printable sign with your name.' },
 ]
 
-// Battle Robots: the second group in Design > Starter projects. Editable models
-// only (tools/presets/make-battle-robots.mjs): no motors, wiring or code.
-const battleRobot = (file, label, blurb) => ({ file: `battle-robot-${file}`, label, blurb })
+// Battle Robots: the second group in Design > Starter projects. Each carries
+// catalogue weapons and a stat profile (combat/battleProfiles.js); rebuilt by
+// tools/presets/upgrade-battle-robots.cjs.
+const battleRobot = (file, label, weapons) => {
+  const p = BATTLE_PROFILES[file], pct = (v) => Math.round(v * 100)
+  return { file: `battle-robot-${file}`, label, blurb: `${weapons}. ${p.style}. HP ${pct(p.hp)}%, attack ${pct(p.attack)}%, speed ${pct(p.speed)}%, defence ${pct(p.defence)}%.` }
+}
 export const BATTLE_ROBOT_PRESETS = [
-  battleRobot('wedge', 'Wedge Bot', 'A low, sloped nose on four wheels.'),
-  battleRobot('vertical-spinner', 'Vertical Spinner Bot', 'An upright disc held between two front supports.'),
-  battleRobot('horizontal-spinner', 'Horizontal Spinner Bot', 'A flat bar mounted above the top deck.'),
-  battleRobot('lifter', 'Lifter Bot', 'Two long forks on raised lift arms.'),
-  battleRobot('flipper', 'Flipper Bot', 'A large tilted plate hinged at the back.'),
-  battleRobot('drum', 'Drum Bot', 'A toothed drum between two front cheeks.'),
-  battleRobot('tracked', 'Tracked Battle Bot', 'Two tracks and a sensor turret.'),
-  battleRobot('four-wheel', 'Four-Wheel Battle Bot', 'Big wheels, bumpers and an armoured cabin.'),
+  battleRobot('wedge', 'Wedge Bot', 'Lifter forks, crusher jaw, vertical spinner'),
+  battleRobot('vertical-spinner', 'Vertical Spinner Bot', 'Vertical spinner, hammer saw, grabber claws'),
+  battleRobot('horizontal-spinner', 'Horizontal Spinner Bot', 'Flipper, bar spinner, disc spinner'),
+  battleRobot('lifter', 'Lifter Bot', 'Lifter forks, hammer, grabber claws'),
+  battleRobot('flipper', 'Flipper Bot', 'Flipper, pickaxe sting, vertical spinner'),
+  battleRobot('drum', 'Drum Bot', 'Drum spinner, eggbeater, crusher jaw'),
+  battleRobot('tracked', 'Tracked Battle Bot', 'Lifter forks, hammer, disc spinner'),
+  battleRobot('four-wheel', 'Four-Wheel Battle Bot', 'Eggbeater, hammer saw, grabber claws'),
 ]
 
 // The robots a new visitor is offered: one is opened from the landing page, the

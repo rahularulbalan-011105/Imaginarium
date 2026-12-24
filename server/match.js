@@ -156,6 +156,7 @@ export class Match {
         armor: s.armorMax, armorMax: s.armorMax, core: s.coreMax, coreMax: s.coreMax,
         heat: 0, heatMax: s.heatMax, stability: 0, stabilityMax: s.stabilityMax,
         staggered: false, overheated: false, powerDown: false, state: 'active', effects: [],
+        attack: s.attack, defence: s.defence,
         weapons: m.weapons.map(makeWeapon),
       })
       this.inputs.set(p.id, { ...NEUTRAL_INPUT })
