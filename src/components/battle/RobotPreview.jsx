@@ -2,11 +2,12 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { objectManager } from '../../managers/ObjectManager.js'
-import { robotHeading } from '../../combat/robotFront.js'
+import { robotHeading, headingOfParts } from '../../combat/robotFront.js'
 import { assemblyMembers } from '../../utils/robotAssembly.js'
 import { useGameStore } from '../../stores/gameStore.js'
-import { unpack } from '../../net/robotPayload.js'
-import { createGeometry } from '../../utils/geometryFactory.js'
+import { unpack, sanitizeRobotPayload } from '../../net/robotPayload.js'
+import { serializeRobot } from '../../net/serializeRobot.js'
+import { createGeometry, createMaterial } from '../../utils/geometryFactory.js'
 import { ensureModels, cloneModel } from '../../utils/modelLoader.js'
 import { weaponById, WEAPON_PRESET_DIR } from '../../combat/weaponCatalogue.js'
 import { partRole } from '../../combat/contactWeapons.js'
@@ -39,19 +40,35 @@ export async function buildSent(robot) {
     const { wid, w } = weaponOf(p)
     if (!json && p.type === 'csg' && w) json = (await files.get(wid))?.objects.find(o => partRole(o) === partRole(p))?.geometryJSON
     const key = p.modelKey || p.type
-    if (!json && !PRIMITIVE.test(p.type) && loaded.has(key)) { try { obj = cloneModel(key) } catch { /* drawn as a block */ } }
+    // Motors, boards and sensors are built by the editor's own builder: it
+    // centres the model and adds the shaft, so a wheel on the shaft lines up
+    // with it here exactly as on its owner's screen. (The bare model sat 2 cm
+    // off, leaving a gap between wheel and motor.)
+    let built = false
+    if (!json && objectManager.isElectronicsType(p.type) && loaded.has(key)) {
+      try { obj = objectManager.buildObject3d(p, { detached: true }); built = true } catch { obj = null }
+      obj?.traverse(c => { if (c.userData.isPinSphere || c.userData.isPinLabel || c.userData.isAttachMarker) c.visible = false })
+    }
+    if (!obj && !json && !PRIMITIVE.test(p.type) && loaded.has(key)) { try { obj = cloneModel(key) } catch { /* drawn as a block */ } }
     if (!obj) {
       let geo = null
       try { geo = json ? new THREE.BufferGeometryLoader().parse(json) : PRIMITIVE.test(p.type) ? createGeometry(p.type) : null } catch { /* drawn as a block */ }
       geo ||= new THREE.BoxGeometry(1, 1, 1)
-      const mat = new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.5, metalness: 0.35 })
+      const mat = createMaterial(p.color, p.material)   // the editor's own finish (plastic / metal)
       own.push(geo, mat)
       obj = new THREE.Mesh(geo, mat)
     }
     const at = pose.get(p.id) || p
     obj.position.set(at.position.x, at.position.y, at.position.z)
     obj.rotation.set(at.rotation.x, at.rotation.y, at.rotation.z)
-    obj.scale.multiply(new THREE.Vector3(p.scale.x, p.scale.y, p.scale.z))
+    // An imported model ('model') is drawn the way the editor draws it: its
+    // scale IS the part's scale (ObjectManager._applyTransform replaces the
+    // loaded model's own scale). Multiplying shrank wheels, and their
+    // off-centre origin then put them off the axle. Board/sensor models are
+    // wrapped by electronicsFactory in the editor, so for them the loaded
+    // scale stays and the part's scale multiplies it.
+    if (built || p.type === 'model') obj.scale.set(p.scale.x, p.scale.y, p.scale.z)
+    else obj.scale.multiply(new THREE.Vector3(p.scale.x, p.scale.y, p.scale.z))
     g.add(obj)
   }
   g.updateMatrixWorld(true)
@@ -111,7 +128,15 @@ export default function RobotPreview({ robotId = null, robot = null, color = B.o
     if (!el || (!robotId && !robot)) return
     let dead = false, stop = null
     ;(async () => {
-    const sent = robot ? await buildSent(robot) : null
+    // Your own robot is drawn from exactly what your browser sends your friend,
+    // cleaned the way the server cleans it, through the same builder. Both
+    // screens then show the same robot: same data, same drawing code.
+    let shown = robot
+    if (!shown && robotId) {
+      try { const c = sanitizeRobotPayload(JSON.parse(JSON.stringify(serializeRobot(robotId)))); shown = c?.ok === false ? null : (c?.robot || c) } catch { shown = null }
+      if (!shown?.parts?.length) shown = null
+    }
+    const sent = shown ? await buildSent(shown) : null
     if (dead) { sent?.own.forEach(x => x.dispose()); return }
     let renderer
     try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) } catch { return }
