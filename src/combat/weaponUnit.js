@@ -108,10 +108,11 @@ export class WeaponUnit {
         if (!p) return
         // Lying on lowered forks is only lying on a ramp: you can drive off it.
         if (raised < 0.08) return
-        t.carriedUntil = Math.max(t.carriedUntil || 0, now + 120)
         if (!this.liftAt) this.liftAt = sec
         // It can hold for a few seconds, then the arm gives out and lets down.
         if (sec - this.liftAt > def.holdSeconds) ch.tired = true
+        // A spent arm carries nobody: the other robot has its wheels back.
+        if (!ch.tired) t.carriedUntil = Math.max(t.carriedUntil || 0, now + 120)
         if (sec >= this.hitAt) { this.hitAt = sec + h.every; this._damage(robot, t, p, 1, host) }
         return
       }
