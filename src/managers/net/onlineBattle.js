@@ -18,9 +18,12 @@ import { recordResult } from './battleRecord.js'
 
 const here = typeof location !== 'undefined' ? location.hostname : ''
 const LOCAL = here === 'localhost' || here === '127.0.0.1'
-// No address and not on a developer's machine: online play is simply not set up.
+// The dev server passes /socket.io on to the battle server (vite.config.js), so a
+// page opened through a tunnel such as ngrok reaches it at its own address.
+const TUNNEL = import.meta.env.DEV && typeof location !== 'undefined' ? location.origin : ''
+// No address on a built site: online play is simply not set up.
 const SERVER_PATH = import.meta.env.VITE_BATTLE_PATH || '/socket.io'
-const SERVER_URL = import.meta.env.VITE_BATTLE_SERVER_URL || import.meta.env.VITE_BATTLE_SERVER || (LOCAL ? DEFAULT_SERVER_URL : '')
+const SERVER_URL = import.meta.env.VITE_BATTLE_SERVER_URL || import.meta.env.VITE_BATTLE_SERVER || (LOCAL ? DEFAULT_SERVER_URL : TUNNEL)
 export const onlineAvailable = () => !!SERVER_URL
 const PLAYER_KEY = 'constructa.playerId'
 

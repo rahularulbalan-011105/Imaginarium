@@ -159,6 +159,7 @@ export default function FriendRoom({ playerId, name: robotName, rating, mass, on
               <form className="pm-mode" data-on={joinOn} onMouseEnter={() => setWay('join')} onFocus={() => setWay('join')}
                 onSubmit={e => { e.preventDefault(); if (code.length === CODE_LENGTH) join() }}>
                 <b>Join room</b>
+                {!playerId && <span>Build a robot first</span>}
                 <span className="pm-joinrow">
                   <input value={code} onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="Room code" maxLength={CODE_LENGTH} data-testid="join-code" aria-label="Room code" className="pm-code" />
                   <button type="submit" className="pm-go" disabled={busy || !playerId || code.length < CODE_LENGTH} data-testid="join-room">Join</button>

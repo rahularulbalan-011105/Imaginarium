@@ -10,7 +10,10 @@ export default defineConfig({
   // preview. The leading dot allows any *.ngrok-free.dev subdomain, since the
   // free tunnel URL changes each time ngrok restarts. No effect on builds.
   server: {
-    allowedHosts: ['.ngrok-free.dev'],
+    allowedHosts: ['.ngrok-free.dev', '.ngrok-free.app', '.ngrok.app', '.ngrok.io'],
+    // Online battles through the same address as the page, so one tunnel to this
+    // port carries both. The battle server itself is `npm run server`.
+    proxy: { '/socket.io': { target: 'http://localhost:8787', ws: true } },
   },
   optimizeDeps: {
     exclude: ['@dimforge/rapier3d-compat'],
