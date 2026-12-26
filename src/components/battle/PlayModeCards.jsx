@@ -45,6 +45,7 @@ export default function PlayModeCards({ mode, onHover, onBot, onFriend, friendOk
             <span className="pm-card-text">
               <small>{m.tag}</small>
               <b>{m.title}</b>
+              {m.off && <span>{m.off}</span>}
             </span>
           </button>
         ))}

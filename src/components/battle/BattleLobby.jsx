@@ -87,8 +87,7 @@ function Lobby() {
           <div className="pm-ui">
             {stage === 'choose' ? (
               <PlayModeCards mode={hover} onHover={setHover} onBot={() => setStage('bot')} onFriend={() => setFriend(true)}
-                friendOk={!!playerId && onlineAvailable()}
-                friendNote={!playerId ? 'Build a robot first' : 'Online battles are not switched on yet'}
+                friendOk={onlineAvailable()} friendNote="Online battles are not switched on yet"
                 robotId={playerId} name={me?.name} rating={rating} mass={s?.mass} />
             ) : (
               <>

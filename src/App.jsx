@@ -135,6 +135,8 @@ function BootOverlay({ onDone }) {
 const BattleLobby = lazy(() => import('./components/battle/BattleLobby.jsx'))
 function LobbyGate() {
   const open = useGameStore((s) => s.lobbyOpen)
+  // An invite link (?room=CODE) opens the lobby, whichever panel the editor starts on.
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('room')) useGameStore.getState().sync({ lobbyOpen: true }) }, [])
   return open ? <Suspense fallback={null}><BattleLobby /></Suspense> : null
 }
 

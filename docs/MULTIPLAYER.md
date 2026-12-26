@@ -13,6 +13,16 @@ npm run dev           # the editor, in another terminal
 
 Open the editor in two tabs (each tab is a separate player), build a robot in each, then SIMULATE → Battle → Enter Battle Lobby → Play with a Friend.
 
+### With a friend on another network, through ngrok
+
+```bash
+npm run server        # the battle server on :8787
+npm run dev           # the editor on :5173 (check the port it prints)
+ngrok http 5173       # one tunnel is enough
+```
+
+Both of you open the ngrok address. The dev server passes `/socket.io` on to the battle server (`vite.config.js`), so the battle server needs no tunnel of its own. Make the room from the ngrok address, not from localhost, or the Invite link will point at your own machine; a typed room code works either way.
+
 ## Put it on the internet
 
 **As hosted now, on Vercel** (WebSockets are a beta there):
