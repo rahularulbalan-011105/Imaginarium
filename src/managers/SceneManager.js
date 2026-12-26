@@ -307,6 +307,29 @@ class SceneManager {
     this.requestRender?.()
   }
 
+  /**
+   * Get everything now in the scene ready to draw, and resolve once it has been
+   * drawn. A first paint compiles every new shader at once and can freeze the
+   * page for many seconds; compiled in the background first, it does not. Never
+   * waits for ever: a hidden window paints nothing.
+   */
+  async prepare(maxMs = 25000) {
+    const until = performance.now() + maxMs
+    const wait = (ms) => new Promise(res => setTimeout(res, ms))
+    if (!this.renderer) return
+    const hold = this._holdPaint = {}
+    try { await Promise.race([this.renderer.compileAsync(this.scene, this.camera), wait(maxMs)]) }
+    catch (e) { console.warn('[scene] shaders will compile as they are drawn', e) }
+    if (this._holdPaint !== hold) return               // a newer scene is being prepared
+    this._holdPaint = null
+    this.requestRender()
+    const from = this._lastRender
+    while (this._lastRender === from && !document.hidden && performance.now() < until) await wait(16)
+  }
+
+  /** Left before it was ready: paint again at once. */
+  cancelPrepare() { this._holdPaint = null }
+
   _startLoop() {
     // Safety-net repaint when nothing woke the renderer. Every scene change wakes it
     // (store subscriptions, gizmo, orbit, viewport input, model loads, simulation),
@@ -324,7 +347,7 @@ class SceneManager {
       // otherwise a low idle rate. The idle floor guarantees the view still
       // refreshes within ~120ms even if some change forgot to wake us.
       const now = performance.now()
-      if (now < this._wakeUntil || now - this._lastRender >= IDLE_INTERVAL) {
+      if (!this._holdPaint && (now < this._wakeUntil || now - this._lastRender >= IDLE_INTERVAL)) {
         // Adaptive resolution samples only continuous (awake) frames — idle
         // repaints are spaced out on purpose and would read as "slow".
         const awake = now < this._wakeUntil

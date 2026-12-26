@@ -59,7 +59,9 @@ const io = new Server(server, {
   // Above our own cap, so a robot that is too big gets an answer in words
   // instead of a dropped connection.
   maxHttpBufferSize: LIMITS.maxPayloadBytes * 2,
-  pingInterval: 8000, pingTimeout: 8000,
+  // A player's screen can be busy for many seconds as it draws the arena for the
+  // first time, and answers nothing meanwhile. That is not a lost connection.
+  pingInterval: 8000, pingTimeout: 25000,
 })
 
 const toRoom = (room, event, data) => io.to(room.code).emit(event, data)
