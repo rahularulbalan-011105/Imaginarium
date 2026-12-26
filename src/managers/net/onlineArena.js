@@ -62,7 +62,12 @@ class OnlineArena {
     trace('loadout', { match: loadout?.match, mode: loadout?.mode, arena: loadout?.arena?.id, robots: pair.length, rejoin: !!loadout?.rejoin })
     if (!mine || !theirs) { trace('loadout without both robots', { match: loadout?.match }); return }
     // Back after a dropped connection, and this screen still has the fight up.
-    if (this._started && this._match === loadout.match) { onlineBattle.startInput(); onlineBattle.loaded(loadout.match, loadout.arena?.id); return }
+    if (this._started && this._match === loadout.match) {
+      if (!this._built) return                          // still building: onReady will say so
+      onlineBattle.startInput()
+      onlineBattle.loaded(loadout.match, loadout.arena?.id)
+      return
+    }
     if (this._started) this._quietStop()
     const myRoot = mine.robot.rootId
     if (!useSceneStore.getState().objects.some(o => o.id === myRoot)) {

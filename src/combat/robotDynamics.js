@@ -74,12 +74,30 @@ export function airborne(body, half) {
   return p.y - (Math.abs(a) * half.x + Math.abs(b) * half.y + Math.abs(c) * half.z) > 0.4
 }
 
+const PROPPED_MS = 400              // held up this long is resting on something
+const PROPPED_SPEED = 3             // su/s. A falling robot passes this in 0.03 s.
+const PROPPED_GRIP = 0.35
+
+/**
+ * Off the floor but not flying: resting on its own weapon, a wall or the other
+ * robot. A robot in the air is always gaining or losing height, so one that
+ * stays off the floor without doing so is held up by something. It keeps enough
+ * grip and balance to work itself loose, or it would hang there, dead to its
+ * player's keys. Being carried by a weapon is the weapon's business, not this.
+ */
+export function propped(body, r, now) {
+  if (now < (r.carriedUntil || 0) || Math.abs(body.linvel().y) > PROPPED_SPEED || !airborne(body, r.half)) { r.proppedAt = null; return false }
+  r.proppedAt ??= now
+  return now - r.proppedAt >= PROPPED_MS
+}
+
 /**
  * 0..1 of the wheels' grip. Wheels only push while they are on the floor: a
  * robot that is over, in the air, carried, or freshly hit has lost some or all.
  */
 export function traction(body, r, now) {
-  if (tiltOf(body.rotation()) > TIP_ANGLE || now < (r.slipUntil || 0) || airborne(body, r.half)) return 0
+  if (tiltOf(body.rotation()) > TIP_ANGLE || now < (r.slipUntil || 0)) return 0
+  if (airborne(body, r.half)) return propped(body, r, now) ? PROPPED_GRIP : 0
   if (now < (r.carriedUntil || 0)) return 0.15
   return r.gripped ? 0.35 : 1
 }
@@ -100,7 +118,7 @@ export function drive(body, r, input, { maxSpeed, accel, turn, turnGain, pull = 
  */
 export function upright(body, r, dt, now, { k, c, min }) {
   const q = body.rotation(), tilt = tiltOf(q)
-  if (tilt > TIP_ANGLE || now < (r.carriedUntil || 0) || airborne(body, r.half)) return tilt
+  if (tilt > TIP_ANGLE || now < (r.carriedUntil || 0) || (airborne(body, r.half) && !propped(body, r, now))) return tilt
   const assist = Math.max(min, (1 - r.comFrac) * Math.min(1, 0.55 + 0.45 * r.stance))
   const up = axisOf(q, 0, 1, 0), w = body.angvel(), I = (r.tipInertia || r.mass) * assist * dt
   body.applyTorqueImpulse({ x: (-up.z * k - w.x * c) * I, y: 0, z: (up.x * k - w.z * c) * I }, true)
@@ -157,6 +175,20 @@ export function beginRecover(body, r, now, others, arena) {
   r.recover = { at: now, q0, q1: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, p0: { x: p.x, y: p.y, z: p.z }, p1: spot }
   r.flipReadyAt = now + RECOVER_COOLDOWN * 1000
   return true
+}
+
+/**
+ * Over the wall in an arena where leaving is not a way to lose: set the robot
+ * down on the nearest clear floor, facing the way it was. Without this it falls
+ * for ever and its player has nothing left to drive.
+ */
+export function returnToArena(body, r, others, arena) {
+  const p = body.translation(), f = axisOf(body.rotation(), 0, 0, 1), yaw = Math.atan2(f.x, f.z)
+  body.setTranslation(safeSpot(r, p, others, arena) || { x: 0, y: r.half.y + 0.1, z: 0 }, true)
+  body.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true)
+  body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+  body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+  r.recover = null
 }
 
 const XYZW = ['x', 'y', 'z', 'w']

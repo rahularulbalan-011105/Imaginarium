@@ -47,7 +47,7 @@ import { ArenaHazards, hazardDamage } from '../src/combat/arenaHazards.js'
 import { modeOf, verdict, isCage } from '../src/combat/battleModes.js'
 import { koSecondsFor } from '../src/combat/battleBalance.js'
 import { stanceRatio } from '../src/combat/massProperties.js'
-import { GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, chassisDesc, drive, ramDamage, stepRecover, tiltOf, traction, upright, reshapeChassis } from '../src/combat/robotDynamics.js'
+import { GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, returnToArena, chassisDesc, drive, ramDamage, stepRecover, tiltOf, traction, upright, reshapeChassis } from '../src/combat/robotDynamics.js'
 import { WeaponUnit } from '../src/combat/weaponUnit.js'
 import { WeaponPhysics } from '../src/combat/weaponPhysics.js'
 import { PartModel } from '../src/combat/partModel.js'
@@ -404,9 +404,11 @@ export class Match {
   }
 
   recover(r, now) {
-    const others = [...this.robots.values()].filter(o => o !== r).map(o => ({ ...o.body.translation(), radius: o.radius }))
-    return beginRecover(r.body, r, now, others, { half: this.plan.half, pitInner: this.plan.pits ? this.plan.pitInner : null, inset: this.plan.cage?.depth })
+    return beginRecover(r.body, r, now, this.others(r), this.floor)
   }
+
+  others(r) { return [...this.robots.values()].filter(o => o !== r).map(o => ({ ...o.body.translation(), radius: o.radius })) }
+  get floor() { return { half: this.plan.half, pitInner: this.plan.pits ? this.plan.pitInner : null, inset: this.plan.cage?.depth } }
 
   drive(id, actor, input, now) {
     const r = this.robots.get(id), s = this.measured.get(id).stats
@@ -545,7 +547,8 @@ export class Match {
     for (const [id, r] of this.robots) {
       const a = this.actors.get(id)
       // A wreck can still be pushed in; debris never counts (it is not the robot's body).
-      if (a.ringedOut || !this.mode.pitWin || !isRingOut(r.body.translation(), this.plan)) continue
+      if (a.ringedOut || !isRingOut(r.body.translation(), this.plan)) continue
+      if (!this.mode.pitWin) { returnToArena(r.body, r, this.others(r), this.floor); for (const u of r.units) u.phys.snap(); continue }
       a.ringedOut = true
       a.state = 'destroyed'
       this.reliable(EVENT.destroyed, { target: id, reason: 'out' })

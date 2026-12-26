@@ -21,7 +21,7 @@ import { getWeapon, weaponForType, isWeaponType } from '../combat/weaponRegistry
 import { armorProfile, sideOfHit, SIDES } from '../combat/armorSides.js'
 import { computeMassProperties, comHeightFraction, stanceRatio } from '../combat/massProperties.js'
 import { floorSlabs, catchSlab, solidFloor, isRingOut, cageBlocks } from '../combat/arenaLayout.js'
-import { envelopeOf, planArena, planOverPit, steerClear } from '../combat/arenaPlan.js'
+import { envelopeOf, planArena, planOverPit, seatView, steerClear } from '../combat/arenaPlan.js'
 import { ArenaHazards, hazardDamage } from '../combat/arenaHazards.js'
 import { MODES, modeOf, verdict, DEFAULT_MODE, isCage } from '../combat/battleModes.js'
 import { weaponStage, BALANCE, koSecondsFor } from '../combat/battleBalance.js'
@@ -71,7 +71,7 @@ import { WheelRoll } from './arena/WheelRoll.js'
 import { contactWeapons, weaponFrames } from './ContactWeaponManager.js'
 import { actionsForKey, battleKeys, modeFor, normKey } from '../combat/battleControls.js'
 import { CONTACT_WEAPONS } from '../combat/contactWeapons.js'
-import { GRAVITY as ARENA_GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, drive, ramDamage, stepRecover, traction, upright } from '../combat/robotDynamics.js'
+import { GRAVITY as ARENA_GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, drive, ramDamage, returnToArena, stepRecover, traction, upright } from '../combat/robotDynamics.js'
 import { predict, yawOf } from '../net/predict.js'
 import { physicsDebug } from './physics/CombatPhysicsDebug.js'
 import { CinematicDirector } from './arena/CinematicDirector.js'
@@ -339,9 +339,10 @@ class CombatManager {
     const measured = ids.map(id => this._measureRobot(id))
     const pSize = measured[0]?.box.getSize(new THREE.Vector3())
     const scales = ids.map((id, i) => (i === 0 || this._net || !measured[i] || !pSize) ? 1 : aiScaleFor(pSize, measured[i].box.getSize(new THREE.Vector3())))
-    // The arena these robots need (combat/arenaPlan.js). Online, the server's.
+    // The arena these robots need (combat/arenaPlan.js). Online, the server's,
+    // with this player's own start first.
     const bodies = ids.map((id, i) => this._outline(id, measured[i], scales[i]))
-    const plan = this._net?.arena || planArena(bodies, { pits: this._mode.pits, cage: !this._practice && isCage(this._mode.id) })
+    const plan = this._net?.arena ? seatView(this._net.arena, this._net.seat || 0) : planArena(bodies, { pits: this._mode.pits, cage: !this._practice && isCage(this._mode.id) })
     if (!plan.ok) { this.stop(); useCombatStore.getState().notify(plan.reason); useGameStore.getState().sync({ battleError: plan.reason }); return }
     useGameStore.getState().sync({ battleError: null })
     this.plan = plan
@@ -619,7 +620,10 @@ class CombatManager {
       this._introEnd = 0; this._recorder = null; this._analytics = null
       this._partsAt = 0
       useCombatStore.getState().sync(this._net.fightAt ? { status: 'intro', countdownAt: this._net.fightAt - COUNT_MS } : { status: 'waiting' })
-      this._net.onReady?.()
+      // Ready means this screen can draw the fight, not only that it is built:
+      // the count must not run while the page is still frozen on its first frame.
+      const net = this._net, robots = this._robots
+      sceneManager.prepare().then(() => { if (this._net === net && this._robots === robots) net.onReady?.() })
       return
     }
     if (this._player || this._practice || globalThis.__ARENA_NO_INTRO) { this._introEnd = 0; return }
@@ -1681,12 +1685,14 @@ class CombatManager {
   _recover(r, now) {
     const actor = this._actors[r.id], body = physicsManager.getBody(r.bodyId)
     if (!actor || !body || this._net || actor.state === 'destroyed' || actor.powerDown) return false
-    const others = this._robots.filter(o => o !== r).map(o => ({ ...o.body.translation(), radius: o.radius }))
-    if (!beginRecover(body, r, now, others, { half: this.plan.half, pitInner: this.plan.pits ? this.plan.pitInner : null, inset: this.plan.cage?.depth })) return false
+    if (!beginRecover(body, r, now, this._others(r), this._floor)) return false
     this._effects.onFlip?.(r.id, r.id === this._playerId)
     this._analytics?.onFlip(r.id, this._matchSeconds())
     return true
   }
+
+  _others(r) { return this._robots.filter(o => o !== r).map(o => ({ ...o.body.translation(), radius: o.radius })) }
+  get _floor() { return { half: this.plan.half, pitInner: this.plan.pits ? this.plan.pitInner : null, inset: this.plan.cage?.depth } }
 
   /**
    * Critical systems: has this robot lost its power or its brain?
@@ -1845,9 +1851,10 @@ class CombatManager {
       const a = this._actors[r.id]
       // A knocked-out wreck can still be pushed in. Only the robot's own body
       // counts: a wheel or weapon that came off and fell in is just debris.
-      if (!a || a.ringedOut || !this._mode.pitWin) continue
+      if (!a || a.ringedOut) continue
       const body = physicsManager.getBody(r.bodyId)
       if (!body || !isRingOut(body.translation(), this.plan)) continue
+      if (!this._mode.pitWin) { returnToArena(body, r, this._others(r), this._floor); contactWeapons.snap(r.id); continue }
       a.ringedOut = true
       this._director.markPit(r.id)
       if (a.state !== 'destroyed') { a.state = 'destroyed'; this._effects.onDestroyed?.(r.id) }
@@ -2325,6 +2332,9 @@ class CombatManager {
   _releaseInput() {
     this._keys.clear()
     this._mouse.primary = this._mouse.secondary = false
+    // Online, inputs go out on a timer that outlives the frames of a hidden
+    // window: without this the last key held would keep driving the robot.
+    this._net?.sendInput?.({ fwd: 0, turn: 0 })
     for (const k of [...(this._heldActions?.keys() || [])]) this._releaseAction(k)
   }
 
@@ -2496,6 +2506,7 @@ class CombatManager {
   // ── Teardown ────────────────────────────────────────────────────────────────
   stop() {
     this._active = false
+    sceneManager.cancelPrepare?.()
     objectManager.setArenaHold(false)
     this._wpnStage = {}
     // Give the editor its own gravity back.
