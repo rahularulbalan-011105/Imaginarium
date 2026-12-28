@@ -13,6 +13,8 @@
 //   spin    a motor     idle → starting → active → stopping → idle
 //   strike  a fast arm  ready → striking → holding → returning → cooldown → ready
 //   move    a slow arm  travels toward a target angle at a set speed
+// `fold` on a spinning group: how often its busiest clear pattern (teeth, bars or
+// the holes in a disc) repeats in one turn. Drawing only: combat/spinLook.js.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const D = Math.PI / 180
@@ -32,7 +34,7 @@ export const CONTACT_WEAPONS = {
   'vertical-spinner': {
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: ['frame'],
     channels: { spin: spin({ max: 38, up: 1.8, down: 2.2 }) },
-    groups: [{ channel: 'spin', axis: 'z', sign: -1, pivot: [0, 5.6, 0], parts: ['disc', 'teeth', 'hub'] }],
+    groups: [{ channel: 'spin', axis: 'z', sign: -1, pivot: [0, 5.6, 0], fold: 5, parts: ['disc', 'teeth', 'hub'] }],
     reach: ring('z', [0, 5.6, 0], 5.2, 12), actions: SPIN_ACTIONS,
     hit: { armor: 30, core: 8, stability: 22, launch: 20, knock: 9, recoil: 4, spinLoss: 0.75, every: 0.9 },
   },
@@ -40,28 +42,28 @@ export const CONTACT_WEAPONS = {
     sweep: false,
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: [],
     channels: { spin: spin({ max: 30, up: 2.2, down: 2.8 }) },
-    groups: [{ channel: 'spin', axis: 'y', sign: 1, pivot: [0, 1.4, 0], parts: ['bar', 'hub', 'sprocket'] }],
+    groups: [{ channel: 'spin', axis: 'y', sign: 1, pivot: [0, 1.4, 0], fold: 2, parts: ['bar', 'hub', 'sprocket'] }],
     reach: ring('y', [0, 1.4, 0], 7.8, 16), actions: SPIN_ACTIONS,
     hit: { armor: 36, core: 6, stability: 20, launch: 0, knock: 16, recoil: 8, spinLoss: 0.8, every: 1 },
   },
   'horizontal-disc-spinner': {
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: [],
     channels: { spin: spin({ max: 32, up: 2.4, down: 4 }) },
-    groups: [{ channel: 'spin', axis: 'y', sign: 1, pivot: [0, 1.4, 0], parts: ['disc', 'edges', 'hub'] }],
+    groups: [{ channel: 'spin', axis: 'y', sign: 1, pivot: [0, 1.4, 0], fold: 6, parts: ['disc', 'edges', 'hub'] }],
     reach: ring('y', [0, 1.4, 0], 6.9, 16), actions: SPIN_ACTIONS,
     hit: { armor: 24, core: 6, stability: 16, launch: 0, knock: 11, recoil: 5, spinLoss: 0.55, every: 0.9 },
   },
   'drum-spinner': {
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: ['cheeks'],
     channels: { spin: spin({ max: 46, up: 1, down: 1.4 }) },
-    groups: [{ channel: 'spin', axis: 'z', sign: -1, pivot: [0, 2.6, 0], parts: ['drum', 'teeth', 'axle'] }],
+    groups: [{ channel: 'spin', axis: 'z', sign: -1, pivot: [0, 2.6, 0], fold: 6, parts: ['drum', 'teeth', 'axle'] }],
     reach: [...ring('z', [0, 2.6, -2.4], 2.6, 8), ...ring('z', [0, 2.6, 2.4], 2.6, 8)], actions: SPIN_ACTIONS,
     hit: { armor: 18, core: 4, stability: 16, launch: 26, knock: 5, recoil: 2, spinLoss: 0.6, every: 0.7 },
   },
   eggbeater: {
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: ['supports'],
     channels: { spin: spin({ max: 44, up: 1.1, down: 1.4 }) },
-    groups: [{ channel: 'spin', axis: 'z', sign: -1, pivot: [0, 3.2, 0], parts: ['beater', 'axle'] }],
+    groups: [{ channel: 'spin', axis: 'z', sign: -1, pivot: [0, 3.2, 0], fold: 8, parts: ['beater', 'axle'] }],
     reach: [...ring('z', [0, 3.2, -2], 2.8, 8), ...ring('z', [0, 3.2, 2], 2.8, 8)], actions: SPIN_ACTIONS,
     hit: { armor: 11, core: 3, stability: 10, launch: 13, knock: 6, recoil: 2, spinLoss: 0.45, every: 0.45 },
   },
@@ -91,7 +93,7 @@ export const CONTACT_WEAPONS = {
     groups: [
       { channel: 'arm', axis: 'z', sign: 1, pivot: [3.8, 2.7, 0], parts: ['arms', 'axle', 'blade'] },
       // Nested: the blade spins inside the arm's frame, so it follows the arm.
-      { channel: 'spin', axis: 'z', sign: 1, pivot: [-4.2, 7.2, 0], parts: ['blade'], inner: true },
+      { channel: 'spin', axis: 'z', sign: 1, pivot: [-4.2, 7.2, 0], fold: 4, parts: ['blade'], inner: true },
     ],
     reach: ring('z', [-4.2, 7.2, 0], 3.3, 12), reachStill: 'blade',
     actions: [

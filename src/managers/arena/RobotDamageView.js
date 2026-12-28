@@ -4,6 +4,7 @@ import { isElectronicsType } from '../../utils/elecTypes.js'
 import { Structure } from '../../combat/structure.js'
 import { expandByRobust } from '../../utils/robustBounds.js'
 import { physicsManager } from '../physics/PhysicsManager.js'
+import { stepLoosePart } from '../physics/looseParts.js'
 import { raycastFirst, prepareSurfaceRaycast } from '../../utils/surfaceRaycast.js'
 import { useRigidStore } from '../../stores/rigidStore.js'
 import { useSceneStore } from '../../stores/sceneStore.js'
@@ -71,7 +72,7 @@ const TUNE = {
   weaponBreakoff: true,      // a weapon whose mount fails really comes off (and can no longer fire)
   blastShare: 0.18,          // a blast loads every OTHER part in its radius by this × falloff²
   tintSoot: 0x231f1c, tintMax: 0.55, tintRough: 0.35,   // progressive scorch / wear on a part's own materials
-  looseMax: 36,              // live debris bodies; past this the oldest SETTLED piece is frozen in place
+  looseMax: 96,              // live debris bodies; past this the oldest SETTLED piece is frozen in place
   settleSpeed: 0.25, settleTime: 1,                     // su/s, s — a resting piece goes to sleep
   maxDecals: 48,             // impact marks per robot (oldest are recycled)
   clusterRadius: 0.75,       // su — hits this close together wear the surface down
@@ -610,7 +611,7 @@ export class RobotDamageView {
       q.sag = null
       q.kick.set(0, 0, 0); q.kickVel.set(0, 0, 0)
       q.loose = {
-        bodyId, halfY: half.y, t: 0, landed: false, still: 0, settled: false, frozen: false,
+        bodyId, half, halfY: half.y, clear: {}, t: 0, landed: false, still: 0, settled: false, frozen: false,
         follower: i > 0, held,
         q0: q0.clone().multiply(m.getWorldQuaternion(new THREE.Quaternion())),
         off: m.getWorldPosition(new THREE.Vector3()).sub(center),
@@ -901,6 +902,12 @@ export class RobotDamageView {
 
   // Loose parts follow their own rigid bodies (real arena physics).
   _stepLoose(dt) {
+    if (!this._loose.length) return
+    const robots = []
+    for (const { robot: r } of this._views.values()) {
+      const body = physicsManager.getBody(r.bodyId)
+      if (body && r.half) robots.push({ body, half: r.solid?.half || r.half, at: r.solid?.at })
+    }
     for (const p of this._loose) {
       const L = p.loose
       if (L.frozen || L.held) continue
@@ -917,6 +924,7 @@ export class RobotDamageView {
         if (!p.mesh.parent.matrixWorld.equals(_ident)) { _m4.copy(p.mesh.parent.matrixWorld).invert(); _m5.compose(p.mesh.position, p.mesh.quaternion, p.mesh.scale).premultiply(_m4).decompose(p.mesh.position, p.mesh.quaternion, _vs) }
       }
       if (L.follower) continue
+      stepLoosePart(L.clear, body, L.half, robots, this._host?.arenaHalf ?? Infinity, dt)
       L.t += dt
       if (!L.landed && L.t > 0.12 && bp.y <= L.halfY + 0.45) {
         L.landed = true
