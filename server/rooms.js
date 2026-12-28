@@ -122,7 +122,7 @@ export function roomView(room) {
     players: room.slots.map(s => ({
       playerId: s.playerId, name: s.name, ready: s.ready, mode: s.mode, hasRobot: !!s.robot, connected: !s.goneAt, loaded: s.loaded, rematch: s.rematch,
       robot: s.measured ? {
-        name: s.robot.name, parts: s.robot.parts.length, rev: s.rev,
+        name: s.robot.name, parts: s.measured.fairness?.parts ?? s.robot.parts.length, rev: s.rev,
         mass: Math.round((s.measured.stats.mass || 0) * 10) / 10, cls: s.measured.stats.class,
         health: Math.round(s.measured.stats.armorMax + s.measured.stats.coreMax), speed: Math.round(s.measured.stats.maxSpeed * 10) / 10,
         weapons: [...s.robot.parts.map(p => p.weaponId).filter(Boolean), ...s.robot.weapons],

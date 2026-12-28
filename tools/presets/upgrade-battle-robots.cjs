@@ -4,6 +4,7 @@
 //   node tools/presets/make-battle-robots.mjs
 //   node tools/presets/upgrade-drivetrain.mjs
 //   node tools/presets/upgrade-battle-robots.cjs [slug]      (needs `npm run dev`)
+//   node tools/presets/merge-tracked.mjs                      (stage 4, after the tracked bot is rebuilt)
 //
 // Runs the editor's OWN "Add to robot" (mergePresetIntoScene + mountFrameFor) in a real
 // browser, so the weapon parts are tagged (weaponId / weaponAssembly / weaponPart) and
@@ -18,19 +19,20 @@ const DIR = path.join(__dirname, '..', '..', 'public', 'presets')
 
 // slug -> catalogue weapons, each with where it goes (see `place` in mergePreset.js:
 // at front | deck | rear, x/y/z offset in the robot's frame, yaw). `scale` is the
-// import scale (the default is 0.5).
+// import scale (the default is 0.5). Two each: that is the Standard weapon limit
+// (src/combat/fairnessRules.js), so a third would keep the robot out of a battle.
 const front = (id, o = {}) => ({ id, at: 'front', ...o })
 const deck = (id, o = {}) => ({ id, at: 'deck', ...o })
 const rear = (id, o = {}) => ({ id, at: 'rear', ...o })
 const PLAN = {
-  'wedge':              [front('lifter-forks'), deck('crusher-jaw', { z: 4.5 }), rear('vertical-spinner')],
-  'vertical-spinner':   [front('vertical-spinner'), deck('hammer-saw', { z: -0.9 }), rear('grabber-claws')],
-  'horizontal-spinner': [front('flipper'), deck('horizontal-bar-spinner'), rear('horizontal-disc-spinner')],
-  'lifter':             [front('lifter-forks'), deck('hammer', { z: 3.2 }), rear('grabber-claws')],
-  'flipper':            [front('flipper'), deck('pickaxe-sting', { z: 2.8 }), rear('vertical-spinner')],
-  'drum':               [front('drum-spinner', { x: -2.1 }), front('eggbeater', { x: 2.5 }), rear('crusher-jaw')], // side by side: a jaw on the deck cannot reach past the drum
-  'tracked':            [front('lifter-forks'), deck('hammer', { z: 3.5 }), rear('horizontal-disc-spinner')],
-  'four-wheel':         [front('eggbeater'), deck('hammer-saw'), rear('grabber-claws')],
+  'wedge':              [front('lifter-forks'), deck('crusher-jaw', { z: 4.5 })],
+  'vertical-spinner':   [front('vertical-spinner'), deck('hammer-saw', { z: -0.9 })],
+  'horizontal-spinner': [deck('horizontal-bar-spinner'), rear('horizontal-disc-spinner')],
+  'lifter':             [front('lifter-forks'), deck('hammer', { z: 3.2 })],
+  'flipper':            [front('flipper'), deck('pickaxe-sting', { z: 2.8 })],
+  'drum':               [front('drum-spinner', { x: -2.1 }), front('eggbeater', { x: 2.5 })], // side by side
+  'tracked':            [front('lifter-forks'), deck('hammer', { z: 3.5 })],
+  'four-wheel':         [front('eggbeater'), rear('grabber-claws')],
 }
 // The primitive stand-ins for weapons: the catalogue models replace them.
 const DROP = {

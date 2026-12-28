@@ -14,14 +14,14 @@ const pub = (...p) => resolve(__dirname, '../../public', ...p)
 const load = (file) => JSON.parse(readFileSync(pub('presets', `${file}.json`), 'utf8'))
 
 const LOADOUT = {
-  wedge: ['vertical-spinner', 'crusher-jaw', 'lifter-forks'],
-  'vertical-spinner': ['vertical-spinner', 'hammer-saw', 'grabber-claws'],
-  'horizontal-spinner': ['horizontal-bar-spinner', 'horizontal-disc-spinner', 'flipper'],
-  lifter: ['lifter-forks', 'hammer', 'grabber-claws'],
-  flipper: ['flipper', 'vertical-spinner', 'pickaxe-sting'],
-  drum: ['drum-spinner', 'eggbeater', 'crusher-jaw'],
-  tracked: ['hammer', 'horizontal-disc-spinner', 'lifter-forks'],
-  'four-wheel': ['eggbeater', 'hammer-saw', 'grabber-claws'],
+  wedge: ['crusher-jaw', 'lifter-forks'],
+  'vertical-spinner': ['vertical-spinner', 'hammer-saw'],
+  'horizontal-spinner': ['horizontal-bar-spinner', 'horizontal-disc-spinner'],
+  lifter: ['lifter-forks', 'hammer'],
+  flipper: ['flipper', 'pickaxe-sting'],
+  drum: ['drum-spinner', 'eggbeater'],
+  tracked: ['hammer', 'lifter-forks'],
+  'four-wheel': ['eggbeater', 'grabber-claws'],
 }
 
 describe('Battle Robots starters', () => {
@@ -87,7 +87,7 @@ describe('Battle Robots starters', () => {
       expect(byId.get(att[w.id])?.type, w.name).toBe('motor_bo')
       expect(w.attach?.motorId).toBe(att[w.id])
     }
-    // three catalogue weapons, tagged and bonded exactly as "Add to robot" does it
+    // two catalogue weapons (the Standard limit), tagged and bonded exactly as "Add to robot" does it
     const slug = file.replace('battle-robot-', '')
     const hubs = objects.filter((o) => o.weaponId)
     expect(hubs.map((h) => h.weaponId).sort()).toEqual([...LOADOUT[slug]].sort())
