@@ -40,7 +40,7 @@
       "type": "csg",
       "position": {
         "x": 0,
-        "y": 2.1,
+        "y": 2.525,
         "z": 0
       },
       "rotation": {
@@ -69,7 +69,7 @@
             "position": {
               "itemSize": 3,
               "type": "Float32Array",
-              "array":[-4,1,5,-4,-1,5,-4,1,-5,-4,-1,5,-4,-1,-5,-4,1,-5,-4.5,1,-5,-4.5,-1,-5,-4.5,1,5,-4.5,-1,-5,-4.5,-1,5,-4.5,1,5,-4.5,1,-5,-4.5,1,5,-4,1,-5,-4.5,1,5,-4,1,5,-4,1,-5,-4.5,-1,5,-4.5,-1,-5,-4,-1,5,-4.5,-1,-5,-4,-1,-5,-4,-1,5,-4.5,1,5,-4.5,-1,5,-4,1,5,-4.5,-1,5,-4,-1,5,-4,1,5,-4,1,-5,-4,-1,-5,-4.5,1,-5,-4,-1,-5,-4.5,-1,-5,-4.5,1,-5,4.5,1,5,4.5,-1,5,4.5,1,-5,4.5,-1,5,4.5,-1,-5,4.5,1,-5,4,1,-5,4,-1,-5,4,1,5,4,-1,-5,4,-1,5,4,1,5,4,1,-5,4,1,5,4.5,1,-5,4,1,5,4.5,1,5,4.5,1,-5,4,-1,5,4,-1,-5,4.5,-1,5,4,-1,-5,4.5,-1,-5,4.5,-1,5,4,1,5,4,-1,5,4.5,1,5,4,-1,5,4.5,-1,5,4.5,1,5,4.5,1,-5,4.5,-1,-5,4,1,-5,4.5,-1,-5,4,-1,-5,4,1,-5,4,1,-4.5,4,-1,-4.5,4,1,-5,4,-1,-4.5,4,-1,-5,4,1,-5,-4,1,-5,-4,-1,-5,-4,1,-4.5,-4,-1,-5,-4,-1,-4.5,-4,1,-4.5,-4,1,-5,-4,1,-4.5,4,1,-5,-4,1,-4.5,4,1,-4.5,4,1,-5,-4,-1,-4.5,-4,-1,-5,4,-1,-4.5,-4,-1,-5,4,-1,-5,4,-1,-4.5,-4,1,-4.5,-4,-1,-4.5,4,1,-4.5,-4,-1,-4.5,4,-1,-4.5,4,1,-4.5,4,1,-5,4,-1,-5,-4,1,-5,4,-1,-5,-4,-1,-5,-4,1,-5,4,1,5,4,-1,5,4,1,4.5,4,-1,5,4,-1,4.5,4,1,4.5,-4,1,4.5,-4,-1,4.5,-4,1,5,-4,-1,4.5,-4,-1,5,-4,1,5,-4,1,4.5,-4,1,5,4,1,4.5,-4,1,5,4,1,5,4,1,4.5,-4,-1,5,-4,-1,4.5,4,-1,5,-4,-1,4.5,4,-1,4.5,4,-1,5,-4,1,5,-4,-1,5,4,1,5,-4,-1,5,4,-1,5,4,1,5,4,1,4.5,4,-1,4.5,-4,1,4.5,4,-1,4.5,-4,-1,4.5,-4,1,4.5],
+              "array":[-4,1.425,5,-4,-1.425,5,-4,1.425,-5,-4,-1.425,5,-4,-1.425,-5,-4,1.425,-5,-4.5,1.425,-5,-4.5,-1.425,-5,-4.5,1.425,5,-4.5,-1.425,-5,-4.5,-1.425,5,-4.5,1.425,5,-4.5,1.425,-5,-4.5,1.425,5,-4,1.425,-5,-4.5,1.425,5,-4,1.425,5,-4,1.425,-5,-4.5,-1.425,5,-4.5,-1.425,-5,-4,-1.425,5,-4.5,-1.425,-5,-4,-1.425,-5,-4,-1.425,5,-4.5,1.425,5,-4.5,-1.425,5,-4,1.425,5,-4.5,-1.425,5,-4,-1.425,5,-4,1.425,5,-4,1.425,-5,-4,-1.425,-5,-4.5,1.425,-5,-4,-1.425,-5,-4.5,-1.425,-5,-4.5,1.425,-5,4.5,1.425,5,4.5,-1.425,5,4.5,1.425,-5,4.5,-1.425,5,4.5,-1.425,-5,4.5,1.425,-5,4,1.425,-5,4,-1.425,-5,4,1.425,5,4,-1.425,-5,4,-1.425,5,4,1.425,5,4,1.425,-5,4,1.425,5,4.5,1.425,-5,4,1.425,5,4.5,1.425,5,4.5,1.425,-5,4,-1.425,5,4,-1.425,-5,4.5,-1.425,5,4,-1.425,-5,4.5,-1.425,-5,4.5,-1.425,5,4,1.425,5,4,-1.425,5,4.5,1.425,5,4,-1.425,5,4.5,-1.425,5,4.5,1.425,5,4.5,1.425,-5,4.5,-1.425,-5,4,1.425,-5,4.5,-1.425,-5,4,-1.425,-5,4,1.425,-5,4,1.425,-4.5,4,-1.425,-4.5,4,1.425,-5,4,-1.425,-4.5,4,-1.425,-5,4,1.425,-5,-4,1.425,-5,-4,-1.425,-5,-4,1.425,-4.5,-4,-1.425,-5,-4,-1.425,-4.5,-4,1.425,-4.5,-4,1.425,-5,-4,1.425,-4.5,4,1.425,-5,-4,1.425,-4.5,4,1.425,-4.5,4,1.425,-5,-4,-1.425,-4.5,-4,-1.425,-5,4,-1.425,-4.5,-4,-1.425,-5,4,-1.425,-5,4,-1.425,-4.5,-4,1.425,-4.5,-4,-1.425,-4.5,4,1.425,-4.5,-4,-1.425,-4.5,4,-1.425,-4.5,4,1.425,-4.5,4,1.425,-5,4,-1.425,-5,-4,1.425,-5,4,-1.425,-5,-4,-1.425,-5,-4,1.425,-5,4,1.425,5,4,-1.425,5,4,1.425,4.5,4,-1.425,5,4,-1.425,4.5,4,1.425,4.5,-4,1.425,4.5,-4,-1.425,4.5,-4,1.425,5,-4,-1.425,4.5,-4,-1.425,5,-4,1.425,5,-4,1.425,4.5,-4,1.425,5,4,1.425,4.5,-4,1.425,5,4,1.425,5,4,1.425,4.5,-4,-1.425,5,-4,-1.425,4.5,4,-1.425,5,-4,-1.425,4.5,4,-1.425,4.5,4,-1.425,5,-4,1.425,5,-4,-1.425,5,4,1.425,5,-4,-1.425,5,4,-1.425,5,4,1.425,5,4,1.425,4.5,4,-1.425,4.5,-4,1.425,4.5,4,-1.425,4.5,-4,-1.425,4.5,-4,1.425,4.5],
               "normalized": false
             },
             "normal": {
@@ -88,7 +88,7 @@
           "type": "box",
           "position": {
             "x": -4.25,
-            "y": 2.1,
+            "y": 2.525,
             "z": 0
           },
           "rotation": {
@@ -98,7 +98,7 @@
           },
           "scale": {
             "x": 0.25,
-            "y": 1,
+            "y": 1.425,
             "z": 5
           },
           "color": "#2563eb",
@@ -115,7 +115,7 @@
           "type": "box",
           "position": {
             "x": 4.25,
-            "y": 2.1,
+            "y": 2.525,
             "z": 0
           },
           "rotation": {
@@ -125,7 +125,7 @@
           },
           "scale": {
             "x": 0.25,
-            "y": 1,
+            "y": 1.425,
             "z": 5
           },
           "color": "#2563eb",
@@ -142,7 +142,7 @@
           "type": "box",
           "position": {
             "x": 0,
-            "y": 2.1,
+            "y": 2.525,
             "z": -4.75
           },
           "rotation": {
@@ -152,7 +152,7 @@
           },
           "scale": {
             "x": 4,
-            "y": 1,
+            "y": 1.425,
             "z": 0.25
           },
           "color": "#2563eb",
@@ -169,7 +169,7 @@
           "type": "box",
           "position": {
             "x": 0,
-            "y": 2.1,
+            "y": 2.525,
             "z": 4.75
           },
           "rotation": {
@@ -179,7 +179,7 @@
           },
           "scale": {
             "x": 4,
-            "y": 1,
+            "y": 1.425,
             "z": 0.25
           },
           "color": "#2563eb",
@@ -202,7 +202,7 @@
       "type": "box",
       "position": {
         "x": 0,
-        "y": 3.3,
+        "y": 4.15,
         "z": 0
       },
       "rotation": {
@@ -224,40 +224,13 @@
       }
     },
     {
-      "id": "battle-robot-horizontal-spinner-11",
-      "name": "Status light",
-      "type": "half_sphere",
-      "position": {
-        "x": 0,
-        "y": 3.75,
-        "z": 3.8
-      },
-      "rotation": {
-        "x": 0,
-        "y": 0,
-        "z": 0
-      },
-      "scale": {
-        "x": 0.4167,
-        "y": 0.4167,
-        "z": 0.4167
-      },
-      "color": "#22c55e",
-      "material": "standard",
-      "visible": true,
-      "metadata": {
-        "createdAt": "2026-12-21T00:00:00.000Z",
-        "updatedAt": "2026-12-21T00:00:00.000Z"
-      }
-    },
-    {
       "id": "battle-robot-horizontal-spinner-12",
       "name": "Front left wheel",
       "type": "wheel",
       "position": {
         "x": -5.35,
         "y": 1.7,
-        "z": -2.6
+        "z": -3.1
       },
       "rotation": {
         "x": 0,
@@ -282,33 +255,20 @@
       "attach": {
         "motorId": "battle-robot-horizontal-spinner-motor-1",
         "position": {
-          "x": 0,
+          "x": 0.35,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": 0.5,
-          "y": -0.5,
-          "z": -0.5,
-          "w": 0.5
+          "x": 0,
+          "y": -0.7071067811865475,
+          "z": -0.7071067811865476,
+          "w": 0
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": 0.5,
-            "y": -0.5,
-            "z": -0.5,
-            "w": 0.5
-          }
         }
       }
     },
@@ -319,7 +279,7 @@
       "position": {
         "x": 5.35,
         "y": 1.7,
-        "z": -2.6
+        "z": -3.1
       },
       "rotation": {
         "x": 0,
@@ -344,33 +304,20 @@
       "attach": {
         "motorId": "battle-robot-horizontal-spinner-motor-2",
         "position": {
-          "x": 0,
+          "x": 0.35,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": 0.5,
-          "y": 0.5,
-          "z": -0.5,
-          "w": -0.5
+          "x": 0.7071067811865475,
+          "y": 0,
+          "z": 0,
+          "w": 0.7071067811865476
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": 0.5,
-            "y": 0.5,
-            "z": -0.5,
-            "w": -0.5
-          }
         }
       }
     },
@@ -381,7 +328,7 @@
       "position": {
         "x": -5.35,
         "y": 1.7,
-        "z": 2.6
+        "z": 3.1
       },
       "rotation": {
         "x": 0,
@@ -406,33 +353,20 @@
       "attach": {
         "motorId": "battle-robot-horizontal-spinner-motor-3",
         "position": {
-          "x": 0,
+          "x": 0.35,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": -0.5,
-          "y": 0.5,
-          "z": -0.5,
-          "w": 0.5
+          "x": 0,
+          "y": -0.7071067811865475,
+          "z": -0.7071067811865476,
+          "w": 0
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": -0.5,
-            "y": 0.5,
-            "z": -0.5,
-            "w": 0.5
-          }
         }
       }
     },
@@ -443,7 +377,7 @@
       "position": {
         "x": 5.35,
         "y": 1.7,
-        "z": 2.6
+        "z": 3.1
       },
       "rotation": {
         "x": 0,
@@ -468,33 +402,20 @@
       "attach": {
         "motorId": "battle-robot-horizontal-spinner-motor-4",
         "position": {
-          "x": 0,
+          "x": 0.35,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": -0.5,
-          "y": -0.5,
-          "z": -0.5,
-          "w": -0.5
+          "x": 0.7071067811865475,
+          "y": 0,
+          "z": 0,
+          "w": 0.7071067811865476
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": -0.5,
-            "y": -0.5,
-            "z": -0.5,
-            "w": -0.5
-          }
         }
       }
     },
@@ -583,15 +504,17 @@
       "id": "battle-robot-horizontal-spinner-motor-1",
       "name": "Left drive motor 1",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": -3.271,
-        "y": 1.755,
-        "z": -0.041
+        "x": -2.58,
+        "y": 1.7,
+        "z": -3.1
       },
       "rotation": {
         "x": -1.5708,
         "y": 0,
-        "z": 1.5708
+        "z": -3.1416
       },
       "scale": {
         "x": 1,
@@ -610,15 +533,17 @@
       "id": "battle-robot-horizontal-spinner-motor-2",
       "name": "Right drive motor 1",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": 3.271,
-        "y": 1.645,
-        "z": -0.041
+        "x": 2.58,
+        "y": 1.7,
+        "z": -3.1
       },
       "rotation": {
-        "x": 1.5708,
+        "x": -1.5708,
         "y": 0,
-        "z": -1.5708
+        "z": 0
       },
       "scale": {
         "x": 1,
@@ -637,15 +562,17 @@
       "id": "battle-robot-horizontal-spinner-motor-3",
       "name": "Left drive motor 2",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": -3.271,
-        "y": 1.645,
-        "z": 0.041
+        "x": -2.58,
+        "y": 1.7,
+        "z": 3.1
       },
       "rotation": {
-        "x": 1.5708,
+        "x": -1.5708,
         "y": 0,
-        "z": 1.5708
+        "z": -3.1416
       },
       "scale": {
         "x": 1,
@@ -664,15 +591,17 @@
       "id": "battle-robot-horizontal-spinner-motor-4",
       "name": "Right drive motor 2",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": 3.271,
-        "y": 1.755,
-        "z": 0.041
+        "x": 2.58,
+        "y": 1.7,
+        "z": 3.1
       },
       "rotation": {
         "x": -1.5708,
         "y": 0,
-        "z": -1.5708
+        "z": 0
       },
       "scale": {
         "x": 1,
@@ -688,40 +617,13 @@
       }
     },
     {
-      "id": "battle-robot-horizontal-spinner-arduino",
-      "name": "Brain (Arduino Uno)",
-      "type": "arduino",
+      "id": "battle-robot-horizontal-spinner-esp32",
+      "name": "Brain (ESP32)",
+      "type": "esp32",
       "position": {
-        "x": 0,
-        "y": 1.75,
-        "z": 0.3
-      },
-      "rotation": {
-        "x": -1.5708,
-        "y": 0,
-        "z": 1.5708
-      },
-      "scale": {
-        "x": 1,
-        "y": 1,
-        "z": 1
-      },
-      "color": "#556677",
-      "material": "standard",
-      "visible": true,
-      "metadata": {
-        "createdAt": "2026-12-21T00:00:00.000Z",
-        "updatedAt": "2026-12-21T00:00:00.000Z"
-      }
-    },
-    {
-      "id": "battle-robot-horizontal-spinner-driver",
-      "name": "Motor driver (L298N)",
-      "type": "l298n",
-      "position": {
-        "x": 0,
-        "y": 0.75,
-        "z": -2.6
+        "x": -0.93,
+        "y": 3.03,
+        "z": -3.13
       },
       "rotation": {
         "x": 0,
@@ -742,17 +644,17 @@
       }
     },
     {
-      "id": "battle-robot-horizontal-spinner-battery",
-      "name": "Battery pack (4×AA)",
-      "type": "battery_pack_4aa",
+      "id": "battle-robot-horizontal-spinner-driver",
+      "name": "Motor driver (L298N)",
+      "type": "l298n",
       "position": {
-        "x": 0,
-        "y": 1.45,
-        "z": 0.4
+        "x": -1.13,
+        "y": 1.18,
+        "z": 0.41
       },
       "rotation": {
         "x": 0,
-        "y": 1.5708,
+        "y": 0,
         "z": 0
       },
       "scale": {
@@ -774,7 +676,7 @@
       "type": "csg",
       "position": {
         "x": 2.0757801481718476e-16,
-        "y": 3.41,
+        "y": 4.26,
         "z": -1.6950031222202897
       },
       "rotation": {
@@ -831,7 +733,7 @@
       "type": "csg",
       "position": {
         "x": 2.0757801481718476e-16,
-        "y": 3.41,
+        "y": 4.26,
         "z": -1.6950031222202897
       },
       "rotation": {
@@ -887,7 +789,7 @@
       "type": "csg",
       "position": {
         "x": 2.0757801481718476e-16,
-        "y": 3.41,
+        "y": 4.26,
         "z": -1.6950031222202897
       },
       "rotation": {
@@ -1114,67 +1016,63 @@
   "electronics": {
     "connections": {
       "battle-robot-horizontal-spinner-wire-1": {
-        "fromPinId": "battle-robot-horizontal-spinner-arduino:D5",
-        "toPinId": "battle-robot-horizontal-spinner-driver:IN1"
+        "fromPinId": "battle-robot-horizontal-spinner-driver:5V",
+        "toPinId": "battle-robot-horizontal-spinner-esp32:VIN"
       },
       "battle-robot-horizontal-spinner-wire-2": {
-        "fromPinId": "battle-robot-horizontal-spinner-arduino:D6",
-        "toPinId": "battle-robot-horizontal-spinner-driver:IN2"
+        "fromPinId": "battle-robot-horizontal-spinner-esp32:GND1",
+        "toPinId": "battle-robot-horizontal-spinner-driver:GND"
       },
       "battle-robot-horizontal-spinner-wire-3": {
-        "fromPinId": "battle-robot-horizontal-spinner-arduino:D10",
-        "toPinId": "battle-robot-horizontal-spinner-driver:IN3"
+        "fromPinId": "battle-robot-horizontal-spinner-esp32:GPIO25",
+        "toPinId": "battle-robot-horizontal-spinner-driver:IN1"
       },
       "battle-robot-horizontal-spinner-wire-4": {
-        "fromPinId": "battle-robot-horizontal-spinner-arduino:D11",
-        "toPinId": "battle-robot-horizontal-spinner-driver:IN4"
+        "fromPinId": "battle-robot-horizontal-spinner-esp32:GPIO26",
+        "toPinId": "battle-robot-horizontal-spinner-driver:IN2"
       },
       "battle-robot-horizontal-spinner-wire-5": {
-        "fromPinId": "battle-robot-horizontal-spinner-arduino:GND1",
-        "toPinId": "battle-robot-horizontal-spinner-driver:GND"
+        "fromPinId": "battle-robot-horizontal-spinner-esp32:GPIO27",
+        "toPinId": "battle-robot-horizontal-spinner-driver:IN3"
       },
       "battle-robot-horizontal-spinner-wire-6": {
-        "fromPinId": "battle-robot-horizontal-spinner-battery:POS",
-        "toPinId": "battle-robot-horizontal-spinner-driver:12V"
+        "fromPinId": "battle-robot-horizontal-spinner-esp32:GPIO33",
+        "toPinId": "battle-robot-horizontal-spinner-driver:IN4"
       },
       "battle-robot-horizontal-spinner-wire-7": {
-        "fromPinId": "battle-robot-horizontal-spinner-battery:NEG",
-        "toPinId": "battle-robot-horizontal-spinner-driver:GND"
-      },
-      "battle-robot-horizontal-spinner-wire-8": {
         "fromPinId": "battle-robot-horizontal-spinner-driver:OUT1",
         "toPinId": "battle-robot-horizontal-spinner-motor-1:TERM_A"
       },
-      "battle-robot-horizontal-spinner-wire-9": {
+      "battle-robot-horizontal-spinner-wire-8": {
         "fromPinId": "battle-robot-horizontal-spinner-driver:OUT2",
         "toPinId": "battle-robot-horizontal-spinner-motor-1:TERM_B"
       },
-      "battle-robot-horizontal-spinner-wire-10": {
+      "battle-robot-horizontal-spinner-wire-9": {
         "fromPinId": "battle-robot-horizontal-spinner-driver:OUT1",
         "toPinId": "battle-robot-horizontal-spinner-motor-3:TERM_A"
       },
-      "battle-robot-horizontal-spinner-wire-11": {
+      "battle-robot-horizontal-spinner-wire-10": {
         "fromPinId": "battle-robot-horizontal-spinner-driver:OUT2",
         "toPinId": "battle-robot-horizontal-spinner-motor-3:TERM_B"
       },
-      "battle-robot-horizontal-spinner-wire-12": {
+      "battle-robot-horizontal-spinner-wire-11": {
         "fromPinId": "battle-robot-horizontal-spinner-driver:OUT3",
         "toPinId": "battle-robot-horizontal-spinner-motor-2:TERM_A"
       },
-      "battle-robot-horizontal-spinner-wire-13": {
+      "battle-robot-horizontal-spinner-wire-12": {
         "fromPinId": "battle-robot-horizontal-spinner-driver:OUT4",
         "toPinId": "battle-robot-horizontal-spinner-motor-2:TERM_B"
       },
-      "battle-robot-horizontal-spinner-wire-14": {
+      "battle-robot-horizontal-spinner-wire-13": {
         "fromPinId": "battle-robot-horizontal-spinner-driver:OUT3",
         "toPinId": "battle-robot-horizontal-spinner-motor-4:TERM_A"
       },
-      "battle-robot-horizontal-spinner-wire-15": {
+      "battle-robot-horizontal-spinner-wire-14": {
         "fromPinId": "battle-robot-horizontal-spinner-driver:OUT4",
         "toPinId": "battle-robot-horizontal-spinner-motor-4:TERM_B"
       }
     },
-    "code": "// Robot car - drive a square-ish path\n// L298N motor driver (ENA/ENB jumpers on): PWM on the IN pins sets speed + direction.\n//   Left motor(s)  -> OUT1/OUT2 <- IN1 = pin 5,  IN2 = pin 6\n//   Right motor(s) -> OUT3/OUT4 <- IN3 = pin 10, IN4 = pin 11\n\nconst int IN1 = 5;\nconst int IN2 = 6;\nconst int IN3 = 10;\nconst int IN4 = 11;\n\n// left / right speed: -255 (full reverse) ... 255 (full forward)\nvoid drive(int left, int right) {\n  if (left >= 0) { analogWrite(IN1, left); analogWrite(IN2, 0); }\n  else           { analogWrite(IN1, 0);    analogWrite(IN2, -left); }\n  if (right >= 0) { analogWrite(IN3, right); analogWrite(IN4, 0); }\n  else            { analogWrite(IN3, 0);     analogWrite(IN4, -right); }\n}\n\nvoid setup() {\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n  pinMode(IN3, OUTPUT);\n  pinMode(IN4, OUTPUT);\n}\n\nvoid loop() {\n  drive(200, 200);     // forward\n  delay(2000);\n  drive(0, 0);         // stop\n  delay(300);\n  drive(200, -200);    // turn right on the spot\n  delay(700);\n  drive(0, 0);\n  delay(300);\n  drive(-180, -180);   // back up a little\n  delay(1000);\n  drive(-200, 200);    // turn left on the spot\n  delay(700);\n  drive(0, 0);\n  delay(500);\n}\n",
+    "code": "// Robot car - drive a square-ish path\n// L298N motor driver (ENA/ENB jumpers on): PWM on the IN pins sets speed + direction.\n//   Left motor(s)  -> OUT1/OUT2 <- IN1 = GPIO 25, IN2 = GPIO 26\n//   Right motor(s) -> OUT3/OUT4 <- IN3 = GPIO 27, IN4 = GPIO 33\n\nconst int IN1 = 25;\nconst int IN2 = 26;\nconst int IN3 = 27;\nconst int IN4 = 33;\n\n// left / right speed: -255 (full reverse) ... 255 (full forward)\nvoid drive(int left, int right) {\n  if (left >= 0) { analogWrite(IN1, left); analogWrite(IN2, 0); }\n  else           { analogWrite(IN1, 0);    analogWrite(IN2, -left); }\n  if (right >= 0) { analogWrite(IN3, right); analogWrite(IN4, 0); }\n  else            { analogWrite(IN3, 0);     analogWrite(IN4, -right); }\n}\n\nvoid setup() {\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n  pinMode(IN3, OUTPUT);\n  pinMode(IN4, OUTPUT);\n}\n\nvoid loop() {\n  drive(200, 200);     // forward\n  delay(2000);\n  drive(0, 0);         // stop\n  delay(300);\n  drive(200, -200);    // turn right on the spot\n  delay(700);\n  drive(0, 0);\n  delay(300);\n  drive(-180, -180);   // back up a little\n  delay(1000);\n  drive(-200, 200);    // turn left on the spot\n  delay(700);\n  drive(0, 0);\n  delay(500);\n}\n",
     "attachments": {
       "battle-robot-horizontal-spinner-12": "battle-robot-horizontal-spinner-motor-1",
       "battle-robot-horizontal-spinner-14": "battle-robot-horizontal-spinner-motor-2",
@@ -1208,33 +1106,8 @@
           0.9999999999999999,
           0,
           0,
-          12,
+          16.25,
           0,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-horizontal-spinner-11-bond": {
-        "id": "battle-robot-horizontal-spinner-11-bond",
-        "parentId": "battle-robot-horizontal-spinner-1",
-        "childId": "battle-robot-horizontal-spinner-11",
-        "relativeMatrix": [
-          0.0926,
-          0,
-          0,
-          0,
-          0,
-          2.0835,
-          0,
-          0,
-          0,
-          0,
-          0.08334,
-          0,
-          0,
-          14.25,
-          0.7599999999999999,
           1
         ],
         "contactLocalNormal": null,
@@ -1315,181 +1188,6 @@
         "contactLocalNormal": null,
         "contactLocalCenter": null
       },
-      "battle-robot-horizontal-spinner-motor-1-bond": {
-        "id": "battle-robot-horizontal-spinner-motor-1-bond",
-        "parentId": "battle-robot-horizontal-spinner-1",
-        "childId": "battle-robot-horizontal-spinner-motor-1",
-        "relativeMatrix": [
-          -8.162678007097825e-7,
-          -0.000018366025516247664,
-          -0.19999999999730148,
-          0,
-          -0.22222222222072302,
-          6.746270209134764e-11,
-          7.346410206499065e-7,
-          0,
-          -1.2335811384723961e-17,
-          4.999999999966268,
-          -7.346410206388043e-7,
-          0,
-          -0.7268888888888888,
-          4.274999999999999,
-          -0.008199999999999999,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-horizontal-spinner-motor-2-bond": {
-        "id": "battle-robot-horizontal-spinner-motor-2-bond",
-        "parentId": "battle-robot-horizontal-spinner-1",
-        "childId": "battle-robot-horizontal-spinner-motor-2",
-        "relativeMatrix": [
-          -8.162678007097825e-7,
-          0.000018366025516247664,
-          -0.19999999999730148,
-          0,
-          0.22222222222072302,
-          6.746270209134764e-11,
-          -7.346410206499065e-7,
-          0,
-          -1.2335811384723961e-17,
-          -4.999999999966268,
-          -7.346410206388043e-7,
-          0,
-          0.7268888888888888,
-          3.7249999999999996,
-          -0.008199999999999999,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-horizontal-spinner-motor-3-bond": {
-        "id": "battle-robot-horizontal-spinner-motor-3-bond",
-        "parentId": "battle-robot-horizontal-spinner-1",
-        "childId": "battle-robot-horizontal-spinner-motor-3",
-        "relativeMatrix": [
-          -8.162678007097825e-7,
-          -0.000018366025516247664,
-          0.19999999999730148,
-          0,
-          -0.22222222222072302,
-          6.746270209134764e-11,
-          -7.346410206499065e-7,
-          0,
-          1.2335811384723961e-17,
-          -4.999999999966268,
-          -7.346410206388043e-7,
-          0,
-          -0.7268888888888888,
-          3.7249999999999996,
-          0.008199999999999999,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-horizontal-spinner-motor-4-bond": {
-        "id": "battle-robot-horizontal-spinner-motor-4-bond",
-        "parentId": "battle-robot-horizontal-spinner-1",
-        "childId": "battle-robot-horizontal-spinner-motor-4",
-        "relativeMatrix": [
-          -8.162678007097825e-7,
-          0.000018366025516247664,
-          0.19999999999730148,
-          0,
-          0.22222222222072302,
-          6.746270209134764e-11,
-          7.346410206499065e-7,
-          0,
-          1.2335811384723961e-17,
-          4.999999999966268,
-          -7.346410206388043e-7,
-          0,
-          0.7268888888888888,
-          4.274999999999999,
-          0.008199999999999999,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-horizontal-spinner-arduino-bond": {
-        "id": "battle-robot-horizontal-spinner-arduino-bond",
-        "parentId": "battle-robot-horizontal-spinner-1",
-        "childId": "battle-robot-horizontal-spinner-arduino",
-        "relativeMatrix": [
-          -8.162678007097825e-7,
-          -0.000018366025516247664,
-          -0.19999999999730148,
-          0,
-          -0.22222222222072302,
-          6.746270209134764e-11,
-          7.346410206499065e-7,
-          0,
-          -1.2335811384723961e-17,
-          4.999999999966268,
-          -7.346410206388043e-7,
-          0,
-          0,
-          4.25,
-          0.05999999999999999,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-horizontal-spinner-driver-bond": {
-        "id": "battle-robot-horizontal-spinner-driver-bond",
-        "parentId": "battle-robot-horizontal-spinner-1",
-        "childId": "battle-robot-horizontal-spinner-driver",
-        "relativeMatrix": [
-          0.2222222222222222,
-          0,
-          0,
-          0,
-          0,
-          5,
-          0,
-          0,
-          0,
-          0,
-          0.19999999999999998,
-          0,
-          0,
-          -0.75,
-          -0.52,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-horizontal-spinner-battery-bond": {
-        "id": "battle-robot-horizontal-spinner-battery-bond",
-        "parentId": "battle-robot-horizontal-spinner-1",
-        "childId": "battle-robot-horizontal-spinner-battery",
-        "relativeMatrix": [
-          -8.162678007097825e-7,
-          0,
-          -0.19999999999865073,
-          0,
-          0,
-          5,
-          0,
-          0,
-          0.22222222222072305,
-          0,
-          -7.346410206388043e-7,
-          0,
-          0,
-          2.75,
-          0.08,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
       "980fdb1d-c041-4748-aa81-35c950870db2": {
         "id": "980fdb1d-c041-4748-aa81-35c950870db2",
         "parentId": "ae41f9c2-a7cc-441a-88db-852243ac8945",
@@ -1558,7 +1256,7 @@
           2.220446049250313e-17,
           0,
           4.6128447737152166e-17,
-          12.55,
+          16.799999999999997,
           -0.33900062444405793,
           1
         ],
@@ -1660,12 +1358,162 @@
           0.19999999999999998,
           0,
           0,
-          6,
+          8.125,
           0,
           1
         ],
         "contactLocalNormal": null,
         "contactLocalCenter": null
+      },
+      "battle-robot-horizontal-spinner-motor-1-bond": {
+        "id": "battle-robot-horizontal-spinner-motor-1-bond",
+        "parentId": "battle-robot-horizontal-spinner-1",
+        "childId": "battle-robot-horizontal-spinner-motor-1",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          -0.22222222221622553,
+          -1.3492435730926477e-10,
+          -0.0000014692820413188052,
+          0,
+          -0.0000016325356014763524,
+          0.00001836602551652522,
+          0.19999999999325377,
+          0,
+          9.411477191714448e-23,
+          4.999999999966269,
+          -7.346410206832131e-7,
+          0,
+          -0.5733333333333334,
+          4,
+          -0.62,
+          1
+        ]
+      },
+      "battle-robot-horizontal-spinner-motor-2-bond": {
+        "id": "battle-robot-horizontal-spinner-motor-2-bond",
+        "parentId": "battle-robot-horizontal-spinner-1",
+        "childId": "battle-robot-horizontal-spinner-motor-2",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.2222222222222222,
+          0,
+          0,
+          0,
+          0,
+          -0.000018366025515970108,
+          -0.19999999999865073,
+          0,
+          0,
+          4.999999999966269,
+          -7.346410206388043e-7,
+          0,
+          0.5733333333333334,
+          4,
+          -0.62,
+          1
+        ]
+      },
+      "battle-robot-horizontal-spinner-motor-3-bond": {
+        "id": "battle-robot-horizontal-spinner-motor-3-bond",
+        "parentId": "battle-robot-horizontal-spinner-1",
+        "childId": "battle-robot-horizontal-spinner-motor-3",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          -0.22222222221622553,
+          -1.3492435730926477e-10,
+          -0.0000014692820413188052,
+          0,
+          -0.0000016325356014763524,
+          0.00001836602551652522,
+          0.19999999999325377,
+          0,
+          9.411477191714448e-23,
+          4.999999999966269,
+          -7.346410206832131e-7,
+          0,
+          -0.5733333333333334,
+          4,
+          0.62,
+          1
+        ]
+      },
+      "battle-robot-horizontal-spinner-motor-4-bond": {
+        "id": "battle-robot-horizontal-spinner-motor-4-bond",
+        "parentId": "battle-robot-horizontal-spinner-1",
+        "childId": "battle-robot-horizontal-spinner-motor-4",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.2222222222222222,
+          0,
+          0,
+          0,
+          0,
+          -0.000018366025515970108,
+          -0.19999999999865073,
+          0,
+          0,
+          4.999999999966269,
+          -7.346410206388043e-7,
+          0,
+          0.5733333333333334,
+          4,
+          0.62,
+          1
+        ]
+      },
+      "battle-robot-horizontal-spinner-esp32-bond": {
+        "id": "battle-robot-horizontal-spinner-esp32-bond",
+        "parentId": "battle-robot-horizontal-spinner-1",
+        "childId": "battle-robot-horizontal-spinner-esp32",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.2222222222222222,
+          0,
+          0,
+          0,
+          0,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0.19999999999999998,
+          0,
+          -0.20666666666666667,
+          10.649999999999999,
+          -0.6259999999999999,
+          1
+        ]
+      },
+      "battle-robot-horizontal-spinner-driver-bond": {
+        "id": "battle-robot-horizontal-spinner-driver-bond",
+        "parentId": "battle-robot-horizontal-spinner-1",
+        "childId": "battle-robot-horizontal-spinner-driver",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.2222222222222222,
+          0,
+          0,
+          0,
+          0,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0.19999999999999998,
+          0,
+          -0.25111111111111106,
+          1.3999999999999995,
+          0.08199999999999999,
+          1
+        ]
       }
     }
   },

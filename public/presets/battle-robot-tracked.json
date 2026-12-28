@@ -40,7 +40,7 @@
       "type": "csg",
       "position": {
         "x": 0,
-        "y": 2.1,
+        "y": 2.525,
         "z": -1.00001
       },
       "rotation": {
@@ -69,13 +69,13 @@
             "position": {
               "itemSize": 3,
               "type": "Float32Array",
-              "array":[-3.5,1,7.00001,-3.5,-1,7.00001,-3.5,1,-4.99999,-3.5,-1,7.00001,-3.5,-1,-4.99999,-3.5,1,-4.99999,-4,1,-4.99999,-4,-1,-4.99999,-4,1,7.00001,-4,-1,-4.99999,-4,-1,7.00001,-4,1,7.00001,-4,1,-4.99999,-4,1,7.00001,-3.5,1,-4.99999,-4,1,7.00001,-3.5,1,7.00001,-3.5,1,-4.99999,-4,-1,7.00001,-4,-1,-4.99999,-3.5,-1,7.00001,-4,-1,-4.99999,-3.5,-1,-4.99999,-3.5,-1,7.00001,-4,1,7.00001,-4,-1,7.00001,-3.5,1,7.00001,-4,-1,7.00001,-3.5,-1,7.00001,-3.5,1,7.00001,-3.5,1,-4.99999,-3.5,-1,-4.99999,-4,1,-4.99999,-3.5,-1,-4.99999,-4,-1,-4.99999,-4,1,-4.99999,4,1,7.00001,4,-1,7.00001,4,1,-4.99999,4,-1,7.00001,4,-1,-4.99999,4,1,-4.99999,3.5,1,-4.99999,3.5,-1,-4.99999,3.5,1,7.00001,3.5,-1,-4.99999,3.5,-1,7.00001,3.5,1,7.00001,3.5,1,-4.99999,3.5,1,7.00001,4,1,-4.99999,3.5,1,7.00001,4,1,7.00001,4,1,-4.99999,3.5,-1,7.00001,3.5,-1,-4.99999,4,-1,7.00001,3.5,-1,-4.99999,4,-1,-4.99999,4,-1,7.00001,3.5,1,7.00001,3.5,-1,7.00001,4,1,7.00001,3.5,-1,7.00001,4,-1,7.00001,4,1,7.00001,4,1,-4.99999,4,-1,-4.99999,3.5,1,-4.99999,4,-1,-4.99999,3.5,-1,-4.99999,3.5,1,-4.99999,3.5,1,-4.49999,3.5,-1,-4.49999,3.5,1,-4.99999,3.5,-1,-4.49999,3.5,-1,-4.99999,3.5,1,-4.99999,-3.5,1,-4.99999,-3.5,-1,-4.99999,-3.5,1,-4.49999,-3.5,-1,-4.99999,-3.5,-1,-4.49999,-3.5,1,-4.49999,-3.5,1,-4.99999,-3.5,1,-4.49999,3.5,1,-4.99999,-3.5,1,-4.49999,3.5,1,-4.49999,3.5,1,-4.99999,-3.5,-1,-4.49999,-3.5,-1,-4.99999,3.5,-1,-4.49999,-3.5,-1,-4.99999,3.5,-1,-4.99999,3.5,-1,-4.49999,-3.5,1,-4.49999,-3.5,-1,-4.49999,3.5,1,-4.49999,-3.5,-1,-4.49999,3.5,-1,-4.49999,3.5,1,-4.49999,3.5,1,-4.99999,3.5,-1,-4.99999,-3.5,1,-4.99999,3.5,-1,-4.99999,-3.5,-1,-4.99999,-3.5,1,-4.99999,3.5,1,7.00001,3.5,-1,7.00001,3.5,1,6.50001,3.5,-1,7.00001,3.5,-1,6.50001,3.5,1,6.50001,-3.5,1,6.50001,-3.5,-1,6.50001,-3.5,1,7.00001,-3.5,-1,6.50001,-3.5,-1,7.00001,-3.5,1,7.00001,-3.5,1,6.50001,-3.5,1,7.00001,3.5,1,6.50001,-3.5,1,7.00001,3.5,1,7.00001,3.5,1,6.50001,-3.5,-1,7.00001,-3.5,-1,6.50001,3.5,-1,7.00001,-3.5,-1,6.50001,3.5,-1,6.50001,3.5,-1,7.00001,-3.5,1,7.00001,-3.5,-1,7.00001,3.5,1,7.00001,-3.5,-1,7.00001,3.5,-1,7.00001,3.5,1,7.00001,3.5,1,6.50001,3.5,-1,6.50001,-3.5,1,6.50001,3.5,-1,6.50001,-3.5,-1,6.50001,-3.5,1,6.50001,-3.7,-1.1,-4.99998,-3.7,1.1,-4.99998,-3.7,-1.1,-6.99998,3.7,-1.1,-7,3.7,1.1,-5,3.7,-1.1,-5,-3.7,-1.1,-4.99998,-3.7,-1.1,-6.99998,3.7,-1.1,-5,-3.7,-1.1,-6.99998,3.7,-1.1,-7,3.7,-1.1,-5,-3.7,-1.1,-6.99998,-3.7,1.1,-4.99998,3.7,-1.1,-7,-3.7,1.1,-4.99998,3.7,1.1,-5,3.7,-1.1,-7,-3.7,1.1,-4.99998,-3.7,-1.1,-4.99998,3.7,1.1,-5,-3.7,-1.1,-4.99998,3.7,-1.1,-5,3.7,1.1,-5],
+              "array":[-3.5,1.425,7.00001,-3.5,-1.425,7.00001,-3.5,1.425,-4.99999,-3.5,-1.425,7.00001,-3.5,-1.425,-4.99999,-3.5,1.425,-4.99999,-4,1.425,-4.99999,-4,-1.425,-4.99999,-4,1.425,7.00001,-4,-1.425,-4.99999,-4,-1.425,7.00001,-4,1.425,7.00001,-4,1.425,-4.99999,-4,1.425,7.00001,-3.5,1.425,-4.99999,-4,1.425,7.00001,-3.5,1.425,7.00001,-3.5,1.425,-4.99999,-4,-1.425,7.00001,-4,-1.425,-4.99999,-3.5,-1.425,7.00001,-4,-1.425,-4.99999,-3.5,-1.425,-4.99999,-3.5,-1.425,7.00001,-4,1.425,7.00001,-4,-1.425,7.00001,-3.5,1.425,7.00001,-4,-1.425,7.00001,-3.5,-1.425,7.00001,-3.5,1.425,7.00001,-3.5,1.425,-4.99999,-3.5,-1.425,-4.99999,-4,1.425,-4.99999,-3.5,-1.425,-4.99999,-4,-1.425,-4.99999,-4,1.425,-4.99999,4,1.425,7.00001,4,-1.425,7.00001,4,1.425,-4.99999,4,-1.425,7.00001,4,-1.425,-4.99999,4,1.425,-4.99999,3.5,1.425,-4.99999,3.5,-1.425,-4.99999,3.5,1.425,7.00001,3.5,-1.425,-4.99999,3.5,-1.425,7.00001,3.5,1.425,7.00001,3.5,1.425,-4.99999,3.5,1.425,7.00001,4,1.425,-4.99999,3.5,1.425,7.00001,4,1.425,7.00001,4,1.425,-4.99999,3.5,-1.425,7.00001,3.5,-1.425,-4.99999,4,-1.425,7.00001,3.5,-1.425,-4.99999,4,-1.425,-4.99999,4,-1.425,7.00001,3.5,1.425,7.00001,3.5,-1.425,7.00001,4,1.425,7.00001,3.5,-1.425,7.00001,4,-1.425,7.00001,4,1.425,7.00001,4,1.425,-4.99999,4,-1.425,-4.99999,3.5,1.425,-4.99999,4,-1.425,-4.99999,3.5,-1.425,-4.99999,3.5,1.425,-4.99999,3.5,1.425,-4.49999,3.5,-1.425,-4.49999,3.5,1.425,-4.99999,3.5,-1.425,-4.49999,3.5,-1.425,-4.99999,3.5,1.425,-4.99999,-3.5,1.425,-4.99999,-3.5,-1.425,-4.99999,-3.5,1.425,-4.49999,-3.5,-1.425,-4.99999,-3.5,-1.425,-4.49999,-3.5,1.425,-4.49999,-3.5,1.425,-4.99999,-3.5,1.425,-4.49999,3.5,1.425,-4.99999,-3.5,1.425,-4.49999,3.5,1.425,-4.49999,3.5,1.425,-4.99999,-3.5,-1.425,-4.49999,-3.5,-1.425,-4.99999,3.5,-1.425,-4.49999,-3.5,-1.425,-4.99999,3.5,-1.425,-4.99999,3.5,-1.425,-4.49999,-3.5,1.425,-4.49999,-3.5,-1.425,-4.49999,3.5,1.425,-4.49999,-3.5,-1.425,-4.49999,3.5,-1.425,-4.49999,3.5,1.425,-4.49999,3.5,1.425,-4.99999,3.5,-1.425,-4.99999,-3.5,1.425,-4.99999,3.5,-1.425,-4.99999,-3.5,-1.425,-4.99999,-3.5,1.425,-4.99999,3.5,1.425,7.00001,3.5,-1.425,7.00001,3.5,1.425,6.50001,3.5,-1.425,7.00001,3.5,-1.425,6.50001,3.5,1.425,6.50001,-3.5,1.425,6.50001,-3.5,-1.425,6.50001,-3.5,1.425,7.00001,-3.5,-1.425,6.50001,-3.5,-1.425,7.00001,-3.5,1.425,7.00001,-3.5,1.425,6.50001,-3.5,1.425,7.00001,3.5,1.425,6.50001,-3.5,1.425,7.00001,3.5,1.425,7.00001,3.5,1.425,6.50001,-3.5,-1.425,7.00001,-3.5,-1.425,6.50001,3.5,-1.425,7.00001,-3.5,-1.425,6.50001,3.5,-1.425,6.50001,3.5,-1.425,7.00001,-3.5,1.425,7.00001,-3.5,-1.425,7.00001,3.5,1.425,7.00001,-3.5,-1.425,7.00001,3.5,-1.425,7.00001,3.5,1.425,7.00001,3.5,1.425,6.50001,3.5,-1.425,6.50001,-3.5,1.425,6.50001,3.5,-1.425,6.50001,-3.5,-1.425,6.50001,-3.5,1.425,6.50001,-3.7,-1.525,-4.99998,-3.7,1.525,-4.99998,-3.7,-1.525,-6.99998,3.7,-1.525,-7,3.7,1.525,-5,3.7,-1.525,-5,-3.7,-1.525,-4.99998,-3.7,-1.525,-6.99998,3.7,-1.525,-5,-3.7,-1.525,-6.99998,3.7,-1.525,-7,3.7,-1.525,-5,-3.7,-1.525,-6.99998,-3.7,1.525,-4.99998,3.7,-1.525,-7,-3.7,1.525,-4.99998,3.7,1.525,-5,3.7,-1.525,-7,-3.7,1.525,-4.99998,-3.7,-1.525,-4.99998,3.7,1.525,-5,-3.7,-1.525,-4.99998,3.7,-1.525,-5,3.7,1.525,-5],
               "normalized": false
             },
             "normal": {
               "itemSize": 3,
               "type": "Float32Array",
-              "array":[1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,-1,0,0,-1,0,0,-1,0,0,1,0,0,1,0,0,1,0,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0.67267,-0.73994,0,0.67267,-0.73994,0,0.67267,-0.73994,0,0.67267,-0.73994,0,0.67267,-0.73994,0,0.67267,-0.73994,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1],
+              "array":[1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,-1,0,0,-1,0,0,-1,0,0,1,0,0,1,0,0,1,0,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0.54836,-0.83624,0,0.54836,-0.83624,0,0.54836,-0.83624,0,0.54836,-0.83624,0,0.54836,-0.83624,0,0.54836,-0.83624,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1],
               "normalized": false
             }
           }
@@ -88,7 +88,7 @@
           "type": "box",
           "position": {
             "x": -3.75,
-            "y": 2.1,
+            "y": 2.525,
             "z": 0
           },
           "rotation": {
@@ -98,7 +98,7 @@
           },
           "scale": {
             "x": 0.25,
-            "y": 1,
+            "y": 1.425,
             "z": 6
           },
           "color": "#4d7c0f",
@@ -115,7 +115,7 @@
           "type": "box",
           "position": {
             "x": 3.75,
-            "y": 2.1,
+            "y": 2.525,
             "z": 0
           },
           "rotation": {
@@ -125,7 +125,7 @@
           },
           "scale": {
             "x": 0.25,
-            "y": 1,
+            "y": 1.425,
             "z": 6
           },
           "color": "#4d7c0f",
@@ -142,7 +142,7 @@
           "type": "box",
           "position": {
             "x": 0,
-            "y": 2.1,
+            "y": 2.525,
             "z": -5.75
           },
           "rotation": {
@@ -152,7 +152,7 @@
           },
           "scale": {
             "x": 3.5,
-            "y": 1,
+            "y": 1.425,
             "z": 0.25
           },
           "color": "#4d7c0f",
@@ -169,7 +169,7 @@
           "type": "box",
           "position": {
             "x": 0,
-            "y": 2.1,
+            "y": 2.525,
             "z": 5.75
           },
           "rotation": {
@@ -179,7 +179,7 @@
           },
           "scale": {
             "x": 3.5,
-            "y": 1,
+            "y": 1.425,
             "z": 0.25
           },
           "color": "#4d7c0f",
@@ -196,7 +196,7 @@
           "type": "wedge",
           "position": {
             "x": 0,
-            "y": 2.1,
+            "y": 2.525,
             "z": -7
           },
           "rotation": {
@@ -206,7 +206,7 @@
           },
           "scale": {
             "x": 1,
-            "y": 1.1,
+            "y": 1.525,
             "z": 3.7
           },
           "color": "#4d7c0f",
@@ -229,7 +229,7 @@
       "type": "csg",
       "position": {
         "x": 0,
-        "y": 4.59999,
+        "y": 5.44999,
         "z": 0
       },
       "rotation": {
@@ -277,7 +277,7 @@
           "type": "box",
           "position": {
             "x": 0,
-            "y": 3.3,
+            "y": 4.15,
             "z": 0
           },
           "rotation": {
@@ -300,11 +300,11 @@
         },
         {
           "id": "battle-robot-tracked-69",
-          "name": "Sensor turret",
+          "name": "Turret",
           "type": "cylinder",
           "position": {
             "x": 0,
-            "y": 4.1,
+            "y": 4.95,
             "z": -0.5
           },
           "rotation": {
@@ -331,7 +331,7 @@
           "type": "half_sphere",
           "position": {
             "x": 0,
-            "y": 5.3,
+            "y": 6.15,
             "z": -0.5
           },
           "rotation": {
@@ -1065,33 +1065,20 @@
       "attach": {
         "motorId": "battle-robot-tracked-motor-1",
         "position": {
-          "x": 0,
+          "x": 0.4,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": 0.5,
-          "y": -0.5,
-          "z": -0.5,
-          "w": 0.5
+          "x": 0,
+          "y": -0.7071067811865475,
+          "z": -0.7071067811865476,
+          "w": 0
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": 0.5,
-            "y": -0.5,
-            "z": -0.5,
-            "w": 0.5
-          }
         }
       }
     },
@@ -1127,33 +1114,20 @@
       "attach": {
         "motorId": "battle-robot-tracked-motor-3",
         "position": {
-          "x": 0,
+          "x": 0.4,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": -0.5,
-          "y": 0.5,
-          "z": -0.5,
-          "w": 0.5
+          "x": 0,
+          "y": -0.7071067811865475,
+          "z": -0.7071067811865476,
+          "w": 0
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": -0.5,
-            "y": 0.5,
-            "z": -0.5,
-            "w": 0.5
-          }
         }
       }
     },
@@ -1163,7 +1137,7 @@
       "type": "csg",
       "position": {
         "x": 0,
-        "y": 4.2,
+        "y": 5.05,
         "z": 0
       },
       "rotation": {
@@ -1211,7 +1185,7 @@
           "type": "box",
           "position": {
             "x": -5.3,
-            "y": 4.2,
+            "y": 5.05,
             "z": 0
           },
           "rotation": {
@@ -1238,7 +1212,7 @@
           "type": "box",
           "position": {
             "x": 5.3,
-            "y": 4.2,
+            "y": 5.05,
             "z": 0
           },
           "rotation": {
@@ -1972,33 +1946,20 @@
       "attach": {
         "motorId": "battle-robot-tracked-motor-4",
         "position": {
-          "x": 0,
+          "x": 0.4,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": 0.5,
-          "y": 0.5,
-          "z": -0.5,
-          "w": -0.5
+          "x": 0.7071067811865475,
+          "y": 0,
+          "z": 0,
+          "w": 0.7071067811865476
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": 0.5,
-            "y": 0.5,
-            "z": -0.5,
-            "w": -0.5
-          }
         }
       }
     },
@@ -2034,33 +1995,20 @@
       "attach": {
         "motorId": "battle-robot-tracked-motor-6",
         "position": {
-          "x": 0,
+          "x": 0.4,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": -0.5,
-          "y": -0.5,
-          "z": -0.5,
-          "w": -0.5
+          "x": 0.7071067811865475,
+          "y": 0,
+          "z": 0,
+          "w": 0.7071067811865476
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": -0.5,
-            "y": -0.5,
-            "z": -0.5,
-            "w": -0.5
-          }
         }
       }
     },
@@ -2068,15 +2016,17 @@
       "id": "battle-robot-tracked-motor-1",
       "name": "Left drive motor 1",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": -3.221,
-        "y": 1.955,
-        "z": -0.441
+        "x": -2.48,
+        "y": 1.9,
+        "z": -3
       },
       "rotation": {
         "x": -1.5708,
         "y": 0,
-        "z": 1.5708
+        "z": -3.1416
       },
       "scale": {
         "x": 1,
@@ -2095,15 +2045,17 @@
       "id": "battle-robot-tracked-motor-3",
       "name": "Left drive motor 3",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": -3.221,
-        "y": 1.845,
-        "z": 0.441
+        "x": -2.48,
+        "y": 1.9,
+        "z": 3
       },
       "rotation": {
-        "x": 1.5708,
+        "x": -1.5708,
         "y": 0,
-        "z": 1.5708
+        "z": -3.1416
       },
       "scale": {
         "x": 1,
@@ -2122,15 +2074,17 @@
       "id": "battle-robot-tracked-motor-4",
       "name": "Right drive motor 1",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": 3.221,
-        "y": 1.845,
-        "z": -0.441
+        "x": 2.48,
+        "y": 1.9,
+        "z": -3
       },
       "rotation": {
-        "x": 1.5708,
+        "x": -1.5708,
         "y": 0,
-        "z": -1.5708
+        "z": 0
       },
       "scale": {
         "x": 1,
@@ -2149,15 +2103,17 @@
       "id": "battle-robot-tracked-motor-6",
       "name": "Right drive motor 3",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": 3.221,
-        "y": 1.955,
-        "z": 0.441
+        "x": 2.48,
+        "y": 1.9,
+        "z": 3
       },
       "rotation": {
         "x": -1.5708,
         "y": 0,
-        "z": -1.5708
+        "z": 0
       },
       "scale": {
         "x": 1,
@@ -2173,40 +2129,13 @@
       }
     },
     {
-      "id": "battle-robot-tracked-arduino",
-      "name": "Brain (Arduino Uno)",
-      "type": "arduino",
+      "id": "battle-robot-tracked-esp32",
+      "name": "Brain (ESP32)",
+      "type": "esp32",
       "position": {
-        "x": 0,
-        "y": 1.75,
-        "z": 0.3
-      },
-      "rotation": {
-        "x": -1.5708,
-        "y": 0,
-        "z": 1.5708
-      },
-      "scale": {
-        "x": 1,
-        "y": 1,
-        "z": 1
-      },
-      "color": "#556677",
-      "material": "standard",
-      "visible": true,
-      "metadata": {
-        "createdAt": "2026-12-21T00:00:00.000Z",
-        "updatedAt": "2026-12-21T00:00:00.000Z"
-      }
-    },
-    {
-      "id": "battle-robot-tracked-driver",
-      "name": "Motor driver (L298N)",
-      "type": "l298n",
-      "position": {
-        "x": 0,
-        "y": 0.75,
-        "z": -2.6
+        "x": -0.93,
+        "y": 3.23,
+        "z": -3.65
       },
       "rotation": {
         "x": 0,
@@ -2227,17 +2156,17 @@
       }
     },
     {
-      "id": "battle-robot-tracked-battery",
-      "name": "Battery pack (4×AA)",
-      "type": "battery_pack_4aa",
+      "id": "battle-robot-tracked-driver",
+      "name": "Motor driver (L298N)",
+      "type": "l298n",
       "position": {
-        "x": 0,
-        "y": 1.45,
-        "z": 0.4
+        "x": -1.13,
+        "y": 1.18,
+        "z": 0.3
       },
       "rotation": {
         "x": 0,
-        "y": 1.5708,
+        "y": 0,
         "z": 0
       },
       "scale": {
@@ -2428,7 +2357,7 @@
       "type": "csg",
       "position": {
         "x": 1.1053993135893115e-15,
-        "y": 4.962718200043997,
+        "y": 5.81272,
         "z": -5.400006795426067
       },
       "rotation": {
@@ -2484,7 +2413,7 @@
       "type": "csg",
       "position": {
         "x": 1.1053993135893115e-15,
-        "y": 4.962718200043997,
+        "y": 5.81272,
         "z": -5.400006795426067
       },
       "rotation": {
@@ -2540,7 +2469,7 @@
       "type": "csg",
       "position": {
         "x": 1.1053993135893115e-15,
-        "y": 4.962718200043997,
+        "y": 5.81272,
         "z": -5.400006795426067
       },
       "rotation": {
@@ -2597,7 +2526,7 @@
       "type": "csg",
       "position": {
         "x": 1.1053993135893115e-15,
-        "y": 4.962718200043997,
+        "y": 5.81272,
         "z": -5.400006795426067
       },
       "rotation": {
@@ -2655,67 +2584,63 @@
   "electronics": {
     "connections": {
       "battle-robot-tracked-wire-1": {
-        "fromPinId": "battle-robot-tracked-arduino:D5",
-        "toPinId": "battle-robot-tracked-driver:IN1"
+        "fromPinId": "battle-robot-tracked-driver:5V",
+        "toPinId": "battle-robot-tracked-esp32:VIN"
       },
       "battle-robot-tracked-wire-2": {
-        "fromPinId": "battle-robot-tracked-arduino:D6",
-        "toPinId": "battle-robot-tracked-driver:IN2"
+        "fromPinId": "battle-robot-tracked-esp32:GND1",
+        "toPinId": "battle-robot-tracked-driver:GND"
       },
       "battle-robot-tracked-wire-3": {
-        "fromPinId": "battle-robot-tracked-arduino:D10",
-        "toPinId": "battle-robot-tracked-driver:IN3"
+        "fromPinId": "battle-robot-tracked-esp32:GPIO25",
+        "toPinId": "battle-robot-tracked-driver:IN1"
       },
       "battle-robot-tracked-wire-4": {
-        "fromPinId": "battle-robot-tracked-arduino:D11",
-        "toPinId": "battle-robot-tracked-driver:IN4"
+        "fromPinId": "battle-robot-tracked-esp32:GPIO26",
+        "toPinId": "battle-robot-tracked-driver:IN2"
       },
       "battle-robot-tracked-wire-5": {
-        "fromPinId": "battle-robot-tracked-arduino:GND1",
-        "toPinId": "battle-robot-tracked-driver:GND"
+        "fromPinId": "battle-robot-tracked-esp32:GPIO27",
+        "toPinId": "battle-robot-tracked-driver:IN3"
       },
       "battle-robot-tracked-wire-6": {
-        "fromPinId": "battle-robot-tracked-battery:POS",
-        "toPinId": "battle-robot-tracked-driver:12V"
+        "fromPinId": "battle-robot-tracked-esp32:GPIO33",
+        "toPinId": "battle-robot-tracked-driver:IN4"
       },
       "battle-robot-tracked-wire-7": {
-        "fromPinId": "battle-robot-tracked-battery:NEG",
-        "toPinId": "battle-robot-tracked-driver:GND"
-      },
-      "battle-robot-tracked-wire-8": {
         "fromPinId": "battle-robot-tracked-driver:OUT1",
         "toPinId": "battle-robot-tracked-motor-1:TERM_A"
       },
-      "battle-robot-tracked-wire-9": {
+      "battle-robot-tracked-wire-8": {
         "fromPinId": "battle-robot-tracked-driver:OUT2",
         "toPinId": "battle-robot-tracked-motor-1:TERM_B"
       },
-      "battle-robot-tracked-wire-12": {
+      "battle-robot-tracked-wire-9": {
         "fromPinId": "battle-robot-tracked-driver:OUT1",
         "toPinId": "battle-robot-tracked-motor-3:TERM_A"
       },
-      "battle-robot-tracked-wire-13": {
+      "battle-robot-tracked-wire-10": {
         "fromPinId": "battle-robot-tracked-driver:OUT2",
         "toPinId": "battle-robot-tracked-motor-3:TERM_B"
       },
-      "battle-robot-tracked-wire-14": {
+      "battle-robot-tracked-wire-11": {
         "fromPinId": "battle-robot-tracked-driver:OUT3",
         "toPinId": "battle-robot-tracked-motor-4:TERM_A"
       },
-      "battle-robot-tracked-wire-15": {
+      "battle-robot-tracked-wire-12": {
         "fromPinId": "battle-robot-tracked-driver:OUT4",
         "toPinId": "battle-robot-tracked-motor-4:TERM_B"
       },
-      "battle-robot-tracked-wire-18": {
+      "battle-robot-tracked-wire-13": {
         "fromPinId": "battle-robot-tracked-driver:OUT3",
         "toPinId": "battle-robot-tracked-motor-6:TERM_A"
       },
-      "battle-robot-tracked-wire-19": {
+      "battle-robot-tracked-wire-14": {
         "fromPinId": "battle-robot-tracked-driver:OUT4",
         "toPinId": "battle-robot-tracked-motor-6:TERM_B"
       }
     },
-    "code": "// Robot car - drive a square-ish path\n// L298N motor driver (ENA/ENB jumpers on): PWM on the IN pins sets speed + direction.\n//   Left motor(s)  -> OUT1/OUT2 <- IN1 = pin 5,  IN2 = pin 6\n//   Right motor(s) -> OUT3/OUT4 <- IN3 = pin 10, IN4 = pin 11\n\nconst int IN1 = 5;\nconst int IN2 = 6;\nconst int IN3 = 10;\nconst int IN4 = 11;\n\n// left / right speed: -255 (full reverse) ... 255 (full forward)\nvoid drive(int left, int right) {\n  if (left >= 0) { analogWrite(IN1, left); analogWrite(IN2, 0); }\n  else           { analogWrite(IN1, 0);    analogWrite(IN2, -left); }\n  if (right >= 0) { analogWrite(IN3, right); analogWrite(IN4, 0); }\n  else            { analogWrite(IN3, 0);     analogWrite(IN4, -right); }\n}\n\nvoid setup() {\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n  pinMode(IN3, OUTPUT);\n  pinMode(IN4, OUTPUT);\n}\n\nvoid loop() {\n  drive(200, 200);     // forward\n  delay(2000);\n  drive(0, 0);         // stop\n  delay(300);\n  drive(200, -200);    // turn right on the spot\n  delay(700);\n  drive(0, 0);\n  delay(300);\n  drive(-180, -180);   // back up a little\n  delay(1000);\n  drive(-200, 200);    // turn left on the spot\n  delay(700);\n  drive(0, 0);\n  delay(500);\n}\n",
+    "code": "// Robot car - drive a square-ish path\n// L298N motor driver (ENA/ENB jumpers on): PWM on the IN pins sets speed + direction.\n//   Left motor(s)  -> OUT1/OUT2 <- IN1 = GPIO 25, IN2 = GPIO 26\n//   Right motor(s) -> OUT3/OUT4 <- IN3 = GPIO 27, IN4 = GPIO 33\n\nconst int IN1 = 25;\nconst int IN2 = 26;\nconst int IN3 = 27;\nconst int IN4 = 33;\n\n// left / right speed: -255 (full reverse) ... 255 (full forward)\nvoid drive(int left, int right) {\n  if (left >= 0) { analogWrite(IN1, left); analogWrite(IN2, 0); }\n  else           { analogWrite(IN1, 0);    analogWrite(IN2, -left); }\n  if (right >= 0) { analogWrite(IN3, right); analogWrite(IN4, 0); }\n  else            { analogWrite(IN3, 0);     analogWrite(IN4, -right); }\n}\n\nvoid setup() {\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n  pinMode(IN3, OUTPUT);\n  pinMode(IN4, OUTPUT);\n}\n\nvoid loop() {\n  drive(200, 200);     // forward\n  delay(2000);\n  drive(0, 0);         // stop\n  delay(300);\n  drive(200, -200);    // turn right on the spot\n  delay(700);\n  drive(0, 0);\n  delay(300);\n  drive(-180, -180);   // back up a little\n  delay(1000);\n  drive(-200, 200);    // turn left on the spot\n  delay(700);\n  drive(0, 0);\n  delay(500);\n}\n",
     "attachments": {
       "battle-robot-tracked-18": "battle-robot-tracked-motor-1",
       "battle-robot-tracked-20": "battle-robot-tracked-motor-3",
@@ -2731,181 +2656,6 @@
   },
   "rigid": {
     "bonds": {
-      "battle-robot-tracked-motor-1-bond": {
-        "id": "battle-robot-tracked-motor-1-bond",
-        "parentId": "battle-robot-tracked-1",
-        "childId": "battle-robot-tracked-motor-1",
-        "relativeMatrix": [
-          -9.183012757985054e-7,
-          -0.000018366025516247664,
-          -0.1666666666644179,
-          0,
-          -0.2499999999983134,
-          6.746270209134764e-11,
-          6.122008505415888e-7,
-          0,
-          -1.3877787807814457e-17,
-          4.999999999966268,
-          -6.122008505323369e-7,
-          0,
-          -0.80525,
-          5.275,
-          -0.0735,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-tracked-motor-3-bond": {
-        "id": "battle-robot-tracked-motor-3-bond",
-        "parentId": "battle-robot-tracked-1",
-        "childId": "battle-robot-tracked-motor-3",
-        "relativeMatrix": [
-          -9.183012757985054e-7,
-          -0.000018366025516247664,
-          0.1666666666644179,
-          0,
-          -0.2499999999983134,
-          6.746270209134764e-11,
-          -6.122008505415888e-7,
-          0,
-          1.3877787807814457e-17,
-          -4.999999999966268,
-          -6.122008505323369e-7,
-          0,
-          -0.80525,
-          4.725,
-          0.0735,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-tracked-motor-4-bond": {
-        "id": "battle-robot-tracked-motor-4-bond",
-        "parentId": "battle-robot-tracked-1",
-        "childId": "battle-robot-tracked-motor-4",
-        "relativeMatrix": [
-          -9.183012757985054e-7,
-          0.000018366025516247664,
-          -0.1666666666644179,
-          0,
-          0.2499999999983134,
-          6.746270209134764e-11,
-          -6.122008505415888e-7,
-          0,
-          -1.3877787807814457e-17,
-          -4.999999999966268,
-          -6.122008505323369e-7,
-          0,
-          0.80525,
-          4.725,
-          -0.0735,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-tracked-motor-6-bond": {
-        "id": "battle-robot-tracked-motor-6-bond",
-        "parentId": "battle-robot-tracked-1",
-        "childId": "battle-robot-tracked-motor-6",
-        "relativeMatrix": [
-          -9.183012757985054e-7,
-          0.000018366025516247664,
-          0.1666666666644179,
-          0,
-          0.2499999999983134,
-          6.746270209134764e-11,
-          6.122008505415888e-7,
-          0,
-          1.3877787807814457e-17,
-          4.999999999966268,
-          -6.122008505323369e-7,
-          0,
-          0.80525,
-          5.275,
-          0.0735,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-tracked-arduino-bond": {
-        "id": "battle-robot-tracked-arduino-bond",
-        "parentId": "battle-robot-tracked-1",
-        "childId": "battle-robot-tracked-arduino",
-        "relativeMatrix": [
-          -9.183012757985054e-7,
-          -0.000018366025516247664,
-          -0.1666666666644179,
-          0,
-          -0.2499999999983134,
-          6.746270209134764e-11,
-          6.122008505415888e-7,
-          0,
-          -1.3877787807814457e-17,
-          4.999999999966268,
-          -6.122008505323369e-7,
-          0,
-          0,
-          4.25,
-          0.049999999999999996,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-tracked-driver-bond": {
-        "id": "battle-robot-tracked-driver-bond",
-        "parentId": "battle-robot-tracked-1",
-        "childId": "battle-robot-tracked-driver",
-        "relativeMatrix": [
-          0.25,
-          0,
-          0,
-          0,
-          0,
-          5,
-          0,
-          0,
-          0,
-          0,
-          0.16666666666666666,
-          0,
-          0,
-          -0.75,
-          -0.43333333333333335,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-tracked-battery-bond": {
-        "id": "battle-robot-tracked-battery-bond",
-        "parentId": "battle-robot-tracked-1",
-        "childId": "battle-robot-tracked-battery",
-        "relativeMatrix": [
-          -9.183012757985054e-7,
-          0,
-          -0.16666666666554228,
-          0,
-          0,
-          5,
-          0,
-          0,
-          0.24999999999831343,
-          0,
-          -6.122008505323369e-7,
-          0,
-          0,
-          2.75,
-          0.06666666666666667,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
       "fc698493-f277-4265-a746-b168ec7c4822": {
         "id": "fc698493-f277-4265-a746-b168ec7c4822",
         "parentId": "07fa0520-c975-485e-946d-74b9b765b5a0",
@@ -3075,7 +2825,7 @@
           1.850371707708594e-17,
           0,
           2.7634982839732787e-16,
-          20.313591000219986,
+          24.563599999999997,
           -0.9000011325710111,
           1
         ],
@@ -3101,7 +2851,7 @@
           0.16666666666666666,
           0,
           0,
-          6,
+          8.125,
           -0.16666833333333334,
           1
         ],
@@ -3126,7 +2876,7 @@
           0.16666666666666666,
           0,
           0,
-          16.5,
+          20.75,
           0,
           1
         ],
@@ -3151,7 +2901,7 @@
           0.16666666666666666,
           0,
           0,
-          18.49995,
+          22.74995,
           0,
           1
         ],
@@ -3207,6 +2957,156 @@
         ],
         "contactLocalNormal": null,
         "contactLocalCenter": null
+      },
+      "battle-robot-tracked-motor-1-bond": {
+        "id": "battle-robot-tracked-motor-1-bond",
+        "parentId": "battle-robot-tracked-1",
+        "childId": "battle-robot-tracked-motor-1",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          -0.24999999999325373,
+          -1.3492435730926477e-10,
+          -0.0000012244017010990044,
+          0,
+          -0.0000018366025516608966,
+          0.00001836602551652522,
+          0.1666666666610448,
+          0,
+          1.0587911840678754e-22,
+          4.999999999966269,
+          -6.122008505693444e-7,
+          0,
+          -0.62,
+          5,
+          -0.5,
+          1
+        ]
+      },
+      "battle-robot-tracked-motor-3-bond": {
+        "id": "battle-robot-tracked-motor-3-bond",
+        "parentId": "battle-robot-tracked-1",
+        "childId": "battle-robot-tracked-motor-3",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          -0.24999999999325373,
+          -1.3492435730926477e-10,
+          -0.0000012244017010990044,
+          0,
+          -0.0000018366025516608966,
+          0.00001836602551652522,
+          0.1666666666610448,
+          0,
+          1.0587911840678754e-22,
+          4.999999999966269,
+          -6.122008505693444e-7,
+          0,
+          -0.62,
+          5,
+          0.5,
+          1
+        ]
+      },
+      "battle-robot-tracked-motor-4-bond": {
+        "id": "battle-robot-tracked-motor-4-bond",
+        "parentId": "battle-robot-tracked-1",
+        "childId": "battle-robot-tracked-motor-4",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.25,
+          0,
+          0,
+          0,
+          0,
+          -0.000018366025515970108,
+          -0.16666666666554228,
+          0,
+          0,
+          4.999999999966269,
+          -6.122008505323369e-7,
+          0,
+          0.62,
+          5,
+          -0.5,
+          1
+        ]
+      },
+      "battle-robot-tracked-motor-6-bond": {
+        "id": "battle-robot-tracked-motor-6-bond",
+        "parentId": "battle-robot-tracked-1",
+        "childId": "battle-robot-tracked-motor-6",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.25,
+          0,
+          0,
+          0,
+          0,
+          -0.000018366025515970108,
+          -0.16666666666554228,
+          0,
+          0,
+          4.999999999966269,
+          -6.122008505323369e-7,
+          0,
+          0.62,
+          5,
+          0.5,
+          1
+        ]
+      },
+      "battle-robot-tracked-esp32-bond": {
+        "id": "battle-robot-tracked-esp32-bond",
+        "parentId": "battle-robot-tracked-1",
+        "childId": "battle-robot-tracked-esp32",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.25,
+          0,
+          0,
+          0,
+          0,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0.16666666666666666,
+          0,
+          -0.2325,
+          11.649999999999999,
+          -0.6083333333333333,
+          1
+        ]
+      },
+      "battle-robot-tracked-driver-bond": {
+        "id": "battle-robot-tracked-driver-bond",
+        "parentId": "battle-robot-tracked-1",
+        "childId": "battle-robot-tracked-driver",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.25,
+          0,
+          0,
+          0,
+          0,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0.16666666666666666,
+          0,
+          -0.2825,
+          1.3999999999999995,
+          0.049999999999999996,
+          1
+        ]
       }
     }
   },

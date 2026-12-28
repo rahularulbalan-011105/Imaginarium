@@ -40,7 +40,7 @@
       "type": "csg",
       "position": {
         "x": 0,
-        "y": 2.1,
+        "y": 2.525,
         "z": 0
       },
       "rotation": {
@@ -69,7 +69,7 @@
             "position": {
               "itemSize": 3,
               "type": "Float32Array",
-              "array":[-4,1,5,-4,-1,5,-4,1,-5,-4,-1,5,-4,-1,-5,-4,1,-5,-4.5,1,-5,-4.5,-1,-5,-4.5,1,5,-4.5,-1,-5,-4.5,-1,5,-4.5,1,5,-4.5,1,-5,-4.5,1,5,-4,1,-5,-4.5,1,5,-4,1,5,-4,1,-5,-4.5,-1,5,-4.5,-1,-5,-4,-1,5,-4.5,-1,-5,-4,-1,-5,-4,-1,5,-4.5,1,5,-4.5,-1,5,-4,1,5,-4.5,-1,5,-4,-1,5,-4,1,5,-4,1,-5,-4,-1,-5,-4.5,1,-5,-4,-1,-5,-4.5,-1,-5,-4.5,1,-5,4.5,1,5,4.5,-1,5,4.5,1,-5,4.5,-1,5,4.5,-1,-5,4.5,1,-5,4,1,-5,4,-1,-5,4,1,5,4,-1,-5,4,-1,5,4,1,5,4,1,-5,4,1,5,4.5,1,-5,4,1,5,4.5,1,5,4.5,1,-5,4,-1,5,4,-1,-5,4.5,-1,5,4,-1,-5,4.5,-1,-5,4.5,-1,5,4,1,5,4,-1,5,4.5,1,5,4,-1,5,4.5,-1,5,4.5,1,5,4.5,1,-5,4.5,-1,-5,4,1,-5,4.5,-1,-5,4,-1,-5,4,1,-5,4,1,-4.5,4,-1,-4.5,4,1,-5,4,-1,-4.5,4,-1,-5,4,1,-5,-4,1,-5,-4,-1,-5,-4,1,-4.5,-4,-1,-5,-4,-1,-4.5,-4,1,-4.5,-4,1,-5,-4,1,-4.5,4,1,-5,-4,1,-4.5,4,1,-4.5,4,1,-5,-4,-1,-4.5,-4,-1,-5,4,-1,-4.5,-4,-1,-5,4,-1,-5,4,-1,-4.5,-4,1,-4.5,-4,-1,-4.5,4,1,-4.5,-4,-1,-4.5,4,-1,-4.5,4,1,-4.5,4,1,-5,4,-1,-5,-4,1,-5,4,-1,-5,-4,-1,-5,-4,1,-5,4,1,5,4,-1,5,4,1,4.5,4,-1,5,4,-1,4.5,4,1,4.5,-4,1,4.5,-4,-1,4.5,-4,1,5,-4,-1,4.5,-4,-1,5,-4,1,5,-4,1,4.5,-4,1,5,4,1,4.5,-4,1,5,4,1,5,4,1,4.5,-4,-1,5,-4,-1,4.5,4,-1,5,-4,-1,4.5,4,-1,4.5,4,-1,5,-4,1,5,-4,-1,5,4,1,5,-4,-1,5,4,-1,5,4,1,5,4,1,4.5,4,-1,4.5,-4,1,4.5,4,-1,4.5,-4,-1,4.5,-4,1,4.5],
+              "array":[-4,1.425,5,-4,-1.425,5,-4,1.425,-5,-4,-1.425,5,-4,-1.425,-5,-4,1.425,-5,-4.5,1.425,-5,-4.5,-1.425,-5,-4.5,1.425,5,-4.5,-1.425,-5,-4.5,-1.425,5,-4.5,1.425,5,-4.5,1.425,-5,-4.5,1.425,5,-4,1.425,-5,-4.5,1.425,5,-4,1.425,5,-4,1.425,-5,-4.5,-1.425,5,-4.5,-1.425,-5,-4,-1.425,5,-4.5,-1.425,-5,-4,-1.425,-5,-4,-1.425,5,-4.5,1.425,5,-4.5,-1.425,5,-4,1.425,5,-4.5,-1.425,5,-4,-1.425,5,-4,1.425,5,-4,1.425,-5,-4,-1.425,-5,-4.5,1.425,-5,-4,-1.425,-5,-4.5,-1.425,-5,-4.5,1.425,-5,4.5,1.425,5,4.5,-1.425,5,4.5,1.425,-5,4.5,-1.425,5,4.5,-1.425,-5,4.5,1.425,-5,4,1.425,-5,4,-1.425,-5,4,1.425,5,4,-1.425,-5,4,-1.425,5,4,1.425,5,4,1.425,-5,4,1.425,5,4.5,1.425,-5,4,1.425,5,4.5,1.425,5,4.5,1.425,-5,4,-1.425,5,4,-1.425,-5,4.5,-1.425,5,4,-1.425,-5,4.5,-1.425,-5,4.5,-1.425,5,4,1.425,5,4,-1.425,5,4.5,1.425,5,4,-1.425,5,4.5,-1.425,5,4.5,1.425,5,4.5,1.425,-5,4.5,-1.425,-5,4,1.425,-5,4.5,-1.425,-5,4,-1.425,-5,4,1.425,-5,4,1.425,-4.5,4,-1.425,-4.5,4,1.425,-5,4,-1.425,-4.5,4,-1.425,-5,4,1.425,-5,-4,1.425,-5,-4,-1.425,-5,-4,1.425,-4.5,-4,-1.425,-5,-4,-1.425,-4.5,-4,1.425,-4.5,-4,1.425,-5,-4,1.425,-4.5,4,1.425,-5,-4,1.425,-4.5,4,1.425,-4.5,4,1.425,-5,-4,-1.425,-4.5,-4,-1.425,-5,4,-1.425,-4.5,-4,-1.425,-5,4,-1.425,-5,4,-1.425,-4.5,-4,1.425,-4.5,-4,-1.425,-4.5,4,1.425,-4.5,-4,-1.425,-4.5,4,-1.425,-4.5,4,1.425,-4.5,4,1.425,-5,4,-1.425,-5,-4,1.425,-5,4,-1.425,-5,-4,-1.425,-5,-4,1.425,-5,4,1.425,5,4,-1.425,5,4,1.425,4.5,4,-1.425,5,4,-1.425,4.5,4,1.425,4.5,-4,1.425,4.5,-4,-1.425,4.5,-4,1.425,5,-4,-1.425,4.5,-4,-1.425,5,-4,1.425,5,-4,1.425,4.5,-4,1.425,5,4,1.425,4.5,-4,1.425,5,4,1.425,5,4,1.425,4.5,-4,-1.425,5,-4,-1.425,4.5,4,-1.425,5,-4,-1.425,4.5,4,-1.425,4.5,4,-1.425,5,-4,1.425,5,-4,-1.425,5,4,1.425,5,-4,-1.425,5,4,-1.425,5,4,1.425,5,4,1.425,4.5,4,-1.425,4.5,-4,1.425,4.5,4,-1.425,4.5,-4,-1.425,4.5,-4,1.425,4.5],
               "normalized": false
             },
             "normal": {
@@ -88,7 +88,7 @@
           "type": "box",
           "position": {
             "x": -4.25,
-            "y": 2.1,
+            "y": 2.525,
             "z": 0
           },
           "rotation": {
@@ -98,7 +98,7 @@
           },
           "scale": {
             "x": 0.25,
-            "y": 1,
+            "y": 1.425,
             "z": 5
           },
           "color": "#7c3aed",
@@ -115,7 +115,7 @@
           "type": "box",
           "position": {
             "x": 4.25,
-            "y": 2.1,
+            "y": 2.525,
             "z": 0
           },
           "rotation": {
@@ -125,7 +125,7 @@
           },
           "scale": {
             "x": 0.25,
-            "y": 1,
+            "y": 1.425,
             "z": 5
           },
           "color": "#7c3aed",
@@ -142,7 +142,7 @@
           "type": "box",
           "position": {
             "x": 0,
-            "y": 2.1,
+            "y": 2.525,
             "z": -4.75
           },
           "rotation": {
@@ -152,7 +152,7 @@
           },
           "scale": {
             "x": 4,
-            "y": 1,
+            "y": 1.425,
             "z": 0.25
           },
           "color": "#7c3aed",
@@ -169,7 +169,7 @@
           "type": "box",
           "position": {
             "x": 0,
-            "y": 2.1,
+            "y": 2.525,
             "z": 4.75
           },
           "rotation": {
@@ -179,7 +179,7 @@
           },
           "scale": {
             "x": 4,
-            "y": 1,
+            "y": 1.425,
             "z": 0.25
           },
           "color": "#7c3aed",
@@ -202,7 +202,7 @@
       "type": "box",
       "position": {
         "x": 0,
-        "y": 3.3,
+        "y": 4.15,
         "z": 0
       },
       "rotation": {
@@ -224,40 +224,13 @@
       }
     },
     {
-      "id": "battle-robot-drum-11",
-      "name": "Status light",
-      "type": "half_sphere",
-      "position": {
-        "x": 0,
-        "y": 3.75,
-        "z": 3.8
-      },
-      "rotation": {
-        "x": 0,
-        "y": 0,
-        "z": 0
-      },
-      "scale": {
-        "x": 0.4167,
-        "y": 0.4167,
-        "z": 0.4167
-      },
-      "color": "#22c55e",
-      "material": "standard",
-      "visible": true,
-      "metadata": {
-        "createdAt": "2026-12-21T00:00:00.000Z",
-        "updatedAt": "2026-12-21T00:00:00.000Z"
-      }
-    },
-    {
       "id": "battle-robot-drum-12",
       "name": "Front left wheel",
       "type": "wheel",
       "position": {
         "x": -5.35,
         "y": 1.7,
-        "z": -2.4
+        "z": -3.1
       },
       "rotation": {
         "x": 0,
@@ -282,33 +255,20 @@
       "attach": {
         "motorId": "battle-robot-drum-motor-1",
         "position": {
-          "x": 0,
+          "x": 0.35,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": 0.5,
-          "y": -0.5,
-          "z": -0.5,
-          "w": 0.5
+          "x": 0,
+          "y": -0.7071067811865475,
+          "z": -0.7071067811865476,
+          "w": 0
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": 0.5,
-            "y": -0.5,
-            "z": -0.5,
-            "w": 0.5
-          }
         }
       }
     },
@@ -319,7 +279,7 @@
       "position": {
         "x": 5.35,
         "y": 1.7,
-        "z": -2.4
+        "z": -3.1
       },
       "rotation": {
         "x": 0,
@@ -344,33 +304,20 @@
       "attach": {
         "motorId": "battle-robot-drum-motor-2",
         "position": {
-          "x": 0,
+          "x": 0.35,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": 0.5,
-          "y": 0.5,
-          "z": -0.5,
-          "w": -0.5
+          "x": 0.7071067811865475,
+          "y": 0,
+          "z": 0,
+          "w": 0.7071067811865476
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": 0.5,
-            "y": 0.5,
-            "z": -0.5,
-            "w": -0.5
-          }
         }
       }
     },
@@ -381,7 +328,7 @@
       "position": {
         "x": -5.35,
         "y": 1.7,
-        "z": 2.8
+        "z": 3.1
       },
       "rotation": {
         "x": 0,
@@ -406,33 +353,20 @@
       "attach": {
         "motorId": "battle-robot-drum-motor-3",
         "position": {
-          "x": 0,
+          "x": 0.35,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": -0.5,
-          "y": 0.5,
-          "z": -0.5,
-          "w": 0.5
+          "x": 0,
+          "y": -0.7071067811865475,
+          "z": -0.7071067811865476,
+          "w": 0
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": -0.5,
-            "y": 0.5,
-            "z": -0.5,
-            "w": 0.5
-          }
         }
       }
     },
@@ -443,7 +377,7 @@
       "position": {
         "x": 5.35,
         "y": 1.7,
-        "z": 2.8
+        "z": 3.1
       },
       "rotation": {
         "x": 0,
@@ -468,33 +402,20 @@
       "attach": {
         "motorId": "battle-robot-drum-motor-4",
         "position": {
-          "x": 0,
+          "x": 0.35,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": -0.5,
-          "y": -0.5,
-          "z": -0.5,
-          "w": -0.5
+          "x": 0.7071067811865475,
+          "y": 0,
+          "z": 0,
+          "w": 0.7071067811865476
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": -0.5,
-            "y": -0.5,
-            "z": -0.5,
-            "w": -0.5
-          }
         }
       }
     },
@@ -504,7 +425,7 @@
       "type": "box",
       "position": {
         "x": 0,
-        "y": 3.6,
+        "y": 4.45,
         "z": 0
       },
       "rotation": {
@@ -526,45 +447,20 @@
       }
     },
     {
-      "id": "battle-robot-drum-31",
-      "name": "Antenna",
-      "type": "cylinder",
-      "position": {
-        "x": 3.4,
-        "y": 4.9,
-        "z": 3.6
-      },
-      "rotation": {
-        "x": 0,
-        "y": 0,
-        "z": 0
-      },
-      "scale": {
-        "x": 0.1,
-        "y": 1.4,
-        "z": 0.1
-      },
-      "color": "#2b303a",
-      "material": "standard",
-      "visible": true,
-      "metadata": {
-        "createdAt": "2026-12-21T00:00:00.000Z",
-        "updatedAt": "2026-12-21T00:00:00.000Z"
-      }
-    },
-    {
       "id": "battle-robot-drum-motor-1",
       "name": "Left drive motor 1",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": -3.271,
-        "y": 1.755,
-        "z": 0.159
+        "x": -2.58,
+        "y": 1.7,
+        "z": -3.1
       },
       "rotation": {
         "x": -1.5708,
         "y": 0,
-        "z": 1.5708
+        "z": -3.1416
       },
       "scale": {
         "x": 1,
@@ -583,15 +479,17 @@
       "id": "battle-robot-drum-motor-2",
       "name": "Right drive motor 1",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": 3.271,
-        "y": 1.645,
-        "z": 0.159
+        "x": 2.58,
+        "y": 1.7,
+        "z": -3.1
       },
       "rotation": {
-        "x": 1.5708,
+        "x": -1.5708,
         "y": 0,
-        "z": -1.5708
+        "z": 0
       },
       "scale": {
         "x": 1,
@@ -610,15 +508,17 @@
       "id": "battle-robot-drum-motor-3",
       "name": "Left drive motor 2",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": -3.271,
-        "y": 1.645,
-        "z": 0.241
+        "x": -2.58,
+        "y": 1.7,
+        "z": 3.1
       },
       "rotation": {
-        "x": 1.5708,
+        "x": -1.5708,
         "y": 0,
-        "z": 1.5708
+        "z": -3.1416
       },
       "scale": {
         "x": 1,
@@ -637,15 +537,17 @@
       "id": "battle-robot-drum-motor-4",
       "name": "Right drive motor 2",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": 3.271,
-        "y": 1.755,
-        "z": 0.241
+        "x": 2.58,
+        "y": 1.7,
+        "z": 3.1
       },
       "rotation": {
         "x": -1.5708,
         "y": 0,
-        "z": -1.5708
+        "z": 0
       },
       "scale": {
         "x": 1,
@@ -661,18 +563,18 @@
       }
     },
     {
-      "id": "battle-robot-drum-arduino",
-      "name": "Brain (Arduino Uno)",
-      "type": "arduino",
+      "id": "battle-robot-drum-esp32",
+      "name": "Brain (ESP32)",
+      "type": "esp32",
       "position": {
-        "x": 0,
-        "y": 1.75,
-        "z": 0.3
+        "x": -0.93,
+        "y": 3.03,
+        "z": -3.13
       },
       "rotation": {
-        "x": -1.5708,
+        "x": 0,
         "y": 0,
-        "z": 1.5708
+        "z": 0
       },
       "scale": {
         "x": 1,
@@ -692,40 +594,13 @@
       "name": "Motor driver (L298N)",
       "type": "l298n",
       "position": {
-        "x": 0,
-        "y": 0.75,
-        "z": -2.6
+        "x": -1.13,
+        "y": 1.18,
+        "z": 0.41
       },
       "rotation": {
         "x": 0,
         "y": 0,
-        "z": 0
-      },
-      "scale": {
-        "x": 1,
-        "y": 1,
-        "z": 1
-      },
-      "color": "#556677",
-      "material": "standard",
-      "visible": true,
-      "metadata": {
-        "createdAt": "2026-12-21T00:00:00.000Z",
-        "updatedAt": "2026-12-21T00:00:00.000Z"
-      }
-    },
-    {
-      "id": "battle-robot-drum-battery",
-      "name": "Battery pack (4×AA)",
-      "type": "battery_pack_4aa",
-      "position": {
-        "x": 0,
-        "y": 1.45,
-        "z": 0.4
-      },
-      "rotation": {
-        "x": 0,
-        "y": 1.5708,
         "z": 0
       },
       "scale": {
@@ -1143,67 +1018,63 @@
   "electronics": {
     "connections": {
       "battle-robot-drum-wire-1": {
-        "fromPinId": "battle-robot-drum-arduino:D5",
-        "toPinId": "battle-robot-drum-driver:IN1"
+        "fromPinId": "battle-robot-drum-driver:5V",
+        "toPinId": "battle-robot-drum-esp32:VIN"
       },
       "battle-robot-drum-wire-2": {
-        "fromPinId": "battle-robot-drum-arduino:D6",
-        "toPinId": "battle-robot-drum-driver:IN2"
+        "fromPinId": "battle-robot-drum-esp32:GND1",
+        "toPinId": "battle-robot-drum-driver:GND"
       },
       "battle-robot-drum-wire-3": {
-        "fromPinId": "battle-robot-drum-arduino:D10",
-        "toPinId": "battle-robot-drum-driver:IN3"
+        "fromPinId": "battle-robot-drum-esp32:GPIO25",
+        "toPinId": "battle-robot-drum-driver:IN1"
       },
       "battle-robot-drum-wire-4": {
-        "fromPinId": "battle-robot-drum-arduino:D11",
-        "toPinId": "battle-robot-drum-driver:IN4"
+        "fromPinId": "battle-robot-drum-esp32:GPIO26",
+        "toPinId": "battle-robot-drum-driver:IN2"
       },
       "battle-robot-drum-wire-5": {
-        "fromPinId": "battle-robot-drum-arduino:GND1",
-        "toPinId": "battle-robot-drum-driver:GND"
+        "fromPinId": "battle-robot-drum-esp32:GPIO27",
+        "toPinId": "battle-robot-drum-driver:IN3"
       },
       "battle-robot-drum-wire-6": {
-        "fromPinId": "battle-robot-drum-battery:POS",
-        "toPinId": "battle-robot-drum-driver:12V"
+        "fromPinId": "battle-robot-drum-esp32:GPIO33",
+        "toPinId": "battle-robot-drum-driver:IN4"
       },
       "battle-robot-drum-wire-7": {
-        "fromPinId": "battle-robot-drum-battery:NEG",
-        "toPinId": "battle-robot-drum-driver:GND"
-      },
-      "battle-robot-drum-wire-8": {
         "fromPinId": "battle-robot-drum-driver:OUT1",
         "toPinId": "battle-robot-drum-motor-1:TERM_A"
       },
-      "battle-robot-drum-wire-9": {
+      "battle-robot-drum-wire-8": {
         "fromPinId": "battle-robot-drum-driver:OUT2",
         "toPinId": "battle-robot-drum-motor-1:TERM_B"
       },
-      "battle-robot-drum-wire-10": {
+      "battle-robot-drum-wire-9": {
         "fromPinId": "battle-robot-drum-driver:OUT1",
         "toPinId": "battle-robot-drum-motor-3:TERM_A"
       },
-      "battle-robot-drum-wire-11": {
+      "battle-robot-drum-wire-10": {
         "fromPinId": "battle-robot-drum-driver:OUT2",
         "toPinId": "battle-robot-drum-motor-3:TERM_B"
       },
-      "battle-robot-drum-wire-12": {
+      "battle-robot-drum-wire-11": {
         "fromPinId": "battle-robot-drum-driver:OUT3",
         "toPinId": "battle-robot-drum-motor-2:TERM_A"
       },
-      "battle-robot-drum-wire-13": {
+      "battle-robot-drum-wire-12": {
         "fromPinId": "battle-robot-drum-driver:OUT4",
         "toPinId": "battle-robot-drum-motor-2:TERM_B"
       },
-      "battle-robot-drum-wire-14": {
+      "battle-robot-drum-wire-13": {
         "fromPinId": "battle-robot-drum-driver:OUT3",
         "toPinId": "battle-robot-drum-motor-4:TERM_A"
       },
-      "battle-robot-drum-wire-15": {
+      "battle-robot-drum-wire-14": {
         "fromPinId": "battle-robot-drum-driver:OUT4",
         "toPinId": "battle-robot-drum-motor-4:TERM_B"
       }
     },
-    "code": "// Robot car - drive a square-ish path\n// L298N motor driver (ENA/ENB jumpers on): PWM on the IN pins sets speed + direction.\n//   Left motor(s)  -> OUT1/OUT2 <- IN1 = pin 5,  IN2 = pin 6\n//   Right motor(s) -> OUT3/OUT4 <- IN3 = pin 10, IN4 = pin 11\n\nconst int IN1 = 5;\nconst int IN2 = 6;\nconst int IN3 = 10;\nconst int IN4 = 11;\n\n// left / right speed: -255 (full reverse) ... 255 (full forward)\nvoid drive(int left, int right) {\n  if (left >= 0) { analogWrite(IN1, left); analogWrite(IN2, 0); }\n  else           { analogWrite(IN1, 0);    analogWrite(IN2, -left); }\n  if (right >= 0) { analogWrite(IN3, right); analogWrite(IN4, 0); }\n  else            { analogWrite(IN3, 0);     analogWrite(IN4, -right); }\n}\n\nvoid setup() {\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n  pinMode(IN3, OUTPUT);\n  pinMode(IN4, OUTPUT);\n}\n\nvoid loop() {\n  drive(200, 200);     // forward\n  delay(2000);\n  drive(0, 0);         // stop\n  delay(300);\n  drive(200, -200);    // turn right on the spot\n  delay(700);\n  drive(0, 0);\n  delay(300);\n  drive(-180, -180);   // back up a little\n  delay(1000);\n  drive(-200, 200);    // turn left on the spot\n  delay(700);\n  drive(0, 0);\n  delay(500);\n}\n",
+    "code": "// Robot car - drive a square-ish path\n// L298N motor driver (ENA/ENB jumpers on): PWM on the IN pins sets speed + direction.\n//   Left motor(s)  -> OUT1/OUT2 <- IN1 = GPIO 25, IN2 = GPIO 26\n//   Right motor(s) -> OUT3/OUT4 <- IN3 = GPIO 27, IN4 = GPIO 33\n\nconst int IN1 = 25;\nconst int IN2 = 26;\nconst int IN3 = 27;\nconst int IN4 = 33;\n\n// left / right speed: -255 (full reverse) ... 255 (full forward)\nvoid drive(int left, int right) {\n  if (left >= 0) { analogWrite(IN1, left); analogWrite(IN2, 0); }\n  else           { analogWrite(IN1, 0);    analogWrite(IN2, -left); }\n  if (right >= 0) { analogWrite(IN3, right); analogWrite(IN4, 0); }\n  else            { analogWrite(IN3, 0);     analogWrite(IN4, -right); }\n}\n\nvoid setup() {\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n  pinMode(IN3, OUTPUT);\n  pinMode(IN4, OUTPUT);\n}\n\nvoid loop() {\n  drive(200, 200);     // forward\n  delay(2000);\n  drive(0, 0);         // stop\n  delay(300);\n  drive(200, -200);    // turn right on the spot\n  delay(700);\n  drive(0, 0);\n  delay(300);\n  drive(-180, -180);   // back up a little\n  delay(1000);\n  drive(-200, 200);    // turn left on the spot\n  delay(700);\n  drive(0, 0);\n  delay(500);\n}\n",
     "attachments": {
       "battle-robot-drum-12": "battle-robot-drum-motor-1",
       "battle-robot-drum-14": "battle-robot-drum-motor-2",
@@ -1237,33 +1108,8 @@
           0.9999999999999999,
           0,
           0,
-          12,
+          16.25,
           0,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-drum-11-bond": {
-        "id": "battle-robot-drum-11-bond",
-        "parentId": "battle-robot-drum-1",
-        "childId": "battle-robot-drum-11",
-        "relativeMatrix": [
-          0.0926,
-          0,
-          0,
-          0,
-          0,
-          2.0835,
-          0,
-          0,
-          0,
-          0,
-          0.08334,
-          0,
-          0,
-          14.25,
-          0.7599999999999999,
           1
         ],
         "contactLocalNormal": null,
@@ -1287,208 +1133,8 @@
           0.23999999999999996,
           0,
           0,
-          13.5,
+          17.75,
           0,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-drum-31-bond": {
-        "id": "battle-robot-drum-31-bond",
-        "parentId": "battle-robot-drum-1",
-        "childId": "battle-robot-drum-31",
-        "relativeMatrix": [
-          0.022222222222222223,
-          0,
-          0,
-          0,
-          0,
-          7,
-          0,
-          0,
-          0,
-          0,
-          0.02,
-          0,
-          0.7555555555555555,
-          20,
-          0.72,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-drum-motor-1-bond": {
-        "id": "battle-robot-drum-motor-1-bond",
-        "parentId": "battle-robot-drum-1",
-        "childId": "battle-robot-drum-motor-1",
-        "relativeMatrix": [
-          -8.162678007097825e-7,
-          -0.000018366025516247664,
-          -0.19999999999730148,
-          0,
-          -0.22222222222072302,
-          6.746270209134764e-11,
-          7.346410206499065e-7,
-          0,
-          -1.2335811384723961e-17,
-          4.999999999966268,
-          -7.346410206388043e-7,
-          0,
-          -0.7268888888888888,
-          4.274999999999999,
-          0.031799999999999995,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-drum-motor-2-bond": {
-        "id": "battle-robot-drum-motor-2-bond",
-        "parentId": "battle-robot-drum-1",
-        "childId": "battle-robot-drum-motor-2",
-        "relativeMatrix": [
-          -8.162678007097825e-7,
-          0.000018366025516247664,
-          -0.19999999999730148,
-          0,
-          0.22222222222072302,
-          6.746270209134764e-11,
-          -7.346410206499065e-7,
-          0,
-          -1.2335811384723961e-17,
-          -4.999999999966268,
-          -7.346410206388043e-7,
-          0,
-          0.7268888888888888,
-          3.7249999999999996,
-          0.031799999999999995,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-drum-motor-3-bond": {
-        "id": "battle-robot-drum-motor-3-bond",
-        "parentId": "battle-robot-drum-1",
-        "childId": "battle-robot-drum-motor-3",
-        "relativeMatrix": [
-          -8.162678007097825e-7,
-          -0.000018366025516247664,
-          0.19999999999730148,
-          0,
-          -0.22222222222072302,
-          6.746270209134764e-11,
-          -7.346410206499065e-7,
-          0,
-          1.2335811384723961e-17,
-          -4.999999999966268,
-          -7.346410206388043e-7,
-          0,
-          -0.7268888888888888,
-          3.7249999999999996,
-          0.04819999999999999,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-drum-motor-4-bond": {
-        "id": "battle-robot-drum-motor-4-bond",
-        "parentId": "battle-robot-drum-1",
-        "childId": "battle-robot-drum-motor-4",
-        "relativeMatrix": [
-          -8.162678007097825e-7,
-          0.000018366025516247664,
-          0.19999999999730148,
-          0,
-          0.22222222222072302,
-          6.746270209134764e-11,
-          7.346410206499065e-7,
-          0,
-          1.2335811384723961e-17,
-          4.999999999966268,
-          -7.346410206388043e-7,
-          0,
-          0.7268888888888888,
-          4.274999999999999,
-          0.04819999999999999,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-drum-arduino-bond": {
-        "id": "battle-robot-drum-arduino-bond",
-        "parentId": "battle-robot-drum-1",
-        "childId": "battle-robot-drum-arduino",
-        "relativeMatrix": [
-          -8.162678007097825e-7,
-          -0.000018366025516247664,
-          -0.19999999999730148,
-          0,
-          -0.22222222222072302,
-          6.746270209134764e-11,
-          7.346410206499065e-7,
-          0,
-          -1.2335811384723961e-17,
-          4.999999999966268,
-          -7.346410206388043e-7,
-          0,
-          0,
-          4.25,
-          0.05999999999999999,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-drum-driver-bond": {
-        "id": "battle-robot-drum-driver-bond",
-        "parentId": "battle-robot-drum-1",
-        "childId": "battle-robot-drum-driver",
-        "relativeMatrix": [
-          0.2222222222222222,
-          0,
-          0,
-          0,
-          0,
-          5,
-          0,
-          0,
-          0,
-          0,
-          0.19999999999999998,
-          0,
-          0,
-          -0.75,
-          -0.52,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-drum-battery-bond": {
-        "id": "battle-robot-drum-battery-bond",
-        "parentId": "battle-robot-drum-1",
-        "childId": "battle-robot-drum-battery",
-        "relativeMatrix": [
-          -8.162678007097825e-7,
-          0,
-          -0.19999999999865073,
-          0,
-          0,
-          5,
-          0,
-          0,
-          0.22222222222072305,
-          0,
-          -7.346410206388043e-7,
-          0,
-          0,
-          2.75,
-          0.08,
           1
         ],
         "contactLocalNormal": null,
@@ -1689,12 +1335,162 @@
           0.19999999999999998,
           0,
           0,
-          6,
+          8.125,
           0,
           1
         ],
         "contactLocalNormal": null,
         "contactLocalCenter": null
+      },
+      "battle-robot-drum-motor-1-bond": {
+        "id": "battle-robot-drum-motor-1-bond",
+        "parentId": "battle-robot-drum-1",
+        "childId": "battle-robot-drum-motor-1",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          -0.22222222221622553,
+          -1.3492435730926477e-10,
+          -0.0000014692820413188052,
+          0,
+          -0.0000016325356014763524,
+          0.00001836602551652522,
+          0.19999999999325377,
+          0,
+          9.411477191714448e-23,
+          4.999999999966269,
+          -7.346410206832131e-7,
+          0,
+          -0.5733333333333334,
+          4,
+          -0.62,
+          1
+        ]
+      },
+      "battle-robot-drum-motor-2-bond": {
+        "id": "battle-robot-drum-motor-2-bond",
+        "parentId": "battle-robot-drum-1",
+        "childId": "battle-robot-drum-motor-2",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.2222222222222222,
+          0,
+          0,
+          0,
+          0,
+          -0.000018366025515970108,
+          -0.19999999999865073,
+          0,
+          0,
+          4.999999999966269,
+          -7.346410206388043e-7,
+          0,
+          0.5733333333333334,
+          4,
+          -0.62,
+          1
+        ]
+      },
+      "battle-robot-drum-motor-3-bond": {
+        "id": "battle-robot-drum-motor-3-bond",
+        "parentId": "battle-robot-drum-1",
+        "childId": "battle-robot-drum-motor-3",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          -0.22222222221622553,
+          -1.3492435730926477e-10,
+          -0.0000014692820413188052,
+          0,
+          -0.0000016325356014763524,
+          0.00001836602551652522,
+          0.19999999999325377,
+          0,
+          9.411477191714448e-23,
+          4.999999999966269,
+          -7.346410206832131e-7,
+          0,
+          -0.5733333333333334,
+          4,
+          0.62,
+          1
+        ]
+      },
+      "battle-robot-drum-motor-4-bond": {
+        "id": "battle-robot-drum-motor-4-bond",
+        "parentId": "battle-robot-drum-1",
+        "childId": "battle-robot-drum-motor-4",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.2222222222222222,
+          0,
+          0,
+          0,
+          0,
+          -0.000018366025515970108,
+          -0.19999999999865073,
+          0,
+          0,
+          4.999999999966269,
+          -7.346410206388043e-7,
+          0,
+          0.5733333333333334,
+          4,
+          0.62,
+          1
+        ]
+      },
+      "battle-robot-drum-esp32-bond": {
+        "id": "battle-robot-drum-esp32-bond",
+        "parentId": "battle-robot-drum-1",
+        "childId": "battle-robot-drum-esp32",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.2222222222222222,
+          0,
+          0,
+          0,
+          0,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0.19999999999999998,
+          0,
+          -0.20666666666666667,
+          10.649999999999999,
+          -0.6259999999999999,
+          1
+        ]
+      },
+      "battle-robot-drum-driver-bond": {
+        "id": "battle-robot-drum-driver-bond",
+        "parentId": "battle-robot-drum-1",
+        "childId": "battle-robot-drum-driver",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.2222222222222222,
+          0,
+          0,
+          0,
+          0,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0.19999999999999998,
+          0,
+          -0.25111111111111106,
+          1.3999999999999995,
+          0.08199999999999999,
+          1
+        ]
       }
     }
   },

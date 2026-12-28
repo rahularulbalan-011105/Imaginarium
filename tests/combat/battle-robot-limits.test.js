@@ -53,7 +53,7 @@ describe.each(ROBOTS)('%s', (name) => {
   it('counts every wheel, motor, board and weapon', () => {
     const d = preset(name), byId = new Map(d.objects.map(o => [o.id, o]))
     const ids = new Set(componentIds(byId, [...byId.keys()], { bonds: Object.values(d.rigid.bonds), attachments: d.electronics.attachments }))
-    const real = d.objects.filter(o => ['wheel', 'motor_bo', 'arduino', 'l298n', 'battery_pack_4aa'].includes(o.type) || o.weaponId)
+    const real = d.objects.filter(o => ['wheel', 'motor_bo', 'esp32', 'l298n'].includes(o.type) || o.weaponId)
     expect(real.filter(o => !ids.has(o.id)).map(o => o.name)).toEqual([])
     expect(d.objects.filter(o => ids.has(o.id) && (/screw|hub cap|cleat|light$/i.test(o.name) || o.weaponAssembly)).map(o => o.name)).toEqual([])
     const f = assessFairnessJSON(d), of = (t) => d.objects.filter(o => o.type === t).length

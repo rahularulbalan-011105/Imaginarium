@@ -40,7 +40,7 @@
       "type": "csg",
       "position": {
         "x": 0,
-        "y": 3.05,
+        "y": 3.475,
         "z": 0
       },
       "rotation": {
@@ -69,7 +69,7 @@
             "position": {
               "itemSize": 3,
               "type": "Float32Array",
-              "array":[-3.5,0.05,5.5,-3.5,-1.95,5.5,-3.5,0.05,-5.5,-3.5,-1.95,5.5,-3.5,-1.95,-5.5,-3.5,0.05,-5.5,-4,0.05,-5.5,-4,-1.95,-5.5,-4,0.05,5.5,-4,-1.95,-5.5,-4,-1.95,5.5,-4,0.05,5.5,-4,0.05,-5.5,-4,0.05,5.5,-3.5,0.05,-5.5,-4,0.05,5.5,-3.5,0.05,5.5,-3.5,0.05,-5.5,-4,-1.95,5.5,-4,-1.95,-5.5,-3.5,-1.95,5.5,-4,-1.95,-5.5,-3.5,-1.95,-5.5,-3.5,-1.95,5.5,-4,0.05,5.5,-4,-1.95,5.5,-3.5,0.05,5.5,-4,-1.95,5.5,-3.5,-1.95,5.5,-3.5,0.05,5.5,-3.5,0.05,-5.5,-3.5,-1.95,-5.5,-4,0.05,-5.5,-3.5,-1.95,-5.5,-4,-1.95,-5.5,-4,0.05,-5.5,4,0.05,5.5,4,-1.95,5.5,4,0.05,-5.5,4,-1.95,5.5,4,-1.95,-5.5,4,0.05,-5.5,3.5,0.05,-5.5,3.5,-1.95,-5.5,3.5,0.05,5.5,3.5,-1.95,-5.5,3.5,-1.95,5.5,3.5,0.05,5.5,3.5,0.05,-5.5,3.5,0.05,5.5,4,0.05,-5.5,3.5,0.05,5.5,4,0.05,5.5,4,0.05,-5.5,3.5,-1.95,5.5,3.5,-1.95,-5.5,4,-1.95,5.5,3.5,-1.95,-5.5,4,-1.95,-5.5,4,-1.95,5.5,3.5,0.05,5.5,3.5,-1.95,5.5,4,0.05,5.5,3.5,-1.95,5.5,4,-1.95,5.5,4,0.05,5.5,4,0.05,-5.5,4,-1.95,-5.5,3.5,0.05,-5.5,4,-1.95,-5.5,3.5,-1.95,-5.5,3.5,0.05,-5.5,3.5,0.05,-5,3.5,-1.95,-5,3.5,0.05,-5.5,3.5,-1.95,-5,3.5,-1.95,-5.5,3.5,0.05,-5.5,-3.5,0.05,-5.5,-3.5,-1.95,-5.5,-3.5,0.05,-5,-3.5,-1.95,-5.5,-3.5,-1.95,-5,-3.5,0.05,-5,-3.5,0.05,-5.5,-3.5,0.05,-5,3.5,0.05,-5.5,-3.5,0.05,-5,3.5,0.05,-5,3.5,0.05,-5.5,-3.5,-1.95,-5,-3.5,-1.95,-5.5,3.5,-1.95,-5,-3.5,-1.95,-5.5,3.5,-1.95,-5.5,3.5,-1.95,-5,-3.5,0.05,-5,-3.5,-1.95,-5,3.5,0.05,-5,-3.5,-1.95,-5,3.5,-1.95,-5,3.5,0.05,-5,3.5,0.05,-5.5,3.5,-1.95,-5.5,-3.5,0.05,-5.5,3.5,-1.95,-5.5,-3.5,-1.95,-5.5,-3.5,0.05,-5.5,3.5,0.05,5.5,3.5,-1.95,5.5,3.5,0.05,5,3.5,-1.95,5.5,3.5,-1.95,5,3.5,0.05,5,-3.5,0.05,5,-3.5,-1.95,5,-3.5,0.05,5.5,-3.5,-1.95,5,-3.5,-1.95,5.5,-3.5,0.05,5.5,-3.5,0.05,5,-3.5,0.05,5.5,3.5,0.05,5,-3.5,0.05,5.5,3.5,0.05,5.5,3.5,0.05,5,-3.5,-1.95,5.5,-3.5,-1.95,5,3.5,-1.95,5.5,-3.5,-1.95,5,3.5,-1.95,5,3.5,-1.95,5.5,-3.5,0.05,5.5,-3.5,-1.95,5.5,3.5,0.05,5.5,-3.5,-1.95,5.5,3.5,-1.95,5.5,3.5,0.05,5.5,3.5,0.05,5,3.5,-1.95,5,-3.5,0.05,5,3.5,-1.95,5,-3.5,-1.95,5,-3.5,0.05,5,2.50001,0.45,1.50001,2.50001,1.95,1.50001,2.49999,0.45,4.50001,-2.50001,0.45,4.49999,-2.49999,1.95,1.49999,-2.49999,0.45,1.49999,2.50001,0.45,1.50001,2.49999,0.45,4.50001,-2.49999,0.45,1.49999,2.49999,0.45,4.50001,-2.50001,0.45,4.49999,-2.49999,0.45,1.49999,2.49999,0.45,4.50001,2.50001,1.95,1.50001,-2.50001,0.45,4.49999,2.50001,1.95,1.50001,-2.49999,1.95,1.49999,-2.50001,0.45,4.49999,2.50001,1.95,1.50001,2.50001,0.45,1.50001,-2.49999,1.95,1.49999,2.50001,0.45,1.50001,-2.49999,0.45,1.49999,-2.49999,1.95,1.49999],
+              "array":[-3.5,0.475,5.5,-3.5,-2.375,5.5,-3.5,0.475,-5.5,-3.5,-2.375,5.5,-3.5,-2.375,-5.5,-3.5,0.475,-5.5,-4,0.475,-5.5,-4,-2.375,-5.5,-4,0.475,5.5,-4,-2.375,-5.5,-4,-2.375,5.5,-4,0.475,5.5,-4,0.475,-5.5,-4,0.475,5.5,-3.5,0.475,-5.5,-4,0.475,5.5,-3.5,0.475,5.5,-3.5,0.475,-5.5,-4,-2.375,5.5,-4,-2.375,-5.5,-3.5,-2.375,5.5,-4,-2.375,-5.5,-3.5,-2.375,-5.5,-3.5,-2.375,5.5,-4,0.475,5.5,-4,-2.375,5.5,-3.5,0.475,5.5,-4,-2.375,5.5,-3.5,-2.375,5.5,-3.5,0.475,5.5,-3.5,0.475,-5.5,-3.5,-2.375,-5.5,-4,0.475,-5.5,-3.5,-2.375,-5.5,-4,-2.375,-5.5,-4,0.475,-5.5,4,0.475,5.5,4,-2.375,5.5,4,0.475,-5.5,4,-2.375,5.5,4,-2.375,-5.5,4,0.475,-5.5,3.5,0.475,-5.5,3.5,-2.375,-5.5,3.5,0.475,5.5,3.5,-2.375,-5.5,3.5,-2.375,5.5,3.5,0.475,5.5,3.5,0.475,-5.5,3.5,0.475,5.5,4,0.475,-5.5,3.5,0.475,5.5,4,0.475,5.5,4,0.475,-5.5,3.5,-2.375,5.5,3.5,-2.375,-5.5,4,-2.375,5.5,3.5,-2.375,-5.5,4,-2.375,-5.5,4,-2.375,5.5,3.5,0.475,5.5,3.5,-2.375,5.5,4,0.475,5.5,3.5,-2.375,5.5,4,-2.375,5.5,4,0.475,5.5,4,0.475,-5.5,4,-2.375,-5.5,3.5,0.475,-5.5,4,-2.375,-5.5,3.5,-2.375,-5.5,3.5,0.475,-5.5,3.5,0.475,-5,3.5,-2.375,-5,3.5,0.475,-5.5,3.5,-2.375,-5,3.5,-2.375,-5.5,3.5,0.475,-5.5,-3.5,0.475,-5.5,-3.5,-2.375,-5.5,-3.5,0.475,-5,-3.5,-2.375,-5.5,-3.5,-2.375,-5,-3.5,0.475,-5,-3.5,0.475,-5.5,-3.5,0.475,-5,3.5,0.475,-5.5,-3.5,0.475,-5,3.5,0.475,-5,3.5,0.475,-5.5,-3.5,-2.375,-5,-3.5,-2.375,-5.5,3.5,-2.375,-5,-3.5,-2.375,-5.5,3.5,-2.375,-5.5,3.5,-2.375,-5,-3.5,0.475,-5,-3.5,-2.375,-5,3.5,0.475,-5,-3.5,-2.375,-5,3.5,-2.375,-5,3.5,0.475,-5,3.5,0.475,-5.5,3.5,-2.375,-5.5,-3.5,0.475,-5.5,3.5,-2.375,-5.5,-3.5,-2.375,-5.5,-3.5,0.475,-5.5,3.5,0.475,5.5,3.5,-2.375,5.5,3.5,0.475,5,3.5,-2.375,5.5,3.5,-2.375,5,3.5,0.475,5,-3.5,0.475,5,-3.5,-2.375,5,-3.5,0.475,5.5,-3.5,-2.375,5,-3.5,-2.375,5.5,-3.5,0.475,5.5,-3.5,0.475,5,-3.5,0.475,5.5,3.5,0.475,5,-3.5,0.475,5.5,3.5,0.475,5.5,3.5,0.475,5,-3.5,-2.375,5.5,-3.5,-2.375,5,3.5,-2.375,5.5,-3.5,-2.375,5,3.5,-2.375,5,3.5,-2.375,5.5,-3.5,0.475,5.5,-3.5,-2.375,5.5,3.5,0.475,5.5,-3.5,-2.375,5.5,3.5,-2.375,5.5,3.5,0.475,5.5,3.5,0.475,5,3.5,-2.375,5,-3.5,0.475,5,3.5,-2.375,5,-3.5,-2.375,5,-3.5,0.475,5,2.50001,0.875,1.50001,2.50001,2.375,1.50001,2.49999,0.875,4.50001,-2.50001,0.875,4.49999,-2.49999,2.375,1.49999,-2.49999,0.875,1.49999,2.50001,0.875,1.50001,2.49999,0.875,4.50001,-2.49999,0.875,1.49999,2.49999,0.875,4.50001,-2.50001,0.875,4.49999,-2.49999,0.875,1.49999,2.49999,0.875,4.50001,2.50001,2.375,1.50001,-2.50001,0.875,4.49999,2.50001,2.375,1.50001,-2.49999,2.375,1.49999,-2.50001,0.875,4.49999,2.50001,2.375,1.50001,2.50001,0.875,1.50001,-2.49999,2.375,1.49999,2.50001,0.875,1.50001,-2.49999,0.875,1.49999,-2.49999,2.375,1.49999],
               "normalized": false
             },
             "normal": {
@@ -88,7 +88,7 @@
           "type": "box",
           "position": {
             "x": -3.75,
-            "y": 2.1,
+            "y": 2.525,
             "z": 0
           },
           "rotation": {
@@ -98,7 +98,7 @@
           },
           "scale": {
             "x": 0.25,
-            "y": 1,
+            "y": 1.425,
             "z": 5.5
           },
           "color": "#f2b705",
@@ -115,7 +115,7 @@
           "type": "box",
           "position": {
             "x": 3.75,
-            "y": 2.1,
+            "y": 2.525,
             "z": 0
           },
           "rotation": {
@@ -125,7 +125,7 @@
           },
           "scale": {
             "x": 0.25,
-            "y": 1,
+            "y": 1.425,
             "z": 5.5
           },
           "color": "#f2b705",
@@ -142,7 +142,7 @@
           "type": "box",
           "position": {
             "x": 0,
-            "y": 2.1,
+            "y": 2.525,
             "z": -5.25
           },
           "rotation": {
@@ -152,7 +152,7 @@
           },
           "scale": {
             "x": 3.5,
-            "y": 1,
+            "y": 1.425,
             "z": 0.25
           },
           "color": "#f2b705",
@@ -169,7 +169,7 @@
           "type": "box",
           "position": {
             "x": 0,
-            "y": 2.1,
+            "y": 2.525,
             "z": 5.25
           },
           "rotation": {
@@ -179,7 +179,7 @@
           },
           "scale": {
             "x": 3.5,
-            "y": 1,
+            "y": 1.425,
             "z": 0.25
           },
           "color": "#f2b705",
@@ -196,7 +196,7 @@
           "type": "wedge",
           "position": {
             "x": 0,
-            "y": 4.25,
+            "y": 5.1,
             "z": 3
           },
           "rotation": {
@@ -229,7 +229,7 @@
       "type": "box",
       "position": {
         "x": 0,
-        "y": 3.3,
+        "y": 4.15,
         "z": 0
       },
       "rotation": {
@@ -257,7 +257,7 @@
       "position": {
         "x": -4.85,
         "y": 1.7,
-        "z": -2.8
+        "z": -3
       },
       "rotation": {
         "x": 0,
@@ -282,33 +282,20 @@
       "attach": {
         "motorId": "battle-robot-wedge-motor-1",
         "position": {
-          "x": 0,
+          "x": 0.35,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": 0.5,
-          "y": -0.5,
-          "z": -0.5,
-          "w": 0.5
+          "x": 0,
+          "y": -0.7071067811865475,
+          "z": -0.7071067811865476,
+          "w": 0
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": 0.5,
-            "y": -0.5,
-            "z": -0.5,
-            "w": 0.5
-          }
         }
       }
     },
@@ -319,7 +306,7 @@
       "position": {
         "x": 4.85,
         "y": 1.7,
-        "z": -2.8
+        "z": -3
       },
       "rotation": {
         "x": 0,
@@ -344,33 +331,20 @@
       "attach": {
         "motorId": "battle-robot-wedge-motor-2",
         "position": {
-          "x": 0,
+          "x": 0.35,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": 0.5,
-          "y": 0.5,
-          "z": -0.5,
-          "w": -0.5
+          "x": 0.7071067811865475,
+          "y": 0,
+          "z": 0,
+          "w": 0.7071067811865476
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": 0.5,
-            "y": 0.5,
-            "z": -0.5,
-            "w": -0.5
-          }
         }
       }
     },
@@ -381,7 +355,7 @@
       "position": {
         "x": -4.85,
         "y": 1.7,
-        "z": 2.8
+        "z": 3
       },
       "rotation": {
         "x": 0,
@@ -406,33 +380,20 @@
       "attach": {
         "motorId": "battle-robot-wedge-motor-3",
         "position": {
-          "x": 0,
+          "x": 0.35,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": -0.5,
-          "y": 0.5,
-          "z": -0.5,
-          "w": 0.5
+          "x": 0,
+          "y": -0.7071067811865475,
+          "z": -0.7071067811865476,
+          "w": 0
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": -0.5,
-            "y": 0.5,
-            "z": -0.5,
-            "w": 0.5
-          }
         }
       }
     },
@@ -443,7 +404,7 @@
       "position": {
         "x": 4.85,
         "y": 1.7,
-        "z": 2.8
+        "z": 3
       },
       "rotation": {
         "x": 0,
@@ -468,33 +429,20 @@
       "attach": {
         "motorId": "battle-robot-wedge-motor-4",
         "position": {
-          "x": 0,
+          "x": 0.35,
           "y": 0,
           "z": 0
         },
         "quaternion": {
-          "x": -0.5,
-          "y": -0.5,
-          "z": -0.5,
-          "w": -0.5
+          "x": 0.7071067811865475,
+          "y": 0,
+          "z": 0,
+          "w": 0.7071067811865476
         },
         "scale": {
           "x": 1,
           "y": 1,
           "z": 1
-        },
-        "base": {
-          "position": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "quaternion": {
-            "x": -0.5,
-            "y": -0.5,
-            "z": -0.5,
-            "w": -0.5
-          }
         }
       }
     },
@@ -612,7 +560,7 @@
       "type": "csg",
       "position": {
         "x": 0,
-        "y": 3.7,
+        "y": 4.55,
         "z": 0
       },
       "rotation": {
@@ -660,7 +608,7 @@
           "type": "box",
           "position": {
             "x": -4.9,
-            "y": 3.75,
+            "y": 4.6,
             "z": 0
           },
           "rotation": {
@@ -687,7 +635,7 @@
           "type": "box",
           "position": {
             "x": -2,
-            "y": 3.55,
+            "y": 4.4,
             "z": -0.5
           },
           "rotation": {
@@ -714,7 +662,7 @@
           "type": "box",
           "position": {
             "x": 4.9,
-            "y": 3.75,
+            "y": 4.6,
             "z": 0
           },
           "rotation": {
@@ -741,7 +689,7 @@
           "type": "box",
           "position": {
             "x": 2,
-            "y": 3.55,
+            "y": 4.4,
             "z": -0.5
           },
           "rotation": {
@@ -772,15 +720,17 @@
       "id": "battle-robot-wedge-motor-1",
       "name": "Left drive motor 1",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": -2.771,
-        "y": 1.755,
-        "z": -0.241
+        "x": -2.08,
+        "y": 1.7,
+        "z": -3
       },
       "rotation": {
         "x": -1.5708,
         "y": 0,
-        "z": 1.5708
+        "z": -3.1416
       },
       "scale": {
         "x": 1,
@@ -799,15 +749,17 @@
       "id": "battle-robot-wedge-motor-2",
       "name": "Right drive motor 1",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": 2.771,
-        "y": 1.645,
-        "z": -0.241
+        "x": 2.08,
+        "y": 1.7,
+        "z": -3
       },
       "rotation": {
-        "x": 1.5708,
+        "x": -1.5708,
         "y": 0,
-        "z": -1.5708
+        "z": 0
       },
       "scale": {
         "x": 1,
@@ -826,15 +778,17 @@
       "id": "battle-robot-wedge-motor-3",
       "name": "Left drive motor 2",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": -2.771,
-        "y": 1.645,
-        "z": 0.241
+        "x": -2.08,
+        "y": 1.7,
+        "z": 3
       },
       "rotation": {
-        "x": 1.5708,
+        "x": -1.5708,
         "y": 0,
-        "z": 1.5708
+        "z": -3.1416
       },
       "scale": {
         "x": 1,
@@ -853,15 +807,17 @@
       "id": "battle-robot-wedge-motor-4",
       "name": "Right drive motor 2",
       "type": "motor_bo",
+      "variant": "n20",
+      "gearRatio": 48,
       "position": {
-        "x": 2.771,
-        "y": 1.755,
-        "z": 0.241
+        "x": 2.08,
+        "y": 1.7,
+        "z": 3
       },
       "rotation": {
         "x": -1.5708,
         "y": 0,
-        "z": -1.5708
+        "z": 0
       },
       "scale": {
         "x": 1,
@@ -877,40 +833,13 @@
       }
     },
     {
-      "id": "battle-robot-wedge-arduino",
-      "name": "Brain (Arduino Uno)",
-      "type": "arduino",
+      "id": "battle-robot-wedge-esp32",
+      "name": "Brain (ESP32)",
+      "type": "esp32",
       "position": {
-        "x": 0,
-        "y": 1.75,
-        "z": 0.3
-      },
-      "rotation": {
-        "x": -1.5708,
-        "y": 0,
-        "z": 1.5708
-      },
-      "scale": {
-        "x": 1,
-        "y": 1,
-        "z": 1
-      },
-      "color": "#556677",
-      "material": "standard",
-      "visible": true,
-      "metadata": {
-        "createdAt": "2026-12-21T00:00:00.000Z",
-        "updatedAt": "2026-12-21T00:00:00.000Z"
-      }
-    },
-    {
-      "id": "battle-robot-wedge-driver",
-      "name": "Motor driver (L298N)",
-      "type": "l298n",
-      "position": {
-        "x": 0,
-        "y": 0.75,
-        "z": -2.6
+        "x": -0.93,
+        "y": 3.03,
+        "z": -3.65
       },
       "rotation": {
         "x": 0,
@@ -931,17 +860,17 @@
       }
     },
     {
-      "id": "battle-robot-wedge-battery",
-      "name": "Battery pack (4×AA)",
-      "type": "battery_pack_4aa",
+      "id": "battle-robot-wedge-driver",
+      "name": "Motor driver (L298N)",
+      "type": "l298n",
       "position": {
-        "x": 0,
-        "y": 1.45,
-        "z": 0.4
+        "x": -1.13,
+        "y": 1.18,
+        "z": 0.3
       },
       "rotation": {
         "x": 0,
-        "y": 1.5708,
+        "y": 0,
         "z": 0
       },
       "scale": {
@@ -1132,7 +1061,7 @@
       "type": "csg",
       "position": {
         "x": 1.6075036690400481e-15,
-        "y": 3.5100000000000002,
+        "y": 4.36,
         "z": -9.5
       },
       "rotation": {
@@ -1188,7 +1117,7 @@
       "type": "csg",
       "position": {
         "x": 1.6075036690400481e-15,
-        "y": 3.5100000000000002,
+        "y": 4.36,
         "z": -9.5
       },
       "rotation": {
@@ -1244,7 +1173,7 @@
       "type": "csg",
       "position": {
         "x": 1.6075036690400481e-15,
-        "y": 3.5100000000000002,
+        "y": 4.36,
         "z": -9.5
       },
       "rotation": {
@@ -1301,7 +1230,7 @@
       "type": "csg",
       "position": {
         "x": 1.6075036690400481e-15,
-        "y": 3.5100000000000002,
+        "y": 4.36,
         "z": -9.5
       },
       "rotation": {
@@ -1357,7 +1286,7 @@
       "type": "csg",
       "position": {
         "x": 1.6075036690400481e-15,
-        "y": 3.5100000000000002,
+        "y": 4.36,
         "z": -9.5
       },
       "rotation": {
@@ -1415,67 +1344,63 @@
   "electronics": {
     "connections": {
       "battle-robot-wedge-wire-1": {
-        "fromPinId": "battle-robot-wedge-arduino:D5",
-        "toPinId": "battle-robot-wedge-driver:IN1"
+        "fromPinId": "battle-robot-wedge-driver:5V",
+        "toPinId": "battle-robot-wedge-esp32:VIN"
       },
       "battle-robot-wedge-wire-2": {
-        "fromPinId": "battle-robot-wedge-arduino:D6",
-        "toPinId": "battle-robot-wedge-driver:IN2"
+        "fromPinId": "battle-robot-wedge-esp32:GND1",
+        "toPinId": "battle-robot-wedge-driver:GND"
       },
       "battle-robot-wedge-wire-3": {
-        "fromPinId": "battle-robot-wedge-arduino:D10",
-        "toPinId": "battle-robot-wedge-driver:IN3"
+        "fromPinId": "battle-robot-wedge-esp32:GPIO25",
+        "toPinId": "battle-robot-wedge-driver:IN1"
       },
       "battle-robot-wedge-wire-4": {
-        "fromPinId": "battle-robot-wedge-arduino:D11",
-        "toPinId": "battle-robot-wedge-driver:IN4"
+        "fromPinId": "battle-robot-wedge-esp32:GPIO26",
+        "toPinId": "battle-robot-wedge-driver:IN2"
       },
       "battle-robot-wedge-wire-5": {
-        "fromPinId": "battle-robot-wedge-arduino:GND1",
-        "toPinId": "battle-robot-wedge-driver:GND"
+        "fromPinId": "battle-robot-wedge-esp32:GPIO27",
+        "toPinId": "battle-robot-wedge-driver:IN3"
       },
       "battle-robot-wedge-wire-6": {
-        "fromPinId": "battle-robot-wedge-battery:POS",
-        "toPinId": "battle-robot-wedge-driver:12V"
+        "fromPinId": "battle-robot-wedge-esp32:GPIO33",
+        "toPinId": "battle-robot-wedge-driver:IN4"
       },
       "battle-robot-wedge-wire-7": {
-        "fromPinId": "battle-robot-wedge-battery:NEG",
-        "toPinId": "battle-robot-wedge-driver:GND"
-      },
-      "battle-robot-wedge-wire-8": {
         "fromPinId": "battle-robot-wedge-driver:OUT1",
         "toPinId": "battle-robot-wedge-motor-1:TERM_A"
       },
-      "battle-robot-wedge-wire-9": {
+      "battle-robot-wedge-wire-8": {
         "fromPinId": "battle-robot-wedge-driver:OUT2",
         "toPinId": "battle-robot-wedge-motor-1:TERM_B"
       },
-      "battle-robot-wedge-wire-10": {
+      "battle-robot-wedge-wire-9": {
         "fromPinId": "battle-robot-wedge-driver:OUT1",
         "toPinId": "battle-robot-wedge-motor-3:TERM_A"
       },
-      "battle-robot-wedge-wire-11": {
+      "battle-robot-wedge-wire-10": {
         "fromPinId": "battle-robot-wedge-driver:OUT2",
         "toPinId": "battle-robot-wedge-motor-3:TERM_B"
       },
-      "battle-robot-wedge-wire-12": {
+      "battle-robot-wedge-wire-11": {
         "fromPinId": "battle-robot-wedge-driver:OUT3",
         "toPinId": "battle-robot-wedge-motor-2:TERM_A"
       },
-      "battle-robot-wedge-wire-13": {
+      "battle-robot-wedge-wire-12": {
         "fromPinId": "battle-robot-wedge-driver:OUT4",
         "toPinId": "battle-robot-wedge-motor-2:TERM_B"
       },
-      "battle-robot-wedge-wire-14": {
+      "battle-robot-wedge-wire-13": {
         "fromPinId": "battle-robot-wedge-driver:OUT3",
         "toPinId": "battle-robot-wedge-motor-4:TERM_A"
       },
-      "battle-robot-wedge-wire-15": {
+      "battle-robot-wedge-wire-14": {
         "fromPinId": "battle-robot-wedge-driver:OUT4",
         "toPinId": "battle-robot-wedge-motor-4:TERM_B"
       }
     },
-    "code": "// Robot car - drive a square-ish path\n// L298N motor driver (ENA/ENB jumpers on): PWM on the IN pins sets speed + direction.\n//   Left motor(s)  -> OUT1/OUT2 <- IN1 = pin 5,  IN2 = pin 6\n//   Right motor(s) -> OUT3/OUT4 <- IN3 = pin 10, IN4 = pin 11\n\nconst int IN1 = 5;\nconst int IN2 = 6;\nconst int IN3 = 10;\nconst int IN4 = 11;\n\n// left / right speed: -255 (full reverse) ... 255 (full forward)\nvoid drive(int left, int right) {\n  if (left >= 0) { analogWrite(IN1, left); analogWrite(IN2, 0); }\n  else           { analogWrite(IN1, 0);    analogWrite(IN2, -left); }\n  if (right >= 0) { analogWrite(IN3, right); analogWrite(IN4, 0); }\n  else            { analogWrite(IN3, 0);     analogWrite(IN4, -right); }\n}\n\nvoid setup() {\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n  pinMode(IN3, OUTPUT);\n  pinMode(IN4, OUTPUT);\n}\n\nvoid loop() {\n  drive(200, 200);     // forward\n  delay(2000);\n  drive(0, 0);         // stop\n  delay(300);\n  drive(200, -200);    // turn right on the spot\n  delay(700);\n  drive(0, 0);\n  delay(300);\n  drive(-180, -180);   // back up a little\n  delay(1000);\n  drive(-200, 200);    // turn left on the spot\n  delay(700);\n  drive(0, 0);\n  delay(500);\n}\n",
+    "code": "// Robot car - drive a square-ish path\n// L298N motor driver (ENA/ENB jumpers on): PWM on the IN pins sets speed + direction.\n//   Left motor(s)  -> OUT1/OUT2 <- IN1 = GPIO 25, IN2 = GPIO 26\n//   Right motor(s) -> OUT3/OUT4 <- IN3 = GPIO 27, IN4 = GPIO 33\n\nconst int IN1 = 25;\nconst int IN2 = 26;\nconst int IN3 = 27;\nconst int IN4 = 33;\n\n// left / right speed: -255 (full reverse) ... 255 (full forward)\nvoid drive(int left, int right) {\n  if (left >= 0) { analogWrite(IN1, left); analogWrite(IN2, 0); }\n  else           { analogWrite(IN1, 0);    analogWrite(IN2, -left); }\n  if (right >= 0) { analogWrite(IN3, right); analogWrite(IN4, 0); }\n  else            { analogWrite(IN3, 0);     analogWrite(IN4, -right); }\n}\n\nvoid setup() {\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n  pinMode(IN3, OUTPUT);\n  pinMode(IN4, OUTPUT);\n}\n\nvoid loop() {\n  drive(200, 200);     // forward\n  delay(2000);\n  drive(0, 0);         // stop\n  delay(300);\n  drive(200, -200);    // turn right on the spot\n  delay(700);\n  drive(0, 0);\n  delay(300);\n  drive(-180, -180);   // back up a little\n  delay(1000);\n  drive(-200, 200);    // turn left on the spot\n  delay(700);\n  drive(0, 0);\n  delay(500);\n}\n",
     "attachments": {
       "battle-robot-wedge-12": "battle-robot-wedge-motor-1",
       "battle-robot-wedge-14": "battle-robot-wedge-motor-2",
@@ -1509,183 +1434,8 @@
           1,
           0,
           0,
-          12,
+          16.25,
           0,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-wedge-motor-1-bond": {
-        "id": "battle-robot-wedge-motor-1-bond",
-        "parentId": "battle-robot-wedge-1",
-        "childId": "battle-robot-wedge-motor-1",
-        "relativeMatrix": [
-          -9.183012757985054e-7,
-          -0.000018366025516247664,
-          -0.18181818181572865,
-          0,
-          -0.2499999999983134,
-          6.746270209134764e-11,
-          6.678554733180969e-7,
-          0,
-          -1.3877787807814457e-17,
-          4.999999999966268,
-          -6.67855473308004e-7,
-          0,
-          -0.69275,
-          4.274999999999999,
-          -0.04381818181818182,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-wedge-motor-2-bond": {
-        "id": "battle-robot-wedge-motor-2-bond",
-        "parentId": "battle-robot-wedge-1",
-        "childId": "battle-robot-wedge-motor-2",
-        "relativeMatrix": [
-          -9.183012757985054e-7,
-          0.000018366025516247664,
-          -0.18181818181572865,
-          0,
-          0.2499999999983134,
-          6.746270209134764e-11,
-          -6.678554733180969e-7,
-          0,
-          -1.3877787807814457e-17,
-          -4.999999999966268,
-          -6.67855473308004e-7,
-          0,
-          0.69275,
-          3.7249999999999996,
-          -0.04381818181818182,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-wedge-motor-3-bond": {
-        "id": "battle-robot-wedge-motor-3-bond",
-        "parentId": "battle-robot-wedge-1",
-        "childId": "battle-robot-wedge-motor-3",
-        "relativeMatrix": [
-          -9.183012757985054e-7,
-          -0.000018366025516247664,
-          0.18181818181572865,
-          0,
-          -0.2499999999983134,
-          6.746270209134764e-11,
-          -6.678554733180969e-7,
-          0,
-          1.3877787807814457e-17,
-          -4.999999999966268,
-          -6.67855473308004e-7,
-          0,
-          -0.69275,
-          3.7249999999999996,
-          0.04381818181818182,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-wedge-motor-4-bond": {
-        "id": "battle-robot-wedge-motor-4-bond",
-        "parentId": "battle-robot-wedge-1",
-        "childId": "battle-robot-wedge-motor-4",
-        "relativeMatrix": [
-          -9.183012757985054e-7,
-          0.000018366025516247664,
-          0.18181818181572865,
-          0,
-          0.2499999999983134,
-          6.746270209134764e-11,
-          6.678554733180969e-7,
-          0,
-          1.3877787807814457e-17,
-          4.999999999966268,
-          -6.67855473308004e-7,
-          0,
-          0.69275,
-          4.274999999999999,
-          0.04381818181818182,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-wedge-arduino-bond": {
-        "id": "battle-robot-wedge-arduino-bond",
-        "parentId": "battle-robot-wedge-1",
-        "childId": "battle-robot-wedge-arduino",
-        "relativeMatrix": [
-          -9.183012757985054e-7,
-          -0.000018366025516247664,
-          -0.18181818181572865,
-          0,
-          -0.2499999999983134,
-          6.746270209134764e-11,
-          6.678554733180969e-7,
-          0,
-          -1.3877787807814457e-17,
-          4.999999999966268,
-          -6.67855473308004e-7,
-          0,
-          0,
-          4.25,
-          0.05454545454545454,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-wedge-driver-bond": {
-        "id": "battle-robot-wedge-driver-bond",
-        "parentId": "battle-robot-wedge-1",
-        "childId": "battle-robot-wedge-driver",
-        "relativeMatrix": [
-          0.25,
-          0,
-          0,
-          0,
-          0,
-          5,
-          0,
-          0,
-          0,
-          0,
-          0.18181818181818182,
-          0,
-          0,
-          -0.75,
-          -0.4727272727272728,
-          1
-        ],
-        "contactLocalNormal": null,
-        "contactLocalCenter": null
-      },
-      "battle-robot-wedge-battery-bond": {
-        "id": "battle-robot-wedge-battery-bond",
-        "parentId": "battle-robot-wedge-1",
-        "childId": "battle-robot-wedge-battery",
-        "relativeMatrix": [
-          -9.183012757985054e-7,
-          0,
-          -0.18181818181695522,
-          0,
-          0,
-          5,
-          0,
-          0,
-          0.24999999999831343,
-          0,
-          -6.67855473308004e-7,
-          0,
-          0,
-          2.75,
-          0.07272727272727274,
           1
         ],
         "contactLocalNormal": null,
@@ -1885,7 +1635,7 @@
           2.0185873175002847e-17,
           0,
           4.0187591726001203e-16,
-          13.05,
+          17.3,
           -1.7272727272727273,
           1
         ],
@@ -1911,7 +1661,7 @@
           0.18181818181818182,
           0,
           0,
-          10.75,
+          12.875,
           0,
           1
         ],
@@ -1961,12 +1711,162 @@
           0.18181818181818182,
           0,
           0,
-          14,
+          18.25,
           0,
           1
         ],
         "contactLocalNormal": null,
         "contactLocalCenter": null
+      },
+      "battle-robot-wedge-motor-1-bond": {
+        "id": "battle-robot-wedge-motor-1-bond",
+        "parentId": "battle-robot-wedge-1",
+        "childId": "battle-robot-wedge-motor-1",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          -0.24999999999325373,
+          -1.3492435730926477e-10,
+          -0.0000013357109466534593,
+          0,
+          -0.0000018366025516608966,
+          0.00001836602551652522,
+          0.1818181818120489,
+          0,
+          1.0587911840678754e-22,
+          4.999999999966269,
+          -6.678554733483757e-7,
+          0,
+          -0.52,
+          4,
+          -0.5454545454545454,
+          1
+        ]
+      },
+      "battle-robot-wedge-motor-2-bond": {
+        "id": "battle-robot-wedge-motor-2-bond",
+        "parentId": "battle-robot-wedge-1",
+        "childId": "battle-robot-wedge-motor-2",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.25,
+          0,
+          0,
+          0,
+          0,
+          -0.000018366025515970108,
+          -0.18181818181695522,
+          0,
+          0,
+          4.999999999966269,
+          -6.67855473308004e-7,
+          0,
+          0.52,
+          4,
+          -0.5454545454545454,
+          1
+        ]
+      },
+      "battle-robot-wedge-motor-3-bond": {
+        "id": "battle-robot-wedge-motor-3-bond",
+        "parentId": "battle-robot-wedge-1",
+        "childId": "battle-robot-wedge-motor-3",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          -0.24999999999325373,
+          -1.3492435730926477e-10,
+          -0.0000013357109466534593,
+          0,
+          -0.0000018366025516608966,
+          0.00001836602551652522,
+          0.1818181818120489,
+          0,
+          1.0587911840678754e-22,
+          4.999999999966269,
+          -6.678554733483757e-7,
+          0,
+          -0.52,
+          4,
+          0.5454545454545454,
+          1
+        ]
+      },
+      "battle-robot-wedge-motor-4-bond": {
+        "id": "battle-robot-wedge-motor-4-bond",
+        "parentId": "battle-robot-wedge-1",
+        "childId": "battle-robot-wedge-motor-4",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.25,
+          0,
+          0,
+          0,
+          0,
+          -0.000018366025515970108,
+          -0.18181818181695522,
+          0,
+          0,
+          4.999999999966269,
+          -6.67855473308004e-7,
+          0,
+          0.52,
+          4,
+          0.5454545454545454,
+          1
+        ]
+      },
+      "battle-robot-wedge-esp32-bond": {
+        "id": "battle-robot-wedge-esp32-bond",
+        "parentId": "battle-robot-wedge-1",
+        "childId": "battle-robot-wedge-esp32",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.25,
+          0,
+          0,
+          0,
+          0,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0.18181818181818182,
+          0,
+          -0.2325,
+          10.649999999999999,
+          -0.6636363636363637,
+          1
+        ]
+      },
+      "battle-robot-wedge-driver-bond": {
+        "id": "battle-robot-wedge-driver-bond",
+        "parentId": "battle-robot-wedge-1",
+        "childId": "battle-robot-wedge-driver",
+        "contactLocalNormal": null,
+        "contactLocalCenter": null,
+        "relativeMatrix": [
+          0.25,
+          0,
+          0,
+          0,
+          0,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0.18181818181818182,
+          0,
+          -0.2825,
+          1.3999999999999995,
+          0.05454545454545454,
+          1
+        ]
       }
     }
   },

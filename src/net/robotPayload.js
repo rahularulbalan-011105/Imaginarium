@@ -35,7 +35,7 @@ const PART_FIELDS = ['id', 'name', 'type', 'position', 'rotation', 'scale', 'col
                      'visible', 'modelKey', 'armorSide', 'critical', 'breakable', 'wheel', 'front',
                      'weaponId', 'weaponAssembly', 'weaponPart', 'geo', 'attach', 'battleProfile',
                      'deform', 'fillet', 'filletSegments', 'filletMode', 'filletAxis', 'filletCorners',
-                     'textContent', 'textSize', 'textHeight', 'teeth', 'module', 'faceWidth', 'bore']
+                     'textContent', 'textSize', 'textHeight', 'teeth', 'module', 'faceWidth', 'bore', 'variant']
 // Plain shape settings: numbers, short words, small lists. Nothing executable.
 const SHAPE_FIELDS = PART_FIELDS.slice(PART_FIELDS.indexOf('attach'))
 
