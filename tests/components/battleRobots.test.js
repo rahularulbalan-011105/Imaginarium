@@ -107,6 +107,56 @@ describe('Battle Robots starters', () => {
     expect(motors.map((m) => m.variant)).toEqual(motors.map(() => 'n20'))
   })
 
+  // Bonded is not enough: the bond would hold a weapon hanging in the air just as well.
+  it.each([
+    ['battle-robot-wedge', { 'crusher-jaw': 'Top armour deck', 'lifter-forks': 'Front wedge and lip' }],
+    ['battle-robot-tracked', { hammer: 'Top armour deck and turret', 'lifter-forks': 'Hull armour' }],
+  ])('%s has both weapons fixed to the part they stand on', (file, holders) => {
+    const { objects, rigid } = load(file)
+    const solid = (o) => {
+      const src = o.geometryJSON ? new THREE.BufferAttribute(new Float32Array(o.geometryJSON.data.attributes.position.array), 3)
+        : createGeometry(o.type).toNonIndexed().attributes.position
+      const at = new THREE.Matrix4().compose(new THREE.Vector3(...Object.values(o.position)), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rotation.x, o.rotation.y, o.rotation.z)), new THREE.Vector3(...Object.values(o.scale)))
+      const pts = Array.from({ length: src.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(src, i).applyMatrix4(at))
+      return { pts, tris: pts.flatMap((p, i) => i % 3 ? [] : [new THREE.Triangle(p, pts[i + 1], pts[i + 2])]).filter((q) => q.getArea() > 1e-6) }
+    }
+    const v = new THREE.Vector3()
+    const gap = (a, b) => Math.min(...[[a, b], [b, a]].map(([p, q]) => Math.min(...p.pts.map((x) => Math.min(...q.tris.map((t) => t.closestPointToPoint(x, v).distanceTo(x)))))))
+    const hubs = objects.filter((o) => o.weaponId)
+    expect(hubs).toHaveLength(2)
+    const inside = new THREE.Raycaster()
+    for (const hub of hubs) {
+      const front = objects.find((o) => o.name === holders[hub.weaponId])
+      const wedge = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(solid(front).pts), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+      const base = solid(hub)
+      // either it touches the wedge, or part of its base is sunk into it
+      const sunk = base.pts.some((p) => { inside.set(p, new THREE.Vector3(0.0123, 1, 0.0071).normalize()); return new Set(inside.intersectObject(wedge).map((h) => h.distance.toFixed(3))).size % 2 === 1 })
+      // ... or a flat face of it is pushed into the edge of a plate, with no corner of either inside the other
+      const plate = front.type === 'box' && new THREE.Box3().setFromPoints(solid(front).pts)
+      const pushedIn = plate && base.tris.some((t) => plate.intersectsTriangle(t))
+      expect(sunk || pushedIn || gap(base, solid(front)) < 0.05, hub.weaponId).toBe(true)
+      expect(Object.values(rigid.bonds).find((b) => b.childId === hub.id)?.parentId, hub.weaponId).toBe(front.id)
+    }
+  })
+
+  it('Vertical Spinner Bot has its spinner let into the front of the body, with room for the teeth to turn', () => {
+    const { objects, rigid } = load('battle-robot-vertical-spinner')
+    const box = (o) => new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(new Float32Array(o.geometryJSON.data.attributes.position.array), 3)
+      .applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...Object.values(o.position)), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rotation.x, o.rotation.y, o.rotation.z)), new THREE.Vector3(...Object.values(o.scale)))))
+    const hull = box(objects.find((o) => o.name === 'Hull armour')), frame = objects.find((o) => o.weaponId === 'vertical-spinner'), at = box(frame)
+    const teeth = objects.find((o) => o.weaponAssembly === frame.id && o.weaponPart === 'teeth')
+    expect(at.max.z).toBeGreaterThan(hull.min.z)              // reaches into the front armour ...
+    expect(at.max.z).toBeLessThan(hull.min.z + 0.5)           // ... and not out of the back of it
+    expect(at.min.y + 0.5).toBeGreaterThan(hull.min.y)        // the foot of the frame is 0.5 tall
+    expect(rigid.bonds && Object.values(rigid.bonds).some((b) => b.childId === frame.id)).toBe(true)
+    // the disc turns about [0, 5.6] in the weapon's own frame
+    const a = teeth.geometryJSON.data.attributes.position.array
+    let r = 0
+    for (let i = 0; i < a.length; i += 3) r = Math.max(r, Math.hypot(a[i], a[i + 1] - 5.6) * teeth.scale.x)
+    expect(teeth.position.z + r).toBeLessThan(hull.min.z)
+    expect(teeth.position.y + 5.6 * teeth.scale.y - r).toBeGreaterThan(0.2)
+  })
+
   it.each(BATTLE_ROBOT_PRESETS)('$label is a complete, working robot', ({ file }) => {
     expect(existsSync(pub('thumbs', `preset_${file}.webp`))).toBe(true)
     const data = load(file)
