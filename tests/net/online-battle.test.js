@@ -279,13 +279,15 @@ describe('cheating and rubbish', () => {
 describe('two different Battle Robots', () => {
   const starter = (n) => JSON.parse(readFileSync(resolve(__dirname, 'fixtures/battle-robots', `${n}.json`), 'utf8'))
 
-  it.each([['wedge', 'tracked'], ['vertical-spinner', 'four-wheel'], ['horizontal-spinner', 'lifter'], ['flipper', 'drum']])('%s v %s: both are let in and fight', async (x, y) => {
+  const PAIRS = [['wedge', 'tracked'], ['vertical-spinner', 'four-wheel'], ['horizontal-spinner', 'lifter'], ['flipper', 'drum']]
+  const ARENA = { COMBINED: 'Pit Arena', KNOCKOUT_ONLY: 'The Cage' }
+  it.each(Object.keys(ARENA).flatMap(m => PAIRS.map(p => [...p, ARENA[m], m])))('%s v %s in %s: both are let in and fight', async (x, y, _arena, mode) => {
     const a = client(), b = client()
     const { code } = await ask(a, C2S.createRoom, { name: 'Ann' })
     await ask(b, C2S.joinRoom, { code, name: 'Ben' })
     expect(await ask(a, C2S.submitRobot, { robot: starter(x) })).toMatchObject({ ok: true })
     expect(await ask(b, C2S.submitRobot, { robot: starter(y) })).toMatchObject({ ok: true })
-    await ready(a, b, 'KNOCKOUT_ONLY')
+    await ready(a, b, mode)
     await until(() => a.snaps.length && b.snaps.length, 12000)
     expect(at(a, a).state).toBe('active')
     expect(at(b, b).state).toBe('active')
