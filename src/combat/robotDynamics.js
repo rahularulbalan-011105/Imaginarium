@@ -11,18 +11,21 @@ export const TIP_ANGLE = 1.05       // rad (~60°): past this it is going over, 
 
 // ── Collision groups ((memberships << 16) | filter) ─────────────────────────
 // bit 0 chassis · 1 debris · 2 floor · 4 walls · 8–15 weapons of robot 0–7
-const CHASSIS = 0x0001, FLOOR = 0x0004, WALL = 0x0010
+const CHASSIS = 0x0001, DEBRIS = 0x0002, FLOOR = 0x0004, WALL = 0x0010
 const g = (m, f) => ((m << 16) | f) >>> 0
 const bit = (i) => 1 << (8 + (i % 8))
 export const GROUPS = {
   chassis: g(CHASSIS, 0xFFFF),
   floor: g(FLOOR, 0xFFFF),
   wall: g(WALL, 0xFFFF),
+  // A broken-off part; and one still leaving the robot it came off.
+  debris: g(DEBRIS, 0xFFFF),
+  debrisLeaving: g(DEBRIS, DEBRIS | FLOOR | WALL),
   // A weapon touches every chassis and every OTHER robot's weapons. Its own
   // mount is excluded by the joint. Arms ignore the floor, so a hammer swing
   // cannot vault its own robot; the fixed parts do stand on it.
-  arm: (i) => g(bit(i), CHASSIS | WALL | (0xFF00 & ~bit(i))),
-  mount: (i) => g(bit(i), CHASSIS | WALL | FLOOR | (0xFF00 & ~bit(i))),
+  arm: (i) => g(bit(i), CHASSIS | DEBRIS | WALL | (0xFF00 & ~bit(i))),
+  mount: (i) => g(bit(i), CHASSIS | DEBRIS | WALL | FLOOR | (0xFF00 & ~bit(i))),
   // Shots, sight lines and the camera: not debris, not weapons.
   query: g(0xFFFF, 0x00FD),
 }
