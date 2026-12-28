@@ -5,6 +5,7 @@
 //   node tools/presets/upgrade-drivetrain.mjs
 //   node tools/presets/upgrade-battle-robots.cjs [slug]      (needs `npm run dev`)
 //   node tools/presets/merge-tracked.mjs                      (stage 4, after the tracked bot is rebuilt)
+//   node tools/presets/slim-battle-robots.mjs                 (stage 5: at most 24 objects each)
 //
 // Runs the editor's OWN "Add to robot" (mergePresetIntoScene + mountFrameFor) in a real
 // browser, so the weapon parts are tagged (weaponId / weaponAssembly / weaponPart) and
