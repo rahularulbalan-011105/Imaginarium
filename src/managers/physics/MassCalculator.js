@@ -171,6 +171,28 @@ function meshVolumeM3(id, scale) {
   return su3 * Math.abs(s) * (SCENE_TO_M ** 3)
 }
 
+// The same volume read from a solid's saved shape (su³ at scale 1). The battle server
+// has no meshes, so without this a grouped part weighed a plain 2×2×2 block there and
+// its real shape in the editor. Cached per saved shape: an edit saves a new one.
+const _savedVol = new WeakMap()
+function savedVolumeSU3(json) {
+  const p = json?.data?.attributes?.position?.array
+  if (!p?.length) return 0
+  if (_savedVol.has(json)) return _savedVol.get(json)
+  const idx = json.data.index?.array, n = idx ? idx.length : p.length / 3
+  let vol = 0
+  for (let i = 0; i + 2 < n; i += 3) {
+    const a = 3 * (idx ? idx[i] : i), b = 3 * (idx ? idx[i + 1] : i + 1), c = 3 * (idx ? idx[i + 2] : i + 2)
+    vol += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1])
+         + p[a + 1] * (p[b + 2] * p[c] - p[b] * p[c + 2])
+         + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])
+  }
+  vol = Math.abs(vol) / 6
+  if (!Number.isFinite(vol)) vol = 0
+  _savedVol.set(json, vol)
+  return vol
+}
+
 // Exact volume of a primitive's factory geometry at scale 1 (su³), per type.
 const _baseVol = new Map()
 function baseVolumeSU3(type) {
@@ -211,8 +233,8 @@ export function getMassForObject(o) {
   if (o.type !== 'plane' && !String(o.type).startsWith('weapon_')) {
     const v = meshVolumeM3(o.id, o.scale)
     if (v != null && v > 0) return Math.max(0.001, v * density)
-    const base = baseVolumeSU3(o.type)
-    if (base > 0 && o.type !== 'csg' && o.type !== 'model') {
+    const saved = savedVolumeSU3(o.geometryJSON), base = saved || (o.type === 'csg' ? 0 : baseVolumeSU3(o.type))
+    if (saved > 0 || (base > 0 && o.type !== 'model')) {
       const s = Math.abs((o.scale?.x ?? 1) * (o.scale?.y ?? 1) * (o.scale?.z ?? 1))
       return Math.max(0.001, base * s * SCENE_TO_M ** 3 * density)
     }

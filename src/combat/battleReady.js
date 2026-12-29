@@ -91,18 +91,25 @@ export function battleReadiness(assessed) {
   }
 }
 
-// A cap name, as something a child would say. The exact numbers stay in the
+// A cap name (as checkCaps reports it, or the ruleset's own key for it), as something a child would say. The exact numbers stay in the
 // detail line underneath.
 function friendlyCap(cap) {
   switch (cap) {
-    case 'massKg':               return 'Your robot is too heavy'
-    case 'maxDimensions':        return 'Your robot is too large'
+    case 'mass':
+    case 'massKg':                 return 'Your robot is too heavy'
+    case 'dimensions':
+    case 'maxDimensions':           return 'Your robot is too large'
+    case 'weapons':
     case 'maxWeapons':
-    case 'maxDuplicateWeapon':   return 'Too many weapons'
-    case 'maxTotalParts':        return 'Too many parts'
-    case 'maxArmorPlatesPerSide':return 'Too much armour on one side'
+    case 'duplicateWeapon':      return 'Too many weapons'
+    case 'parts':
+    case 'maxTotalParts':
+    case 'objects':              return 'Too many parts'
+    case 'armorPlates':
+    case 'maxArmorPlatesPerSide':          return 'Too much armour on one side'
+    case 'wheels':
     case 'maxWheels':
-    case 'maxMotors':            return 'Too many wheels or motors'
+    case 'motors':               return 'Too many wheels or motors'
     case 'points':               return 'Your robot is too powerful for these rules'
     default:                     return 'Your robot does not fit the rules'
   }

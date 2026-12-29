@@ -33,14 +33,14 @@ const battleRobot = (file, label, weapons) => {
   return { file: `battle-robot-${file}`, label, blurb: `${weapons}. ${p.style}. HP ${pct(p.hp)}%, attack ${pct(p.attack)}%, speed ${pct(p.speed)}%, defence ${pct(p.defence)}%.` }
 }
 export const BATTLE_ROBOT_PRESETS = [
-  battleRobot('wedge', 'Wedge Bot', 'Lifter forks, crusher jaw, vertical spinner'),
-  battleRobot('vertical-spinner', 'Vertical Spinner Bot', 'Vertical spinner, hammer saw, grabber claws'),
-  battleRobot('horizontal-spinner', 'Horizontal Spinner Bot', 'Flipper, bar spinner, disc spinner'),
-  battleRobot('lifter', 'Lifter Bot', 'Lifter forks, hammer, grabber claws'),
-  battleRobot('flipper', 'Flipper Bot', 'Flipper, pickaxe sting, vertical spinner'),
-  battleRobot('drum', 'Drum Bot', 'Drum spinner, eggbeater, crusher jaw'),
-  battleRobot('tracked', 'Tracked Battle Bot', 'Lifter forks, hammer, disc spinner'),
-  battleRobot('four-wheel', 'Four-Wheel Battle Bot', 'Eggbeater, hammer saw, grabber claws'),
+  battleRobot('wedge', 'Wedge Bot', 'Lifter forks, crusher jaw'),
+  battleRobot('vertical-spinner', 'Vertical Spinner Bot', 'Vertical spinner, hammer saw'),
+  battleRobot('horizontal-spinner', 'Horizontal Spinner Bot', 'Bar spinner, disc spinner'),
+  battleRobot('lifter', 'Lifter Bot', 'Lifter forks, hammer'),
+  battleRobot('flipper', 'Flipper Bot', 'Flipper, pickaxe sting'),
+  battleRobot('drum', 'Drum Bot', 'Drum spinner, eggbeater'),
+  battleRobot('tracked', 'Tracked Battle Bot', 'Lifter forks, hammer'),
+  battleRobot('four-wheel', 'Four-Wheel Battle Bot', 'Eggbeater, grabber claws'),
 ]
 
 // The robots a new visitor is offered: one is opened from the landing page, the

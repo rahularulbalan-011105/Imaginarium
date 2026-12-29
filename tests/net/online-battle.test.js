@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest'
 import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { io as connect } from 'socket.io-client'
 import { C2S, S2C, CODE_LENGTH, PROTOCOL_VERSION, ROBOT_SCHEMA_VERSION, sanitizeInput } from '../../src/net/protocol.js'
 
@@ -272,4 +274,36 @@ describe('cheating and rubbish', () => {
     expect(sanitizeInput({ fwd: NaN, turn: 'x', aim: { x: 1e9, y: 0, z: 0 } })).toMatchObject({ fwd: 0, turn: 0, aim: null })
     expect(sanitizeInput(null)).toMatchObject({ fwd: 0, primary: false })
   })
+})
+
+describe('two different Battle Robots', () => {
+  const starter = (n) => JSON.parse(readFileSync(resolve(__dirname, 'fixtures/battle-robots', `${n}.json`), 'utf8'))
+
+  const PAIRS = [['wedge', 'tracked'], ['vertical-spinner', 'four-wheel'], ['horizontal-spinner', 'lifter'], ['flipper', 'drum']]
+  const ARENA = { COMBINED: 'Pit Arena', KNOCKOUT_ONLY: 'The Cage' }
+  it.each(Object.keys(ARENA).flatMap(m => PAIRS.map(p => [...p, ARENA[m], m])))('%s v %s in %s: both are let in and fight', async (x, y, _arena, mode) => {
+    const a = client(), b = client()
+    const { code } = await ask(a, C2S.createRoom, { name: 'Ann' })
+    await ask(b, C2S.joinRoom, { code, name: 'Ben' })
+    expect(await ask(a, C2S.submitRobot, { robot: starter(x) })).toMatchObject({ ok: true })
+    expect(await ask(b, C2S.submitRobot, { robot: starter(y) })).toMatchObject({ ok: true })
+    await ready(a, b, mode)
+    await until(() => a.snaps.length && b.snaps.length, 12000)
+    expect(at(a, a).state).toBe('active')
+    expect(at(b, b).state).toBe('active')
+  }, 30000)
+
+  it('refuses only the player whose robot breaks the rules', async () => {
+    const a = client(), b = client()
+    const { code } = await ask(a, C2S.createRoom, { name: 'Ann' })
+    await ask(b, C2S.joinRoom, { code, name: 'Ben' })
+    const over = starter('lifter')
+    over.parts.push({ id: 'third', name: 'Hammer - base', type: 'csg', weaponId: 'hammer', position: { x: 0, y: 2, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } })
+    over.bonds.push({ parentId: over.rootId, childId: 'third' })
+    const no = await ask(a, C2S.submitRobot, { robot: over })
+    expect(no.ok).toBe(false)
+    expect(no.reason).toMatch(/3 \/ 2/)
+    expect((await ask(b, C2S.submitRobot, { robot: starter('tracked') })).ok).toBe(true)
+    expect((await ask(a, C2S.submitRobot, { robot: starter('lifter') })).ok).toBe(true)   // third weapon off again
+  }, 30000)
 })
