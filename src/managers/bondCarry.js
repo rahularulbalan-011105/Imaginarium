@@ -58,7 +58,7 @@ export function carryBonded(rootId, seen = new Set()) {
 // measures the part's box before and after.
 
 /** The part's box in the frame (P, q) — no scale — from its own meshes only. */
-function boxIn(mesh, id, P, q) {
+export function boxIn(mesh, id, P, q) {
   mesh.updateMatrixWorld(true)
   const inv = new THREE.Matrix4().compose(P, q, new THREE.Vector3(1, 1, 1)).invert()
   const box = new THREE.Box3(), m = new THREE.Matrix4(), v = new THREE.Vector3()

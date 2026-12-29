@@ -28,7 +28,7 @@ function SurfaceAttachPrompt() {
   const canAttach = selectedPatches.length === 2 &&
     selectedPatches[0]?.objectId !== selectedPatches[1]?.objectId
 
-  // Connecting finishes the job: the tool closes and Slide / Rotate appears
+  // Connecting finishes the job: the tool closes and Move / Rotate appears
   // over the joint (AttachAdjust).
   const handleAttach = useCallback(() => {
     const [a, b] = selectedPatches

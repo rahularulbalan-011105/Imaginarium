@@ -5,29 +5,36 @@ import { useUiStore } from '../stores/uiStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { sceneManager } from '../managers/SceneManager.js'
-import { visibleBox } from '../managers/attach.js'
-import { shaftOf } from '../managers/shaftAdjust.js'
-import { useAttachAdjust, finishAttachAdjust, slideAttached, turnAttached, slideOnShaft, turnAboutShaft, jointNormal } from '../managers/attachAdjust.js'
+import { visibleBox, isHorn } from '../managers/attach.js'
+import { useAttachAdjust, syncAttachAdjust, jobHolds, chooseAttached, openAttachAdjust, finishAttachAdjust, moveAttached, slideOnShaft, turnAttached } from '../managers/attachAdjust.js'
 
-// The "Slide / Rotate" card that opens beside two parts that were just attached
-// (faces joined, or a part put on a motor shaft). It lives over the parts
-// themselves, not in a toolbar. OK fixes them.
+// The "Move / Rotate" card beside an attached part. It shows whenever an attached
+// part is selected (faces joined, or on a motor shaft), however long ago it was
+// attached. OK folds it to a small button. It lives over the parts, not in a toolbar.
+const MOVES = [
+  ['left', '← Left'], ['right', 'Right →'],
+  ['up', '↑ Up'], ['down', '↓ Down'],
+  ['back', '↗ Back'], ['front', '↙ Front'],
+]
+
 export default function AttachAdjust() {
   const job = useAttachAdjust((s) => s.job)
   const first = useSceneStore((s) => s.objects.find((o) => o.id === job?.first))
   const second = useSceneStore((s) => s.objects.find((o) => o.id === job?.second))
-  useRigidStore((s) => s.bonds)
-  const onMotor = useElectronicsStore((s) => s.attachments[job?.second])
+  const bonds = useRigidStore((s) => s.bonds)
+  const attachments = useElectronicsStore((s) => s.attachments)
+  const selectedId = useSceneStore((s) => s.selectedId)
+  const secondaryId = useSceneStore((s) => s.secondaryId)
+  const locked = useSceneStore((s) => !!s.objects.find((o) => o.id === s.selectedId)?.locked)
   const step = useUiStore((s) => (s.snapTranslate > 0 ? s.snapTranslate : 0.25))
-  const [open, setOpen] = useState(true)
   const [mode, setMode] = useState('slide')
-  const [pick, setPick] = useState(null)
   const ref = useRef(null)
-  const alive = !!(job && first && second && (job.shaft ? onMotor === job.first && shaftOf(job.second) : jointNormal(job)))
+  const open = !!job?.open
+  const alive = !!(job && first && second && job.active === selectedId && !secondaryId && !locked && jobHolds(job))
 
-  useEffect(() => { setOpen(true); setPick(null); setMode('slide') }, [job?.key])
-  // Split apart, deleted or undone: nothing left to adjust.
-  useEffect(() => { if (job && !alive) useAttachAdjust.setState({ job: null }) }, [job, alive])
+  // Whatever is selected, attached or taken apart (undo too): follow it.
+  useEffect(() => { syncAttachAdjust() }, [selectedId, secondaryId, locked, bonds, attachments])
+  useEffect(() => { setMode('slide') }, [job?.key])
 
   // Beside the parts, never over them: clear of the move arrows and size labels.
   // Once a button has moved a part it only follows the VIEW, so the arrow
@@ -88,14 +95,16 @@ export default function AttachAdjust() {
   }, [alive, job?.key, open])
 
   if (!alive) return null
-  const id = pick ?? job.second
+  const id = job.active
+  // A wheel must stay centred on its axle; a part on a servo horn can go anywhere.
+  const axleOnly = job.shaft && (second.type === 'wheel' || !isHorn(first))
   const Arrow = ({ label, name, onClick }) => (
     <button className="hud-btn !w-9 !px-0 !text-[15px]" aria-label={name} title={name} onClick={onClick}>{label}</button>
   )
   return (
     <div ref={ref} data-attach-adjust className="absolute z-30 select-none" style={{ left: -9999, top: 0 }} onPointerDown={(e) => e.stopPropagation()}>
       {!open ? (
-        <button className="hud-btn hud-btn-primary !h-8 !px-3 !text-[12px] whitespace-nowrap shadow-md" onClick={() => setOpen(true)}>Slide / Rotate</button>
+        <button className="hud-btn hud-btn-primary !h-8 !px-3 !text-[12px] whitespace-nowrap shadow-md" onClick={openAttachAdjust}>Move / Rotate</button>
       ) : (
         <div className="hud-card w-[236px] flex flex-col gap-2.5">
           {job.shaft ? (   // only the part moves; the motor stays
@@ -104,32 +113,31 @@ export default function AttachAdjust() {
             <div className="ui-seg" role="radiogroup" aria-label="Which part">
               {[first, second].map((o) => (
                 <button key={o.id} role="radio" aria-checked={id === o.id} aria-selected={id === o.id} title={o.name}
-                  onClick={() => { setPick(o.id); useSceneStore.getState().selectObject(o.id) }}><span className="block truncate">{o.name}</span></button>
+                  onClick={() => chooseAttached(o.id)}><span className="block truncate">{o.name}</span></button>
               ))}
             </div>
           )}
-          <div className="ui-seg" role="radiogroup" aria-label="Slide or rotate">
-            {[['slide', 'Slide'], ['turn', 'Rotate']].map(([m, label]) => (
+          <div className="ui-seg" role="radiogroup" aria-label="Move or rotate">
+            {[['slide', 'Move'], ['turn', 'Rotate']].map(([m, label]) => (
               <button key={m} role="radio" aria-checked={mode === m} aria-selected={mode === m} onClick={() => setMode(m)}>{label}</button>
             ))}
           </div>
           <div className="flex justify-center gap-1.5">
-            {mode === 'slide' ? (job.shaft ? (
+            {mode === 'slide' ? (axleOnly ? (
               <>
                 <button className="hud-btn flex-1" title="Slide along the shaft, toward the motor" onClick={() => slideOnShaft(-1, step)}>← In</button>
                 <button className="hud-btn flex-1" title="Slide along the shaft, away from the motor" onClick={() => slideOnShaft(1, step)}>Out →</button>
               </>
             ) : (
-              <>
-                <Arrow label="←" name="Slide left" onClick={() => slideAttached(id, -1, 0, step)} />
-                <Arrow label="→" name="Slide right" onClick={() => slideAttached(id, 1, 0, step)} />
-                <Arrow label="↑" name="Slide up" onClick={() => slideAttached(id, 0, 1, step)} />
-                <Arrow label="↓" name="Slide down" onClick={() => slideAttached(id, 0, -1, step)} />
-              </>
+              <div className="grid grid-cols-2 gap-1.5 w-full">
+                {MOVES.map(([dir, label]) => (
+                  <button key={dir} className="hud-btn" title={`Move ${dir}`} aria-label={`Move ${dir}`} onClick={() => moveAttached(dir, step)}>{label}</button>
+                ))}
+              </div>
             )) : (
               <>
-                <Arrow label="↺" name="Rotate left" onClick={() => (job.shaft ? turnAboutShaft(15) : turnAttached(id, 15))} />
-                <Arrow label="↻" name="Rotate right" onClick={() => (job.shaft ? turnAboutShaft(-15) : turnAttached(id, -15))} />
+                <Arrow label="↺" name="Rotate left" onClick={() => turnAttached(15)} />
+                <Arrow label="↻" name="Rotate right" onClick={() => turnAttached(-15)} />
               </>
             )}
           </div>
