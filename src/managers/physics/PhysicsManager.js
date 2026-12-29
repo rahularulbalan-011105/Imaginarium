@@ -11,14 +11,6 @@ async function getRapier() {
   return R
 }
 
-// Collision groups ((memberships << 16) | filter). Everything defaults to "all";
-// combat robots are group 0, loose combat debris is group 1. Debris collides with
-// the floor, walls and other debris but NOT robots (a part knocked off a chassis
-// top would otherwise land back on it and ride along, reading as still attached),
-// and raycast() ignores debris — wreckage never blocks shots, AI line of sight or
-// the chase camera.
-const DEBRIS_GROUPS = (0x0002 << 16) | 0xFFFE
-
 class PhysicsManager {
   constructor() {
     this.world   = null
@@ -213,8 +205,9 @@ class PhysicsManager {
 
   /**
    * A loose combat part (a component torn off a robot): a free dynamic box that
-   * tumbles, lands on the floor and is stopped by the arena walls. It never
-   * passes through robots, and is invisible to raycast() — wreckage must not block
+   * tumbles, lands on the floor and is stopped by the arena walls. Robots push it
+   * aside and never feel it (lower dominance); it turns solid to them once clear
+   * of the one it broke off (looseParts.js). It is invisible to raycast() — wreckage must not block
    * shots, AI line of sight or the chase camera. `mass` = the part's own share of
    * its robot's mass, so a heavy wheel and a small board move differently.
    */
@@ -227,13 +220,14 @@ class PhysicsManager {
       .setLinearDamping(0.2)
       .setAngularDamping(1.2)
       .setCcdEnabled(true)
+      .setDominanceGroup(-1)
     const body = this.world.createRigidBody(desc)
     const col  = R.ColliderDesc
       .cuboid(Math.max(0.05, halfExtents.x), Math.max(0.05, halfExtents.y), Math.max(0.05, halfExtents.z))
       .setFriction(0.8)
       .setRestitution(0.3)
       .setMass(mass)
-      .setCollisionGroups(DEBRIS_GROUPS)
+      .setCollisionGroups(GROUPS.debrisLeaving)
     this.world.createCollider(col, body)
     this._bodies.set(id, body)
     return body

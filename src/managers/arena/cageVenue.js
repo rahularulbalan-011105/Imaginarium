@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { seenStep } from '../../combat/spinLook.js'
 import { ArenaHazards, HAZARD, padSize } from '../../combat/arenaHazards.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -12,6 +13,7 @@ import { ArenaHazards, HAZARD, padSize } from '../../combat/arenaHazards.js'
 // Called by ArenaEnvironment.build, which owns saving, restoring and disposal.
 // ─────────────────────────────────────────────────────────────────────────────
 
+const SAW_TEETH = 20, SAW_HOLES = 4
 const K = {
   bg: 0x05060a, floor: '#222426', blue: '#2a86ad', red: '#94182a', yellow: '#dcb516', white: '#d3d7d9',
   black: 0x0c0d10, frame: 0x15171b, bumper: 0xe2b70c,
@@ -93,14 +95,17 @@ export function buildCage(env, { scene, renderer, plan, wallH, wallT, fixtures, 
   // ── Floor screws, their housings, and the saws ──
   const screws = buildFixtures({ fixtures, add, own, tex, std, yellow, dark, rng, canvas })
   const saws = buildSaws({ hazards, add, own, std, basic })
+  let sawTurn = 0, sawAt = 0
   env.setHazards = (t) => {
+    sawTurn = (sawTurn + seenStep(Math.max(0, Math.min(0.05, (t - sawAt) / 1000)) * HAZARD.spin.saw, SAW_HOLES)) % (Math.PI * 2)
+    sawAt = t
     // Flights turn the way they drag: outward along the wall.
     for (const s of screws) s.mesh.rotation.z = -s.sz * (t / 1000) * HAZARD.spin.screw
     for (const s of saws) {
       const { up, warn } = hazards.state(t, s.slot)
       s.blade.visible = up > 0
       s.blade.position.y = -s.slot.r * 1.05 + up * s.slot.r * 1.05
-      s.blade.rotation.z = -(t / 1000) * HAZARD.spin.saw
+      s.blade.rotation.z = -sawTurn
       s.light.visible = warn && (up > 0 || Math.floor(t / 120) % 2 === 0)
     }
   }
@@ -200,13 +205,13 @@ function lampReflections(renderer) {
 
 function buildSaws({ hazards, add, own, std, basic }) {
   if (!hazards.slots.length) return []
-  const r = hazards.slots[0].r, teeth = 20, shape = new THREE.Shape()
+  const r = hazards.slots[0].r, teeth = SAW_TEETH, shape = new THREE.Shape()
   for (let i = 0; i < teeth; i++) {
     const a = (i / teeth) * Math.PI * 2, b = ((i + 0.75) / teeth) * Math.PI * 2
     shape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86); shape.lineTo(Math.cos(b) * r, Math.sin(b) * r)
   }
   shape.closePath()
-  for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2, h = new THREE.Path(); h.absarc(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, r * 0.13, 0, Math.PI * 2, true); shape.holes.push(h) }
+  for (let i = 0; i < SAW_HOLES; i++) { const a = (i / SAW_HOLES) * Math.PI * 2, h = new THREE.Path(); h.absarc(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, r * 0.13, 0, Math.PI * 2, true); shape.holes.push(h) }
   const t = r * 0.09, geo = own(new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false }).translate(0, 0, -t / 2))
   const steel = std({ color: 0xc3c9cf, roughness: 0.22, metalness: 0.9, envMapIntensity: 1.6 }), glow = basic({ color: 0xff2a1c, toneMapped: false })
   return hazards.slots.map((slot) => {

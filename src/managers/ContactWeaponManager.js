@@ -10,6 +10,8 @@ import { contactWeapon, partRole, spinFrac, aiCommands } from '../combat/contact
 import { WeaponUnit } from '../combat/weaponUnit.js'
 import { WeaponPhysics } from '../combat/weaponPhysics.js'
 import { arenaAudio } from './arena/ArenaAudio.js'
+import { drawnAngle, blurAmount } from '../combat/spinLook.js'
+import { makeSpinBlur } from './arena/SpinBlur.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ContactWeaponManager — the browser's side of the twelve contact weapons.
@@ -20,7 +22,8 @@ import { arenaAudio } from './arena/ArenaAudio.js'
 //   here                      which parts on screen belong to it, and drawing
 //                             them at the angles physics says
 //
-// Nothing here moves a weapon: parts are posed from the joint angles.
+// Nothing here moves a weapon: parts are posed from the joint angles. The one
+// exception is a blade too fast for the screen to follow (combat/spinLook.js).
 // ─────────────────────────────────────────────────────────────────────────────
 
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) }
@@ -38,6 +41,7 @@ export class WeaponRig {
     this.name = weaponById(this.weaponId)?.name || 'Weapon'
     this.unit = new WeaponUnit(this.weaponId)
     this.parts = []
+    this._seen = {}                  // spin channel → the angle on screen
     for (const id of weaponMembers(rootId)) {
       const mesh = objectManager.getMesh(id), obj = byId.get(id)
       if (!mesh || !obj) continue
@@ -71,13 +75,34 @@ export class WeaponRig {
     return out
   }
 
+  /** Once per picture, before the parts are posed: how far each spinner is seen to turn. */
+  _look() {
+    const now = performance.now(), dt = Math.min(0.05, (now - (this._lookAt ?? now)) / 1000)
+    this._lookAt = now
+    for (const g of this.def.groups) {
+      const ch = this.channels[g.channel]
+      if (ch.c.type === 'spin') this._seen[g.channel] = drawnAngle(this._seen[g.channel] ?? ch.angle, ch.angle, ch.speed * dt, g.fold)
+    }
+  }
+
+  pose() { this._look(); for (const p of this.moving) this.articulate(p) }
+
+  /** Smear a part's outline as it speeds up. */
+  _blur(part) {
+    const g = part.groups.find(x => this.def.channels[x.channel].type === 'spin')
+    if (!g) return
+    const k = blurAmount(spinFrac(this.channels[g.channel]))
+    if (part.blur === undefined && k > 0) part.blur = makeSpinBlur(part.mesh, g.axis, g.pivot)
+    part.blur?.set(k)
+  }
+
   /** Local articulation for a part (author frame) — outer group first. */
   _matrix(part, out = _m) {
     out.identity()
     for (const g of part.groups) {
       if (g.split) continue
       const [x, y, z] = g.pivot
-      _r.makeRotationAxis(AXES[g.axis], this.unit.angle(g.channel) * g.sign)
+      _r.makeRotationAxis(AXES[g.axis], (this._seen[g.channel] ?? this.unit.angle(g.channel)) * g.sign)
       out.multiply(_t.makeTranslation(x, y, z)).multiply(_r).multiply(_t.makeTranslation(-x, -y, -z))
     }
     return out
@@ -85,7 +110,8 @@ export class WeaponRig {
 
   /** Articulate on top of whatever pose the part already has. */
   articulate(part) {
-    if (part.gone) return
+    if (part.gone) { part.blur?.set(0); return }
+    this._blur(part)
     if (part.verts) { this._split(part); return }
     const m = part.mesh
     if (part.rider) { m.position.copy(part.base.pos); m.quaternion.copy(part.base.quat) }
@@ -113,6 +139,7 @@ export class WeaponRig {
 
   /** Editor preview: no arena is posing the part, so start from its rest pose. */
   poseFromBase() {
+    this._look()
     for (const p of this.moving) {
       if (!p.rider) { p.mesh.position.copy(p.base.pos); p.mesh.quaternion.copy(p.base.quat) }
       this.articulate(p)
@@ -121,6 +148,7 @@ export class WeaponRig {
 
   restore() {
     for (const p of this.moving) {
+      p.blur?.dispose(); p.blur = undefined
       if (p.verts) { p.verts.attr.array.set(p.verts.rest); p.verts.attr.needsUpdate = true; p.verts.at = null }
       if (p.base && p.rider && !p.gone) { p.mesh.position.copy(p.base.pos); p.mesh.quaternion.copy(p.base.quat) }
     }
@@ -192,7 +220,7 @@ class ContactWeaponManager {
     }
   }
 
-  pose(robot) { for (const rig of this.rigs(robot.id)) for (const p of rig.moving) rig.articulate(p) }
+  pose(robot) { for (const rig of this.rigs(robot.id)) rig.pose() }
 
   /** How well a weapon's moving parts still work, 0..1. */
   _power(robotId, rig) {
