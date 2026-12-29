@@ -1,5 +1,6 @@
-import { contactWeapon } from './contactWeapons.js'
+import { contactWeapon, partRole } from './contactWeapons.js'
 import { useSceneStore } from '../stores/sceneStore.js'
+import { useRigidStore } from '../stores/rigidStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
 import { combatMass as effectiveMass } from '../managers/physics/MassCalculator.js'
@@ -14,13 +15,14 @@ import { SIDES, SIDE_LABEL, armorProfile, assemblyExtent } from './armorSides.js
 // Weight alone does not make a fight fair. A feather-light robot carrying three
 // rocket pods is not a fair match for a heavy with a hammer; a robot made of
 // 300 parts is not a robot, it is a frame-rate attack; a 40-su wall parked
-// across the arena is not a competitor. So a ruleset caps SEVEN things, and
+// across the arena is not a competitor. So a ruleset caps EIGHT things, and
 // every one of them is a hard gate at the start line:
 //
 //   massKg                 physical weight
 //   points                 firepower (weapons dominate the scale)
 //   maxWeapons             mounted weapons, and duplicates of one kind
-//   maxTotalParts          physics cost — no lag-boxes
+//   maxTotalParts          working components (see componentIds for what counts)
+//   maxObjects             every solid piece, trim included — no lag-boxes
 //   maxArmorPlatesPerSide  no armour stacking
 //   maxWheels / maxMotors  no twenty-wheel traction exploit
 //   maxDimensions          no arena-blocking walls
@@ -54,7 +56,7 @@ export function pointsForPart(obj) {
 // `null` on any cap means "not capped by this ruleset".
 const NO_CAPS = {
   massKg: null, points: null, maxWeapons: null, maxDuplicateWeapon: null,
-  maxTotalParts: null, maxArmorPlatesPerSide: null, maxWheels: null, maxMotors: null,
+  maxTotalParts: null, maxObjects: null, maxArmorPlatesPerSide: null, maxWheels: null, maxMotors: null,
   maxDimensions: null,
 }
 
@@ -81,8 +83,8 @@ export const RULESETS = {
     key: 'standard', label: 'Standard', hint: 'The house rules. Roomy for an ordinary build, but stops lag-boxes and armour stacking.',
     caps: {
       massKg: 60, points: null,
-      maxWeapons: 3, maxDuplicateWeapon: 2,
-      maxTotalParts: 100, maxArmorPlatesPerSide: 2,
+      maxWeapons: 2, maxDuplicateWeapon: 2,
+      maxTotalParts: 50, maxObjects: 100, maxArmorPlatesPerSide: 2,
       maxWheels: 8, maxMotors: 8,
       // The arena is sized to the robots in it (combat/arenaPlan.js), so this is
       // only the size past which no arena is made.
@@ -94,7 +96,7 @@ export const RULESETS = {
     caps: {
       massKg: 2, points: 60,
       maxWeapons: 1, maxDuplicateWeapon: 1,
-      maxTotalParts: 14, maxArmorPlatesPerSide: 1,
+      maxTotalParts: 14, maxObjects: 28, maxArmorPlatesPerSide: 1,
       maxWheels: 4, maxMotors: 4,
       maxDimensions: { x: 12, y: 9, z: 12 },
     },
@@ -104,7 +106,7 @@ export const RULESETS = {
     caps: {
       massKg: 8, points: 80,
       maxWeapons: 2, maxDuplicateWeapon: 2,
-      maxTotalParts: 20, maxArmorPlatesPerSide: 2,
+      maxTotalParts: 20, maxObjects: 40, maxArmorPlatesPerSide: 2,
       maxWheels: 6, maxMotors: 6,
       maxDimensions: { x: 18, y: 13, z: 18 },
     },
@@ -114,7 +116,7 @@ export const RULESETS = {
     caps: {
       massKg: 15, points: 110,
       maxWeapons: 3, maxDuplicateWeapon: 2,
-      maxTotalParts: 28, maxArmorPlatesPerSide: 3,
+      maxTotalParts: 28, maxObjects: 56, maxArmorPlatesPerSide: 3,
       maxWheels: 8, maxMotors: 8,
       maxDimensions: { x: 24, y: 16, z: 24 },
     },
@@ -151,12 +153,68 @@ export function capsFor(rootId, rulesetKey = null) {
 
 const MOTOR = /^motor(_bo|_dc)?$/
 
+// ── What counts as a part ────────────────────────────────────────────────────
+//
+// The scene stores MESHES; the rules are about COMPONENTS, and the two are not
+// the same number. A catalogue weapon is one thing you mount but three to five
+// meshes, and a deck screw or a track cleat is a mesh nobody would call a part.
+// Counting meshes put the shipped Tracked Battle Bot at 90 "parts".
+//
+//   · one mounted weapon      = 1, however many pieces it is modelled in
+//   · trim                    = 0: a tiny plain shape that carries nothing
+//   · everything else         = 1: chassis, armour, wheels, motors, boards…
+//
+// Nothing here trusts a label. Both rules are worked out from the shape itself,
+// so a robot sent by another player cannot call its armour "decorative", and one
+// saved before this rule existed is counted the same way. Every piece, trim
+// included, still counts towards `maxObjects`.
+const TRIM_SHAPES = new Set(['box', 'cylinder', 'half_sphere', 'sphere', 'cone', 'wedge', 'pyramid', 'tetrahedron', 'torus', 'text'])
+// Biggest bounding volume (cubic scene units) still read as trim. Plain shapes
+// are 2 units across at scale 1 (geometryFactory), hence the 8.
+const TRIM_MAX_VOLUME = 0.6
+const boundingVolume = (o) => 8 * Math.abs((o.scale?.x ?? 1) * (o.scale?.y ?? 1) * (o.scale?.z ?? 1))
+
+function isTrim(o, carriers, attachments) {
+  return TRIM_SHAPES.has(o.type) && !o.weaponId && !o.weaponAssembly && !o.critical && !o.isHole
+    && boundingVolume(o) <= TRIM_MAX_VOLUME && !carriers.has(o.id) && !isDrivePart(o, attachments)
+}
+
+/**
+ * The ids that count as components, out of one robot's pieces.
+ *
+ * `bonds` says what is bolted onto what: a small bracket holding a bumper is
+ * structure, not trim.
+ */
+export function componentIds(byId, memberIds, { bonds = [], attachments = null } = {}) {
+  const ids = [...new Set(memberIds || [])].filter(id => byId.has(id))
+  const mine = new Set(ids)
+  const carriers = new Set(Object.values(attachments || {}))
+  for (const b of bonds) if (mine.has(b.childId)) carriers.add(b.parentId)
+  const rolesSeen = new Set()
+  return ids.filter((id) => {
+    const o = byId.get(id)
+    // A piece of a weapon that is on this robot is covered by the weapon itself.
+    // Only the pieces that weapon really has, once each, or a robot could hide
+    // its armour by tagging it as part of a hammer.
+    const hub = !o.weaponId && mine.has(o.weaponAssembly) ? byId.get(o.weaponAssembly) : null
+    const def = hub && o.type === 'csg' ? contactWeapon(hub.weaponId) : null
+    if (def) {
+      const role = partRole(o), key = `${hub.id}|${role}`
+      if (role !== partRole(hub) && !rolesSeen.has(key) && (def.fixed.includes(role) || def.groups.some(g => g.parts.includes(role)))) {
+        rolesSeen.add(key)
+        return false
+      }
+    }
+    return !isTrim(o, carriers, attachments)
+  })
+}
+
 /**
  * Count everything a ruleset caps, from plain scene objects.
  *
  * @param objects   every object in the project (array or Map by id)
  * @param memberIds the ids that make up this one robot
- * @param opts      { attachments, rootId, dims, platesPerSide } — all optional;
+ * @param opts      { attachments, bonds, rootId, dims, platesPerSide } — all optional;
  *                  absent data simply means the cap that needs it is not
  *                  measured, which is always safer than a false block.
  *
@@ -169,9 +227,14 @@ const MOTOR = /^motor(_bo|_dc)?$/
 export function measureBuild(objects, memberIds, opts = {}) {
   const byId = objects instanceof Map ? objects : new Map((objects || []).map(o => [o.id, o]))
   const attachments = opts.attachments || null
-  const ids = memberIds || []
+  // One piece listed twice is one piece, and something the arena spawned for a
+  // match (`transient`) is not part of a player's own robot.
+  const own = (id) => !byId.get(id)?.transient || byId.get(opts.rootId)?.transient
+  const ids = [...new Set(memberIds || [])].filter(own)
   const m = {
-    mass: 0, points: 0, parts: 0,
+    mass: 0, points: 0,
+    parts: componentIds(byId, ids, { bonds: opts.bonds, attachments }).length,
+    objects: 0,                           // every solid piece, trim included
     weapons: 0, weaponKinds: {},          // weapon registry key → count
     wheels: 0, motors: 0,
     platesPerSide: opts.platesPerSide || null,   // side → plate count, or null = not measured
@@ -180,7 +243,7 @@ export function measureBuild(objects, memberIds, opts = {}) {
   for (const id of ids) {
     const o = byId.get(id)
     if (!o) continue
-    m.parts++
+    m.objects++
     m.mass += effectiveMass(o)
     m.points += pointsForPart(o)
     if (isWeaponType(o.type)) {
@@ -260,6 +323,9 @@ export function checkCaps(measure, caps) {
   if (c.maxTotalParts != null && measure.parts > c.maxTotalParts) {
     add('parts', `Too many parts: ${measure.parts} / ${c.maxTotalParts}. A huge part count slows the physics for both robots.`)
   }
+  if (c.maxObjects != null && measure.objects > c.maxObjects) {
+    add('objects', `Too many pieces, small trim included: ${measure.objects} / ${c.maxObjects}. A huge piece count slows the physics for both robots.`)
+  }
   if (c.maxArmorPlatesPerSide != null && measure.platesPerSide) {
     for (const s of SIDES) {
       const n = measure.platesPerSide?.[s] || 0
@@ -291,7 +357,7 @@ function shapeVerdict(measure, caps, verdict) {
   return {
     caps, measure,
     ruleset: caps.ruleset, rulesetLabel: caps.rulesetLabel,
-    mass: measure.mass, points: measure.points, parts: measure.parts,
+    mass: measure.mass, points: measure.points, parts: measure.parts, objects: measure.objects,
     weapons: measure.weapons, wheels: measure.wheels, motors: measure.motors,
     dims: measure.dims, platesPerSide: measure.platesPerSide,
     massFrac: frac(measure.mass, caps.massKg),
@@ -332,7 +398,7 @@ export function assessFairness(rootId, rulesetKey = null) {
     platesPerSide = {}
     for (const s of SIDES) platesPerSide[s] = prof.sides[s]?.plates || 0
   } catch { platesPerSide = null }
-  const measure = measureBuild(byId, ids, { attachments, rootId, dims, platesPerSide })
+  const measure = measureBuild(byId, ids, { attachments, bonds: Object.values(useRigidStore.getState().bonds || {}), rootId, dims, platesPerSide })
   return shapeVerdict(measure, caps, checkCaps(measure, caps))
 }
 
@@ -352,7 +418,7 @@ export function assessFairnessJSON(data, rulesetKey = null) {
   const ids = biggestAssembly(objects, bonds, attachments)
   const rootId = ids.find(id => bonds.some(b => b.parentId === id)) || ids[0] || null
   const dims = dimsFromObjects(byId, ids)
-  const measure = measureBuild(byId, ids, { attachments, rootId, dims })
+  const measure = measureBuild(byId, ids, { attachments, bonds, rootId, dims })
   return shapeVerdict(measure, caps, checkCaps(measure, caps))
 }
 
@@ -369,10 +435,10 @@ function biggestAssembly(objects, bonds, attachments) {
   for (const b of bonds) join(b.parentId, b.childId)
   for (const child in attachments) join(child, attachments[child])
   const groups = new Map()
-  for (const o of objects) {
-    const r = find(o.id)
+  for (const id of parent.keys()) {            // by id, so a doubled object is one member
+    const r = find(id)
     if (!groups.has(r)) groups.set(r, [])
-    groups.get(r).push(o.id)
+    groups.get(r).push(id)
   }
   return [...groups.values()].sort((a, b) => b.length - a.length)[0] || []
 }

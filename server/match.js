@@ -51,6 +51,7 @@ import { GRAVITY, GROUPS, SUBSTEP, TIP_ANGLE, beginRecover, returnToArena, chass
 import { WeaponUnit } from '../src/combat/weaponUnit.js'
 import { WeaponPhysics } from '../src/combat/weaponPhysics.js'
 import { PartModel } from '../src/combat/partModel.js'
+import { unpack } from '../src/net/robotPayload.js'
 import { structureLinks, weaponGroupOf, remainingBox } from '../src/combat/structure.js'
 import { useSceneStore } from '../src/stores/sceneStore.js'
 import { useRigidStore } from '../src/stores/rigidStore.js'
@@ -78,7 +79,10 @@ export function measure(robot) {
   const prevBonds = useRigidStore.getState().bonds
   const prevAttach = useElectronicsStore.getState().attachments
   try {
-    useSceneStore.setState({ objects: robot.parts })
+    // With their sent shapes opened up, so a grouped or carved part weighs here what
+    // it weighs in the player's editor. It keeps its own type: the part count reads that.
+    const parts = robot.parts.map(p => (p.geo ? { ...unpack(p), type: p.type } : p))
+    useSceneStore.setState({ objects: parts })
     useRigidStore.setState({ bonds: Object.fromEntries(robot.bonds.map((b, i) => [`b${i}`, { id: `b${i}`, ...b }])) })
     useElectronicsStore.setState({ attachments: { ...robot.attachments } })
     const stats = computeRobotStats(robot.rootId)
@@ -88,7 +92,7 @@ export function measure(robot) {
       stats,
       // The shape of a saved project file. Without the joints the check sees only
       // loose parts, judges the biggest one and passes a robot of any weight.
-      fairness: assessFairnessJSON({ objects: robot.parts, rigid: { bonds: robot.bonds }, electronics: { attachments: robot.attachments } }),
+      fairness: assessFairnessJSON({ objects: parts, rigid: { bonds: robot.bonds }, electronics: { attachments: robot.attachments } }),
       armor,
       extent: extentOf(robot.parts),
       body: robot.body || null,

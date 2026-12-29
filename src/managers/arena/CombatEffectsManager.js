@@ -161,7 +161,7 @@ export class CombatEffectsManager {
     }
   }
 
-  configure({ scene, camera, canvas, shake, getRobot, getActor = null, playerId = null, robots = [], onDetach = null, onWrecked = null, cue = null, remote = false }) {
+  configure({ scene, camera, canvas, shake, getRobot, getActor = null, playerId = null, robots = [], arenaHalf = Infinity, onDetach = null, onWrecked = null, cue = null, remote = false }) {
     this._damage.remote = remote
     this._onWrecked = onWrecked
     // Broadcast director cue (weight 0..1). Null outside broadcast mode, so in
@@ -180,6 +180,7 @@ export class CombatEffectsManager {
     if (getActor) {
       this._hits.setScale(Math.max(2, ...robots.map((r) => r.radius || 2)))
       this._damage.bind(robots, {
+      arenaHalf,
         getActor,
         onDetach: (robotId, mesh, part, piece) => onDetach?.(robotId, mesh, part, piece),
         onEvent: (name, data) => this._onViewEvent(name, data),

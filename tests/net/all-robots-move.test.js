@@ -40,8 +40,8 @@ async function fight(a, b, mode = 'KNOCKOUT_ONLY') {
 describe('all eight battle robots answer their players online', () => {
   NAMES.forEach((name, i) => {
     const foe = NAMES[(i + 1) % 8]
-    it(`${name} (v ${foe}) drives, turns and works its weapons`, async () => {
-      const { m, run, body } = await fight(name, foe)
+    it.each([['Pit Arena', 'COMBINED'], ['The Cage', 'KNOCKOUT_ONLY']])(`${name} (v ${foe}) drives, turns and works its weapons in %s`, async (_arena, mode) => {
+      const { m, run, body } = await fight(name, foe, mode)
       const p0 = { a: { ...body('a').translation() }, b: { ...body('b').translation() } }
       run(25, { a: { fwd: 1 }, b: { fwd: -1 } })            // opposite keys: neither moves the other's robot
       for (const [id, dir] of [['a', 1], ['b', -1]]) {

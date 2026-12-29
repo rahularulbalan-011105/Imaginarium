@@ -194,14 +194,15 @@ fight is readable before it is fought.
 ### Fairness rules
 
 `combat/fairnessRules.js` is the single place that decides whether a build is
-legal. A **ruleset** caps seven things, and every one is a hard gate:
+legal. A **ruleset** caps eight things, and every one is a hard gate:
 
 | Cap | What it stops |
 |---|---|
 | `massKg` | the weight limit |
 | `points` | firepower (weapons dominate the scale; a plate costs 1) |
 | `maxWeapons`, `maxDuplicateWeapon` | three rocket pods on a featherweight |
-| `maxTotalParts` | a 300-part frame-rate attack |
+| `maxTotalParts` | too many components (50 on Standard). A mounted weapon counts as 1 however many pieces it is modelled in; tiny plain shapes that carry nothing (screws, hub caps, track cleats) count as 0 — `componentIds` |
+| `maxObjects` | a 300-piece frame-rate attack: every piece, trim included (100 on Standard) |
 | `maxArmorPlatesPerSide` | stacking slabs on one flank |
 | `maxWheels`, `maxMotors` | a twenty-wheel traction exploit |
 | `maxDimensions` | a wall parked across the arena |

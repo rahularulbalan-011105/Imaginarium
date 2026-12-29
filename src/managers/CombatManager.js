@@ -540,7 +540,7 @@ class CombatManager {
       scene: sceneManager.scene, camera: sceneManager.camera,
       canvas: sceneManager.renderer?.domElement, shake: arenaCameraManager.shake,
       getRobot: (id) => this._robots.find(r => r.id === id),
-      getActor: (id) => this._actors[id], playerId: this._playerId, robots: this._robots,
+      getActor: (id) => this._actors[id], playerId: this._playerId, robots: this._robots, arenaHalf: this.plan.half,
       onDetach: (robotId, mesh, part, piece) => this._onPartDetached(robotId, mesh, part, piece),
       onWrecked: (robotId, part) => this._onPartWrecked(robotId, part),
       remote: !!this._net,          // online, the server decides what breaks
@@ -731,6 +731,7 @@ class CombatManager {
     const h = { x: Math.max(0.3, Math.min(r.half.x, box.h.x)), y: Math.max(0.3, Math.min(r.half.y, box.h.y)), z: Math.max(0.3, Math.min(r.half.z, box.h.z)) }
     if (Math.max(r.half.x - h.x, r.half.y - h.y, r.half.z - h.z) < 0.25 && !r.shape) return
     r.shape = reshapeChassis(R, physicsManager.world, body, r.shape || body.collider(0), h, box.c)
+    r.solid = { half: h, at: box.c }          // what is left of it, for the loose parts around it
   }
 
   // A weapon / drive unit was shot to pieces but still hangs on: it no longer

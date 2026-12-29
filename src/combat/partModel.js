@@ -51,8 +51,11 @@ export class PartModel {
   get(id) { return this.byId.get(id) }
   health(id) { const p = this.byId.get(id); return p ? partHealthOf(p) : 1 }
   shield(id) { return shieldOf(this.byId.get(id)) }
-  drive() { return driveStateOf(this.parts) }
-  critical() { return criticalStateOf(this.parts) }
+  // Asked for several times a tick, but only a hit or wear can change the answer,
+  // so a robot with many parts costs no more per tick than one with few.
+  drive() { return (this._drive ??= driveStateOf(this.parts)) }
+  critical() { return (this._critical ??= criticalStateOf(this.parts)) }
+  _changed() { this._drive = this._critical = null }
   get lost() { return this.parts.filter(p => p.state === PART_STATE.DETACHED).map(p => p.id) }
   get wrecked() { return this.parts.filter(p => p.wrecked && p.state !== PART_STATE.DETACHED).map(p => p.id) }
 
@@ -72,6 +75,7 @@ export class PartModel {
   wear(id, amount) {
     const p = this.byId.get(id)
     if (!p || !(amount > 0) || p.state === PART_STATE.DETACHED) return
+    this._changed()
     p.damage += amount * p.toughness
     const f = p.damage / p.cap
     p.state = Math.max(p.state, f >= PART_TUNE.severeAt ? PART_STATE.SEVERE : f >= PART_TUNE.damagedAt ? PART_STATE.DAMAGED : 0)
@@ -85,6 +89,7 @@ export class PartModel {
   hit(id, impact, kind, at) {
     const p = this.byId.get(id), lost = []
     if (!p || !(impact > 0) || p.state === PART_STATE.DETACHED) return lost
+    this._changed()
     const hurt = impact * p.toughness
     p.damage += hurt
     const f = p.damage / p.cap
