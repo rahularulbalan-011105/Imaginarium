@@ -527,7 +527,7 @@ export function mountSelection() {
   for (const b of rig.getBonds()) if (b.childId === mover.id) rig.removeBond(b.id)
   const relM = objectManager.computeChildRelativeMatrix(base.id, pos, rot)
   if (relM) {
-    // Remember the touching face (in the base's frame) for Slide / Rotate.
+    // Remember the touching face (in the base's frame) for Move / Rotate.
     const baseMesh = objectManager.getMesh(base.id)
     baseMesh.updateMatrixWorld(true)
     const at = box.getCenter(new THREE.Vector3()).add(d)

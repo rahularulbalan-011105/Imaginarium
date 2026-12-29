@@ -11,7 +11,7 @@ import { HOLE_SHAPES } from '../utils/holeShapes.js'
 // Controls of the Hole tool — a card that floats beside the model being cut
 // (to its right, or its left when there is no room), joined to it by a thin
 // line: hole shape, width, depth, Apply Hole and Done. It follows the model
-// and the camera. Same look as the Slide / Rotate card (AttachAdjust): the
+// and the camera. Same look as the Move / Rotate card (AttachAdjust): the
 // theme's hud-card, segmented picker and round buttons.
 const round = (v) => Math.round(v * 100) / 100
 const CARD_W = 264
