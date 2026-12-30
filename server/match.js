@@ -282,7 +282,7 @@ export class Match {
     if (this.phase !== PHASE.active && this.phase !== PHASE.countdown) return false
     this._resumeTo = this.phase
     this.phase = PHASE.paused
-    for (const id of this.inputs.keys()) this.clearInput(id)
+    for (const id of this.inputs.keys()) { this.clearInput(id); this.letGo(id) }
     this.emit('paused', { ms })
     return true
   }
@@ -314,7 +314,7 @@ export class Match {
     this.activeMs += TICK_MS
     for (const [id, actor] of this.actors) {
       const r = this.robots.get(id)
-      if (now - this.heard.get(id) > STALE_INPUT_MS) this.clearInput(id)
+      if (now - this.heard.get(id) > STALE_INPUT_MS) { this.clearInput(id); this.letGo(id) }
       const input = this.inputs.get(id)
       if (actor.state === 'active' && !actor.powerDown) {
         if (input.recover) this.recover(r, now)
@@ -400,9 +400,14 @@ export class Match {
 
   clearInput(id) { const c = this.inputs.get(id); if (c) this.inputs.set(id, { ...NEUTRAL_INPUT, seq: c.seq }) }
 
+  /** Nobody is holding this player's keys: their spinning weapons slow down and stop. */
+  letGo(id) { for (const u of this.robots?.get(id)?.units || []) if (u.channels.spin?.on) u.letGo() }
+
   /** A weapon action. Only ever reaches the asker's own robot. */
   action(id, a) {
     const actor = this.actors.get(id), u = this.robots?.get(id)?.units[a.slot]
+    // Letting go always counts, or a weapon would run on with nobody holding its key.
+    if (u && a.phase === 'release') return u.do(a.action, a.phase, a.mode)
     if (!u || u.gone || !this.live || actor.state !== 'active' || actor.powerDown) return false
     return u.do(a.action, a.phase, a.mode)
   }

@@ -288,7 +288,7 @@ class CombatManager {
     this._paused = next
     this._releaseInput()
     if (next) this._setCursorHidden(false)
-    if (next) { this._pauseAt = performance.now(); arenaAudio.stopMove(); arenaAudio.releaseAll() }
+    if (next) { this._pauseAt = performance.now(); arenaAudio.stopMove(); arenaAudio.releaseAll(); arenaAudio.whirr(0) }
     else { const held = performance.now() - this._pauseAt; if (this._introEnd) { this._introEnd += held; this._syncIntro() } this._pausedFor += held; this._last = performance.now() }
     useCombatStore.getState().sync({ paused: next })
   }
@@ -860,6 +860,7 @@ class CombatManager {
   netCountdown(ms) {
     this._netBuf = []
     if (this._net) this._net.fightAt = performance.now() + ms
+    this._heldActions?.clear()      // the server let go of everything; a key still down presses again
     if (this._active) useCombatStore.getState().sync({ status: 'intro', countdownAt: performance.now() + ms - COUNT_MS })
   }
 
@@ -936,7 +937,7 @@ class CombatManager {
       }
       let spin = 0
       for (const r of this._robots) for (const rig of contactWeapons.rigs(r.id)) if (rig.channels.spin) spin = Math.max(spin, rig.channels.spin.speed / rig.channels.spin.c.max)
-      arenaAudio.whirr?.(this._active ? spin : 0)
+      arenaAudio.whirr?.(this._active && !contactWeapons.away ? spin : 0)
     }
     physicsManager.step(dt)                // loose parts fall; nothing else moves here
     physicsManager.drainContactEvents(() => {})
@@ -2276,6 +2277,7 @@ class CombatManager {
     this._keys.clear()
     this._mouse.primary = this._mouse.secondary = false
     this._onKeyDown = (e) => {
+      contactWeapons.setAway(false)      // a key press means they are here
       // During a replay, Esc / Space / Enter skip it and nothing else is read.
       if (this._director.playing || this._finalWant) {
         if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); this.skipCinematic() }
@@ -2301,6 +2303,7 @@ class CombatManager {
     }
     // Mouse attacks. Ignore clicks that land on HUD buttons (e.g. Exit).
     this._onMouseDown = (e) => {
+      contactWeapons.setAway(false)
       if (this._paused || e.target?.closest?.('button, select, input, a, [data-hud-ui]')) return
       if (this._introEnd) { this.skipIntro(); return }
       if (e.button === 0 && !this._playerRobot()?.weapons.length && contactWeapons.has(this._playerId)) { this._pressAction('mouse', battleKeys(useGameStore.getState().controls).A); return }
@@ -2308,8 +2311,11 @@ class CombatManager {
       else if (e.button === 2) this._mouse.secondary = true
     }
     // Focus loss (alt-tab, tab switch, devtools) → nothing stays held down.
-    this._onBlur = () => this._releaseInput()
-    this._onVis = () => { if (document.hidden) this._releaseInput() }
+    // Spinning weapons and their hum stop too, and stay off until the player is back.
+    const leave = () => { this._releaseInput(); contactWeapons.setAway(true) }
+    this._onBlur = leave
+    this._onVis = () => { if (document.hidden) leave(); else if (document.hasFocus()) contactWeapons.setAway(false) }
+    this._onFocus = () => contactWeapons.setAway(false)
     this._onMouseUp = (e) => {
       if (e.button === 0) { this._mouse.primary = false; this._releaseAction('mouse') }
       else if (e.button === 2) this._mouse.secondary = false
@@ -2327,6 +2333,7 @@ class CombatManager {
     window.addEventListener('mouseup', this._onMouseUp)
     window.addEventListener('contextmenu', this._onContext)
     window.addEventListener('blur', this._onBlur)
+    window.addEventListener('focus', this._onFocus)
     document.addEventListener('visibilitychange', this._onVis)
   }
 
@@ -2358,12 +2365,14 @@ class CombatManager {
 
   /** One entry point for a button on screen. */
   weaponAction(slot, actionId, phase = 'press') {
-    if (!this._active || this._paused || this._introEnd) return false
+    // A release is never refused: the menu may have opened with the key still down.
+    if (phase !== 'release' && (!this._active || this._paused || this._introEnd)) return false
     const w = this.mountedSlots()[slot]
     if (!w) return false
     if (w.gun) { this._mouse.primary = phase === 'press'; return true }
     const action = CONTACT_WEAPONS[w.weaponId].actions.find(a => a.id === actionId)
     if (action && this._net) {
+      if (phase !== 'release' && useCombatStore.getState().status !== 'fighting') return false
       this._net.sendAction?.({ slot, action: actionId, phase, mode: modeFor(useGameStore.getState().controls, w.weaponId, action) })
       return true
     }
@@ -2372,16 +2381,28 @@ class CombatManager {
 
   _pressAction(holder, key) {
     const hits = actionsForKey(useGameStore.getState().controls, key, this.mountedSlots().filter(m => !m.gun), this._slot)
-    for (const { weapon, action } of hits) this.weaponAction(weapon.slot, action.id, 'press')
-    if (hits.length) this._heldActions.set(holder, hits)
+    // A spin that was refused is not held, so the key repeat of a key kept down asks again.
+    const held = hits.filter(({ weapon, action }) => this.weaponAction(weapon.slot, action.id, 'press') || action.op !== 'hold')
+    if (held.length) this._heldActions.set(holder, held)
     return hits.length > 0
   }
+
+  /** A weapon button on screen, held and let go like its key. */
+  holdButton(slot, action) {
+    this.releaseButton()
+    this.weaponAction(slot, action.id, 'press')
+    this._heldActions?.set('button', [{ weapon: { slot }, action }])
+  }
+
+  releaseButton() { this._releaseAction('button') }
 
   _releaseAction(holder) {
     const hits = this._heldActions?.get(holder)
     if (!hits) return
     this._heldActions.delete(holder)
-    for (const { weapon, action } of hits) this.weaponAction(weapon.slot, action.id, 'release')
+    // The key and the button may both be down: it runs until the last of them is up.
+    const still = [...this._heldActions.values()].flat()
+    for (const { weapon, action } of hits) if (!still.some(x => x.weapon.slot === weapon.slot && x.action.id === action.id)) this.weaponAction(weapon.slot, action.id, 'release')
   }
 
   // A key press that belongs to the weapons / camera. true = dealt with.
@@ -2524,6 +2545,7 @@ class CombatManager {
     window.removeEventListener('mouseup', this._onMouseUp)
     window.removeEventListener('contextmenu', this._onContext)
     window.removeEventListener('blur', this._onBlur)
+    window.removeEventListener('focus', this._onFocus)
     document.removeEventListener('visibilitychange', this._onVis)
     window.removeEventListener('pointermove', this._onPointerMove)
     this._onPointerMove = null

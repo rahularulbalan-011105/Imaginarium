@@ -98,13 +98,11 @@ describe('online: every weapon', () => {
     // Used on the opponent, it lands.
     const go = (id) => f.m.action('A', { slot: 0, action: id, phase: 'press' })
     if (def.kind === 'spinner') { go('spin'); f.run(2) }
-    if (def.kind === 'saw') { if (!u.channels.spin.on) go('disc'); f.run(1.5) }
     if (def.mount === 'top') for (let i = 0; i < 70 && f.B.body.translation().x - f.A.body.translation().x > 6.4; i++) f.run(0.05, { fwd: 0.6 })
     else closeIn(f)
     if (def.kind === 'grabber') f.run(0.8, { fwd: 0.6 })
     f.run(0.2, { fwd: 0.6 })
-    if (def.kind === 'saw') go('lower')
-    else if (def.kind !== 'spinner') go(def.actions[0].id)
+    if (def.kind !== 'spinner') go(def.actions[0].id)
     let top = 0, grip = false
     for (let i = 0; i < 30; i++) { f.run(0.1, { fwd: 0.2 }); top = Math.max(top, f.B.body.translation().y); grip = grip || !!u.grip }
     if (def.kind === 'lifter') expect(top).toBeGreaterThan(1.2)
@@ -115,13 +113,11 @@ describe('online: every weapon', () => {
     u.gone = true
     expect(f.m.action('A', { slot: 0, action: def.actions[0].id, phase: 'press' })).toBe(false)
   })
-  it('the hammer saw works its blade and arm apart', async () => {
+  it('the hammer saw comes down spinning while its key is held, and lifts when it is let go', async () => {
     const f = await fight(payload('Ann', 'hammer-saw'), payload('Ben')), st = () => f.snap().robots[0].w[0].c, go = (id, phase = 'press') => f.m.action('A', { slot: 0, action: id, phase })
-    go('disc'); f.run(1.5); expect(st().spin[0]).toBe('active'); expect(st().arm[1]).toBeLessThan(0)
-    go('lower'); f.run(1.2); expect(st().spin[0]).toBe('active'); expect(st().arm[1]).toBeGreaterThan(0.6)
-    go('raise'); f.run(1.2); expect(st().spin[0]).toBe('active'); expect(st().arm[1]).toBeLessThan(0)
-    go('disc'); f.run(2); expect(st().spin[0]).toBe('idle')
-    go('lower'); f.run(1.2); expect(st().spin[0]).toBe('idle'); expect(st().arm[1]).toBeGreaterThan(0.6)
+    f.run(0.2); expect(st().arm[1]).toBeLessThan(0)
+    go('disc'); f.run(2.7); expect(st().spin[0]).toBe('active'); expect(st().arm[1]).toBeGreaterThan(0.6)
+    go('disc', 'release'); f.run(1.7); expect(st().spin[0]).toBe('idle'); expect(st().arm[1]).toBeLessThan(0)
   })
 })
 

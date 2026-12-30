@@ -1,6 +1,6 @@
 import { balanceHit, BALANCE } from './battleBalance.js'
 import { calm } from './robotDynamics.js'
-import { contactWeapon, makeChannels, command, stepChannel, spinFrac, quiet, stateWords } from './contactWeapons.js'
+import { contactWeapon, makeChannels, command, stepChannel, spinFrac, quiet, halt, stateWords } from './contactWeapons.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // One mounted contact weapon, simulated. No meshes, no stores: the browser's
@@ -34,13 +34,25 @@ export class WeaponUnit {
   do(actionId, phase = 'press', mode = null) {
     const a = this.def.actions.find(x => x.id === actionId)
     if (!a) return false
-    const ch = this.channels[a.channel], m = mode || a.mode
+    const ch = this.channels[a.channel]
+    // A spinning weapon runs while its key is held, whatever an older saved setting or client says.
+    if (ch.c.type === 'spin') {
+      if (a.arm) this.channels[a.arm].target = this.channels[a.arm].c[phase === 'release' ? 'min' : 'max']
+      return command(ch, a.op, phase)
+    }
+    const m = mode || a.mode
     if (phase === 'release') {
       if (m !== 'hold') return false
-      return ch.c.type === 'spin' ? command(ch, 'off') : command(ch, a.op, 'release')
+      return command(ch, a.op, 'release')
     }
-    return command(ch, ch.c.type === 'spin' && m === 'hold' ? 'on' : a.op)
+    return command(ch, a.op)
   }
+
+  /** Nobody is holding the key any more: a spinning weapon slows down, a saw lifts. */
+  letGo() { for (const a of this.def?.actions || []) if (this.channels[a.channel].c.type === 'spin') this.do(a.id, 'release') }
+
+  /** The player has left the window: spinning stops at once. */
+  halt() { this.letGo(); halt({ spin: this.channels.spin }) }
 
   pre(dt, power = 1) {
     for (const ch of Object.values(this.channels)) stepChannel(ch, dt, power)

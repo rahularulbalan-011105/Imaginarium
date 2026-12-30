@@ -4,14 +4,14 @@ Twelve contact weapons. All of them move and deal damage in the arena with no co
 
 | Weapon | Space | Q | E | What it does |
 |---|---|---|---|---|
-| Vertical spinner | Spin on/off | Stop | | Big hit that lifts |
-| Horizontal bar spinner | Spin on/off | Stop | | Hardest single hit, strong knock-back, recoils |
-| Horizontal disc spinner | Spin on/off | Stop | | Keeps its speed |
-| Drum spinner | Spin on/off | Stop | | Quick to spin up, throws upward |
-| Eggbeater | Spin on/off | Stop | | Many smaller hits |
+| Vertical spinner | Hold to spin | | | Big hit that lifts |
+| Horizontal bar spinner | Hold to spin | | | Hardest single hit, strong knock-back, recoils |
+| Horizontal disc spinner | Hold to spin | | | Keeps its speed |
+| Drum spinner | Hold to spin | | | Quick to spin up, throws upward |
+| Eggbeater | Hold to spin | | | Many smaller hits |
 | Hammer | Strike | Raise | | One hit per swing |
 | Pickaxe sting | Strike | Pull back | | Most damage goes straight to the core |
-| Hammer saw | Blade on/off | Lower arm | Raise arm | Blade and arm are separate |
+| Hammer saw | Hold: spin and lower | | | Lifts and slows down when you let go |
 | Flipper | Flip | Reset | | Throws the opponent; physics decides how it lands |
 | Lifter forks | Raise | Lower | | Lifts wheels off the floor for up to 3 s |
 | Crusher jaw | Close | Open | | Up to 5 bites per close, grips 2.5 s |

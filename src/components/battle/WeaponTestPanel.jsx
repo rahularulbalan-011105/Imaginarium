@@ -21,7 +21,10 @@ export default function WeaponTestPanel({ selectedId }) {
   useEffect(() => {
     if (!on) return
     const t = setInterval(() => setLines(weaponTest.status()), 120)
-    return () => { clearInterval(t); weaponTest.stop(); sceneManager.requestRender() }
+    // Nothing keeps turning while the player is in another window or tab.
+    const away = () => setOn(false), hidden = () => { if (document.hidden) setOn(false) }
+    window.addEventListener('blur', away); document.addEventListener('visibilitychange', hidden)
+    return () => { clearInterval(t); window.removeEventListener('blur', away); document.removeEventListener('visibilitychange', hidden); weaponTest.stop(); sceneManager.requestRender() }
   }, [on])
   if (!def) return null
   const start = () => { if (weaponTest.start(rootId)) setOn(true) }
@@ -35,11 +38,11 @@ export default function WeaponTestPanel({ selectedId }) {
         <>
           <div className="flex gap-1.5 flex-wrap">
             {def.actions.map(a => (
-              <button key={a.id} data-testid={`test-${a.id}`} onPointerDown={() => weaponTest.do(a.id)} onPointerUp={() => weaponTest.do(a.id, 'release')}
+              <button key={a.id} data-testid={`test-${a.id}`} onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); weaponTest.do(a.id) }} onLostPointerCapture={() => weaponTest.do(a.id, 'release')}
                 className="flex-1 py-1.5 rounded-lg text-[11px] font-semibold border" style={{ borderColor: 'rgb(var(--g-600))', color: 'rgb(var(--g-100))' }}>{a.label}</button>
             ))}
           </div>
-          <div className="text-[11px]" style={{ color: 'rgb(var(--g-400))' }}>{lines.map(l => `${l.label}: ${l.text}`).join(', ')}</div>
+          <div className="text-[11px]" style={{ color: 'rgb(var(--g-400))' }}>{lines.map(l => `${l.label}: ${l.text}${l.channel === 'spin' ? ` ${Math.round(l.charge * 100)}%` : ''}`).join(', ')}</div>
         </>
       )}
     </div>

@@ -73,6 +73,24 @@ function WeaponHealth({ live }) {
   )
 }
 
+/** How fast a spinning weapon really turns: 0 to 100%, with MAX marked at the end. */
+function SpinBar({ f }) {
+  const pct = Math.round(Math.max(0, Math.min(1, f || 0)) * 100), full = pct >= 99
+  return (
+    <div data-testid="spin-speed" data-speed={pct} style={{ marginTop: 3 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div role="meter" aria-label="Spin speed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
+          style={{ position: 'relative', flex: 1, height: 10, background: B.raised, borderRadius: 3 }}>
+          <div style={{ width: `${pct}%`, height: '100%', borderRadius: 3, background: full ? B.orange : B.teal, transition: 'width 110ms linear' }} />
+          <div style={{ position: 'absolute', right: 0, top: -3, bottom: -3, width: 2, background: full ? B.orange : B.text }} />
+        </div>
+        <b data-testid="spin-max" style={{ fontSize: 11, lineHeight: 1, padding: '3px 5px', borderRadius: 4, border: `1px solid ${full ? B.orange : B.text}`, background: full ? B.orange : 'transparent', color: full ? '#1A0B02' : B.text }}>MAX</b>
+      </div>
+      <div style={{ fontSize: 12, fontWeight: 700, color: B.text, fontVariantNumeric: 'tabular-nums' }}>{pct}%</div>
+    </div>
+  )
+}
+
 /** The picked weapon: what it is, what its keys do, what it is doing now. */
 function WeaponCard({ player }) {
   const slot = useCombatStore(s => s.weaponSlot)
@@ -100,7 +118,7 @@ function WeaponCard({ player }) {
           {live?.ok && live.lines.map(l => (
             <div key={l.channel} data-testid={`weapon-state-${l.channel}`} style={{ marginTop: 3 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: B.dim }}><span>{live.lines.length > 1 ? l.label : ''}</span><span style={{ color: l.busy ? '#FDE68A' : B.teal }}>{live.holding ? 'Holding on' : l.text}</span></div>
-              <div style={{ height: 4, background: B.raised, borderRadius: 2 }}><div style={{ width: `${Math.max(0, Math.min(1, l.charge)) * 100}%`, height: '100%', borderRadius: 2, background: B.teal }} /></div>
+              {l.channel === 'spin' ? <SpinBar f={l.charge} /> : <div style={{ height: 4, background: B.raised, borderRadius: 2 }}><div style={{ width: `${Math.max(0, Math.min(1, l.charge)) * 100}%`, height: '100%', borderRadius: 2, background: B.teal }} /></div>}
             </div>
           ))}
           {cur.gun && <div style={{ fontSize: 12, color: B.dim }}>{player.reloading ? 'Reloading' : player.ammo != null ? `${player.ammo} / ${player.magSize}` : ''}</div>}
@@ -109,9 +127,8 @@ function WeaponCard({ player }) {
       <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
         {(cur.gun ? [{ id: 'fire', label: 'Fire' }] : actionsOf(cur.weaponId)).map(a => (
           <button key={a.id} data-testid={`act-${a.id}`} tabIndex={-1}
-            onPointerDown={(e) => { e.preventDefault(); combatManager.weaponAction(cur.slot, a.id, 'press') }}
-            onPointerUp={() => combatManager.weaponAction(cur.slot, a.id, 'release')}
-            onPointerLeave={(e) => { if (e.buttons) combatManager.weaponAction(cur.slot, a.id, 'release') }}
+            onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); combatManager.holdButton(cur.slot, a) }}
+            onLostPointerCapture={() => combatManager.releaseButton()}
             style={{ display: 'flex', gap: 6, alignItems: 'center', background: 'transparent', border: 0, color: B.text, fontSize: 13, cursor: 'pointer', padding: 2 }}>
             <Key>{keyLabel(cur.gun ? battleKeys(controls).A : keyFor(controls, cur.weaponId, a).key)}</Key>{a.label}
           </button>

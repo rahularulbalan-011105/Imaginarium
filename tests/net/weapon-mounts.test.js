@@ -45,7 +45,7 @@ describe.each(BATTLE_ROBOTS)('%s weapons', (name) => {
     let worst = 0, fastest = 0, t = 2
     const run = (ticks, fwd, turn = 0, fight = false) => {
       for (let i = 0; i < ticks; i++, t += 1 / 60) {
-        if (fight && i % 6 === 0) A.units.forEach((u, slot) => { for (const action of aiCommands(u.weaponId, u.channels, { dist: 1, reach: 10, facing: 0, hit: u.touching === 'b', t })) m.action('a', { slot, action, phase: 'press' }) })
+        if (fight && i % 6 === 0) A.units.forEach((u, slot) => { for (const { id: action, phase } of aiCommands(u.weaponId, u.channels, { dist: 1, reach: 10, facing: 0, hit: u.touching === 'b', t })) m.action('a', { slot, action, phase }) })
         drive(fwd, turn)
         for (const u of A.units) worst = Math.max(worst, off(u))
         for (const r of [A, B]) { const v = r.body.linvel(); fastest = Math.max(fastest, Math.hypot(v.x, v.z)) }

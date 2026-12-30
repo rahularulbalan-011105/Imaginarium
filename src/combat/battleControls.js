@@ -46,12 +46,15 @@ export function keyFor(controls, weaponId, action) {
 }
 
 /** press | hold | toggle — the player's choice, else the weapon's default. */
-export const modeFor = (controls, weaponId, action) => controls?.weaponModes?.[weaponId]?.[action.id] || action.mode
+export function modeFor(controls, weaponId, action) {
+  // A choice saved when there was one (spinners used to be on/off) no longer counts.
+  const own = controls?.weaponModes?.[weaponId]?.[action.id]
+  return own && modesFor(weaponId, action).includes(own) ? own : action.mode
+}
 
 /** Which modes make sense for an action (an empty list = no choice to offer). */
 export function modesFor(weaponId, action) {
   const c = CONTACT_WEAPONS[weaponId]?.channels[action.channel]
-  if (c?.type === 'spin' && action.op === 'toggle') return ['toggle', 'hold']
   if (c?.type === 'move') return ['hold', 'press']
   return []
 }

@@ -40,9 +40,9 @@ describe('every supplied weapon has a working controller', () => {
 describe('motors and arms', () => {
   it('a spinner starts, reaches full speed, slows and stops', () => {
     const ch = makeChannels(CONTACT_WEAPONS['drum-spinner']).spin
-    command(ch, 'toggle'); run(ch, 0.2); expect(ch.state).toBe('starting')
+    command(ch, 'hold'); run(ch, 0.2); expect(ch.state).toBe('starting')
     run(ch, 3); expect(ch.state).toBe('active'); expect(spinFrac(ch)).toBeCloseTo(1)
-    command(ch, 'off'); run(ch, 0.2); expect(ch.state).toBe('stopping')
+    command(ch, 'hold', 'release'); run(ch, 0.2); expect(ch.state).toBe('stopping')
     run(ch, 4); expect(ch.state).toBe('idle')
   })
   it('one press is one swing, however often the key is hit', () => {
@@ -54,7 +54,7 @@ describe('motors and arms', () => {
   })
   it('the hammer saw runs its blade and its arm separately', () => {
     const c = makeChannels(CONTACT_WEAPONS['hammer-saw'])
-    command(c.spin, 'toggle'); command(c.arm, 'max'); run(c.spin, 2); run(c.arm, 2)
+    command(c.spin, 'hold'); command(c.arm, 'max'); run(c.spin, 2); run(c.arm, 2)
     command(c.spin, 'off'); run(c.spin, 3)
     expect(c.spin.state).toBe('idle'); expect(c.arm.state).toBe('atMax')
     expect(stateWords('hammer-saw', c)).toHaveLength(2)
@@ -67,19 +67,19 @@ describe('motors and arms', () => {
   })
   it('a wrecked weapon does nothing', () => {
     const ch = makeChannels(CONTACT_WEAPONS['vertical-spinner']).spin
-    command(ch, 'toggle'); run(ch, 2, 0)
+    command(ch, 'hold'); run(ch, 2, 0)
     expect(ch.speed).toBe(0); expect(ch.state).toBe('disabled')
   })
   it('the bell turns everything off', () => {
     const c = makeChannels(CONTACT_WEAPONS['hammer-saw'])
-    command(c.spin, 'toggle'); command(c.arm, 'max'); quiet(c); run(c.spin, 3); run(c.arm, 1)
+    command(c.spin, 'hold'); command(c.arm, 'max'); quiet(c); run(c.spin, 3); run(c.arm, 1)
     expect(c.spin.speed).toBe(0); expect(c.arm.angle).toBe(c.arm.c.start)
   })
   it('the AI only ever asks for actions a player has', () => {
     for (const [id, def] of Object.entries(CONTACT_WEAPONS)) {
       const ids = def.actions.map(a => a.id)
       for (const s of [{ dist: 1, hit: true }, { dist: 40, hit: false }]) {
-        for (const c of aiCommands(id, makeChannels(def), { ...s, reach: 4, facing: 0, t: 9 })) expect(ids).toContain(c)
+        for (const c of aiCommands(id, makeChannels(def), { ...s, reach: 4, facing: 0, t: 9 })) expect(ids).toContain(c.id)
       }
     }
   })

@@ -32,8 +32,8 @@ describe('Vertical Spinner Bot', () => {
       const p = a.body.translation(), q = a.body.rotation(), n = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w)), d = a.half.z + b.half.z + 3
       b.body.setTranslation({ x: p.x + n.x * d, y: b.body.translation().y, z: p.z + n.z * d }, true)
       b.units.forEach((u) => u.phys.snap())
-      m.action('a', { slot: slot('hammer-saw'), action: 'lower', phase: 'press' }); run(45, 1)
-      m.action('a', { slot: slot('hammer-saw'), action: 'raise', phase: 'press' }); run(30, -1)
+      m.action('a', { slot: slot('hammer-saw'), action: 'disc', phase: 'press' }); run(45, 1)
+      m.action('a', { slot: slot('hammer-saw'), action: 'disc', phase: 'release' }); run(30, -1)
     }
     expect(a.units.every((u) => !u.gone)).toBe(true)
     expect([...touched]).toContain('vertical-spinner')

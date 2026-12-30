@@ -10,7 +10,7 @@
 //
 // CHANNELS are the virtual actuators. One weapon may own several (the hammer
 // saw's arm and disc), and they never share state:
-//   spin    a motor     idle → starting → active → stopping → idle
+//   spin    a motor     idle → starting → active → stopping → idle; runs only while its key is held
 //   strike  a fast arm  ready → striking → holding → returning → cooldown → ready
 //   move    a slow arm  travels toward a target angle at a set speed
 // `fold` on a spinning group: how often its busiest clear pattern (teeth, bars or
@@ -19,21 +19,23 @@
 
 const D = Math.PI / 180
 
-const spin = (o) => ({ type: 'spin', max: 34, up: 1.4, down: 1.8, ...o })
+// Every spinning weapon: seconds from still to full speed with the key held, and back once it is let go.
+export const SPIN_UP = 2.5, SPIN_DOWN = 1.5
+const spin = (o) => ({ type: 'spin', max: 34, up: SPIN_UP, down: SPIN_DOWN, ...o })
 const strike = (o) => ({ type: 'strike', rest: 0, hit: 1, strikeTime: 0.14, hold: 0.12, returnTime: 0.6, cooldown: 0.35, ...o })
 const move = (o) => ({ type: 'move', min: 0, max: 1, speed: 1, ...o })
 
 // One action = one thing a key, a button or the AI can ask for. `key` is the
 // default control: A (Space), B (Q) or C (E).
 const act = (id, label, key, channel, op, mode = 'press') => ({ id, label, key, channel, op, mode })
-const SPIN_ACTIONS = [act('spin', 'Spin', 'A', 'spin', 'toggle', 'toggle'), act('stop', 'Stop', 'B', 'spin', 'off')]
+const SPIN_ACTIONS = [act('spin', 'Hold to spin', 'A', 'spin', 'hold', 'hold')]
 
 // Damage reference: a typical robot has 300–700 HP in total; the built-in melee
 // poke deals 16, a shotgun blast about 60.
 export const CONTACT_WEAPONS = {
   'vertical-spinner': {
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: ['frame'],
-    channels: { spin: spin({ max: 38, up: 1.8, down: 2.2 }) },
+    channels: { spin: spin({ max: 38 }) },
     groups: [{ channel: 'spin', axis: 'z', sign: -1, pivot: [0, 5.6, 0], fold: 5, parts: ['disc', 'teeth', 'hub'] }],
     reach: ring('z', [0, 5.6, 0], 5.2, 12), actions: SPIN_ACTIONS,
     hit: { armor: 30, core: 8, stability: 22, launch: 20, knock: 9, recoil: 4, spinLoss: 0.75, every: 0.9 },
@@ -41,28 +43,28 @@ export const CONTACT_WEAPONS = {
   'horizontal-bar-spinner': {
     sweep: false,
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: [],
-    channels: { spin: spin({ max: 30, up: 2.2, down: 2.8 }) },
+    channels: { spin: spin({ max: 30 }) },
     groups: [{ channel: 'spin', axis: 'y', sign: 1, pivot: [0, 1.4, 0], fold: 2, parts: ['bar', 'hub', 'sprocket'] }],
     reach: ring('y', [0, 1.4, 0], 7.8, 16), actions: SPIN_ACTIONS,
     hit: { armor: 36, core: 6, stability: 20, launch: 0, knock: 16, recoil: 8, spinLoss: 0.8, every: 1 },
   },
   'horizontal-disc-spinner': {
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: [],
-    channels: { spin: spin({ max: 32, up: 2.4, down: 4 }) },
+    channels: { spin: spin({ max: 32 }) },
     groups: [{ channel: 'spin', axis: 'y', sign: 1, pivot: [0, 1.4, 0], fold: 6, parts: ['disc', 'edges', 'hub'] }],
     reach: ring('y', [0, 1.4, 0], 6.9, 16), actions: SPIN_ACTIONS,
     hit: { armor: 24, core: 6, stability: 16, launch: 0, knock: 11, recoil: 5, spinLoss: 0.55, every: 0.9 },
   },
   'drum-spinner': {
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: ['cheeks'],
-    channels: { spin: spin({ max: 46, up: 1, down: 1.4 }) },
+    channels: { spin: spin({ max: 46 }) },
     groups: [{ channel: 'spin', axis: 'z', sign: -1, pivot: [0, 2.6, 0], fold: 6, parts: ['drum', 'teeth', 'axle'] }],
     reach: [...ring('z', [0, 2.6, -2.4], 2.6, 8), ...ring('z', [0, 2.6, 2.4], 2.6, 8)], actions: SPIN_ACTIONS,
     hit: { armor: 18, core: 4, stability: 16, launch: 26, knock: 5, recoil: 2, spinLoss: 0.6, every: 0.7 },
   },
   eggbeater: {
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: ['supports'],
-    channels: { spin: spin({ max: 44, up: 1.1, down: 1.4 }) },
+    channels: { spin: spin({ max: 44 }) },
     groups: [{ channel: 'spin', axis: 'z', sign: -1, pivot: [0, 3.2, 0], fold: 8, parts: ['beater', 'axle'] }],
     reach: [...ring('z', [0, 3.2, -2], 2.8, 8), ...ring('z', [0, 3.2, 2], 2.8, 8)], actions: SPIN_ACTIONS,
     hit: { armor: 11, core: 3, stability: 10, launch: 13, knock: 6, recoil: 2, spinLoss: 0.45, every: 0.45 },
@@ -87,7 +89,7 @@ export const CONTACT_WEAPONS = {
   'hammer-saw': {
     kind: 'saw', mount: 'top', category: 'hybrid', fixed: ['base'],
     channels: {
-      spin: spin({ max: 42, up: 0.9, down: 1.2 }),
+      spin: spin({ max: 42 }),
       arm: move({ min: -4 * D, max: 46 * D, start: -4 * D, speed: 70 * D }),
     },
     groups: [
@@ -97,9 +99,8 @@ export const CONTACT_WEAPONS = {
     ],
     reach: ring('z', [-4.2, 7.2, 0], 3.3, 12), reachStill: 'blade',
     actions: [
-      act('disc', 'Blade', 'A', 'spin', 'toggle', 'toggle'),
-      act('lower', 'Lower', 'B', 'arm', 'max', 'hold'),
-      act('raise', 'Raise', 'C', 'arm', 'min', 'hold'),
+      // One key: the blade runs and the arm comes down while it is held, and it lifts again on release.
+      { ...act('disc', 'Hold to spin and lower', 'A', 'spin', 'hold', 'hold'), arm: 'arm' },
     ],
     hit: { armor: 3, core: 1, stability: 2, launch: 0, knock: 0.6, recoil: 0.4, spinLoss: 0.05, every: 0.25 },
   },
@@ -181,10 +182,9 @@ export function command(ch, op, phase = 'press') {
   if (!ch) return false
   const { c } = ch
   if (c.type === 'spin') {
-    if (phase === 'release') { if (op === 'hold') { ch.on = false; return true } return false }
-    const was = ch.on
-    ch.on = op === 'toggle' ? !ch.on : op !== 'off'
-    return was !== ch.on
+    // Only what the motor is asked for changes here. Its speed carries on from where it is.
+    ch.on = phase !== 'release' && op !== 'off'
+    return true
   }
   if (c.type === 'strike') {
     if (phase === 'release') return false
@@ -219,7 +219,7 @@ export function stepChannel(ch, dt, power = 1) {
     ch.angle = (ch.angle + ch.speed * dt) % (Math.PI * 2)
     ch.state = power <= 0.02 ? 'disabled'
       : ch.speed < 0.05 ? (ch.on ? 'starting' : 'idle')
-        : ch.on ? (ch.speed > 0.85 * want ? 'active' : 'starting') : 'stopping'
+        : ch.on ? (ch.speed > 0.98 * want ? 'active' : 'starting') : 'stopping'
     return ch
   }
   if (c.type === 'strike') {
@@ -252,6 +252,11 @@ export function stepChannel(ch, dt, power = 1) {
 
 /** 0..1 of a spin channel's full speed. */
 export const spinFrac = (ch) => (ch?.c?.type === 'spin' ? ch.speed / ch.c.max : 0)
+
+/** Stopped dead, not slowing: nobody is at the controls. */
+export function halt(channels) {
+  for (const ch of Object.values(channels)) if (ch?.c.type === 'spin') { ch.on = false; ch.speed = 0; ch.state = 'idle' }
+}
 
 /** Everything off: round over, weapon lost, focus lost for good. */
 export function quiet(channels) {
@@ -288,18 +293,20 @@ export function stateWords(weaponId, channels) {
 /**
  * The AI's finger on the button. It asks for the same actions a player has and
  * gets no extra reach, damage or cooldown. `hit` = the target is within reach.
+ * A list of { id, phase }: a spinning weapon is held down, and let go, like a player's.
  */
-export function aiCommands(weaponId, channels, { dist, reach, facing, hit, t, skill = 0.6 }) {
+export const aiCommands = (weaponId, channels, seen) => aiAsks(weaponId, channels, seen).map(x => (typeof x === 'string' ? { id: x, phase: 'press' } : x))
+function aiAsks(weaponId, channels, { dist, reach, facing, hit, t, skill = 0.6 }) {
   const def = CONTACT_WEAPONS[weaponId]
   if (!def) return []
   const near = dist < reach * 1.15 && facing < 0.5
   switch (def.kind) {
     case 'spinner': return !channels.spin.on && t > 1.2 - skill ? ['spin'] : []
     case 'saw': {
-      const out = []
-      if (!channels.spin.on && t > 1) out.push('disc')
-      out.push(near ? 'lower' : 'raise')
-      return out
+      // It has to be at speed by the time it arrives, so the key goes down on the way in.
+      const { on } = channels.spin
+      if (!on) return t > 1 && (hit || (dist < reach * 2.2 && facing < 0.9)) ? ['disc'] : []
+      return !hit && (dist > reach * 3 || facing > 1.6) ? [{ id: 'disc', phase: 'release' }] : []
     }
     case 'striker': case 'flipper': {
       const id = def.actions[0].id

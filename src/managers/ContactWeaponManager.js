@@ -170,7 +170,7 @@ export function weaponFrames(robotId, robotWorld) {
 }
 
 class ContactWeaponManager {
-  constructor() { this._rigs = new Map(); this._host = null }
+  constructor() { this._rigs = new Map(); this._host = null; this.away = false }
 
   configure(host) { this._host = host; return this }
 
@@ -197,7 +197,9 @@ class ContactWeaponManager {
   /** Ask a weapon to do something. The only way any weapon ever acts here. */
   do(robotId, slot, actionId, phase = 'press', mode = null) {
     const rig = this.rigs(robotId)[slot]
-    if (!rig?.alive) return false
+    // Letting go always counts, or a weapon would run on with nobody holding its key.
+    if (rig && phase === 'release') return rig.unit.do(actionId, phase, mode)
+    if (!rig?.alive || (this.away && rig.channels.spin)) return false
     const actor = this._host?.getActor(robotId)
     if (!actor || actor.state === 'destroyed' || actor.powerDown) return false
     const ok = rig.unit.do(actionId, phase, mode)
@@ -208,6 +210,18 @@ class ContactWeaponManager {
     return ok
   }
 
+  /**
+   * The player left the window (`true`) or came back. Every spinning weapon, theirs and the bot's,
+   * stops dead and falls silent, and none starts again until they are back.
+   */
+  setAway(away) {
+    if (this.away === away) return
+    this.away = away
+    if (!away) return
+    for (const list of this._rigs.values()) for (const r of list) if (r.channels.spin) r.unit.halt()
+    arenaAudio.whirr?.(0)
+  }
+
   /** The AI uses the same do() a key press does. */
   ai(robot, target, t, skill) {
     const P = robot.body.translation(), T = target.body.translation(), rot = robot.body.rotation()
@@ -216,7 +230,7 @@ class ContactWeaponManager {
     const facing = Math.abs(Math.atan2(_v.x * dz - _v.z * dx, _v.x * dx + _v.z * dz))
     const dist = Math.max(0, Math.hypot(dx, dz) - Math.min(target.size?.x ?? 2, target.size?.z ?? 2) / 2)
     for (const rig of this.rigs(robot.id)) {
-      for (const id of aiCommands(rig.weaponId, rig.channels, { dist, reach: rig.reach, facing, hit: rig.touching === target.id, t, skill })) this.do(robot.id, rig.slot, id)
+      for (const { id, phase } of aiCommands(rig.weaponId, rig.channels, { dist, reach: rig.reach, facing, hit: rig.touching === target.id, t, skill })) this.do(robot.id, rig.slot, id, phase)
     }
   }
 
@@ -239,7 +253,7 @@ class ContactWeaponManager {
         if (rig.channels.spin) loud = Math.max(loud, spinFrac(rig.channels.spin))
       }
     }
-    arenaAudio.whirr?.(loud)
+    arenaAudio.whirr?.(this.away ? 0 : loud)
   }
 
   pre(dt) { for (const list of this._rigs.values()) for (const rig of list) rig.unit.pre(dt, rig.power ?? 1) }
@@ -315,7 +329,7 @@ class ContactWeaponManager {
 
   clear() {
     for (const list of this._rigs.values()) for (const r of list) { r.unit.phys?.dispose(); r.restore() }
-    this._rigs.clear(); this._host = null; this.hitLog = []
+    this._rigs.clear(); this._host = null; this.hitLog = []; this.away = false
     arenaAudio.whirr?.(0)
   }
 }

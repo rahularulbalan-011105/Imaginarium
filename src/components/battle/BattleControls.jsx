@@ -8,7 +8,7 @@ import { arenaCameraManager } from '../../managers/arena/ArenaCameraManager.js'
 import FrontPicker from './FrontPicker.jsx'
 import { B, btnStyle } from './battleTheme.js'
 
-const MODE = { toggle: 'Press on / off', hold: 'Hold down', press: 'One press' }
+const MODE = { hold: 'Hold down', press: 'One press' }
 
 function KeyButton({ label, value, recording, onRecord, clash, onClear, own }) {
   return (

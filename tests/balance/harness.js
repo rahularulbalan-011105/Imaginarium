@@ -108,7 +108,7 @@ export async function play(a, b, { mode = 'COMBINED', maxSeconds = 180, skill = 
         r.units.forEach((u, slot) => {
           if (u.gone || !u.def) return
           const reach = r.half.z + 2.5
-          for (const act of aiCommands(u.weaponId, u.channels, { dist: inp.dist, reach, facing: inp.facing, hit: u.touching === foe, t, skill })) m.action(id, { slot, action: act, phase: 'press' })
+          for (const { id: action, phase } of aiCommands(u.weaponId, u.channels, { dist: inp.dist, reach, facing: inp.facing, hit: u.touching === foe, t, skill })) m.action(id, { slot, action, phase })
         })
       }
     }

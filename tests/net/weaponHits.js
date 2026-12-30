@@ -59,7 +59,7 @@ export async function solo(a, b, weaponId, { rounds = 4 } = {}) {
     for (let i = 0; i < 150 && m.phase === PHASE.active; i++, t += 1 / 60) {
       if (i % 6 === 0) {
         const P = A.body.translation(), T = B.body.translation(), dist = Math.max(0, Math.hypot(T.x - P.x, T.z - P.z) - A.half.z - B.half.z)
-        for (const act of aiCommands(weaponId, u.channels, { dist, reach: A.half.z + 2.5, facing: 0, hit: u.touching === 'b', t: t + 2, skill: 0.6 })) m.action('a', { slot, action: act, phase: 'press' })
+        for (const { id: action, phase } of aiCommands(weaponId, u.channels, { dist, reach: A.half.z + 2.5, facing: 0, hit: u.touching === 'b', t: t + 2, skill: 0.6 })) m.action('a', { slot, action, phase })
       }
       drive(i < 120 ? 0.8 : -0.8)
     }
