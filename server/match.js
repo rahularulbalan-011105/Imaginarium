@@ -62,6 +62,7 @@ const STEP = 1 / RATES.physicsHz, TICK_MS = 1000 / RATES.physicsHz
 const UPRIGHT = { k: 26, c: 7.5, min: 0.06 }
 const ACCEL_GAIN = 0.62, TURN_GAIN = 0.9
 const STALE_INPUT_MS = 600       // a held key with no packets behind it lets go
+const SILENT_RELEASE_MS = 2000   // no packets this long = the player is gone: held weapons spin down
 
 let _rapierReady = null
 export async function initPhysics() {
@@ -145,6 +146,7 @@ export class Match {
     this.damage = new DamageManager()
     this.actors = new Map()
     this.inputs = new Map()
+    this.stale = new Set()       // players whose inputs stopped arriving (weapons already let go)
     this.heard = new Map()       // when each player was last heard from (match clock)
     this.measured = new Map()
     this.objects = new Map()
@@ -314,7 +316,14 @@ export class Match {
     this.activeMs += TICK_MS
     for (const [id, actor] of this.actors) {
       const r = this.robots.get(id)
-      if (now - this.heard.get(id) > STALE_INPUT_MS) this.clearInput(id)
+      const quiet = now - this.heard.get(id)
+      if (quiet > STALE_INPUT_MS) this.clearInput(id)
+      // Long silence: the key may still be down on a machine we cannot hear.
+      // Let go of a held saw once, so it does not run on by itself. Longer than
+      // STALE_INPUT_MS: a screen that stalls for a moment (a shader compiling
+      // the first time a blade spins) must not switch the player's saw off.
+      if (quiet > SILENT_RELEASE_MS) { if (!this.stale.has(id)) { this.stale.add(id); this.releaseWeapons(id) } }
+      else this.stale.delete(id)
       const input = this.inputs.get(id)
       if (actor.state === 'active' && !actor.powerDown) {
         if (input.recover) this.recover(r, now)
@@ -399,6 +408,9 @@ export class Match {
   }
 
   clearInput(id) { const c = this.inputs.get(id); if (c) this.inputs.set(id, { ...NEUTRAL_INPUT, seq: c.seq }) }
+
+  /** A player is gone or silent: every blade they were holding spins down. */
+  releaseWeapons(id) { for (const u of this.robots?.get(id)?.units || []) u.releaseHeld?.() }
 
   /** A weapon action. Only ever reaches the asker's own robot. */
   action(id, a) {

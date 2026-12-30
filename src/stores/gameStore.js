@@ -46,6 +46,7 @@ function saveFx(f) { try { localStorage.setItem(FX_KEY, JSON.stringify(f)) } cat
 // values here (hp/status) for the HUD; the UI sets up players and start/stop.
 export const useGameStore = create((set) => ({
   lobbyOpen: false,       // the full-screen Robot Battle lobby
+  backToBattle: false,    // left the battle screen to fix the robot: show "Back to battle" in the editor
   battleActive: false,
   mode: 'local',          // 'local' | 'online'
   p1Id: null,             // local mode: the two robots

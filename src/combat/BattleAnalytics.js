@@ -114,7 +114,12 @@ export class BattleAnalytics {
   onStagger(robotId, t) { const x = this.of(robotId); x.staggers++; log(x, t, 'stagger', 'Knocked off balance') }
   onTipOver(robotId, t) { const x = this.of(robotId); x.tipOvers++; log(x, t, 'tip', 'Tipped over') }
   onFlip(robotId, t) { const x = this.of(robotId); x.flips++; log(x, t, 'flip', 'Self-righted') }
-  onDisabled(robotId, what, t) { log(this.of(robotId), t, 'disabled', `${what} destroyed — disabled`) }
+  onDisabled(robotId, what, t) {
+    const x = this.of(robotId)
+    // What took it out: the result screen says it ("Your drive motor broke").
+    if (!x.disabledBy) x.disabledBy = what
+    log(x, t, 'disabled', `${what} destroyed — disabled`)
+  }
 
   /** Close the books: fills derived figures and returns the per-robot report. */
   finish(seconds) {
@@ -226,7 +231,7 @@ export function engineeringTips(tel, stats = null, armor = null, ctx = {}) {
       ctx.won
         ? `No side took the brunt, nothing broke off, and you kept your feet. Try a heavier opponent.`
         : `You were out-fought rather than out-built. Try more armour on the side you were hit most, or a faster drivetrain to control the distance.`,
-      ctx.won ? 'Nothing broke. Try a harder opponent.' : 'Add armour, or go lighter to be faster.', 'ok')
+      ctx.won ? 'A clean win. Try another arena next.' : 'Add armour, or go lighter to be faster.', 'ok')
   }
   return tips
 }
@@ -234,13 +239,18 @@ export function engineeringTips(tel, stats = null, armor = null, ctx = {}) {
 /**
  * The one line the result screen shows: what to do to the robot next.
  * `armed` comes from the arena, because contact weapons never "fire a shot".
+ * `partsLost` is the arena's own count of parts that came off (it is never
+ * "Nothing broke" when one did); `hardest` = the opponent was the hardest bot
+ * (so it never says "Try a harder opponent").
  */
-export function nextStep(tips = [], { armed = true, won = false } = {}) {
-  const useful = tips.filter(t => !(armed && t.key === 'no-shots'))
+export function nextStep(tips = [], { armed = true, won = false, partsLost = 0, hardest = false } = {}) {
+  const useful = tips.filter(t => !(armed && t.key === 'no-shots') && t.key !== 'ok')
   const stuck = useful.find(t => t.key === 'no-wheels')
   if (stuck) return stuck.fix
   if (!armed) return 'Add a weapon to your robot so you hit harder.'
   const tip = useful.find(t => t.level === 'high') || useful.find(t => t.level === 'mid')
   if (tip) return tip.fix
-  return won ? 'Nothing broke. Try a harder opponent.' : 'Add armour, or go lighter to be faster.'
+  if (partsLost > 0) return `You lost ${partsLost} ${partsLost === 1 ? 'part' : 'parts'}. Fix ${partsLost === 1 ? 'it' : 'them'} on more firmly, or put a plate in front.`
+  if (!won) return 'Add armour, or go lighter to be faster.'
+  return hardest ? 'You beat the hardest bot. Try the other arena next.' : 'Nothing broke. Try a harder opponent.'
 }

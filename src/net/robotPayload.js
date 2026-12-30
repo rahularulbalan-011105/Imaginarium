@@ -42,7 +42,7 @@ const SHAPE_FIELDS = PART_FIELDS.slice(PART_FIELDS.indexOf('attach'))
 // The ONLY physics sub-fields that survive. `material` is a choice the player
 // made; `collider` is a shape hint. Everything else — mass, servo tuning,
 // joint limits, durability — is recomputed or ignored.
-const PHYSICS_FIELDS = ['material', 'collider']
+const PHYSICS_FIELDS = ['material', 'collider', 'motor', 'casing']   // motor + casing set battle speed and weight; the server checks both
 
 const num = (v) => (Number.isFinite(+v) ? +v : 0)
 const vec = (v, d = 0) => ({ x: num(v?.x ?? d), y: num(v?.y ?? d), z: num(v?.z ?? d) })

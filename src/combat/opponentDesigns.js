@@ -4,6 +4,15 @@
 export const DIFFICULTY_FOE = { easy: 'hammer', normal: 'vertical-spinner', hard: 'hammer-saw' }
 export const foeFor = (difficulty) => DIFFICULTY_FOE[difficulty] || DIFFICULTY_FOE.normal
 
+// Each bot measured the way the lobby measures your robot (assessRobot → rateRobot),
+// by tools/bench/measure-bots.cjs: top speed cm/s, damage per second, weight kg.
+// In a match the bot is scaled to your robot's size, so these are its standard build.
+export const FOE_NUMBERS = {
+  hammer: { speed: 27, damage: 22, weight: 4.6 },
+  'vertical-spinner': { speed: 28, damage: 22, weight: 4.2 },
+  'hammer-saw': { speed: 27, damage: 22, weight: 7.1 },
+}
+
 export const DIFFICULTIES = [
   ['easy', 'Easy', 'Slow reactions. Fights with a hammer.'],
   ['normal', 'Normal', 'Fights with a vertical spinner.'],

@@ -34,11 +34,26 @@ export class WeaponUnit {
     const a = this.def.actions.find(x => x.id === actionId)
     if (!a) return false
     const ch = this.channels[a.channel], m = mode || a.mode
+    let did
     if (phase === 'release') {
       if (m !== 'hold') return false
-      return ch.c.type === 'spin' ? command(ch, 'off') : command(ch, a.op, 'release')
+      did = ch.c.type === 'spin' ? command(ch, 'off') : command(ch, a.op, 'release')
+    } else did = command(ch, ch.c.type === 'spin' && m === 'hold' ? 'on' : a.op)
+    // A blade on an arm (the hammer saw) comes down while it runs and goes back
+    // up when it stops, so holding Space puts a spinning blade on the opponent.
+    const arm = a.arm && this.channels[a.arm]
+    if (arm && ch.c.type === 'spin') command(arm, ch.on ? 'max' : 'min')
+    return did
+  }
+
+  /** Let go of everything held down: a lost connection or a lost window. */
+  releaseHeld() {
+    for (const a of this.def?.actions || []) {
+      const ch = this.channels[a.channel]
+      if (ch?.c.type !== 'spin') continue
+      command(ch, 'off')
+      if (a.arm && this.channels[a.arm]) command(this.channels[a.arm], 'min')
     }
-    return command(ch, ch.c.type === 'spin' && m === 'hold' ? 'on' : a.op)
   }
 
   pre(dt, power = 1) {

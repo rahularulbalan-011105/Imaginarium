@@ -146,6 +146,7 @@ function dropped(room, playerId) {
   if (!s || s.goneAt) return
   s.goneAt = Date.now()
   s.ready = false
+  room.match?.releaseWeapons?.(playerId)   // a saw held when the line dropped stops
   toRoom(room, S2C.opponentGone, { playerId, graceMs: GRACE_MS })
   if (room.phase === PHASE.loading) { abort(room, `${s.name} lost their connection.`); return }
   if (room.match?.pause(GRACE_MS)) {

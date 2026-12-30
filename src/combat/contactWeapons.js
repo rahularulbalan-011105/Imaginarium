@@ -19,21 +19,28 @@
 
 const D = Math.PI / 180
 
-const spin = (o) => ({ type: 'spin', max: 34, up: 1.4, down: 1.8, ...o })
+// Every spinning weapon takes the same time to wind up and to run down: hold
+// Space and it climbs from 0 to full in SPIN_UP seconds, let go and it stops in
+// SPIN_DOWN. A blade only does its full damage at full speed (weaponUnit.js).
+export const SPIN_UP = 2.5
+export const SPIN_DOWN = 1.5
+const spin = (o) => ({ type: 'spin', max: 34, ...o, up: SPIN_UP, down: SPIN_DOWN })
 const strike = (o) => ({ type: 'strike', rest: 0, hit: 1, strikeTime: 0.14, hold: 0.12, returnTime: 0.6, cooldown: 0.35, ...o })
 const move = (o) => ({ type: 'move', min: 0, max: 1, speed: 1, ...o })
 
 // One action = one thing a key, a button or the AI can ask for. `key` is the
-// default control: A (Space), B (Q) or C (E).
-const act = (id, label, key, channel, op, mode = 'press') => ({ id, label, key, channel, op, mode })
-const SPIN_ACTIONS = [act('spin', 'Spin', 'A', 'spin', 'toggle', 'toggle'), act('stop', 'Stop', 'B', 'spin', 'off')]
+// default control: A (Space), B (Q) or C (E). `arm` on a spin action names the
+// arm channel that follows the blade: lowered while it runs, raised when it stops.
+const act = (id, label, key, channel, op, mode = 'press', extra = null) => ({ id, label, key, channel, op, mode, ...extra })
+// Hold Space to spin, let go to stop: there is no separate Stop key any more.
+const SPIN_ACTIONS = [act('spin', 'Hold to spin', 'A', 'spin', 'toggle', 'hold')]
 
 // Damage reference: a typical robot has 300–700 HP in total; the built-in melee
 // poke deals 16, a shotgun blast about 60.
 export const CONTACT_WEAPONS = {
   'vertical-spinner': {
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: ['frame'],
-    channels: { spin: spin({ max: 38, up: 1.8, down: 2.2 }) },
+    channels: { spin: spin({ max: 38 }) },
     groups: [{ channel: 'spin', axis: 'z', sign: -1, pivot: [0, 5.6, 0], fold: 5, parts: ['disc', 'teeth', 'hub'] }],
     reach: ring('z', [0, 5.6, 0], 5.2, 12), actions: SPIN_ACTIONS,
     hit: { armor: 30, core: 8, stability: 22, launch: 20, knock: 9, recoil: 4, spinLoss: 0.75, every: 0.9 },
@@ -41,28 +48,28 @@ export const CONTACT_WEAPONS = {
   'horizontal-bar-spinner': {
     sweep: false,
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: [],
-    channels: { spin: spin({ max: 30, up: 2.2, down: 2.8 }) },
+    channels: { spin: spin({ max: 30 }) },
     groups: [{ channel: 'spin', axis: 'y', sign: 1, pivot: [0, 1.4, 0], fold: 2, parts: ['bar', 'hub', 'sprocket'] }],
     reach: ring('y', [0, 1.4, 0], 7.8, 16), actions: SPIN_ACTIONS,
     hit: { armor: 36, core: 6, stability: 20, launch: 0, knock: 16, recoil: 8, spinLoss: 0.8, every: 1 },
   },
   'horizontal-disc-spinner': {
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: [],
-    channels: { spin: spin({ max: 32, up: 2.4, down: 4 }) },
+    channels: { spin: spin({ max: 32 }) },
     groups: [{ channel: 'spin', axis: 'y', sign: 1, pivot: [0, 1.4, 0], fold: 6, parts: ['disc', 'edges', 'hub'] }],
     reach: ring('y', [0, 1.4, 0], 6.9, 16), actions: SPIN_ACTIONS,
     hit: { armor: 24, core: 6, stability: 16, launch: 0, knock: 11, recoil: 5, spinLoss: 0.55, every: 0.9 },
   },
   'drum-spinner': {
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: ['cheeks'],
-    channels: { spin: spin({ max: 46, up: 1, down: 1.4 }) },
+    channels: { spin: spin({ max: 46 }) },
     groups: [{ channel: 'spin', axis: 'z', sign: -1, pivot: [0, 2.6, 0], fold: 6, parts: ['drum', 'teeth', 'axle'] }],
     reach: [...ring('z', [0, 2.6, -2.4], 2.6, 8), ...ring('z', [0, 2.6, 2.4], 2.6, 8)], actions: SPIN_ACTIONS,
     hit: { armor: 18, core: 4, stability: 16, launch: 26, knock: 5, recoil: 2, spinLoss: 0.6, every: 0.7 },
   },
   eggbeater: {
     kind: 'spinner', mount: 'front', category: 'spinner', fixed: ['supports'],
-    channels: { spin: spin({ max: 44, up: 1.1, down: 1.4 }) },
+    channels: { spin: spin({ max: 44 }) },
     groups: [{ channel: 'spin', axis: 'z', sign: -1, pivot: [0, 3.2, 0], fold: 8, parts: ['beater', 'axle'] }],
     reach: [...ring('z', [0, 3.2, -2], 2.8, 8), ...ring('z', [0, 3.2, 2], 2.8, 8)], actions: SPIN_ACTIONS,
     hit: { armor: 11, core: 3, stability: 10, launch: 13, knock: 6, recoil: 2, spinLoss: 0.45, every: 0.45 },
@@ -87,7 +94,7 @@ export const CONTACT_WEAPONS = {
   'hammer-saw': {
     kind: 'saw', mount: 'top', category: 'hybrid', fixed: ['base'],
     channels: {
-      spin: spin({ max: 42, up: 0.9, down: 1.2 }),
+      spin: spin({ max: 42 }),
       arm: move({ min: -4 * D, max: 46 * D, start: -4 * D, speed: 70 * D }),
     },
     groups: [
@@ -97,7 +104,7 @@ export const CONTACT_WEAPONS = {
     ],
     reach: ring('z', [-4.2, 7.2, 0], 3.3, 12), reachStill: 'blade',
     actions: [
-      act('disc', 'Blade', 'A', 'spin', 'toggle', 'toggle'),
+      act('disc', 'Hold to spin and lower', 'A', 'spin', 'toggle', 'hold', { arm: 'arm' }),   // holding Space also lowers the blade onto the other robot
       act('lower', 'Lower', 'B', 'arm', 'max', 'hold'),
       act('raise', 'Raise', 'C', 'arm', 'min', 'hold'),
     ],
@@ -279,6 +286,7 @@ export function stateWords(weaponId, channels) {
     label: k === 'spin' ? (def.kind === 'saw' ? 'Blade' : 'Spin') : k === 'arm' ? (def.kind === 'saw' ? 'Arm' : grip ? 'Grip' : 'Forks') : 'Weapon',
     text: (grip && JAW[ch.state]) || (def.kind === 'flipper' && ch.state === 'holding' ? 'Open' : WORDS[ch.state]) || ch.state,
     busy: ch.state !== 'ready' && ch.c.type === 'strike',
+    spin: ch.c.type === 'spin',
     charge: ch.c.type === 'spin' ? spinFrac(ch)
       : ch.c.type === 'strike' ? (ch.state === 'ready' ? 1 : ch.state === 'cooldown' ? Math.min(1, ch.t / ch.c.cooldown) : 0)
         : (ch.angle - ch.c.min) / (ch.c.max - ch.c.min),

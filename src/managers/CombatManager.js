@@ -6,7 +6,10 @@ import { sceneManager } from './SceneManager.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useGameStore } from '../stores/gameStore.js'
 import { useCombatStore, makeActor } from '../stores/combatStore.js'
-import { assemblyMembers } from '../utils/robotAssembly.js'
+import { assemblyMembers, robotOptions } from '../utils/robotAssembly.js'
+import { robotName } from '../combat/robotName.js'
+// Robots the player built (not the arena's stock opponent), as the battle screen counts them.
+const battleRobotCount = (objects) => robotOptions().filter(o => !objects.find(x => x.id === o.id)?.transient && assemblyMembers(o.id).length > 1).length
 import { computeRobotStats } from '../combat/CombatStats.js'
 import { damageManager } from '../combat/DamageManager.js'
 import { stabilitySystem } from '../combat/StabilitySystem.js'
@@ -142,6 +145,7 @@ class CombatManager {
     this._wallIds = []
     this._hitClock = {}        // pairKey -> next allowed damage time
     this._keys = new Set()
+    this._downKeys = new Set()   // every key physically down now (normKey), countdown included
     this._active = false
     this._last = 0
     this._q = new THREE.Quaternion()
@@ -353,7 +357,10 @@ class CombatManager {
       if (!robot) return
       robot.env = bodies[i]
       this._robots.push(robot)
-      const name = useSceneStore.getState().objects.find(o => o.id === id)?.name || 'Robot'
+      // Your robot goes by its project's name when it is the only one (combat/robotName.js).
+      const scene = useSceneStore.getState()
+      const rootName = scene.objects.find(o => o.id === id)?.name || 'Robot'
+      const name = i === 0 && !this._net ? robotName({ rootName, projectName: scene.projectName, robotCount: battleRobotCount(scene.objects) }) : rootName
       const s = robot.stats
       // Only publish plating when the robot actually has some — a bare robot
       // shows no side strip rather than five empty bars.
@@ -662,6 +669,14 @@ class CombatManager {
     this._pausedFor = 0
     arenaAudio.play('ko_horn')
     useCombatStore.getState().sync({ status: 'fighting', fightAt: now })
+    this._armHeld()
+  }
+
+  // Keys held down through the countdown take effect the moment the fight
+  // starts: hold Space during 3-2-1 and the blade spins up on "Fight".
+  _armHeld() {
+    for (const hits of this._heldActions?.values() || []) for (const { weapon, action } of hits) this.weaponAction(weapon.slot, action.id, 'press')
+    for (const k of this._downKeys) if (!this._heldActions.has(k)) this._pressAction(k, k)
   }
 
   // A part was physically torn off a robot (RobotDamageView → its own rigid body).
@@ -817,7 +832,7 @@ class CombatManager {
     buf.push({ t: snap.t, robots: Object.fromEntries(snap.robots.map(r => [this._netMap?.[r.id], r])) })
     if (buf.length > 60) buf.shift()
     const store = useCombatStore.getState(), remaining = Math.ceil((snap.remaining ?? 0) / 1000)
-    if (snap.phase === 'active' && store.status === 'intro') store.sync({ status: 'fighting', fightAt: now })
+    if (snap.phase === 'active' && store.status === 'intro') { store.sync({ status: 'fighting', fightAt: now }); this._armHeld() }
     if (remaining !== store.remaining) { store.sync({ remaining }); arenaEnvironment.setClock(remaining) }
     for (const rs of snap.robots) {
       const id = this._netMap?.[rs.id], a = this._actors[id]
@@ -2273,7 +2288,7 @@ class CombatManager {
   _bindKeys() {
     const base = battleKeys(useGameStore.getState().controls)
     this._activeKeys = new Set(Object.values(base).map(normKey))
-    this._keys.clear()
+    this._keys.clear(); this._downKeys.clear()
     this._mouse.primary = this._mouse.secondary = false
     this._onKeyDown = (e) => {
       // During a replay, Esc / Space / Enter skip it and nothing else is read.
@@ -2289,6 +2304,7 @@ class CombatManager {
       }
       if (this._paused) return
       if (e.target?.closest?.('input, textarea, select, [contenteditable]')) return
+      this._downKeys.add(normKey(e.key))
       if (this._introEnd) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); this.skipIntro() } return }
       if (this._weaponKey(e)) return
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
@@ -2296,7 +2312,7 @@ class CombatManager {
     }
     this._onKeyUp = (e) => {
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
-      this._keys.delete(k)
+      this._keys.delete(k); this._downKeys.delete(normKey(e.key))
       this._releaseAction(k)
     }
     // Mouse attacks. Ignore clicks that land on HUD buttons (e.g. Exit).
@@ -2331,7 +2347,7 @@ class CombatManager {
   }
 
   _releaseInput() {
-    this._keys.clear()
+    this._keys.clear(); this._downKeys.clear()
     this._mouse.primary = this._mouse.secondary = false
     // Online, inputs go out on a timer that outlives the frames of a hidden
     // window: without this the last key held would keep driving the robot.

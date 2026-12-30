@@ -18,6 +18,8 @@ const PRESET = Object.fromEntries(ROBOTS.map(n => [n, read('public/presets', `ba
 const SENT = Object.fromEntries(ROBOTS.map(n => [n, read('tests/net/fixtures/battle-robots', `${n}.json`)]))
 const preset = (n) => structuredClone(PRESET[n])
 const sent = (n) => structuredClone(SENT[n])
+/** How many weapons each robot carries: one or two, never the same pair twice. */
+const WEAPONS = { wedge: 1, 'vertical-spinner': 1, 'horizontal-spinner': 1, lifter: 2, flipper: 2, drum: 2, tracked: 2, 'four-wheel': 2 }
 
 const part = (id, type = 'box', size = 1, extra = {}) => ({
   id, name: id, type, position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: size, y: size, z: size }, ...extra,
@@ -43,10 +45,10 @@ describe.each(ROBOTS)('%s', (name) => {
   it('fits the rules with nothing to warn about', () => {
     const f = assessFairnessJSON(preset(name))
     expect(f.violations).toEqual([])
-    expect(f.weapons).toBe(2)
-    expect(f.parts).toBeLessThanOrEqual(24)                 // the starters stay well inside the 50 a player may use
+    expect(f.weapons).toBe(WEAPONS[name])
+    expect(f.parts).toBeLessThanOrEqual(23)                 // the starters stay well inside the 50 a player may use
     expect(f.objects).toBe(PRESET[name].objects.length)     // no piece goes unmeasured
-    expect(f.objects).toBeLessThanOrEqual(24)               // every mesh, weapon pieces and trim included
+    expect(f.objects).toBeLessThanOrEqual(23)               // fewer than 24: every mesh, weapon pieces and trim included
     expect(sent(name).parts.length).toBe(f.objects)         // and that is what is really sent to a match
   })
 
@@ -69,11 +71,14 @@ describe.each(ROBOTS)('%s', (name) => {
   })
 
   it('is stopped with a third weapon, and let in again when it comes off', () => {
-    const d = preset(name), n = d.objects.length, before = assessFairnessJSON(d).parts
-    hammer('extra').forEach((o, i) => { d.objects.push(o); d.rigid.bonds[`x${i}`] = { parentId: i ? 'extra' : d.objects[0].id, childId: o.id } })
+    const d = preset(name), n = d.objects.length, before = assessFairnessJSON(d).parts, extra = 3 - WEAPONS[name]
+    for (let h = 0; h < extra; h++) {
+      const id = `extra${h}`
+      hammer(id).forEach((o, i) => { d.objects.push(o); d.rigid.bonds[`x${h}-${i}`] = { parentId: i ? id : d.objects[0].id, childId: o.id } })
+    }
     const f = assessFairnessJSON(d)
     expect(f.violations.map(v => v.msg)).toEqual(['Too many weapons mounted: 3 / 2.'])
-    expect(f.parts).toBe(before + 1)                         // four pieces, one weapon
+    expect(f.parts).toBe(before + extra)                     // four pieces each, one weapon each
     d.objects.length = n
     for (const k of Object.keys(d.rigid.bonds)) if (/^x\d/.test(k)) delete d.rigid.bonds[k]
     expect(assessFairnessJSON(d).legal).toBe(true)
@@ -91,7 +96,8 @@ describe('parts joined into one solid', () => {
 
   it('weighs its real shape, not a plain block', () => {
     const [hull] = joined(), { geometryJSON, ...noShape } = hull
-    const pieces = hull.groupMembers.reduce((n, o) => n + combatMass(o), 0)
+    // the pieces are made of what the joined solid is made of
+    const pieces = hull.groupMembers.reduce((n, o) => n + combatMass({ ...o, physics: hull.physics }), 0)
     expect(combatMass(hull)).toBeCloseTo(pieces, 2)
     expect(combatMass({ ...hull, scale: { x: 2, y: 1, z: 1 } })).toBeCloseTo(2 * pieces, 2)
     expect(combatMass(noShape)).not.toBeCloseTo(pieces, 0)
@@ -99,16 +105,18 @@ describe('parts joined into one solid', () => {
 
   it('keeps the tracked bot whole: joined, attached and able to be ungrouped', () => {
     const d = preset('tracked'), ids = d.objects.map(o => o.id)
-    expect(joined().map(o => o.groupMembers.length).sort((a, b) => a - b)).toEqual([2, 3, 5, 23, 23])
+    expect(joined().map(o => o.groupMembers.length).sort((a, b) => a - b)).toEqual([2, 4, 4, 9])
     expect(new Set(ids).size).toBe(ids.length)
     for (const b of Object.values(d.rigid.bonds)) expect([ids.includes(b.parentId), ids.includes(b.childId)]).toEqual([true, true])
-    for (const o of joined()) expect(Object.values(d.rigid.bonds).filter(b => b.childId === o.id)).toHaveLength(1)
+    // the welded hull IS the root (floor and hull armour as one solid); every other solid hangs off one bond
+    expect(joined()[0].id).toBe(d.objects[0].id)
+    for (const o of joined().slice(1)) expect(Object.values(d.rigid.bonds).filter(b => b.childId === o.id)).toHaveLength(1)
   })
 
   it('still loses drive when a track is hit, without the track counting as a wheel', () => {
     const tracks = joined().filter(o => /track/i.test(o.name))
-    expect(tracks).toHaveLength(3)
-    expect(tracks.map(o => roleOf(o))).toEqual(['drive', 'drive', 'drive'])
+    expect(tracks).toHaveLength(2)
+    expect(tracks.map(o => roleOf(o))).toEqual(['drive', 'drive'])
     expect(assessFairnessJSON(preset('tracked')).wheels).toBe(4)
   })
 })

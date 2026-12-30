@@ -115,13 +115,31 @@ describe('online: every weapon', () => {
     u.gone = true
     expect(f.m.action('A', { slot: 0, action: def.actions[0].id, phase: 'press' })).toBe(false)
   })
-  it('the hammer saw works its blade and arm apart', async () => {
+  it('the hammer saw: hold Space to spin the blade down onto them, let go to stop and raise it', async () => {
     const f = await fight(payload('Ann', 'hammer-saw'), payload('Ben')), st = () => f.snap().robots[0].w[0].c, go = (id, phase = 'press') => f.m.action('A', { slot: 0, action: id, phase })
-    go('disc'); f.run(1.5); expect(st().spin[0]).toBe('active'); expect(st().arm[1]).toBeLessThan(0)
-    go('lower'); f.run(1.2); expect(st().spin[0]).toBe('active'); expect(st().arm[1]).toBeGreaterThan(0.6)
+    // held: the arm comes down at once, the blade takes about 2.5 s to reach full speed
+    go('disc'); f.run(1); expect(st().spin[0]).toBe('starting'); expect(st().arm[1]).toBeGreaterThan(0.6)
+    f.run(2); expect(st().spin[0]).toBe('active')
+    // Q and E still move the arm by hand while the blade runs
     go('raise'); f.run(1.2); expect(st().spin[0]).toBe('active'); expect(st().arm[1]).toBeLessThan(0)
-    go('disc'); f.run(2); expect(st().spin[0]).toBe('idle')
+    go('raise', 'release'); go('lower'); f.run(1.2); expect(st().arm[1]).toBeGreaterThan(0.6)
+    go('lower', 'release')
+    // let go: the blade runs down in about 1.5 s and the arm goes back up
+    go('disc', 'release'); f.run(2); expect(st().spin[0]).toBe('idle'); expect(st().arm[1]).toBeLessThan(0)
     go('lower'); f.run(1.2); expect(st().spin[0]).toBe('idle'); expect(st().arm[1]).toBeGreaterThan(0.6)
+  })
+
+  it('a blade held when the connection drops spins down by itself', async () => {
+    const f = await fight(payload('Ann', 'hammer-saw'), payload('Ben')), st = () => f.snap().robots[0].w[0].c
+    f.m.action('A', { slot: 0, action: 'disc', phase: 'press' }); f.run(3); expect(st().spin[0]).toBe('active')
+    f.m.releaseWeapons('A'); f.run(2); expect(st().spin[0]).toBe('idle'); expect(st().arm[1]).toBeLessThan(0)
+  })
+  it('a held blade keeps spinning through a short stall, and spins down after a long silence', async () => {
+    const f = await fight(payload('Ann', 'vertical-spinner'), payload('Ben')), st = () => f.snap().robots[0].w[0].c
+    f.m.action('A', { slot: 0, action: 'spin', phase: 'press', mode: 'hold' }); f.run(3)
+    const silent = (s) => { for (let i = 0; i < s * 60; i++) f.m.step() }   // no packets from anyone
+    silent(1); expect(st().spin[0]).toBe('active')                         // a screen hiccup: still held
+    f.run(0.5); silent(2.5); expect(['stopping', 'idle']).toContain(st().spin[0])
   })
 })
 

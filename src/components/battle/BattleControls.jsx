@@ -69,8 +69,8 @@ export default function BattleControls({ rootId = null, weapons = [], onClose })
       style={{ position: 'fixed', inset: 0, zIndex: 140, background: 'rgba(8,10,13,.8)', display: 'grid', placeItems: 'center', padding: 16, pointerEvents: 'auto' }}>
       <div style={{ width: 'min(760px, 100%)', maxHeight: '90vh', overflow: 'auto', background: B.panel, border: `1px solid ${B.line}`, borderRadius: 14, padding: 22, color: B.text }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h2 style={{ fontSize: 20, fontWeight: 800, color: B.text }}>Controls</h2>
-          <button style={btnStyle('primary')} onClick={onClose} data-testid="controls-done">Done</button>
+          <h2 style={{ fontSize: 16, fontWeight: 700, color: B.text, margin: 0 }}>Controls</h2>
+          <button autoFocus data-main style={btnStyle('primary')} onClick={onClose} data-testid="controls-done">Done</button>
         </div>
         {(msg || bad.length > 0) && (
           <div role="alert" data-testid="controls-conflict" style={{ background: '#3A1418', border: '1px solid #F87171', color: '#FECACA', borderRadius: 8, padding: '8px 12px', fontSize: 13, marginBottom: 10 }}>

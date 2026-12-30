@@ -135,9 +135,21 @@ function BootOverlay({ onDone }) {
 const BattleLobby = lazy(() => import('./components/battle/BattleLobby.jsx'))
 function LobbyGate() {
   const open = useGameStore((s) => s.lobbyOpen)
+  const back = useGameStore((s) => s.backToBattle)
+  const arena = useCombatStore((s) => s.arenaActive)
   // An invite link (?room=CODE) opens the lobby, whichever panel the editor starts on.
   useEffect(() => { if (new URLSearchParams(window.location.search).get('room')) useGameStore.getState().sync({ lobbyOpen: true }) }, [])
-  return open ? <Suspense fallback={null}><BattleLobby /></Suspense> : null
+  if (open) return <Suspense fallback={null}><BattleLobby /></Suspense>
+  // Sent to the editor to fix the robot (Add a motor, Edit robot…): one click back.
+  if (!back || arena) return null
+  return (
+    <div data-testid="back-to-battle-bar" style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 45, display: 'flex', alignItems: 'center', gap: 6, padding: 6, borderRadius: 10, background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))', boxShadow: '0 6px 20px rgba(0,0,0,.25)' }}>
+      <button data-testid="back-to-battle" onClick={() => import('./components/battle/battleNav.js').then((m) => m.openBattle())}
+        className="ui-btn ui-btn-primary" style={{ height: 36, padding: '0 16px', fontSize: 14, fontWeight: 600 }}>Back to battle</button>
+      <button aria-label="Hide" title="Hide" onClick={() => useGameStore.getState().sync({ backToBattle: false })}
+        className="ui-btn ui-btn-quiet" style={{ height: 36, width: 32, padding: 0, justifyContent: 'center', fontSize: 16 }}>×</button>
+    </div>
+  )
 }
 
 // ── Resize handle component ───────────────────────────────────────────────────

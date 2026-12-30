@@ -111,3 +111,38 @@ describe('battle keys', () => {
     expect(rejectKey('Escape')).toBeTruthy(); expect(rejectKey('2')).toBeTruthy(); expect(rejectKey('f')).toBeNull()
   })
 })
+
+describe('hold Space to spin, let go to stop (every spinning weapon)', () => {
+  const SPINNERS = ['hammer-saw', 'vertical-spinner', 'horizontal-bar-spinner', 'horizontal-disc-spinner', 'drum-spinner', 'eggbeater']
+  const unitFor = async (id) => new (await import('../../src/combat/weaponUnit.js')).WeaponUnit(id)
+  const steps = (u, s) => { for (let t = 0; t < s; t += 1 / 120) u.pre(1 / 120) }
+  for (const id of SPINNERS) {
+    it(id, async () => {
+      const def = CONTACT_WEAPONS[id], a = def.actions.find(x => x.channel === 'spin')
+      // Space holds; no separate Stop action is left on the weapon
+      expect(a.key).toBe('A'); expect(a.mode).toBe('hold')
+      expect(def.actions.some(x => x.channel === 'spin' && x.op === 'off')).toBe(false)
+      const u = await unitFor(id), ch = u.channels.spin
+      u.do(a.id, 'press')
+      steps(u, 1); expect(spinFrac(ch)).toBeGreaterThan(0.3); expect(spinFrac(ch)).toBeLessThan(0.5)   // still climbing
+      steps(u, 1.6); expect(spinFrac(ch)).toBeGreaterThan(0.99)                                        // full at about 2.5 s
+      steps(u, 2); expect(spinFrac(ch)).toBeGreaterThan(0.99)                                          // stays while held
+      u.do(a.id, 'release')
+      steps(u, 0.6); const slowing = spinFrac(ch); expect(slowing).toBeGreaterThan(0.4); expect(slowing).toBeLessThan(0.7)
+      // pressed again while slowing: it climbs from where it is, not from 0
+      u.do(a.id, 'press'); steps(u, 1 / 60); expect(spinFrac(ch)).toBeGreaterThan(slowing - 0.01)
+      u.do(a.id, 'release'); steps(u, 1.6); expect(spinFrac(ch)).toBe(0)                                // stopped in about 1.5 s
+    })
+  }
+  it('the hammer saw lowers while Space is held and rises when it is let go', async () => {
+    const u = await unitFor('hammer-saw'), arm = u.channels.arm
+    u.do('disc', 'press'); expect(arm.target).toBe(arm.c.max)
+    u.do('disc', 'release'); expect(arm.target).toBe(arm.c.min)
+  })
+  it('hammer, pickaxe and flipper are still one press per blow', () => {
+    for (const id of ['hammer', 'pickaxe-sting', 'flipper']) {
+      const a = CONTACT_WEAPONS[id].actions[0]
+      expect(a.key).toBe('A'); expect(a.mode).toBe('press'); expect(CONTACT_WEAPONS[id].channels.strike.type).toBe('strike')
+    }
+  })
+})

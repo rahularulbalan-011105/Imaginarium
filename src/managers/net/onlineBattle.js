@@ -13,6 +13,9 @@
 
 import { C2S, S2C, PHASE, RATES, PROTOCOL_VERSION, DEFAULT_SERVER_URL, normalizeRoomCode } from '../../net/protocol.js'
 import { serializeRobot } from '../../net/serializeRobot.js'
+import { robotName } from '../../combat/robotName.js'
+import { useSceneStore } from '../../stores/sceneStore.js'
+import { robotOptions, assemblyMembers } from '../../utils/robotAssembly.js'
 import { useOnlineStore } from '../../stores/onlineStore.js'
 import { recordResult } from './battleRecord.js'
 
@@ -164,7 +167,11 @@ class OnlineBattle {
   /** Send the player's robot. The server decides what it weighs and whether it is legal. */
   async submitRobot(rootId) {
     let payload
-    try { payload = serializeRobot(rootId) } catch (e) { useOnlineStore.getState().set({ rejected: e.message }); return { ok: false } }
+    // The friend sees the same robot name you do (combat/robotName.js).
+    const scene = useSceneStore.getState()
+    const count = robotOptions().filter(o => !scene.objects.find(x => x.id === o.id)?.transient && assemblyMembers(o.id).length > 1).length
+    const name = robotName({ rootName: scene.objects.find(o => o.id === rootId)?.name, projectName: scene.projectName, robotCount: count })
+    try { payload = serializeRobot(rootId, { name }) } catch (e) { useOnlineStore.getState().set({ rejected: e.message }); return { ok: false } }
     if (!payload) {
       useOnlineStore.getState().set({ rejected: 'Pick a robot first.' })
       return { ok: false }
@@ -259,4 +266,5 @@ function remember(code) { try { if (code) sessionStorage.setItem(ROOM_KEY, code)
 export const lastRoom = () => { try { return sessionStorage.getItem(ROOM_KEY) } catch { return null } }
 
 export const onlineBattle = new OnlineBattle()
+if (import.meta.env?.DEV && typeof window !== 'undefined') window.__online = onlineBattle   // dev only: tools/bench/friend-e2e.cjs
 export { PHASE, SERVER_URL }

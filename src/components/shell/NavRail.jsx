@@ -3,6 +3,7 @@ import CxIcon from '../ui/CxIcon.jsx'
 import { useUiStore } from '../../stores/uiStore.js'
 import { useElectronicsStore, isHandWrittenCode } from '../../stores/electronicsStore.js'
 import { NAV, locatePanel, defaultPanelOf } from './nav.js'
+import { openBattle } from '../battle/battleNav.js'
 
 // Remembers the last panel used under each parent, so returning to CAD lands
 // on the same tab the user left (session-only, module scope).
@@ -17,6 +18,9 @@ function NavRail() {
   lastPanelOf[activeParent.id] = activePanel
 
   const open = (p) => {
+    // Battle has no side panel: the tab opens the full-screen battle setup at
+    // once, and leaving it puts this editor back exactly as it is now.
+    if (p.id === 'battle') { openBattle(); return }
     const ui = useUiStore.getState()
     // Clicking the section you're already in closes its panel; again reopens it.
     // (Code has no side panel, so there it stays.)

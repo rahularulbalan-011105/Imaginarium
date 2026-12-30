@@ -4,6 +4,7 @@ import { useCombatStore } from '../../stores/combatStore.js'
 import { useGameStore } from '../../stores/gameStore.js'
 import { SIDES, SIDE_GLYPH } from '../../combat/armorSides.js'
 import { nextStep } from '../../combat/BattleAnalytics.js'
+import { outcomeTitle, howItEnded, knockoutCause, fightNumbers, onlineTip } from '../../combat/resultWords.js'
 import { B, head, btnStyle } from '../battle/battleTheme.js'
 import BattleHud from '../battle/BattleHud.jsx'
 import BattleControls from '../battle/BattleControls.jsx'
@@ -471,35 +472,37 @@ function Notices() {
   )
 }
 
-// Out of the arena, back to the lobby it was started from.
-// How the match ended, as one sentence.
-function reasonLine(r) {
-  const m = r.method || ''
-  const won = r.outcome === 'victory'
-  const who = won ? 'You' : r.winnerName || 'Your opponent'
-  const at = fmtTime(r.elapsed || 0)
-  if (r.outcome === 'draw') return /STALEMATE/.test(m) ? `Neither robot could finish it. ${at} fought.` : `Nobody won. Time ran out at ${at}.`
-  if (/OPPONENT LEFT/.test(m)) return 'You won. Your opponent left.'
-  if (/JUDGE/.test(m)) return `${who} won on the judges' decision.`
-  const how = /PIT|RING/.test(m) ? 'by putting the other robot in the pit' : /KNOCKOUT|^$/.test(m) ? 'by knockout' : /FORFEIT/.test(m) ? 'by forfeit' : /TIME/.test(m) ? 'on time' : `by ${m.toLowerCase()}`
-  return `${who} won ${how} in ${at}.`
-}
-
+// Out of the arena, back to the setup it was started from (the bot setup, or the friend's room).
 function leave() { combatManager.stop(); useGameStore.getState().sync({ lobbyOpen: true }) }
+
+// Into the editor to change the robot. The battle screen closes first, or it
+// would stay on top of the editor; "Back to battle" in the editor returns.
+function editRobot() { useGameStore.getState().sync({ lobbyOpen: false, backToBattle: true }); combatManager.editRobot() }
+
+/** Keyboard focus to a window's main button when it opens. */
+function useMainFocus(deps = []) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const t = setTimeout(() => ref.current?.querySelector('[data-main]')?.focus({ preventScroll: true }), 0)
+    return () => clearTimeout(t)
+  }, deps)   // eslint-disable-line react-hooks/exhaustive-deps
+  return ref
+}
 
 function PauseOverlay() {
   const [controls, setControls] = useState(false)
   const [sure, setSure] = useState(false)
   const online = combatManager.online
+  const box = useMainFocus([controls])
   if (controls) return <BattleControls rootId={combatManager._playerId} weapons={combatManager.mountedSlots().map(m => m.weaponId).filter(Boolean)} onClose={() => setControls(false)} />
-  const action = (kind = 'plain') => ({ ...btnStyle(kind), fontSize: 15, padding: '11px 22px' })
+  const action = (kind = 'plain') => ({ ...btnStyle(kind), ...(kind === 'primary' ? { fontSize: 18, fontWeight: 700 } : {}), padding: '11px 22px' })
   return (
-    <div data-hud-ui style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'auto', background: 'rgba(10,12,15,.45)', overflow: 'auto' }}>
+    <div ref={box} data-hud-ui role="dialog" aria-label={online ? 'Menu' : 'Paused'} data-testid="pause-menu" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'auto', background: 'rgba(10,12,15,.45)', overflow: 'auto' }}>
       <div style={{ background: B.bg, color: B.text, borderRadius: 14, padding: '28px 34px', textAlign: 'center', margin: 16 }}>
-        <div style={head(40)}>{online ? 'Menu' : 'Paused'}</div>
+        <div style={{ ...head(48), fontWeight: 800 }}>{online ? 'Menu' : 'Paused'}</div>
         <div style={{ fontSize: 14, color: B.dim, marginTop: 6 }}>{online ? 'The fight is still going on' : 'Press Esc to resume'}</div>
         <div style={{ display: 'flex', gap: 10, marginTop: 22, flexWrap: 'wrap', justifyContent: 'center' }}>
-          <button onClick={() => combatManager.togglePause(false)} style={action('primary')}>Resume</button>
+          <button data-main onClick={() => combatManager.togglePause(false)} style={action('primary')}>Resume</button>
           {!online && <button onClick={() => combatManager.restart()} style={action()}>Restart</button>}
           <button onClick={() => setControls(true)} style={action()}>Controls</button>
           <button data-testid="leave-match" onClick={() => (online && !sure ? setSure(true) : leave())} style={action()}>{sure ? 'Leave and lose?' : 'Leave'}</button>
@@ -569,31 +572,76 @@ function Result({ result }) {
   if (sheetOn) return <ResultOverlay result={result} />
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
-      <div data-testid="ko-call" style={{ ...head('clamp(56px, 9vw, 120px)'), color: B.text, textShadow: '0 4px 24px rgba(0,0,0,.6)' }}>{/RING|PIT/.test(result.method) ? 'Into the pit' : 'Knockout'}</div>
+      <div data-testid="ko-call" style={{ ...head('clamp(56px, 9vw, 104px)'), fontWeight: 800, color: B.text, textShadow: '0 4px 24px rgba(0,0,0,.6)' }}>{/RING|PIT/.test(result.method) ? 'Into the pit' : 'Knockout'}</div>
     </div>
   )
 }
 
-// The result: who won, how, and one thing to change on the robot.
+// ── The result scoreboard ────────────────────────────────────────────────────
+// A flat bar along the bottom, so the arena and the winning robot stay in view:
+// who won and how · the fight in numbers · what next. Rematch is the one orange
+// button. The same bar ends a friend battle, with "Back to room" instead of
+// "Change opponent", a rematch both players agree to, and no guessed tip.
+const SB = { bg: '#15171a', text: '#ffffff', dim: '#b4bcc6', line: '#2a2e34' }
+const Square = ({ color }) => <span aria-hidden="true" style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: color, marginRight: 7, verticalAlign: 'baseline' }} />
+
 function ResultOverlay({ result }) {
+  const online = combatManager.online
   const won = result.outcome === 'victory'
-  const title = won ? 'Victory' : result.outcome === 'defeat' ? 'Defeat' : 'Draw'
-  const color = won ? B.orange : result.outcome === 'defeat' ? B.teal : B.text
-  const [tip] = useState(() => nextStep(result.report?.[result.playerId]?.tips, { armed: combatManager.mountedSlots().length > 0, won }))
-  const action = { ...btnStyle('plain'), fontSize: 15, padding: '11px 22px' }
+  const opp = combatManager.netNames?.theirs || result.stats?.[result.enemyId]?.name || result.winnerName
+  const title = outcomeTitle(result, opp)
+  const color = won ? B.orange : result.outcome === 'defeat' ? B.teal : SB.text
+  const cause = knockoutCause(result, opp)
+  const rows = fightNumbers(result)
+  const [tip] = useState(() => (online ? onlineTip(result) : nextStep(result.report?.[result.playerId]?.tips, {
+    armed: combatManager.mountedSlots().length > 0, won,
+    partsLost: result.stats?.[result.playerId]?.partsLost || 0,
+    hardest: useCombatStore.getState().difficulty === 'hard',
+  })))
+  const box = useMainFocus([])
+  const oppName = (opp || 'Opponent').replace(/_\d+$/, '')
+  const textBtn = { background: 'none', border: 0, padding: '4px 0', cursor: 'pointer', font: 'inherit', fontSize: 14, fontWeight: 600, color: SB.text, textDecoration: 'underline', textUnderlineOffset: 4 }
   return (
-    <div data-hud-ui data-testid="result-screen" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', pointerEvents: 'auto', background: 'rgba(10,12,15,.45)', overflow: 'auto' }}>
-      <div style={{ background: B.bg, color: B.text, padding: '32px 20px', textAlign: 'center', borderTop: `4px solid ${color}` }}>
-        <div style={{ ...head('clamp(52px, 8vw, 96px)'), color }}>{title}</div>
-        <div data-testid="result-reason" style={{ fontSize: 17, marginTop: 8 }}>{reasonLine(result)}</div>
-        <div data-testid="result-tip" style={{ fontSize: 15, color: B.dim, marginTop: 18 }}>{tip}</div>
-        <div style={{ display: 'flex', gap: 10, marginTop: 24, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {combatManager.online ? <OnlineRematch /> : <button onClick={() => combatManager.restart()} style={{ ...btnStyle('primary'), fontSize: 15, padding: '11px 26px' }}>Rematch</button>}
-          {/* Opens the part that broke first, with its settings showing. */}
-          <button data-testid="quick-rebuild" onClick={() => combatManager.editRobot()} style={action}>Edit robot</button>
-          <button data-testid="back-to-lobby" onClick={leave} style={action}>Back to lobby</button>
-        </div>
-      </div>
+    <div ref={box} data-hud-ui role="dialog" aria-label={title} data-testid="result-screen" data-outcome={result.outcome}
+      style={{ position: 'absolute', left: 0, right: 0, bottom: 0, pointerEvents: 'auto', background: SB.bg, color: SB.text, borderTop: `1px solid ${SB.line}`,
+        fontFamily: "'Inter', system-ui, sans-serif", fontSize: 14, animation: 'result-up 360ms ease-out both',
+        display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '18px 40px', padding: '20px clamp(16px, 3vw, 36px) 22px' }}>
+      <style>{'@keyframes result-up{from{transform:translateY(24px);opacity:0}}@media (prefers-reduced-motion: reduce){[data-testid="result-screen"]{animation:none!important}}'}</style>
+
+      <section style={{ flex: '1 1 340px', minWidth: 0 }} aria-label="Who won and how">
+        <h2 data-testid="result-title" style={{ margin: 0, fontSize: 'clamp(40px, 4.6vw, 68px)', fontWeight: 800, lineHeight: 1.02, color }}>{title}</h2>
+        <p data-testid="result-reason" style={{ margin: '8px 0 0', fontSize: 16, fontVariantNumeric: 'tabular-nums' }}>{howItEnded(result)}</p>
+        {cause && <p data-testid="result-cause" style={{ margin: '4px 0 0', fontSize: 16 }}>{cause}</p>}
+        {tip && <p data-testid="result-tip" style={{ margin: '10px 0 0', fontSize: 16, color: SB.dim }}>{tip}</p>}
+      </section>
+
+      <table data-testid="result-numbers" aria-label="The fight in numbers" style={{ flex: '0 1 auto', borderCollapse: 'collapse', fontSize: 15 }}>
+        <thead>
+          <tr>
+            <th style={{ textAlign: 'left', fontWeight: 400, color: SB.dim, padding: '0 18px 6px 0' }}>The fight in numbers</th>
+            <th style={{ textAlign: 'right', fontWeight: 600, padding: '0 0 6px 18px', whiteSpace: 'nowrap' }}><Square color={B.orange} />You</th>
+            <th style={{ textAlign: 'right', fontWeight: 600, padding: '0 0 6px 18px', whiteSpace: 'nowrap' }}><Square color={B.teal} />{oppName}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(r => (
+            <tr key={r.label} style={{ borderTop: `1px solid ${SB.line}` }}>
+              <td style={{ fontWeight: 400, padding: '6px 18px 6px 0' }}>{r.label}</td>
+              <td style={{ textAlign: 'right', fontSize: 22, fontWeight: 700, padding: '4px 0 4px 18px', fontVariantNumeric: 'tabular-nums' }}>{r.you}</td>
+              <td style={{ textAlign: 'right', fontSize: 22, fontWeight: 700, padding: '4px 0 4px 18px', fontVariantNumeric: 'tabular-nums' }}>{r.them}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <nav aria-label="What next" style={{ flex: '0 0 auto', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, minWidth: 190 }}>
+        {online
+          ? <OnlineRematch />
+          : <button data-main data-testid="rematch" onClick={() => combatManager.restart()} style={{ ...btnStyle('primary'), fontSize: 18, fontWeight: 700, padding: '12px 32px' }}>Rematch</button>}
+        {/* Opens the part that broke first, with its settings showing. */}
+        <button data-testid="quick-rebuild" onClick={editRobot} style={textBtn}>Edit robot</button>
+        <button data-testid="back-to-lobby" onClick={leave} style={textBtn}>{online ? 'Back to room' : 'Change opponent'}</button>
+      </nav>
     </div>
   )
 }

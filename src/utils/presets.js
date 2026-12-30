@@ -2,13 +2,12 @@
 // fetched on demand). Opening one loads it as the current project through the
 // same `constructa:load-project` path a saved project uses. Pictures live in
 // public/thumbs/preset_<file>.webp (tools/thumbs/render-preset-thumbs.cjs).
-import { BATTLE_PROFILES } from '../combat/battleProfiles.js'
 import { v4 as uuidv4 } from 'uuid'
 
 export const PRESETS = [
   { file: '2-wheel-chassis', label: '2-wheel robot car', blurb: 'Two motors and wheels on a base. The easiest robot to drive.' },
   { file: '4-wheel-chassis', label: '4-wheel robot car', blurb: 'Four-wheel drive on a bigger base.' },
-  { file: 'battle-bot',     label: 'Battle Bot',        blurb: 'A 2-wheel robot with a flipper bolted to its nose that throws the opponent. Ready for the Battle Arena: open it, then Simulation > Open Robo-Sumo Battle.' },
+  { file: 'battle-bot',     label: 'Battle Bot',        blurb: 'A 2-wheel robot with a flipper bolted to its nose that throws the opponent. Open it, then press Battle in the right-hand bar to fight.' },
   { file: 'battle-bot-saw', label: 'Saw Bot',          blurb: 'All aluminium body with a closed cover over the Arduino and the motor driver. Light armour and a spinning saw at the front.' },
   { file: 'battle-bot-hammer-saw', label: 'Hammer Saw Bot', blurb: 'The strongest battle bot. Thick armour over the electronics, iron front wedges, wheel guards, a saw and a hammer. Switch weapons with 1 and 2.' },
   { file: 'mars-rover',      label: 'Mars rover',        blurb: 'Four mecanum wheels, a robot arm with a claw and a camera mast.' },
@@ -25,22 +24,38 @@ export const PRESETS = [
   { file: 'name-plate',      label: 'Name plate',        blurb: 'A 3D-printable sign with your name.' },
 ]
 
-// Battle Robots: the second group in Design > Starter projects. Each carries
-// catalogue weapons and a stat profile (combat/battleProfiles.js); rebuilt by
-// tools/presets/upgrade-battle-robots.cjs.
-const battleRobot = (file, label, weapons) => {
-  const p = BATTLE_PROFILES[file], pct = (v) => Math.round(v * 100)
-  return { file: `battle-robot-${file}`, label, blurb: `${weapons}. ${p.style}. HP ${pct(p.hp)}%, attack ${pct(p.attack)}%, speed ${pct(p.speed)}%, defence ${pct(p.defence)}%.` }
-}
+// Battle Robots: the second group in Design > Starter projects. They differ only
+// through their real parts (motor type, body material, size, armour, weapons);
+// every stat profile is x1 (combat/battleProfiles.js). Built by
+// tools/presets/rebuild-battle-robots.mjs. speed / health / weight are what the
+// game measures for each one (battle speed, armour + core HP, battle weight in kg).
+const battleRobot = (file, label, type, blurb, { speed, health, weight }, weapons) =>
+  ({ file: `battle-robot-${file}`, label, type, blurb, speed, health, weight, weapons })
 export const BATTLE_ROBOT_PRESETS = [
-  battleRobot('wedge', 'Wedge Bot', 'Lifter forks, crusher jaw'),
-  battleRobot('vertical-spinner', 'Vertical Spinner Bot', 'Vertical spinner, hammer saw'),
-  battleRobot('horizontal-spinner', 'Horizontal Spinner Bot', 'Bar spinner, disc spinner'),
-  battleRobot('lifter', 'Lifter Bot', 'Lifter forks, hammer'),
-  battleRobot('flipper', 'Flipper Bot', 'Flipper, pickaxe sting'),
-  battleRobot('drum', 'Drum Bot', 'Drum spinner, eggbeater'),
-  battleRobot('tracked', 'Tracked Battle Bot', 'Lifter forks, hammer'),
-  battleRobot('four-wheel', 'Four-Wheel Battle Bot', 'Eggbeater, grabber claws'),
+  battleRobot('wedge', 'Wedge Bot', 'Weak and slow: a challenge',
+    'A small, slow plastic wedge with grabber claws. The hardest robot to win with.',
+    { speed: 18.9, health: 526, weight: 9.0 }, ['Grabber claws']),
+  battleRobot('vertical-spinner', 'Vertical Spinner Bot', 'Hits hard, breaks easily',
+    'A big vertical disc on a small, thinly armoured plastic body. Hits very hard, breaks easily.',
+    { speed: 26.5, health: 636, weight: 14.0 }, ['Vertical spinner']),
+  battleRobot('horizontal-spinner', 'Horizontal Spinner Bot', 'Heaviest and slowest',
+    'A wide aluminium slab on strong slow motors, with a long bar spinning low out in front. Huge hits.',
+    { speed: 16.7, health: 1236, weight: 42.5 }, ['Bar spinner']),
+  battleRobot('lifter', 'Lifter Bot', 'Heavy grappler',
+    'Aluminium armour and wheel guards. Its forks lift the other robot while the hammer saw comes down on it.',
+    { speed: 24.9, health: 966, weight: 30.0 }, ['Lifter forks', 'Hammer saw']),
+  battleRobot('flipper', 'Flipper Bot', 'Light and fast',
+    'Light plastic on fast geared motors. It flips the other robot, then the hammer hits it.',
+    { speed: 36.7, health: 669, weight: 16.0 }, ['Flipper', 'Hammer']),
+  battleRobot('drum', 'Drum Bot', 'Always attacking',
+    'A plastic brawler with a drum and an eggbeater side by side in front, both spinning.',
+    { speed: 25.8, health: 750, weight: 20.0 }, ['Drum spinner', 'Eggbeater']),
+  battleRobot('tracked', 'Tracked Battle Bot', 'Best all-rounder',
+    'An aluminium tank on armoured tracks: a drum spinner in front and a hammer on its nose. Strong all round.',
+    { speed: 24.0, health: 1171, weight: 40.1 }, ['Drum spinner', 'Hammer']),
+  battleRobot('four-wheel', 'Four-Wheel Battle Bot', 'Lightest and fastest',
+    'A small open plastic frame on big wheels and fast motors, with an eggbeater and a pickaxe sting.',
+    { speed: 37.6, health: 539, weight: 10.0 }, ['Eggbeater', 'Pickaxe sting']),
 ]
 
 // The robots a new visitor is offered: one is opened from the landing page, the

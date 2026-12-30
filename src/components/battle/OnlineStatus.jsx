@@ -41,7 +41,7 @@ export default function OnlineStatus() {
   )
 }
 
-/** Rematch, as both players have to agree to it. */
+/** Rematch, as both players have to agree to it. Sits in the result scoreboard. */
 export function OnlineRematch() {
   const room = useOnlineStore(s => s.room)
   const notice = useOnlineStore(s => s.notice)
@@ -50,8 +50,8 @@ export function OnlineRematch() {
   const label = !them ? 'Your friend left' : me?.rematch ? `Waiting for ${them.name}…` : them.rematch ? `${them.name} wants a rematch!` : 'Rematch'
   return (
     <>
-      <button data-testid="online-rematch" disabled={!them} onClick={async () => { await onlineBattle.renew(); onlineBattle.rematch(!me?.rematch) }} style={{ ...btnStyle(me?.rematch ? 'plain' : 'primary'), fontSize: 13, padding: '10px 18px', opacity: them ? 1 : 0.5 }}>{label}</button>
-      {notice && <div style={{ flexBasis: '100%', textAlign: 'center', fontSize: 13, color: B.dim }}>{notice}</div>}
+      <button data-main data-testid="online-rematch" disabled={!them} onClick={async () => { await onlineBattle.renew(); onlineBattle.rematch(!me?.rematch) }} style={{ ...btnStyle(me?.rematch ? 'plain' : 'primary'), fontSize: me?.rematch || !them ? 14 : 18, fontWeight: 700, padding: '12px 28px', opacity: them ? 1 : 0.5 }}>{label}</button>
+      {notice && <div style={{ fontSize: 14, color: B.dim, maxWidth: 260 }}>{notice}</div>}
     </>
   )
 }

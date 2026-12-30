@@ -15,33 +15,64 @@ import { build } from './OpponentPreview.jsx'
 const RIVALS = { bot: 'vertical-spinner', friend: 'hammer' }
 const KINDS = ['hammer', 'vertical-spinner', 'hammer-saw']
 
-// Every battle screen stands on the same stage: a plain dark floor with a faint
-// grid, and one low grey disc with a light ring under each robot. No set dressing.
-const STAGE = 0x1b1d20, DISC = 0.14, APART = 3.9, RADIUS = 3.1
+// Every battle screen stands on the same stage: a glassy dark floor over the
+// lobby's orange / teal backdrop, and an eight-sided pedestal under each robot
+// with a band in its side's colour (orange = you, teal = the opponent).
+const DISC = 0.62, APART = 4.7, RADIUS = 3.0
+const YOU = 0xf97316, FOE = 0x2dd4bf
 const SHOW = { radius: 3.6, height: 0.36 }   // the single, larger disc of the showroom (first screen, friend sign-in)
 const RIVAL_SPOT = [7.4, 0, -4.2]            // where the rival waits in the showroom
-const SIDE = 285   // px kept clear on each side of the stage for the text
+const SIDE = 345   // px kept clear on each side of the stage for the cards
 // how much to scale a robot of this size so it fits its disc and stays below the page title
 const duelFit = (size) => Math.min(4.4 / Math.max(size.x, size.z, 0.001), 2.7 / Math.max(size.y, 0.001))
 function buildStage(own, duel) {
   const stage = new THREE.Group()
   const keep = (x) => { own.push(x); return x }
-  const matte = (color) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0 }))
-  const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(140, 140)), matte(0x2a2d31))
+  // a dark, half see-through floor: the backdrop's colours glow through it
+  const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(140, 140)), keep(new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.35, metalness: 0.2, transparent: true, opacity: 0.72 })))
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true
-  const grid = new THREE.GridHelper(140, 28, 0x383c41, 0x383c41)
-  grid.position.y = 0.005; keep(grid.geometry); keep(grid.material)
-  stage.add(floor, grid)
-  const top = matte(0x3a3e43), ringMat = keep(new THREE.MeshBasicMaterial({ color: 0xb4bac2 }))
-  const discs = duel ? [[-APART, RADIUS, DISC], [APART, RADIUS, DISC]] : [[0, SHOW.radius, SHOW.height]]
-  for (const [x, r, h] of discs) {
-    const disc = new THREE.Mesh(keep(new THREE.CylinderGeometry(r, r * 1.03, h, 96)), top)
-    disc.position.set(x, h / 2, 0); disc.receiveShadow = true
-    const ring = new THREE.Mesh(keep(new THREE.RingGeometry(r * 0.86, r * 0.88, 128)), ringMat)
-    ring.rotation.x = -Math.PI / 2; ring.position.set(x, h + 0.004, 0)
-    stage.add(disc, ring)
+  stage.add(floor)
+  const top = keep(new THREE.MeshStandardMaterial({ color: 0x3b4248, roughness: 0.55, metalness: 0.25 }))
+  const side = keep(new THREE.MeshStandardMaterial({ color: 0x23272b, roughness: 0.6, metalness: 0.2 }))
+  const discs = duel ? [[-APART, YOU], [APART, FOE]] : [[0, YOU]]
+  for (const [x, color] of discs) {
+    const r = duel ? RADIUS : SHOW.radius
+    const band = keep(new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.55, roughness: 0.4 }))
+    // eight-sided: a top slab, the coloured band, a dark base
+    const parts = [[r, DISC * 0.55, DISC * 0.72, top], [r * 1.005, DISC * 0.16, DISC * 0.37, band], [r * 0.97, DISC * 0.3, DISC * 0.15, side]]
+    for (const [rr, h, y, m] of parts) {
+      const p = new THREE.Mesh(keep(new THREE.CylinderGeometry(rr, rr, h, 8)), m)
+      p.rotation.y = Math.PI / 8; p.position.set(x, y, 0); p.receiveShadow = true
+      stage.add(p)
+    }
   }
   return stage
+}
+
+// A faint white line drawing of a robot, side on, high up behind its pedestal
+// (the blueprint over each side of the lobby).
+function blueprint(src, own, x) {
+  src.updateMatrixWorld(true)
+  const lines = new THREE.Group(), mat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false })
+  own.push(mat)
+  const inv = new THREE.Matrix4().copy(src.matrixWorld).invert()
+  src.traverse((o) => {
+    if (!o.isMesh || !o.geometry?.attributes?.position || o.geometry.attributes.position.count > 60000) return
+    const g = new THREE.EdgesGeometry(o.geometry, 28); own.push(g)
+    const l = new THREE.LineSegments(g, mat)
+    l.matrixAutoUpdate = false; l.matrix.multiplyMatrices(inv, o.matrixWorld)
+    lines.add(l)
+  })
+  lines.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(lines), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3())
+  const holder = new THREE.Group()
+  lines.position.set(-c.x, -c.y, -c.z)
+  holder.add(lines)
+  holder.scale.setScalar(5.4 / Math.max(size.x, size.z, size.y, 0.001))
+  holder.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2
+  holder.position.set(x * 0.8, 7.4, -11)
+  holder.renderOrder = -1
+  return holder
 }
 
 const shadows = (root) => root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
@@ -60,8 +91,9 @@ export default function Hangar({ robotId, revision, mode = 'bot', rival = null, 
     const el = host.current
     if (!el) return
     let renderer
-    try { renderer = new THREE.WebGLRenderer({ antialias: true }) } catch { return }
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) } catch { return }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+    renderer.setClearColor(0x000000, 0)   // the lobby's backdrop shows through
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
     renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -70,17 +102,16 @@ export default function Hangar({ robotId, revision, mode = 'bot', rival = null, 
     Object.assign(renderer.domElement.style, { width: '100%', height: '100%', display: 'block', cursor: 'grab', touchAction: 'none' })
 
     const own = [], scene = new THREE.Scene()
-    scene.background = new THREE.Color(STAGE)
     // The editor lights metal with a room reflection (SceneManager). Without one a metallic part is
     // black, and every weapon is metal, so it vanished into the dark stage.
     { const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04); scene.environment = env.texture; scene.environmentIntensity = 0.35; own.push(env); pm.dispose() }
-    scene.fog = new THREE.Fog(STAGE, 24, 46)
     scene.add(buildStage(own, duel))
 
-    // the player's robot, scaled to fill the turntable (a stock one if there is none)
+    // the player's robot, scaled to fill the turntable. No robot = an empty disc:
+    // a sample robot standing there would look like one the player already has.
     const inner = new THREE.Group(), box = new THREE.Box3(), turn = new THREE.Group()
     if (robotId) copyRobot(robotId, inner, box)
-    if (box.isEmpty()) { inner.add(build('hammer', own).robot); box.setFromObject(inner) }
+    if (box.isEmpty()) box.set(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 1, 1))
     const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3())
     const fit = duel ? duelFit(size) : 5 / Math.max(size.x, size.z, size.y * 1.4, 0.001)
     inner.position.set(-mid.x, -box.min.y, -mid.z)
@@ -88,6 +119,7 @@ export default function Hangar({ robotId, revision, mode = 'bot', rival = null, 
     const mark = front && robotId && frontMarker(robotId, size.length() / 2, '#F97316', own)
     if (mark) { mark.position.set(-mid.x, -box.min.y, -mid.z); turn.add(mark) }
     shadows(turn); scene.add(turn)
+    if (duel && robotId && !box.isEmpty() && inner.children.length) scene.add(blueprint(turn, own, -APART))
 
     // every rival, parked in the back corner; only the current one is shown
     const rivals = KINDS.map((kind) => {
@@ -96,7 +128,9 @@ export default function Hangar({ robotId, revision, mode = 'bot', rival = null, 
       else { r.robot.position.set(...RIVAL_SPOT); r.robot.scale.setScalar(1.15) }
       r.robot.rotation.y = -0.85
       shadows(r.robot); scene.add(r.robot)
-      return { kind, ...r }
+      const plan = duel ? blueprint(r.robot, own, APART) : null
+      if (plan) scene.add(plan)
+      return { kind, plan, ...r }
     })
 
     // a friend's robot, built from what they sent
@@ -111,6 +145,7 @@ export default function Hangar({ robotId, revision, mode = 'bot', rival = null, 
       if (duel) guest.position.set(APART, DISC, 0); else guest.position.set(...RIVAL_SPOT)
       guest.rotation.y = -0.6
       shadows(guest); scene.add(guest)
+      if (duel) scene.add(blueprint(guest, own, APART))
     })
 
     // plain, even light on every screen: one key with a soft shadow, a cool fill
@@ -132,8 +167,7 @@ export default function Hangar({ robotId, revision, mode = 'bot', rival = null, 
         // step back until both discs fit between the two text columns, so no text ever lies over a robot
         const clear = Math.min(SIDE, w * 0.36), across = 2 * (APART + RADIUS) * w / (w - 2 * clear)
         const k = Math.max(1, across / (2 * Math.tan((cam.fov * Math.PI) / 360) * cam.aspect) / 16.35)
-        cam.position.set(0, 5.2 * k, 15.5 * k); cam.lookAt(0, -1.1 * k, 0)   // robots sit above the middle, clear of the choices
-        scene.fog.near = 16 * k + 8; scene.fog.far = 16 * k + 30
+        cam.position.set(0, 5.4 * k, 16.5 * k); cam.lookAt(0, 2.4, 0)   // robots stand in the middle, the blueprints above them
       } else {
         // `between` = [left, right] selectors of the text beside the stage: centre the disc in the gap and step back until it fits
         const [a, b] = (between || []).map((q) => el.closest('.pm')?.querySelector(q))
@@ -170,6 +204,7 @@ export default function Hangar({ robotId, revision, mode = 'bot', rival = null, 
       if (guest && !still) guest.rotation.y -= dt * 0.12
       for (const r of rivals) {
         r.robot.visible = showing.current.kind === r.kind
+        if (r.plan) r.plan.visible = r.robot.visible
         if (still || !r.robot.visible) continue
         if (duel) r.robot.rotation.y = -0.95 + Math.sin(t / 1000 * 0.5) * 0.3   // sways toward you
         for (const [o, axis, rate] of r.spin) o.rotation[axis] += dt * rate
