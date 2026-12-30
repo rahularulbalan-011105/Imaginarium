@@ -117,3 +117,11 @@ Practice and online run the same `combat/` files: `weaponUnit`, `weaponPhysics`,
 ## Cost, measured
 
 `node tools/bench/battle-load.mjs 20`: 20 fights at once used 23% of one core and 144 MB, at 25 KB/s down per player (on a developer's laptop).
+
+## Spinning weapons online
+
+- The server owns the speed (`combat/contactWeapons.js`, the same rules as Practice). Snapshots carry it; each screen draws blade, bar and hum from it, between two snapshots (`CombatManager._stepNet`, `ContactWeaponManager.drawSpin`).
+- **Nobody at the keys = no spin.** Connection closed, player left, or `input.away` (another window or tab): stopped at once. Silent for 0.6 s: slowing. Silent for 1.2 s: stopped. (`Match.halt` / `letGo`)
+- A pause sends one last snapshot first, so the player who stayed sees the blade stop. A screen that hears nothing for 0.7 s, or loses its own connection, stops its blades itself (`netLost`).
+- After a reconnect nothing spins until the key is pressed again.
+- Tests: `tests/net/friend-spin.test.js` (real server and sockets, all spinning weapons). The robots are `tests/net/fixtures/battle-robots`: run `node tools/presets/capture-battle-fixtures.cjs` after changing a Battle Robot; `battle-robot-limits.test.js` fails if you forget.

@@ -6,7 +6,7 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { assemblyMembers } from '../utils/robotAssembly.js'
 import { weaponMembers } from '../utils/weaponAssembly.js'
 import { weaponById } from '../combat/weaponCatalogue.js'
-import { contactWeapon, partRole, spinFrac, aiCommands } from '../combat/contactWeapons.js'
+import { contactWeapon, partRole, spinFrac, aiCommands, stepChannel } from '../combat/contactWeapons.js'
 import { WeaponUnit } from '../combat/weaponUnit.js'
 import { WeaponPhysics } from '../combat/weaponPhysics.js'
 import { arenaAudio } from './arena/ArenaAudio.js'
@@ -217,9 +217,24 @@ class ContactWeaponManager {
   setAway(away) {
     if (this.away === away) return
     this.away = away
-    if (!away) return
+    if (away) this.haltAll()
+  }
+
+  /** Every spinning weapon stops dead and falls silent. */
+  haltAll() {
     for (const list of this._rigs.values()) for (const r of list) if (r.channels.spin) r.unit.halt()
     arenaAudio.whirr?.(0)
+  }
+
+  /**
+   * Online: one frame of a spinning weapon at the speed the server gave it. The blade, the bar and
+   * the hum all read this. `angle` is where the server has the blade: it turns at its own speed and
+   * eases onto that, so both screens show the same blade without it ever twitching.
+   */
+  drawSpin(ch, speed, dt, angle = null) {
+    ch.speed = speed
+    const next = ch.angle + speed * dt, off = angle == null || !speed ? 0 : Math.atan2(Math.sin(angle - next), Math.cos(angle - next))
+    ch.angle = (next + off * (1 - Math.exp(-dt * 6)) + Math.PI * 2) % (Math.PI * 2)
   }
 
   /** The AI uses the same do() a key press does. */
@@ -310,6 +325,9 @@ class ContactWeaponManager {
     }
     return false
   }
+
+  /** Nobody drives the weapons any more (the match is over): the blades run down, by the usual rule. */
+  coast(dt) { for (const list of this._rigs.values()) for (const r of list) if (r.channels.spin) { r.channels.spin.on = false; stepChannel(r.channels.spin, dt, r.netHealth === 0 ? 0 : 1) } }
 
   quietAll() { for (const list of this._rigs.values()) for (const r of list) r.unit.quiet(); arenaAudio.whirr?.(0) }
 

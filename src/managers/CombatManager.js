@@ -125,6 +125,8 @@ const UPRIGHT_MIN    = 0.06   // assist left to the most top-heavy build (fracti
 // ms between parts-status pushes to the HUD (4 Hz). A component's condition
 // changes on a human timescale; the diagram does not need frame accuracy.
 const PARTS_HZ_MS   = 250
+// Seconds of drawn frames without a word from the server before the fight counts as cut off.
+const NET_SILENT = 0.7
 // Self-flip: a hard torque impulse about the robot's own forward axis, gated by
 // a cooldown and by still having power. It is a chance to recover, not a reset.
 
@@ -770,6 +772,8 @@ class CombatManager {
     this._netBuf = []
     this._netOffset = this._netJitter = null
     this._netAt = 0
+    this._netQuiet = this._netAsk = 0
+    this._netHeld = false       // the fight is on hold, or we have lost touch: no blade turns
   }
 
   /** How old the newest word from the server is, in ms (null = not online). */
@@ -813,6 +817,9 @@ class CombatManager {
     const late = lag - this._netOffset
     this._netJitter = Math.max(late, (this._netJitter ?? 30) * 0.985)
     this._netAt = now
+    this._netQuiet = 0
+    if (snap.phase === 'paused') this.netLost()
+    else this._netHeld = false
     this._netFought = snap.phase === 'active' ? { ms: snap.fought || 0, at: now } : null
     buf.push({ t: snap.t, robots: Object.fromEntries(snap.robots.map(r => [this._netMap?.[r.id], r])) })
     if (buf.length > 60) buf.shift()
@@ -831,7 +838,11 @@ class CombatManager {
         rig.unit.grip = w.g ? (rig.unit.grip || { id: null }) : null
         rig.netHealth = w.x ? 0 : (w.h ?? null)
         if (w.x && rig.alive) for (const m of rig.moving) m.gone = true
-        for (const [k, [state, , , speed, t]] of Object.entries(w.c)) if (rig.channels[k]) Object.assign(rig.channels[k], { state, speed, t })
+        for (const [k, [state, , , speed, t]] of Object.entries(w.c)) {
+          const ch = rig.channels[k]
+          // A blade's speed is drawn between two snapshots, like the robot it is on (_stepNet).
+          if (ch) Object.assign(ch, ch.c.type === 'spin' ? { state, t } : { state, speed, t })
+        }
       })
       if (rs.lost || rs.wrecked || rs.ph) {
         const here = (x) => (id === this._playerId ? x : this._oppIds?.get(x) ?? x)
@@ -854,6 +865,15 @@ class CombatManager {
       this._partsAt = now
       for (const r of this._robots) { const parts = this._effects.partsStatus(r.id); if (parts) useCombatStore.getState().patchActor(r.id, { parts }) }
     }
+  }
+
+  /** The fight is on hold, or the connection has gone: nothing on this screen keeps spinning. */
+  netLost() {
+    if (!this._net || this._netHeld) return
+    this._netHeld = true
+    this._heldActions?.clear()      // a key still down presses again once the fight is back
+    contactWeapons.haltAll()
+    for (const r of this._robots) if (this._actors[r.id] && contactWeapons.has(r.id)) useCombatStore.getState().patchActor(r.id, { contact: contactWeapons.status(r.id) })
   }
 
   /** The bell is coming (at the start, or after a break in the connection). */
@@ -895,6 +915,9 @@ class CombatManager {
     for (const x of res?.robots || []) { const id = this._netMap?.[x.id]; if (id && this._stats[id]) Object.assign(this._stats[id], { hits: x.hits, dealt: x.dealt, taken: x.taken, partsLost: x.partsLost }) }
     if (useCombatStore.getState().status === 'intro') useCombatStore.getState().sync({ status: 'fighting' })
     this._startAt = performance.now() - (res?.elapsed || 0); this._pausedFor = 0
+    // The last word on how fast each blade was going; from here they only run down.
+    const last = this._netBuf[this._netBuf.length - 1]?.robots
+    for (const r of this._robots) contactWeapons.rigs(r.id).forEach((rig, i) => { if (rig.channels.spin) rig.channels.spin.speed = this._netHeld ? 0 : last?.[r.id]?.w?.[i]?.c.spin?.[3] ?? 0 })
     const cards = this._robots.map(r => res?.scores?.[Object.keys(this._netMap).find(k => this._netMap[k] === r.id)])
     this._finish(method, res?.winner ? this._netMap?.[res.winner] ?? null : null, cards[0] && cards[1] ? { a: cards[0], b: cards[1] } : null)
   }
@@ -905,6 +928,10 @@ class CombatManager {
     const still = this._paused || !this._active || useCombatStore.getState().status !== 'fighting'
     const input = still ? { fwd: 0, turn: 0 } : this._readPlayerInput()
     if (this._active) this._net.sendInput?.({ ...input, aim: this._aiming ? this.aimPoint : null })
+    // Silence from the server is a lost connection long before the socket says so. Counted in
+    // drawn frames, so a screen that froze for a moment does not take itself for one.
+    if (this._active && !still && (this._netQuiet += Math.min(dt, 0.05)) > NET_SILENT) this.netLost()
+    if (!still && !this._netHeld && now - this._netAsk > 250) { this._netAsk = now; this._keepSpinning() }
     // Drawn a little in the past: far enough back to always have two snapshots
     // to draw between, and no further than this connection needs.
     const buf = this._netBuf, delay = Math.max(50, Math.min(220, 45 + (this._netJitter ?? 30)))
@@ -928,13 +955,19 @@ class CombatManager {
           for (const k2 of Object.keys(rig.channels)) {
             const u = a.w?.[i]?.c[k2], v = b.w?.[i]?.c[k2]
             if (!u || !v) continue
-            if (rig.channels[k2].c.type === 'spin') { rig.channels[k2].angle = (rig.channels[k2].angle + v[3] * dt) % (Math.PI * 2); continue }
             const at = (x, y) => x + (y - x) * sane
+            if (rig.channels[k2].c.type === 'spin') {
+              const off = this._netHeld || (contactWeapons.away && r.id === this._playerId)
+              const speed = off ? 0 : at(u[3], v[3])
+              if (this._active) contactWeapons.drawSpin(rig.channels[k2], speed, dt, u[1] + (u[3] + speed) / 2 * Math.max(0, t - A.t) / 1000)
+              continue
+            }
             rig.unit.angles[k2] = at(u[1], v[1]); rig.unit.angles[`${k2}2`] = at(u[2], v[2])
           }
         })
         this._poseMeshes(r, p, q)
       }
+      if (!this._active) contactWeapons.coast(dt)
       let spin = 0
       for (const r of this._robots) for (const rig of contactWeapons.rigs(r.id)) if (rig.channels.spin) spin = Math.max(spin, rig.channels.spin.speed / rig.channels.spin.c.max)
       arenaAudio.whirr?.(this._active && !contactWeapons.away ? spin : 0)
@@ -2276,8 +2309,9 @@ class CombatManager {
     this._activeKeys = new Set(Object.values(base).map(normKey))
     this._keys.clear()
     this._mouse.primary = this._mouse.secondary = false
+    const back = () => { if (contactWeapons.away) this._net?.setAway?.(false); contactWeapons.setAway(false) }
     this._onKeyDown = (e) => {
-      contactWeapons.setAway(false)      // a key press means they are here
+      back()      // a key press means they are here
       // During a replay, Esc / Space / Enter skip it and nothing else is read.
       if (this._director.playing || this._finalWant) {
         if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); this.skipCinematic() }
@@ -2303,7 +2337,7 @@ class CombatManager {
     }
     // Mouse attacks. Ignore clicks that land on HUD buttons (e.g. Exit).
     this._onMouseDown = (e) => {
-      contactWeapons.setAway(false)
+      back()
       if (this._paused || e.target?.closest?.('button, select, input, a, [data-hud-ui]')) return
       if (this._introEnd) { this.skipIntro(); return }
       if (e.button === 0 && !this._playerRobot()?.weapons.length && contactWeapons.has(this._playerId)) { this._pressAction('mouse', battleKeys(useGameStore.getState().controls).A); return }
@@ -2312,10 +2346,10 @@ class CombatManager {
     }
     // Focus loss (alt-tab, tab switch, devtools) → nothing stays held down.
     // Spinning weapons and their hum stop too, and stay off until the player is back.
-    const leave = () => { this._releaseInput(); contactWeapons.setAway(true) }
+    const leave = () => { this._releaseInput(); if (!contactWeapons.away) this._net?.setAway?.(true); contactWeapons.setAway(true) }
     this._onBlur = leave
-    this._onVis = () => { if (document.hidden) leave(); else if (document.hasFocus()) contactWeapons.setAway(false) }
-    this._onFocus = () => contactWeapons.setAway(false)
+    this._onVis = () => { if (document.hidden) leave(); else if (document.hasFocus()) back() }
+    this._onFocus = back
     this._onMouseUp = (e) => {
       if (e.button === 0) { this._mouse.primary = false; this._releaseAction('mouse') }
       else if (e.button === 2) this._mouse.secondary = false
@@ -2385,6 +2419,12 @@ class CombatManager {
     const held = hits.filter(({ weapon, action }) => this.weaponAction(weapon.slot, action.id, 'press') || action.op !== 'hold')
     if (held.length) this._heldActions.set(holder, held)
     return hits.length > 0
+  }
+
+  // Online: say again which spinning weapons are held. The server stops a blade when it hears
+  // nothing from us for a moment, and this starts it again while the key is still down.
+  _keepSpinning() {
+    for (const { weapon, action } of [...(this._heldActions?.values() || [])].flat()) if (action.op === 'hold') this.weaponAction(weapon.slot, action.id, 'press')
   }
 
   /** A weapon button on screen, held and let go like its key. */

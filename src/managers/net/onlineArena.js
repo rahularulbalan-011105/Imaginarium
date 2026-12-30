@@ -43,7 +43,7 @@ class OnlineArena {
     const mine = (fn) => (p) => { if (p?.match === this._match) fn(p) }
     s.on(S2C.loadout, (l) => this.enter(l))
     s.on(S2C.countdown, mine((c) => { trace('countdown', { match: c.match, ms: c.ms }); useOnlineStore.getState().set({ waiting: null }); combatManager.netCountdown(c.ms) }))
-    s.on(S2C.paused, mine((p) => useOnlineStore.getState().set({ waiting: { until: Date.now() + p.ms } })))
+    s.on(S2C.paused, mine((p) => { combatManager.netLost(); useOnlineStore.getState().set({ waiting: { until: Date.now() + p.ms } }) }))
     s.on(S2C.cancelled, (p) => {
       trace('cancelled', { message: p?.message })
       if (this._started) this._quietStop()
@@ -52,6 +52,7 @@ class OnlineArena {
     })
     onlineBattle.onSnapshot = mine((snap) => combatManager.applyNetSnapshot(snap))
     onlineBattle.onEvent = mine((evt) => this._feedback(evt))
+    onlineBattle.onLost = () => { if (this._started) combatManager.netLost() }
     onlineBattle.onFinished = mine((res) => { trace('finished', { match: res.match, why: res.reason }); useOnlineStore.getState().set({ waiting: null }); if (this._started) combatManager.finishNet(res) })
   }
 
@@ -92,6 +93,7 @@ class OnlineArena {
         names: { mine: mine.name, theirs: theirs.name },
         sendInput: (i) => onlineBattle.setInput({ fwd: i.fwd || 0, turn: i.turn || 0, primary: !!i.primary, secondary: !!i.secondary, recover: !!i.flip, aim: i.aim ? { x: i.aim.x, y: i.aim.y, z: i.aim.z } : null }),
         sendAction: (a) => onlineBattle.sendAction(a),
+        setAway: (away) => onlineBattle.setAway(away),
         // The loadout lists robots in seat order, and seat i starts on arena.spawns[i].
         arena: loadout.arena, seat: Math.max(0, pair.indexOf(mine)), mode: loadout.mode,
         fightAt: 0,

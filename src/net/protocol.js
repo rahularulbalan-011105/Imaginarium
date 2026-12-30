@@ -122,6 +122,7 @@ export function sanitizeInput(raw) {
     primary: !!raw?.primary,
     secondary: !!raw?.secondary,
     recover: !!raw?.recover,
+    away: !!raw?.away,         // they are in another window: no weapon spins
     aim: raw?.aim && ['x', 'y', 'z'].every(k => Number.isFinite(raw.aim[k]) && Math.abs(raw.aim[k]) < 300) ? { x: raw.aim.x, y: raw.aim.y, z: raw.aim.z } : null,
     seq: Math.max(0, Math.floor(num(raw?.seq))),
     t: num(raw?.t),

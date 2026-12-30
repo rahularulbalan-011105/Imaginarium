@@ -62,6 +62,7 @@ const STEP = 1 / RATES.physicsHz, TICK_MS = 1000 / RATES.physicsHz
 const UPRIGHT = { k: 26, c: 7.5, min: 0.06 }
 const ACCEL_GAIN = 0.62, TURN_GAIN = 0.9
 const STALE_INPUT_MS = 600       // a held key with no packets behind it lets go
+const LOST_INPUT_MS = 1200       // longer than a screen that froze for a moment: they are gone, and so is the spin
 
 let _rapierReady = null
 export async function initPhysics() {
@@ -282,7 +283,9 @@ export class Match {
     if (this.phase !== PHASE.active && this.phase !== PHASE.countdown) return false
     this._resumeTo = this.phase
     this.phase = PHASE.paused
-    for (const id of this.inputs.keys()) { this.clearInput(id); this.letGo(id) }
+    for (const id of this.inputs.keys()) { this.clearInput(id); this.halt(id) }
+    // Nothing more is sent until they are back, so the last word has to be "stopped".
+    this.snapshot()
     this.emit('paused', { ms })
     return true
   }
@@ -314,7 +317,8 @@ export class Match {
     this.activeMs += TICK_MS
     for (const [id, actor] of this.actors) {
       const r = this.robots.get(id)
-      if (now - this.heard.get(id) > STALE_INPUT_MS) { this.clearInput(id); this.letGo(id) }
+      const quiet = now - this.heard.get(id)
+      if (quiet > STALE_INPUT_MS) { this.clearInput(id); quiet > LOST_INPUT_MS ? this.halt(id) : this.letGo(id) }
       const input = this.inputs.get(id)
       if (actor.state === 'active' && !actor.powerDown) {
         if (input.recover) this.recover(r, now)
@@ -396,12 +400,16 @@ export class Match {
     if (!cur || input.seq < cur.seq) return
     this.inputs.set(id, input)
     this.heard.set(id, this.clock)
+    if (input.away) this.halt(id)
   }
 
   clearInput(id) { const c = this.inputs.get(id); if (c) this.inputs.set(id, { ...NEUTRAL_INPUT, seq: c.seq }) }
 
-  /** Nobody is holding this player's keys: their spinning weapons slow down and stop. */
+  /** Not heard from for a moment: their spinning weapons slow down, as if the key was let go. */
   letGo(id) { for (const u of this.robots?.get(id)?.units || []) if (u.channels.spin?.on) u.letGo() }
+
+  /** Nobody is at this player's keys (gone, or in another window): their weapons stop spinning at once. */
+  halt(id) { for (const u of this.robots?.get(id)?.units || []) if (u.channels.spin && (u.channels.spin.on || u.channels.spin.speed)) u.halt() }
 
   /** A weapon action. Only ever reaches the asker's own robot. */
   action(id, a) {
@@ -409,6 +417,7 @@ export class Match {
     // Letting go always counts, or a weapon would run on with nobody holding its key.
     if (u && a.phase === 'release') return u.do(a.action, a.phase, a.mode)
     if (!u || u.gone || !this.live || actor.state !== 'active' || actor.powerDown) return false
+    if (u.channels.spin && this.inputs.get(id).away) return false
     return u.do(a.action, a.phase, a.mode)
   }
 
@@ -593,6 +602,7 @@ export class Match {
 
   finish(winnerId, method) {
     if (this.phase === PHASE.over) return
+    if (method === 'left' || method === 'forfeit') for (const id of this.actors.keys()) this.halt(id)
     if (this.world && this.robots) this.snapshot()        // everyone's last look is the same one
     this.phase = PHASE.over
     const ids = [...this.actors.keys()]

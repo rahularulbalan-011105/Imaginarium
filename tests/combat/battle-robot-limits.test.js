@@ -50,6 +50,24 @@ describe.each(ROBOTS)('%s', (name) => {
     expect(sent(name).parts.length).toBe(f.objects)         // and that is what is really sent to a match
   })
 
+  // The fixtures are what a browser sends in a Friend Battle. If a design changes and they are not
+  // captured again (tools/presets/capture-battle-fixtures.cjs), every online test fights an old robot.
+  it('is the same robot in the Friend Battle fixtures as in the app', () => {
+    const f = sent(name), d = preset(name), near = (a, b) => ['x', 'y', 'z'].every(k => Math.abs(a[k] - b[k]) < 0.02), riders = d.electronics.attachments
+    expect(f.parts.map(p => p.id).sort()).toEqual(d.objects.map(o => o.id).sort())
+    for (const o of d.objects) {
+      const p = f.parts.find(x => x.id === o.id)
+      for (const k of ['name', 'type', 'color', 'weaponId', 'weaponPart', 'weaponAssembly', 'battleProfile']) expect(p[k], `${o.name}: ${k}`).toEqual(o[k])
+      expect([p.physics?.material, p.physics?.motor], o.name).toEqual([o.physics?.material, o.physics?.motor])
+      expect(near(p.scale, o.scale), `${o.name}: size`).toBe(true)
+      if (!riders[o.id]) expect(near(p.position, o.position), `${o.name}: place`).toBe(true)
+    }
+    const pairs = (l) => l.map(b => `${b.parentId}>${b.childId}`).sort()
+    expect(pairs(f.bonds)).toEqual(pairs(Object.values(d.rigid.bonds)))
+    expect(Object.keys(f.attachments).sort()).toEqual(Object.keys(riders).sort())
+    expect(f.body.weapons.map(w => w.weaponId).sort()).toEqual(d.objects.filter(o => o.weaponId).map(o => o.weaponId).sort())
+  })
+
   it('counts every wheel, motor, board and weapon', () => {
     const d = preset(name), byId = new Map(d.objects.map(o => [o.id, o]))
     const ids = new Set(componentIds(byId, [...byId.keys()], { bonds: Object.values(d.rigid.bonds), attachments: d.electronics.attachments }))

@@ -49,6 +49,7 @@ class OnlineBattle {
     this.onSnapshot = null       // (snap) => void   — the renderer hook
     this.onEvent = null          // (evt) => void
     this.onFinished = null
+    this.onLost = null           // () => void       — our own connection has gone
   }
 
   get connected() { return !!this.socket?.connected }
@@ -73,7 +74,7 @@ class OnlineBattle {
       // error" tells a child nothing.
       error: 'Could not reach the battle server. It may be offline.',
     }))
-    s.on('disconnect', () => useOnlineStore.getState().set({ status: 'offline' }))
+    s.on('disconnect', () => { useOnlineStore.getState().set({ status: 'offline' }); this.onLost?.() })
 
     s.on(S2C.room, (view) => {
       if (view?.you && !view.code) {
@@ -213,21 +214,27 @@ class OnlineBattle {
   // sequence numbers expect.
   setInput(partial) { Object.assign(this._input, partial) }
 
-  sendAction(a) { this.socket?.emit(C2S.action, a) }
+  // Never queued for later: a press from before a dropped connection means nothing after it.
+  sendAction(a) { if (this.connected) this.socket.emit(C2S.action, a) }
+
+  /** The player left the window, or came back. Said at once: a hidden tab's timer runs late. */
+  setAway(away) { this._input.away = away; if (this._inputTimer) this._sendInput() }
 
   startInput() {
     if (this._inputTimer) return
-    this._inputTimer = setInterval(() => {
-      if (!this.socket?.connected) return
-      this.socket.emit(C2S.input, { ...this._input, seq: ++this._seq, t: Date.now() })
-      this.sent.push({ seq: this._seq, at: performance.now(), fwd: this._input.fwd || 0, turn: this._input.turn || 0 })
-      if (this.sent.length > 45) this.sent.shift()
-    }, 1000 / RATES.inputHz)
+    this._inputTimer = setInterval(() => this._sendInput(), 1000 / RATES.inputHz)
+  }
+
+  _sendInput() {
+    if (!this.connected) return
+    this.socket.emit(C2S.input, { ...this._input, seq: ++this._seq, t: Date.now() })
+    this.sent.push({ seq: this._seq, at: performance.now(), fwd: this._input.fwd || 0, turn: this._input.turn || 0 })
+    if (this.sent.length > 45) this.sent.shift()
   }
 
   stopInput() {
     if (this._inputTimer) { clearInterval(this._inputTimer); this._inputTimer = null }
-    this._input = { fwd: 0, turn: 0, primary: false, secondary: false, recover: false }
+    this._input = { fwd: 0, turn: 0, primary: false, secondary: false, recover: false, away: !!this._input.away }
   }
 
   /** The shareable link for this room. */

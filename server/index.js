@@ -166,6 +166,8 @@ function returned(room, playerId, socket) {
   if (!s) return
   s.goneAt = null
   count.rejoins++
+  // Back so fast that the fight never paused: a key let go meanwhile was never heard.
+  if (room.phase === PHASE.active) room.match?.halt(playerId)
   toRoom(room, S2C.opponentGone, null)
   if (room.match && inMatch(room)) {
     socket.emit(S2C.loadout, { ...loadoutOf(room), rejoin: true })
