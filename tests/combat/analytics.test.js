@@ -194,6 +194,10 @@ describe('the one-line tip on the result screen', () => {
   it('does not say a contact weapon never fired', () => {
     expect(nextStep([tips[0]], { armed: true, won: true })).toMatch(/harder opponent/)
   })
+  it('never offers a harder opponent after the hardest, nor claims nothing broke when parts were lost', () => {
+    expect(nextStep([], { won: true, hardest: true })).not.toMatch(/harder opponent/)
+    for (const hardest of [false, true]) expect(nextStep([], { won: true, partsLost: 2, hardest })).not.toMatch(/Nothing broke/)
+  })
   it('asks for a weapon or wheels before anything else', () => {
     expect(nextStep(tips, { armed: false })).toMatch(/Add a weapon/)
     expect(nextStep([...tips, { level: 'mid', key: 'no-wheels', fix: 'wheels' }], { armed: false })).toBe('wheels')

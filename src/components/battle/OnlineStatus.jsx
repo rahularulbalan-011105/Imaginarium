@@ -28,13 +28,13 @@ export default function OnlineStatus() {
       : status === 'waiting' ? ['Almost there', `Waiting for ${them && !them.loaded ? them.name : 'the arena'}…`] : null
   return (
     <>
-      <div data-testid="net-dot" style={{ position: 'absolute', top: 62, left: '50%', transform: 'translateX(-50%)', fontSize: 12, color: off || slow ? '#FDE68A' : B.teal, textShadow: '0 1px 3px #000' }}>
+      <div data-testid="net-dot" style={{ position: 'absolute', top: 62, left: '50%', transform: 'translateX(-50%)', fontSize: 12, color: off || slow ? '#FDE68A' : B.good, textShadow: '0 1px 3px #000' }}>
         {off ? 'Reconnecting' : slow ? 'Slow connection' : 'Online'}
       </div>
       {big && (
         <div data-testid="net-banner" role="status" style={{ position: 'absolute', top: '34%', left: '50%', transform: 'translate(-50%,-50%)', background: 'rgba(16,19,23,.9)', borderRadius: 14, padding: '18px 28px', textAlign: 'center', color: B.text }}>
-          <b style={{ fontSize: 20 }}>{big[0]}</b>
-          <div style={{ fontSize: 15, color: B.dim, marginTop: 6 }}>{big[1]}</div>
+          <b style={{ fontSize: 18 }}>{big[0]}</b>
+          <div style={{ fontSize: 14, color: B.dim, marginTop: 6 }}>{big[1]}</div>
         </div>
       )}
     </>
@@ -42,7 +42,7 @@ export default function OnlineStatus() {
 }
 
 /** Rematch, as both players have to agree to it. */
-export function OnlineRematch() {
+export function OnlineRematch({ focus }) {
   const room = useOnlineStore(s => s.room)
   const notice = useOnlineStore(s => s.notice)
   const me = room?.players?.find(p => p.playerId === onlineBattle.you)
@@ -50,8 +50,8 @@ export function OnlineRematch() {
   const label = !them ? 'Your friend left' : me?.rematch ? `Waiting for ${them.name}…` : them.rematch ? `${them.name} wants a rematch!` : 'Rematch'
   return (
     <>
-      <button data-testid="online-rematch" disabled={!them} onClick={async () => { await onlineBattle.renew(); onlineBattle.rematch(!me?.rematch) }} style={{ ...btnStyle(me?.rematch ? 'plain' : 'primary'), fontSize: 13, padding: '10px 18px', opacity: them ? 1 : 0.5 }}>{label}</button>
-      {notice && <div style={{ flexBasis: '100%', textAlign: 'center', fontSize: 13, color: B.dim }}>{notice}</div>}
+      <button {...focus} data-testid="online-rematch" disabled={!them} onClick={async () => { await onlineBattle.renew(); onlineBattle.rematch(!me?.rematch) }} style={{ ...btnStyle(me?.rematch ? 'plain' : 'primary'), fontSize: 18, fontWeight: 700, padding: '12px 32px', opacity: them ? 1 : 0.5 }}>{label}</button>
+      {notice && <div style={{ textAlign: 'center', fontSize: 14, color: B.dim }}>{notice}</div>}
     </>
   )
 }

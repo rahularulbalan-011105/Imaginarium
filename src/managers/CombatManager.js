@@ -428,7 +428,7 @@ class CombatManager {
         // ticker full of CRITICAL HIT tells a viewer nothing.
         if (evt?.crit && dealt > 0 && performance.now() - (this._critAt || 0) > 2500) {
           this._critAt = performance.now()
-          useCombatStore.getState().callout('CRITICAL HIT!', 'hit')
+          useCombatStore.getState().callout('Critical hit', 'hit')
         }
         if (result.destroyed) { this._director.note({ type: 'ko', targetId: id }); this._effects.onDestroyed(id); this._checkWin() }
       },
@@ -2154,7 +2154,7 @@ class CombatManager {
     const key = /PIT|RING/.test(method || '') ? 'pit' : /KNOCKOUT/.test(method || '') ? 'knockout' : null
     const loser = winner ? this._robots.find(r => r.id !== winner.id) : null
     if (!key || !winner || !loser || this._player || useGameStore.getState().fx?.cinematics === false || !this._director.buffer) return false
-    this._finalWant = { at: this._director.now + (key === 'pit' ? 1.6 : 2.2), key, winner, loser, title: key === 'pit' ? 'PIT ELIMINATION!' : 'KNOCKOUT!' }
+    this._finalWant = { at: this._director.now + (key === 'pit' ? 1.6 : 2.2), key, winner, loser, title: key === 'pit' ? 'Into the pit' : 'Knockout' }
     useCombatStore.getState().sync({ cinematic: { kind: 'pending' } })
     return true
   }

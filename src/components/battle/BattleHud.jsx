@@ -37,7 +37,7 @@ function Fighter({ a, right, color, tag }) {
   return (
     <div style={{ flex: 1, maxWidth: 420, textAlign: right ? 'right' : 'left' }} data-testid={right ? 'hud-enemy' : 'hud-player'}>
       <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'baseline', textShadow: shade }}>
-        <b style={{ fontSize: 16, color }}>{plain(a.name)} <span style={{ color: B.dim, fontSize: 12, fontWeight: 500 }}>{tag}</span></b>
+        <b style={{ fontSize: 15, fontWeight: 700, color }}>{plain(a.name)} <span style={{ color: B.dim, fontSize: 12, fontWeight: 500 }}>{tag}</span></b>
         <span style={{ fontSize: 13, color: B.text, fontVariantNumeric: 'tabular-nums' }}>{Math.ceil(hp)}</span>
       </div>
       <div key={hits} role="meter" aria-label={`${a.name} health`} aria-valuenow={Math.round(f * 100)} aria-valuemin={0} aria-valuemax={100}
@@ -57,7 +57,7 @@ function Fighter({ a, right, color, tag }) {
 const Key = ({ children }) => <kbd style={{ background: B.raised, border: `1px solid ${B.line}`, borderRadius: 5, padding: '2px 7px', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', color: B.text }}>{children}</kbd>
 
 // A weapon's durability: a bar and one plain word (battleBalance.js stages).
-const STATE_COLOR = { Ready: '#2DD4BF', Damaged: '#FDE68A', Critical: '#F87171', Disabled: '#F87171', Detached: '#F87171' }
+const STATE_COLOR = { Ready: '#4ADE80', Damaged: '#FDE68A', Critical: '#F87171', Disabled: '#F87171', Detached: '#F87171' }
 function WeaponHealth({ live }) {
   const h = Math.max(0, Math.min(1, live.health ?? 1))
   const word = live.detached ? 'Detached' : !live.ok ? 'Disabled' : weaponStage(h).name
@@ -95,12 +95,12 @@ function WeaponCard({ player }) {
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         {w && <img src={`${import.meta.env.BASE_URL}${WEAPON_THUMB_DIR}/${w.model.thumb}.webp`} alt="" width={52} height={40} style={{ objectFit: 'contain', background: '#F4F7F5', borderRadius: 6 }} />}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <b style={{ fontSize: 14, color: B.text }}>{cur.gun ? player.weaponName || cur.name : cur.name}</b>
+          <b style={{ fontSize: 14, fontWeight: 600, color: B.text }}>{cur.gun ? player.weaponName || cur.name : cur.name}</b>
           {live && <WeaponHealth live={live} />}
           {live?.ok && live.lines.map(l => (
             <div key={l.channel} data-testid={`weapon-state-${l.channel}`} style={{ marginTop: 3 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: B.dim }}><span>{live.lines.length > 1 ? l.label : ''}</span><span style={{ color: l.busy ? '#FDE68A' : B.teal }}>{live.holding ? 'Holding on' : l.text}</span></div>
-              <div style={{ height: 4, background: B.raised, borderRadius: 2 }}><div style={{ width: `${Math.max(0, Math.min(1, l.charge)) * 100}%`, height: '100%', borderRadius: 2, background: B.teal }} /></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: B.dim }}><span>{live.lines.length > 1 ? l.label : ''}</span><span style={{ color: l.busy ? '#FDE68A' : B.good }}>{live.holding ? 'Holding on' : l.text}</span></div>
+              <div style={{ height: 4, background: B.raised, borderRadius: 2 }}><div style={{ width: `${Math.max(0, Math.min(1, l.charge)) * 100}%`, height: '100%', borderRadius: 2, background: B.good }} /></div>
             </div>
           ))}
           {cur.gun && <div style={{ fontSize: 12, color: B.dim }}>{player.reloading ? 'Reloading' : player.ammo != null ? `${player.ammo} / ${player.magSize}` : ''}</div>}
@@ -130,7 +130,7 @@ function Intro({ player, enemy }) {
   return (
     <div data-testid="battle-intro" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textShadow: '0 3px 14px rgba(0,0,0,.8)' }}>
       {now >= at
-        ? <div style={{ textAlign: 'center' }}><div key={n} style={{ fontSize: 150, fontWeight: 900, color: B.text, lineHeight: 1, animation: 'battle-pop 320ms ease-out' }}>{Math.max(1, Math.min(3, n))}</div>{mode && <div style={{ fontSize: 22, fontWeight: 800, color: B.text, marginTop: 8 }}>{modeOf(mode).objective}</div>}</div>
+        ? <div style={{ textAlign: 'center' }}><div key={n} style={{ fontSize: 104, fontWeight: 800, color: B.text, lineHeight: 1, animation: 'battle-pop 320ms ease-out' }}>{Math.max(1, Math.min(3, n))}</div>{mode && <div style={{ fontSize: 22, fontWeight: 800, color: B.text, marginTop: 8 }}>{modeOf(mode).objective}</div>}</div>
         : (
           <>
             <div style={{ display: 'flex', alignItems: 'center', gap: 28, fontSize: 'clamp(26px, 4.6vw, 58px)', fontWeight: 900 }}>
@@ -181,18 +181,18 @@ export default function BattleHud({ player: me, enemy: foe, remaining, status, p
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', justifyContent: 'space-between', gap: 20, padding: '16px 22px 30px', background: 'linear-gradient(180deg, rgba(10,12,15,.7), transparent)' }}>
         <Fighter a={player} color={B.orange} tag="You" />
         {!practice && <div style={{ textAlign: 'center' }}>
-          <div data-testid="hud-clock" style={{ fontSize: 28, fontWeight: 800, color: remaining <= 10 ? '#FCA5A5' : B.text, fontVariantNumeric: 'tabular-nums', textShadow: shade, lineHeight: 1.1 }}>{clock(remaining)}</div>
+          <div data-testid="hud-clock" style={{ fontSize: 26, fontWeight: 800, color: remaining <= 10 ? '#FCA5A5' : B.text, fontVariantNumeric: 'tabular-nums', textShadow: shade, lineHeight: 1.1 }}>{clock(remaining)}</div>
           {mode && <div data-testid="hud-mode" style={{ fontSize: 12, fontWeight: 700, color: B.dim, textShadow: shade, marginTop: 2 }}>{modeOf(mode).name}</div>}
         </div>}
         <Fighter a={enemy} right color={B.teal} tag="Opponent" />
       </div>
       {status === 'intro' && <Intro player={player} enemy={enemy} />}
-      {fighting && !paused && <Shout at={fightAt} text="FIGHT!" />}
+      {fighting && !paused && <Shout at={fightAt} text="Fight!" />}
 
       {fighting && count != null && (
         <div style={{ position: 'absolute', top: '20%', left: 0, right: 0, textAlign: 'center', color: player?.koLeft != null ? '#FCA5A5' : B.teal, textShadow: shade }}>
           <div style={{ fontSize: 15 }}>{player?.koLeft != null ? 'You are being counted out' : 'Opponent is being counted out'}</div>
-          <div style={{ fontSize: 54, fontWeight: 900, lineHeight: 1 }}>{count}</div>
+          <div style={{ fontSize: 54, fontWeight: 800, lineHeight: 1 }}>{count}</div>
         </div>
       )}
       {over && (
@@ -211,7 +211,7 @@ export default function BattleHud({ player: me, enemy: foe, remaining, status, p
                 <span><Key>{keyLabel(k.camera)}</Key> Camera</span>
               </div>
             )}
-            <button data-hud-ui tabIndex={-1} style={{ ...btnStyle(), padding: '8px 14px', fontSize: 13, pointerEvents: 'auto' }} onClick={() => combatManager.togglePause()}>Menu</button>
+            <button data-hud-ui tabIndex={-1} style={{ ...btnStyle(), padding: '8px 14px', pointerEvents: 'auto' }} onClick={() => combatManager.togglePause()}>Menu</button>
           </div>
           <WeaponCard player={player} />
         </div>

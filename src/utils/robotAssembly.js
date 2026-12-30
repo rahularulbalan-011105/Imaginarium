@@ -53,6 +53,12 @@ export function assemblyMembers(rootId) {
 }
 
 // Dropdown options: one entry per robot assembly, labelled with the part count.
+/** The player's own robots: built from more than one part, arena-only parts left out. */
+export function builtRobots() {
+  const objects = useSceneStore.getState().objects
+  return robotOptions().filter(o => assemblyMembers(o.id).length > 1 && !objects.find(x => x.id === o.id)?.transient)
+}
+
 export function robotOptions() {
   return buildAssemblies().map(a => ({
     id: a.rootId,

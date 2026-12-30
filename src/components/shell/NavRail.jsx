@@ -18,6 +18,7 @@ function NavRail() {
 
   const open = (p) => {
     const ui = useUiStore.getState()
+    if (p.id === 'battle') { ui.setActivePanel('battle'); return }   // full screen: the side panel stays as it is
     // Clicking the section you're already in closes its panel; again reopens it.
     // (Code has no side panel, so there it stays.)
     if (p.id === activeParent.id && ui.panelOpen && !ui.railHidden) { if (p.id !== 'code') ui.setPanelOpen(false); return }

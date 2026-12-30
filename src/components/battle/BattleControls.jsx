@@ -7,6 +7,7 @@ import { arenaAudio } from '../../managers/arena/ArenaAudio.js'
 import { arenaCameraManager } from '../../managers/arena/ArenaCameraManager.js'
 import FrontPicker from './FrontPicker.jsx'
 import { B, btnStyle } from './battleTheme.js'
+import { useMainFocus } from './useMainFocus.js'
 
 const MODE = { toggle: 'Press on / off', hold: 'Hold down', press: 'One press' }
 
@@ -14,7 +15,7 @@ function KeyButton({ label, value, recording, onRecord, clash, onClear, own }) {
   return (
     <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
       <button onClick={onRecord} aria-label={`${label}: ${keyLabel(value)}. Change key`}
-        style={{ minWidth: 86, padding: '8px 12px', borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: 'pointer', background: recording ? B.orange : B.raised, color: recording ? '#1A0B02' : B.text, border: `1px solid ${clash ? '#F87171' : recording ? B.orange : B.line}` }}>
+        style={{ minWidth: 86, padding: '8px 12px', borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: 'pointer', background: B.raised, color: B.text, border: `1px solid ${clash ? '#F87171' : recording ? B.orange : B.line}` }}>
         {recording ? 'Press a key' : keyLabel(value)}{clash && !recording ? ' (used twice)' : ''}
       </button>
       {own && <button onClick={onClear} title="Go back to the shared key" aria-label={`Clear ${label} key`} style={{ background: 'none', border: 0, color: B.dim, cursor: 'pointer', fontSize: 16, padding: 4 }}>×</button>}
@@ -36,6 +37,7 @@ export default function BattleControls({ rootId = null, weapons = [], onClose })
   const { setBattleKey, setWeaponKey, setWeaponMode, resetBattleKeys, setFx } = useGameStore.getState()
   const [rec, setRec] = useState(null)      // { base } | { weapon, action }
   const [msg, setMsg] = useState('')
+  const main = useMainFocus()
   const ids = [...new Set(weapons)]
   const keys = battleKeys(controls)
   const bad = conflicts(controls, ids)
@@ -69,8 +71,8 @@ export default function BattleControls({ rootId = null, weapons = [], onClose })
       style={{ position: 'fixed', inset: 0, zIndex: 140, background: 'rgba(8,10,13,.8)', display: 'grid', placeItems: 'center', padding: 16, pointerEvents: 'auto' }}>
       <div style={{ width: 'min(760px, 100%)', maxHeight: '90vh', overflow: 'auto', background: B.panel, border: `1px solid ${B.line}`, borderRadius: 14, padding: 22, color: B.text }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h2 style={{ fontSize: 20, fontWeight: 800, color: B.text }}>Controls</h2>
-          <button style={btnStyle('primary')} onClick={onClose} data-testid="controls-done">Done</button>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: B.text }}>Controls</h2>
+          <button {...main} style={{ ...btnStyle('primary'), fontSize: 16, fontWeight: 700 }} onClick={onClose} data-testid="controls-done">Done</button>
         </div>
         {(msg || bad.length > 0) && (
           <div role="alert" data-testid="controls-conflict" style={{ background: '#3A1418', border: '1px solid #F87171', color: '#FECACA', borderRadius: 8, padding: '8px 12px', fontSize: 13, marginBottom: 10 }}>
@@ -79,7 +81,7 @@ export default function BattleControls({ rootId = null, weapons = [], onClose })
         )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '4px 32px' }}>
           <section>
-            <h3 style={{ color: B.orangeLt, fontWeight: 700, fontSize: 14, margin: '6px 0' }}>Robot</h3>
+            <h3 style={{ color: B.text, fontWeight: 700, fontSize: 14, margin: '6px 0' }}>Robot</h3>
             {Object.keys(BASE_LABELS).map(id => (
               <Row key={id} label={BASE_LABELS[id]}>
                 <KeyButton label={BASE_LABELS[id]} value={keys[id]} clash={clash(keys[id])} recording={rec?.base === id} onRecord={() => setRec({ base: id })} />
@@ -90,7 +92,7 @@ export default function BattleControls({ rootId = null, weapons = [], onClose })
             <Row label="Menu"><span style={{ color: B.dim, fontSize: 13 }}>Esc</span></Row>
           </section>
           <section>
-            <h3 style={{ color: B.teal, fontWeight: 700, fontSize: 14, margin: '6px 0' }}>Weapons on this robot</h3>
+            <h3 style={{ color: B.text, fontWeight: 700, fontSize: 14, margin: '6px 0' }}>Weapons on this robot</h3>
             {!ids.length && <p style={{ color: B.dim, fontSize: 14 }}>No contact weapon yet. Add one in Design, under Weapons.</p>}
             {ids.map(id => (
               <div key={id} style={{ marginBottom: 12 }}>

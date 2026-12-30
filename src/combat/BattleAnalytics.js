@@ -234,13 +234,17 @@ export function engineeringTips(tel, stats = null, armor = null, ctx = {}) {
 /**
  * The one line the result screen shows: what to do to the robot next.
  * `armed` comes from the arena, because contact weapons never "fire a shot".
+ * `partsLost` and `hardest` keep it true: no "nothing broke" after losing parts,
+ * and no "harder opponent" when there is none.
  */
-export function nextStep(tips = [], { armed = true, won = false } = {}) {
+export function nextStep(tips = [], { armed = true, won = false, partsLost = 0, hardest = false } = {}) {
   const useful = tips.filter(t => !(armed && t.key === 'no-shots'))
   const stuck = useful.find(t => t.key === 'no-wheels')
   if (stuck) return stuck.fix
   if (!armed) return 'Add a weapon to your robot so you hit harder.'
   const tip = useful.find(t => t.level === 'high') || useful.find(t => t.level === 'mid')
   if (tip) return tip.fix
-  return won ? 'Nothing broke. Try a harder opponent.' : 'Add armour, or go lighter to be faster.'
+  if (!won) return 'Add armour, or go lighter to be faster.'
+  if (partsLost > 0) return 'Put plates over the parts that broke off.'
+  return hardest ? 'Nothing broke. You beat the hardest opponent.' : 'Nothing broke. Try a harder opponent.'
 }

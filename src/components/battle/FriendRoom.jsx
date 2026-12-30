@@ -16,6 +16,7 @@ import { weaponForType } from '../../combat/weaponRegistry.js'
 import { useSceneStore } from '../../stores/sceneStore.js'
 import Hangar from './Hangar.jsx'
 import { plainName, RobotPlate } from './PlayModeCards.jsx'
+import ReadyRobots from './ReadyRobots.jsx'
 import ArenaPicker from './ArenaPicker.jsx'
 import FrontPicker, { useFront } from './FrontPicker.jsx'
 import { DEFAULT_MODE, arenaForMode } from '../../combat/battleModes.js'
@@ -23,6 +24,7 @@ import { roomScore } from '../../managers/net/battleRecord.js'
 import './playMode.css'
 
 const NAME_KEY = 'constructa.playerName'
+const savedMode = () => { try { const m = localStorage.getItem('arena.mode'); return arenaForMode(m) ? m : DEFAULT_MODE } catch { return DEFAULT_MODE } }
 const loadName = () => { try { return localStorage.getItem(NAME_KEY) || '' } catch { return '' } }
 
 /** One player's name, state and robot, as plain text over the stage. */
@@ -77,7 +79,7 @@ function Scoreboard({ score }) {
 
 const SPLIT = ['.pm-split-stats', '.pm-side']   // the hangar fits the robot between these
 
-export default function FriendRoom({ playerId, name: robotName, rating, mass, onClose }) {
+export default function FriendRoom({ playerId, name: robotName, rating, mass, onClose, onBuild, note, changeButton, changer }) {
   const room = useOnlineStore(s => s.room)
   const status = useOnlineStore(s => s.status)
   const error = useOnlineStore(s => s.error)
@@ -113,14 +115,15 @@ export default function FriendRoom({ playerId, name: robotName, rating, mass, on
   const busyPhase = [PHASE.loading, PHASE.countdown, PHASE.active, PHASE.paused].includes(room?.phase)
   const agreed = room?.agreed || null
   const pickMode = (m) => run(() => onlineBattle.setMode(m))()
-  // Start on the usual arena: the server needs both players to agree on one before Ready.
+  const chooseMode = (m) => { try { localStorage.setItem('arena.mode', m) } catch { /* private mode */ } pickMode(m) }
+  // Start on your friend's arena, else the one you used last: the server needs both players to agree on one before Ready.
   const autoPicked = useRef('')
   useEffect(() => {
     if (!inRoom || !me || busy || busyPhase) return
     if (me.mode) { autoPicked.current = ''; return }
     if (autoPicked.current === room.code) return   // one try per room, so a refusal can't loop
     autoPicked.current = room.code
-    pickMode(DEFAULT_MODE)
+    pickMode(them?.mode || savedMode())
   }, [inRoom, me?.mode, !!me, busy, busyPhase])   // eslint-disable-line react-hooks/exhaustive-deps
   const score = roomScore(room?.code, them?.playerId)
   const invite = () => copy('link', onlineBattle.inviteLink())
@@ -142,7 +145,11 @@ export default function FriendRoom({ playerId, name: robotName, rating, mass, on
       <div className="pm" data-testid="friend-room">
         <Hangar robotId={playerId} revision={revision} mode="friend" rival={false} between={SPLIT} />
         <div className="pm-ui pm-split">
-          <RobotPlate className="pm-split-stats" robotId={playerId} name={robotName} rating={rating} mass={mass} />
+          <RobotPlate className="pm-split-stats" robotId={playerId} name={robotName} rating={rating} mass={mass} onBuild={onBuild}>
+            {playerId && <div className="pm-tools">{changeButton}</div>}
+            {changer}
+            {note}
+          </RobotPlate>
           <div className="pm-side">
 
           <div className="pm-join">
@@ -154,12 +161,12 @@ export default function FriendRoom({ playerId, name: robotName, rating, mass, on
               <button className="pm-mode" data-on={!joinOn} onMouseEnter={() => setWay('create')} onFocus={() => setWay('create')}
                 onClick={create} disabled={busy || !playerId} data-testid="create-room">
                 <b>Create room</b>
-                <span>{playerId ? 'Get a code to send your friend.' : 'Build a robot first'}</span>
+                <span>{playerId ? 'Get a code to send your friend.' : 'Pick a robot first'}</span>
               </button>
               <form className="pm-mode" data-on={joinOn} onMouseEnter={() => setWay('join')} onFocus={() => setWay('join')}
                 onSubmit={e => { e.preventDefault(); if (code.length === CODE_LENGTH) join() }}>
                 <b>Join room</b>
-                {!playerId && <span>Build a robot first</span>}
+                {!playerId && <span>Pick a robot first</span>}
                 <span className="pm-joinrow">
                   <input value={code} onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="Room code" maxLength={CODE_LENGTH} data-testid="join-code" aria-label="Room code" className="pm-code" />
                   <button type="submit" className="pm-go" disabled={busy || !playerId || code.length < CODE_LENGTH} data-testid="join-room">Join</button>
@@ -187,9 +194,11 @@ export default function FriendRoom({ playerId, name: robotName, rating, mass, on
             ['Weight', `${(mass || 0).toFixed(1)} kg`],
           ]}>
             <div className="pm-tools">
-              {!busyPhase && !me?.ready && <FrontPicker rootId={playerId} className="pm-btn" />}
+              {!busyPhase && !me?.ready && playerId && <><FrontPicker rootId={playerId} className="pm-turn" />{changeButton}</>}
               <button onClick={leave} data-testid="leave-room">Leave room</button>
             </div>
+            {!busyPhase && !me?.ready && changer}
+            {!playerId && <><p>No robot yet. Pick a ready-made one to fight right away.</p><ReadyRobots onBuild={onBuild} /></>}
           </Seat>
           <Seat p={them}>
             <div className="pm-room pm-room-card">
@@ -207,13 +216,14 @@ export default function FriendRoom({ playerId, name: robotName, rating, mass, on
 
         <div className="pm-bottom">
           <div className="pm-mine">
+            {!busyPhase && !me?.ready && note}
             <Weapons robot={me?.robot} />
           </div>
 
           <div className="pm-setup">
             {(rejected || error) && <p role="alert" className="pm-note" data-bad="true" data-testid={rejected ? 'robot-rejected' : 'room-error'}>{rejected || error}</p>}
             <p data-testid="room-hint">{notice ? notice : busyPhase ? 'Building the arena…' : !them ? '' : !them.connected ? 'Your friend is reconnecting.' : me?.ready ? `Waiting for ${them.name}.` : them.ready ? `${them.name} is ready.` : ''}</p>
-            {!busyPhase && <ArenaPicker value={me?.mode} onChange={pickMode} disabled={busy} />}
+            {!busyPhase && <ArenaPicker value={me?.mode} onChange={chooseMode} disabled={busy} />}
             {!busyPhase && them?.mode && me?.mode && them.mode !== me.mode && <p data-testid="arena-differs">{them.name} picked {arenaForMode(them.mode)?.name || 'another arena'}. Pick the same one to start.</p>}
             <div className="pm-acts">
               <button className={me?.ready ? 'pm-plain' : 'pm-go'} onClick={ready} disabled={cant} data-testid="ready-up" title={agreed ? '' : 'Waiting for your friend'}>{me?.ready ? 'Not ready' : 'I’m ready'}</button>

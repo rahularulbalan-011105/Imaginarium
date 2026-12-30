@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { presetFromUrl } from '../utils/presets.js'
+import { useGameStore } from './gameStore.js'
 
 // Performance preferences (small, per-device) — localStorage, never the project.
 const PERF_KEY = 'constructa.performance.v1'
@@ -108,6 +109,9 @@ export const useUiStore = create((set, get) => ({
     if (panel === 'sim' || panel === 'physics' || panel === 'robot' || panel === 'simhome') {
       return set({ simMenuOpen: true, simMenuTab: panel === 'robot' ? 'robot' : 'controls', activePanel: panel, panelOpen: false })
     }
+    // Battle is a full-screen setup on top of the editor. The section underneath
+    // stays as it is, so leaving battle returns to it.
+    if (panel === 'battle') { useGameStore.getState().sync({ lobbyOpen: true }); return }
     // Wiring is the Workbench only (the Pin list was removed).
     set({ activePanel: panel === 'wiring' ? 'workbench' : panel, panelOpen: true })
   },

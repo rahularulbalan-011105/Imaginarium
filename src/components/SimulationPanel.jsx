@@ -74,10 +74,10 @@ export default function SimulationPanel() {
           className="w-full flex items-center justify-center gap-2 py-2 rounded-xl font-medium text-xs transition-colors"
           style={{ background: 'rgb(168 85 247 / 0.16)', color: 'rgb(var(--g-200))', border: '1px solid rgb(168 85 247 / 0.4)' }}
         >
-          <Icon name="swords" size={15} /> Open Robo-Sumo Battle
+          <Icon name="swords" size={15} /> Open battle
         </button>
         <div className="text-[11px] mt-2 leading-snug" style={{ color: 'rgb(var(--g-500))' }}>
-          Push your opponent out of the ring — local 2-player or online.
+          Fight a bot, or a friend online.
         </div>
       </div>
 

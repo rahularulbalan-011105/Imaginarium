@@ -3,11 +3,13 @@ import { combatManager } from '../../managers/CombatManager.js'
 import { useCombatStore } from '../../stores/combatStore.js'
 import { useGameStore } from '../../stores/gameStore.js'
 import { SIDES, SIDE_GLYPH } from '../../combat/armorSides.js'
-import { nextStep } from '../../combat/BattleAnalytics.js'
 import { B, head, btnStyle } from '../battle/battleTheme.js'
 import BattleHud from '../battle/BattleHud.jsx'
 import BattleControls from '../battle/BattleControls.jsx'
-import OnlineStatus, { OnlineRematch } from '../battle/OnlineStatus.jsx'
+import OnlineStatus from '../battle/OnlineStatus.jsx'
+import ResultScreen from '../battle/ResultScreen.jsx'
+import { useMainFocus } from '../battle/useMainFocus.js'
+import { leaveToEditor } from '../battle/battleNav.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CombatHUD — BattleBot Arena overlay.
@@ -222,7 +224,7 @@ function PartsDiagram({ parts, right, compact = false }) {
     <div data-testid="parts-diagram" style={{ marginTop: 6 }}
       title="Parts status — green intact, amber damaged, red destroyed, struck through means it came off">
       <div style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', justifyContent: 'space-between', fontSize: 8, fontWeight: 800, letterSpacing: '.08em', color: 'rgb(var(--g-500))', marginBottom: 3 }}>
-        <span>PARTS</span>
+        <span>Parts</span>
         <span style={{ color: lost ? '#f87171' : hurt ? '#fbbf24' : 'rgb(var(--g-500))' }}>
           {lost ? `${lost} lost` : hurt ? `${hurt} damaged` : 'all intact'}
         </span>
@@ -360,7 +362,7 @@ function Crosshair({ active }) {
       const color = aim.onTarget ? (hot ? '#fb923c' : 'rgba(251,146,60,.55)') : 'rgba(255,255,255,.75)'
       const ring = ringRef.current
       if (ring) { ring.style.borderColor = color; ring.style.transform = aim.onTarget ? 'scale(0.82)' : 'scale(1)' }
-      const label = !aim.weapon ? '' : aim.reloading ? 'RELOADING' : aim.outOfArc ? 'OUT OF ARC' : aim.onTarget && !aim.inRange ? `OUT OF RANGE · ${Math.round(aim.dist)}` : aim.onTarget ? (aim.ready ? 'TARGET' : 'COOLING') : ''
+      const label = !aim.weapon ? '' : aim.reloading ? 'Reloading' : aim.outOfArc ? 'Out of arc' : aim.onTarget && !aim.inRange ? `Out of range · ${Math.round(aim.dist)}` : aim.onTarget ? (aim.ready ? 'Target' : 'Cooling') : ''
       if (label !== lastLabel && labelRef.current) { labelRef.current.textContent = label; lastLabel = label }
     }
     raf = requestAnimationFrame(tick)
@@ -472,34 +474,28 @@ function Notices() {
 }
 
 // Out of the arena, back to the lobby it was started from.
-// How the match ended, as one sentence.
-function reasonLine(r) {
-  const m = r.method || ''
-  const won = r.outcome === 'victory'
-  const who = won ? 'You' : r.winnerName || 'Your opponent'
-  const at = fmtTime(r.elapsed || 0)
-  if (r.outcome === 'draw') return /STALEMATE/.test(m) ? `Neither robot could finish it. ${at} fought.` : `Nobody won. Time ran out at ${at}.`
-  if (/OPPONENT LEFT/.test(m)) return 'You won. Your opponent left.'
-  if (/JUDGE/.test(m)) return `${who} won on the judges' decision.`
-  const how = /PIT|RING/.test(m) ? 'by putting the other robot in the pit' : /KNOCKOUT|^$/.test(m) ? 'by knockout' : /FORFEIT/.test(m) ? 'by forfeit' : /TIME/.test(m) ? 'on time' : `by ${m.toLowerCase()}`
-  return `${who} won ${how} in ${at}.`
-}
-
 function leave() { combatManager.stop(); useGameStore.getState().sync({ lobbyOpen: true }) }
+
+// To the editor: the battle screen closes first, or it would lie on top of it.
+function editRobot() {
+  leaveToEditor(null, { from: combatManager.online ? 'friend' : 'bot' })
+  combatManager.editRobot()
+}
 
 function PauseOverlay() {
   const [controls, setControls] = useState(false)
   const [sure, setSure] = useState(false)
   const online = combatManager.online
+  const main = useMainFocus(controls)
   if (controls) return <BattleControls rootId={combatManager._playerId} weapons={combatManager.mountedSlots().map(m => m.weaponId).filter(Boolean)} onClose={() => setControls(false)} />
-  const action = (kind = 'plain') => ({ ...btnStyle(kind), fontSize: 15, padding: '11px 22px' })
+  const action = (kind = 'plain') => ({ ...btnStyle(kind), padding: '11px 22px' })
   return (
     <div data-hud-ui style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'auto', background: 'rgba(10,12,15,.45)', overflow: 'auto' }}>
       <div style={{ background: B.bg, color: B.text, borderRadius: 14, padding: '28px 34px', textAlign: 'center', margin: 16 }}>
-        <div style={head(40)}>{online ? 'Menu' : 'Paused'}</div>
+        <div style={head(48)}>{online ? 'Menu' : 'Paused'}</div>
         <div style={{ fontSize: 14, color: B.dim, marginTop: 6 }}>{online ? 'The fight is still going on' : 'Press Esc to resume'}</div>
         <div style={{ display: 'flex', gap: 10, marginTop: 22, flexWrap: 'wrap', justifyContent: 'center' }}>
-          <button onClick={() => combatManager.togglePause(false)} style={action('primary')}>Resume</button>
+          <button {...main} data-testid="resume" onClick={() => combatManager.togglePause(false)} style={{ ...action('primary'), fontSize: 18, fontWeight: 700 }}>Resume</button>
           {!online && <button onClick={() => combatManager.restart()} style={action()}>Restart</button>}
           <button onClick={() => setControls(true)} style={action()}>Controls</button>
           <button data-testid="leave-match" onClick={() => (online && !sure ? setSure(true) : leave())} style={action()}>{sure ? 'Leave and lose?' : 'Leave'}</button>
@@ -540,7 +536,7 @@ function CinematicOverlay({ cine }) {
   )
 }
 
-// A short line under the clock for a big hit ("CRITICAL HIT!"). It never
+// A short line under the clock for a big hit ("Critical hit"). It never
 // covers the arena and goes by itself.
 function ImpactBanner() {
   const t = useCombatStore((s) => s.impactTitle)
@@ -556,7 +552,7 @@ function ImpactBanner() {
   // you landed it. `key` restarts the pop for every new title.
   const mine = !!show.mine
   return (
-    <div key={show.at} data-testid="impact-title" data-mine={mine ? 'true' : 'false'} style={{ position: 'absolute', top: 92, left: 0, right: 0, textAlign: 'center', fontSize: 46, fontWeight: 800, letterSpacing: '.03em', textTransform: 'uppercase', fontFamily: head(20).fontFamily, color: mine ? '#FF4D4D' : '#FDE047', WebkitTextStroke: '2px rgba(0,0,0,.85)', paintOrder: 'stroke fill', textShadow: '0 3px 14px rgba(0,0,0,.6)', animation: 'arena-title-pop 260ms cubic-bezier(.2,1.6,.4,1)' }}>
+    <div key={show.at} data-testid="impact-title" data-mine={mine ? 'true' : 'false'} style={{ position: 'absolute', top: 92, left: 0, right: 0, textAlign: 'center', fontSize: 46, fontWeight: 800, fontFamily: head(20).fontFamily, color: mine ? '#FF4D4D' : '#FDE047', WebkitTextStroke: '2px rgba(0,0,0,.85)', paintOrder: 'stroke fill', textShadow: '0 3px 14px rgba(0,0,0,.6)', animation: 'arena-title-pop 260ms cubic-bezier(.2,1.6,.4,1)' }}>
       {show.text || show}
     </div>
   )
@@ -566,34 +562,10 @@ function Result({ result }) {
   const ko = /KNOCKOUT|RING|PIT/.test(result.method || '')
   const [sheetOn, setSheetOn] = useState(!ko)
   useEffect(() => { if (!ko) return; const t = setTimeout(() => setSheetOn(true), 1700); return () => clearTimeout(t) }, [ko])
-  if (sheetOn) return <ResultOverlay result={result} />
+  if (sheetOn) return <ResultScreen result={result} onLeave={leave} onEdit={editRobot} />
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
       <div data-testid="ko-call" style={{ ...head('clamp(56px, 9vw, 120px)'), color: B.text, textShadow: '0 4px 24px rgba(0,0,0,.6)' }}>{/RING|PIT/.test(result.method) ? 'Into the pit' : 'Knockout'}</div>
-    </div>
-  )
-}
-
-// The result: who won, how, and one thing to change on the robot.
-function ResultOverlay({ result }) {
-  const won = result.outcome === 'victory'
-  const title = won ? 'Victory' : result.outcome === 'defeat' ? 'Defeat' : 'Draw'
-  const color = won ? B.orange : result.outcome === 'defeat' ? B.teal : B.text
-  const [tip] = useState(() => nextStep(result.report?.[result.playerId]?.tips, { armed: combatManager.mountedSlots().length > 0, won }))
-  const action = { ...btnStyle('plain'), fontSize: 15, padding: '11px 22px' }
-  return (
-    <div data-hud-ui data-testid="result-screen" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', pointerEvents: 'auto', background: 'rgba(10,12,15,.45)', overflow: 'auto' }}>
-      <div style={{ background: B.bg, color: B.text, padding: '32px 20px', textAlign: 'center', borderTop: `4px solid ${color}` }}>
-        <div style={{ ...head('clamp(52px, 8vw, 96px)'), color }}>{title}</div>
-        <div data-testid="result-reason" style={{ fontSize: 17, marginTop: 8 }}>{reasonLine(result)}</div>
-        <div data-testid="result-tip" style={{ fontSize: 15, color: B.dim, marginTop: 18 }}>{tip}</div>
-        <div style={{ display: 'flex', gap: 10, marginTop: 24, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {combatManager.online ? <OnlineRematch /> : <button onClick={() => combatManager.restart()} style={{ ...btnStyle('primary'), fontSize: 15, padding: '11px 26px' }}>Rematch</button>}
-          {/* Opens the part that broke first, with its settings showing. */}
-          <button data-testid="quick-rebuild" onClick={() => combatManager.editRobot()} style={action}>Edit robot</button>
-          <button data-testid="back-to-lobby" onClick={leave} style={action}>Back to lobby</button>
-        </div>
-      </div>
     </div>
   )
 }
@@ -710,13 +682,13 @@ function Nameplate({ a, right, accent }) {
         <span style={{ fontSize: 19, fontWeight: 900, letterSpacing: '.02em', color: '#fff', textShadow: '0 2px 4px #000', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {a.name}
         </span>
-        {a.class && <span style={{ fontSize: 9, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.1em', color: accent }}>{a.class}</span>}
-        {a.overheated && <span style={badge('#ef4444')}>OVERHEAT</span>}
-        {a.powerDown && <span style={badge('#7f1d1d')}>DISABLED</span>}
+        {a.class && <span style={{ fontSize: 9, fontWeight: 800, textTransform: 'capitalize', color: accent }}>{a.class}</span>}
+        {a.overheated && <span style={badge('#ef4444')}>Overheated</span>}
+        {a.powerDown && <span style={badge('#7f1d1d')}>Disabled</span>}
       </div>
       <div style={{ marginTop: 5 }}>
-        <Bar value={a.armor} max={a.armorMax} color="#38bdf8" label="ARMOR" right={right} big />
-        <Bar value={a.core} max={a.coreMax} color={accent} label="HP" right={right} big />
+        <Bar value={a.armor} max={a.armorMax} color="#38bdf8" label="Armour" right={right} big />
+        <Bar value={a.core} max={a.coreMax} color={accent} label="Health" right={right} big />
       </div>
     </div>
   )
@@ -821,7 +793,7 @@ export default function CombatHUD() {
   // shows, because the end of a match is exactly what an audience came for.
   if (broadcast) {
     return (
-      <div data-theme="dark" style={{ position: 'absolute', inset: 0, zIndex: Z_HUD, pointerEvents: 'none', userSelect: 'none' }}>
+      <div data-theme="dark" style={{ position: 'absolute', inset: 0, zIndex: Z_HUD, fontVariantNumeric: 'tabular-nums', pointerEvents: 'none', userSelect: 'none' }}>
         <BroadcastHUD player={player} enemy={enemy} remaining={remaining} practice={practice} replay={replay} />
         {status === 'loading' && <div style={bannerStyle}>Building the arena…</div>}
         {paused && status !== 'over' && <PauseOverlay />}
@@ -832,7 +804,7 @@ export default function CombatHUD() {
   }
 
   return (
-    <div data-theme="dark" style={{ position: 'absolute', inset: 0, zIndex: Z_HUD, pointerEvents: 'none', userSelect: 'none' }}>
+    <div data-theme="dark" style={{ position: 'absolute', inset: 0, zIndex: Z_HUD, fontVariantNumeric: 'tabular-nums', pointerEvents: 'none', userSelect: 'none' }}>
       {!replay && !(cine && cine.kind !== 'pending') && <BattleHud player={player} enemy={enemy} remaining={remaining} status={status} paused={paused} practice={practice} />}
 
       {/* Crosshair on the real aim point (only while fighting and not paused) */}

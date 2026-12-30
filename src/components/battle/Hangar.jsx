@@ -77,17 +77,24 @@ export default function Hangar({ robotId, revision, mode = 'bot', rival = null, 
     scene.fog = new THREE.Fog(STAGE, 24, 46)
     scene.add(buildStage(own, duel))
 
-    // the player's robot, scaled to fill the turntable (a stock one if there is none)
+    // the player's robot, scaled to fill the turntable; with no robot the disc stays empty
     const inner = new THREE.Group(), box = new THREE.Box3(), turn = new THREE.Group()
-    if (robotId) copyRobot(robotId, inner, box)
-    if (box.isEmpty()) { inner.add(build('hammer', own).robot); box.setFromObject(inner) }
-    const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3())
-    const fit = duel ? duelFit(size) : 5 / Math.max(size.x, size.z, size.y * 1.4, 0.001)
-    inner.position.set(-mid.x, -box.min.y, -mid.z)
-    turn.add(inner); turn.scale.setScalar(fit); turn.position.set(duel ? -APART : 0, duel ? DISC : SHOW.height, 0)
-    const mark = front && robotId && frontMarker(robotId, size.length() / 2, '#F97316', own)
-    if (mark) { mark.position.set(-mid.x, -box.min.y, -mid.z); turn.add(mark) }
-    shadows(turn); scene.add(turn)
+    turn.position.set(duel ? -APART : 0, duel ? DISC : SHOW.height, 0)
+    scene.add(turn)
+    const stand = () => {
+      if (!robotId) return true
+      copyRobot(robotId, inner, box)
+      if (box.isEmpty()) return false   // a robot that was just opened: its parts are still being made
+      const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3())
+      const fit = duel ? duelFit(size) : 5 / Math.max(size.x, size.z, size.y * 1.4, 0.001)
+      inner.position.set(-mid.x, -box.min.y, -mid.z)
+      turn.add(inner); turn.scale.setScalar(fit)
+      const mark = front && robotId && frontMarker(robotId, size.length() / 2, '#F97316', own)
+      if (mark) { mark.position.set(-mid.x, -box.min.y, -mid.z); turn.add(mark) }
+      shadows(turn)
+      return true
+    }
+    let stands = stand(), tries = 0
 
     // every rival, parked in the back corner; only the current one is shown
     const rivals = KINDS.map((kind) => {
@@ -166,6 +173,7 @@ export default function Hangar({ robotId, revision, mode = 'bot', rival = null, 
       raf = requestAnimationFrame(tick)
       const dt = Math.min(0.05, Math.max(0, t - last) / 1000); last = t
       if (!still && dragging === null) angle.current += dt * 0.12
+      if (!stands && ++tries % 15 === 0) { inner.clear(); stands = stand() }
       turn.rotation.y = angle.current
       if (guest && !still) guest.rotation.y -= dt * 0.12
       for (const r of rivals) {
