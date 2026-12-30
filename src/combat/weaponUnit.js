@@ -1,4 +1,5 @@
 import { balanceHit, BALANCE } from './battleBalance.js'
+import { calm } from './robotDynamics.js'
 import { contactWeapon, makeChannels, command, stepChannel, spinFrac, quiet, stateWords } from './contactWeapons.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -51,7 +52,7 @@ export class WeaponUnit {
     return this.angles[side < 0 ? `${channel}2` : channel] ?? this.channels[channel].angle
   }
 
-  read() { if (this.phys) this.angles = this.phys.read() }
+  read() { if (this.phys) { this.phys.settle(); this.angles = this.phys.read() } }
 
   /**
    * @param host { apply(evt), locate(targetId, point, dir), shield(targetId, partId), onHit(robot, unit, target) }
@@ -62,6 +63,7 @@ export class WeaponUnit {
     if (!power) { this.grip = null; this.touching = null; return }
     for (const t of targets) {
       const point = this.phys?.touch(t.body) || null
+      if (point) calm(t.body)
       this.touching = point ? t.id : this.touching === t.id ? null : this.touching
       this._act(robot, t, point, now, host)
     }

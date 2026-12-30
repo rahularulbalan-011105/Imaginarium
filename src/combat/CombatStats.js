@@ -33,9 +33,10 @@ export const HP_SCALE = 2.2
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 
+// Thirds of the 60 kg battle limit, in battle weight (combatMass).
 export function classForMass(kg) {
-  if (kg < 2)  return 'light'
-  if (kg < 8)  return 'medium'
+  if (kg < 20) return 'light'
+  if (kg < 40) return 'medium'
   return 'heavy'
 }
 

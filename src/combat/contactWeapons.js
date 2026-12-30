@@ -306,8 +306,15 @@ export function aiCommands(weaponId, channels, { dist, reach, facing, hit, t, sk
       return channels.strike.state === 'ready' && (hit || near) ? [id] : []
     }
     case 'lifter': return [near || hit ? 'lift' : 'lower']
-    case 'jaw': return [hit ? 'close' : dist > reach * 1.4 ? 'open' : null].filter(Boolean)
-    case 'grabber': return [hit ? 'grab' : dist > reach * 1.4 ? 'release' : null].filter(Boolean)
+    case 'jaw': case 'grabber': {
+      // Open, it touches nobody, so waiting for a touch would mean never biting: snap
+      // when they are in range, and open again if that caught nothing.
+      const [shut, open] = def.actions.map(a => a.id), { angle, target, c } = channels.arm
+      if (hit) return [shut]
+      if (target === c.max) return angle > c.max - 0.02 ? [open] : []
+      if (dist > reach * 1.4) return [open]
+      return dist < reach * 1.3 && facing < 0.5 && angle < c.min + 0.02 ? [shut] : []
+    }
     default: return []
   }
 }

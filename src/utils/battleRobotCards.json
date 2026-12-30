@@ -1,0 +1,90 @@
+{
+  "wedge": {
+    "type": "Medium",
+    "speed": 25,
+    "health": 1010,
+    "weapons": [
+      "Grabber Claws",
+      "Pickaxe Sting"
+    ],
+    "parts": 23,
+    "massKg": 31.5
+  },
+  "vertical-spinner": {
+    "type": "Medium",
+    "speed": 25,
+    "health": 1030,
+    "weapons": [
+      "Vertical Spinner",
+      "Hammer Saw"
+    ],
+    "parts": 23,
+    "massKg": 32.9
+  },
+  "horizontal-spinner": {
+    "type": "Heavy",
+    "speed": 16,
+    "health": 1351,
+    "weapons": [
+      "Horizontal Bar Spinner",
+      "Horizontal Disc Spinner"
+    ],
+    "parts": 21,
+    "massKg": 47.8
+  },
+  "lifter": {
+    "type": "Medium",
+    "speed": 24,
+    "health": 1144,
+    "weapons": [
+      "Lifter Forks",
+      "Hammer"
+    ],
+    "parts": 23,
+    "massKg": 37.9
+  },
+  "flipper": {
+    "type": "Light",
+    "speed": 37,
+    "health": 576,
+    "weapons": [
+      "Flipper",
+      "Pickaxe Sting"
+    ],
+    "parts": 23,
+    "massKg": 11.8
+  },
+  "drum": {
+    "type": "Heavy",
+    "speed": 16,
+    "health": 1500,
+    "weapons": [
+      "Drum Spinner",
+      "Hammer"
+    ],
+    "parts": 23,
+    "massKg": 55
+  },
+  "tracked": {
+    "type": "Heavy",
+    "speed": 16,
+    "health": 1509,
+    "weapons": [
+      "Crusher Jaw",
+      "Hammer Saw"
+    ],
+    "parts": 22,
+    "massKg": 54.6
+  },
+  "four-wheel": {
+    "type": "Light",
+    "speed": 38,
+    "health": 557,
+    "weapons": [
+      "Eggbeater",
+      "Hammer"
+    ],
+    "parts": 22,
+    "massKg": 10.9
+  }
+}

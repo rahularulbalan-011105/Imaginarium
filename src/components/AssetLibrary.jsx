@@ -275,6 +275,26 @@ export default function AssetLibrary() {
     </button>
   )
 
+  /** A Battle Robot: its picture, and what it fights with (utils/battleRobotCards.json). */
+  const battleCard = (p) => (
+    <button
+      key={p.file}
+      onClick={() => openPreset(p)}
+      disabled={presetBusy !== null}
+      title={`${p.blurb} Opens the ${p.label} project (replaces what is on screen).`}
+      className="starter-card battle-card"
+    >
+      <img src={presetThumb(p.file)} alt="" loading="lazy" decoding="async" draggable={false} />
+      <span className="battle-card-body">
+        <span className="battle-card-name">{presetBusy === p.file ? 'Opening…' : p.label}</span>
+        <span className="battle-card-type" data-type={p.card.type}>{p.card.type}</span>
+        <span className="battle-card-stat"><span>Speed</span><b>{p.card.speed} cm/s</b></span>
+        <span className="battle-card-stat"><span>Health</span><b>{p.card.health.toLocaleString('en-US')} HP</b></span>
+        <span className="battle-card-weapons"><span>Weapons</span>{p.card.weapons.map((w) => <b key={w}>{w}</b>)}</span>
+      </span>
+    </button>
+  )
+
   const handleAddSaved = (asset) => {
     const id = uuidv4()
     // A saved model sits wholly above the grid, like a fresh import.
@@ -358,7 +378,7 @@ export default function AssetLibrary() {
         {shownBattleRobots.length > 0 && (
           <div data-testid="battle-robot-starters">
             <div className="ui-lib-head">Battle Robots</div>
-            <div className="grid grid-cols-2 gap-2">{shownBattleRobots.map(starterCard)}</div>
+            <div className="battle-card-grid">{shownBattleRobots.map(battleCard)}</div>
           </div>
         )}
       </section>

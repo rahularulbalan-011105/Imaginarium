@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import HULLS from './weaponHulls.json'
-import { GROUPS, GRAVITY } from './robotDynamics.js'
+import { GROUPS, GRAVITY, calm } from './robotDynamics.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // A contact weapon as real solid matter.
@@ -26,6 +26,8 @@ const STRENGTH = {
   jaw: { hold: 2, zeta: 0.5 },
   grabber: { hold: 1.2, zeta: 0.5 },
 }
+
+const ARM_SPEED = 200     // su/s an arm may move against its own robot; no swing comes near it
 
 const flat = (pts) => { const a = new Float32Array(pts.length * 3); pts.forEach((p, i) => p.toArray(a, i * 3)); return a }
 const wrap = (t) => (t > Math.PI ? t - 2 * Math.PI : t < -Math.PI ? t + 2 * Math.PI : t)
@@ -164,6 +166,19 @@ export class WeaponPhysics {
       l.at = t
       const q = new THREE.Quaternion().setFromAxisAngle(l.axis, t)
       l.col.setRotationWrtParent({ x: q.x, y: q.y, z: q.z, w: q.w })
+    }
+  }
+
+  /** After a physics step: take out speed the solver invented (see calm). */
+  settle() {
+    calm(this.body)
+    const b = this.body.linvel()
+    for (const a of this.arms) {
+      const v = a.body.linvel(), x = v.x - b.x, y = v.y - b.y, z = v.z - b.z, n = Math.hypot(x, y, z)
+      if (n <= ARM_SPEED) continue
+      const k = ARM_SPEED / n, w = a.body.angvel()
+      a.body.setLinvel({ x: b.x + x * k, y: b.y + y * k, z: b.z + z * k }, true)
+      a.body.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true)
     }
   }
 

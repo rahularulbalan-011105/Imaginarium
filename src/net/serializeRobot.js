@@ -98,6 +98,7 @@ export function serializeRobot(rootId, { name = null } = {}) {
     if (o.physics) {
       const ph = {}
       for (const f of PHYSICS_FIELDS) if (o.physics[f] !== undefined) ph[f] = o.physics[f]
+      if (o.physics.motor !== undefined) ph.motor = o.physics.motor      // sets the battle speed; the server accepts only a known one
       if (Object.keys(ph).length) p.physics = ph
     }
     // Something cut, joined or imported: send its shape. (Weapon parts are

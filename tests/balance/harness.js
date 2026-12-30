@@ -83,13 +83,15 @@ function botInput(m, id, foeId, t) {
 /**
  * Play one match. Returns { seconds, method, winner, damage, firstDamageAt, partsLost, weaponsLost, events }.
  * @param a, b   robot() payloads
+ * @param onMatch  called with the match before it starts, to watch it
  * @param mode   'PIT_ELIMINATION' | 'KNOCKOUT_ONLY' | 'COMBINED'
  */
-export async function play(a, b, { mode = 'COMBINED', maxSeconds = 180, skill = 0.6 } = {}) {
+export async function play(a, b, { mode = 'COMBINED', maxSeconds = 180, skill = 0.6, onMatch = null } = {}) {
   const sent = []
   const players = [['A', a], ['B', b]].map(([id, p]) => { const c = sanitizeRobotPayload(p); if (!c.ok) throw new Error(c.reason); return { id, robot: c.robot } })
   const m = new Match(players, (e, d) => sent.push([e, d]), { mode, matchMs: maxSeconds * 1000 })
   await m.build()
+  onMatch?.(m)
   m.phase = PHASE.active
   let seq = 0, firstDamageAt = null
   const hp0 = { A: hp(m, 'A'), B: hp(m, 'B') }

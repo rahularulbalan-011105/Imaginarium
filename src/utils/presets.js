@@ -3,6 +3,7 @@
 // same `constructa:load-project` path a saved project uses. Pictures live in
 // public/thumbs/preset_<file>.webp (tools/thumbs/render-preset-thumbs.cjs).
 import { BATTLE_PROFILES } from '../combat/battleProfiles.js'
+import BATTLE_CARDS from './battleRobotCards.json'
 import { v4 as uuidv4 } from 'uuid'
 
 export const PRESETS = [
@@ -26,21 +27,19 @@ export const PRESETS = [
 ]
 
 // Battle Robots: the second group in Design > Starter projects. Each carries
-// catalogue weapons and a stat profile (combat/battleProfiles.js); rebuilt by
-// tools/presets/upgrade-battle-robots.cjs.
-const battleRobot = (file, label, weapons) => {
-  const p = BATTLE_PROFILES[file], pct = (v) => Math.round(v * 100)
-  return { file: `battle-robot-${file}`, label, blurb: `${weapons}. ${p.style}. HP ${pct(p.hp)}%, attack ${pct(p.attack)}%, speed ${pct(p.speed)}%, defence ${pct(p.defence)}%.` }
-}
+// catalogue weapons and a profile (combat/battleProfiles.js). The projects and the
+// numbers on the cards (type, speed, health, weapons) both come from
+// tools/presets/build-battle-robots.mjs, which reads them off the finished robot.
+const battleRobot = (file, label) => ({ file: `battle-robot-${file}`, label, blurb: `${BATTLE_PROFILES[file].style}.`, card: BATTLE_CARDS[file] })
 export const BATTLE_ROBOT_PRESETS = [
-  battleRobot('wedge', 'Wedge Bot', 'Lifter forks, crusher jaw'),
-  battleRobot('vertical-spinner', 'Vertical Spinner Bot', 'Vertical spinner, hammer saw'),
-  battleRobot('horizontal-spinner', 'Horizontal Spinner Bot', 'Bar spinner, disc spinner'),
-  battleRobot('lifter', 'Lifter Bot', 'Lifter forks, hammer'),
-  battleRobot('flipper', 'Flipper Bot', 'Flipper, pickaxe sting'),
-  battleRobot('drum', 'Drum Bot', 'Drum spinner, eggbeater'),
-  battleRobot('tracked', 'Tracked Battle Bot', 'Lifter forks, hammer'),
-  battleRobot('four-wheel', 'Four-Wheel Battle Bot', 'Eggbeater, grabber claws'),
+  battleRobot('wedge', 'Wedge Bot'),
+  battleRobot('vertical-spinner', 'Vertical Spinner Bot'),
+  battleRobot('horizontal-spinner', 'Horizontal Spinner Bot'),
+  battleRobot('lifter', 'Lifter Bot'),
+  battleRobot('flipper', 'Flipper Bot'),
+  battleRobot('drum', 'Drum Bot'),
+  battleRobot('tracked', 'Tracked Battle Bot'),
+  battleRobot('four-wheel', 'Four-Wheel Battle Bot'),
 ]
 
 // The robots a new visitor is offered: one is opened from the landing page, the
@@ -75,7 +74,7 @@ export const WEAPON_PRESETS = [
   { file: 'model-grabber-claws', label: 'Grabber claws', blurb: 'Metal weapon model. No motor or code yet.' },
 ]
 
-export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_${file}.webp?v=10`
+export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_${file}.webp?v=15`
 
 /** Look a preset up by its file slug. Only listed presets can be opened. */
 export function findPreset(file) {

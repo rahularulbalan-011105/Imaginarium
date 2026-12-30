@@ -9,6 +9,10 @@ beforeEach(() => { _resetIceCache() })
 
 // The whole point of the rewrite: the old config hardcoded a TURN host that was
 // later retired and blackholed, which failed silently forever.
+// The credential service is faked below, so its address and key are too: a computer without a
+// .env must still run these.
+vi.mock('../../src/lib/supabaseClient.js', async (original) => ({ ...(await original()), SUPABASE_FUNCTIONS: 'https://cloud.test/functions/v1', SUPABASE_APIKEY: 'test-key' }))
+
 describe('ICE configuration', () => {
   it('never hardcodes a third-party TURN host in the client', async () => {
     const src = await import('node:fs').then(fs =>

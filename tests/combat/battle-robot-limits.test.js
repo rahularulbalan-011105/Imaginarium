@@ -44,9 +44,9 @@ describe.each(ROBOTS)('%s', (name) => {
     const f = assessFairnessJSON(preset(name))
     expect(f.violations).toEqual([])
     expect(f.weapons).toBe(2)
-    expect(f.parts).toBeLessThanOrEqual(24)                 // the starters stay well inside the 50 a player may use
+    expect(f.parts).toBeLessThanOrEqual(23)                 // the starters stay well inside the 50 a player may use
     expect(f.objects).toBe(PRESET[name].objects.length)     // no piece goes unmeasured
-    expect(f.objects).toBeLessThanOrEqual(24)               // every mesh, weapon pieces and trim included
+    expect(f.objects).toBeLessThanOrEqual(23)               // every mesh, weapon pieces and trim included
     expect(sent(name).parts.length).toBe(f.objects)         // and that is what is really sent to a match
   })
 
@@ -99,7 +99,7 @@ describe('parts joined into one solid', () => {
 
   it('keeps the tracked bot whole: joined, attached and able to be ungrouped', () => {
     const d = preset('tracked'), ids = d.objects.map(o => o.id)
-    expect(joined().map(o => o.groupMembers.length).sort((a, b) => a - b)).toEqual([2, 3, 5, 23, 23])
+    expect(joined().map(o => o.groupMembers.length).sort((a, b) => a - b)).toEqual([5, 6, 6, 7, 39, 39])
     expect(new Set(ids).size).toBe(ids.length)
     for (const b of Object.values(d.rigid.bonds)) expect([ids.includes(b.parentId), ids.includes(b.childId)]).toEqual([true, true])
     for (const o of joined()) expect(Object.values(d.rigid.bonds).filter(b => b.childId === o.id)).toHaveLength(1)
@@ -107,9 +107,9 @@ describe('parts joined into one solid', () => {
 
   it('still loses drive when a track is hit, without the track counting as a wheel', () => {
     const tracks = joined().filter(o => /track/i.test(o.name))
-    expect(tracks).toHaveLength(3)
-    expect(tracks.map(o => roleOf(o))).toEqual(['drive', 'drive', 'drive'])
-    expect(assessFairnessJSON(preset('tracked')).wheels).toBe(4)
+    expect(tracks).toHaveLength(2)
+    expect(tracks.map(o => roleOf(o))).toEqual(['drive', 'drive'])
+    expect(assessFairnessJSON(preset('tracked')).wheels).toBe(2)     // the driven sprocket on each side
   })
 })
 

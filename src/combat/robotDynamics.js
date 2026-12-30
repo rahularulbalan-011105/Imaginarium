@@ -31,6 +31,19 @@ export const GROUPS = {
 }
 
 /**
+ * Two robots with their weapons locked together can make the solver invent energy: each step
+ * pushes harder than the last, until one is fired across the arena. No throw, hit or drive in the
+ * game goes this fast, so anything above it is that, and stops here. Falling is left alone.
+ */
+export const TOP_SPEED = { side: 80, up: 75, spin: 25 }     // su/s, su/s, rad/s
+export function calm(body) {
+  const v = body.linvel(), side = Math.hypot(v.x, v.z), k = side > TOP_SPEED.side ? TOP_SPEED.side / side : 1
+  if (k < 1 || v.y > TOP_SPEED.up) body.setLinvel({ x: v.x * k, y: Math.min(v.y, TOP_SPEED.up), z: v.z * k }, true)
+  const w = body.angvel(), spin = Math.hypot(w.x, w.y, w.z)
+  if (spin > TOP_SPEED.spin) { const s = TOP_SPEED.spin / spin; body.setAngvel({ x: w.x * s, y: w.y * s, z: w.z * s }, true) }
+}
+
+/**
  * The chassis: its box with the bottom edges cut away. A robot stands on wheels,
  * so its belly clears the floor at the edges; a square-bottomed block would give
  * a flipper or a fork nothing to get under.

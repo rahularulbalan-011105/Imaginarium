@@ -8,6 +8,10 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { BATTLE_ROBOT_PRESETS, PRESETS, findPreset } from '../../src/utils/presets.js'
 import { BATTLE_PROFILES } from '../../src/combat/battleProfiles.js'
+import { computeRobotStats } from '../../src/combat/CombatStats.js'
+import { useSceneStore } from '../../src/stores/sceneStore.js'
+import { useRigidStore } from '../../src/stores/rigidStore.js'
+import { useElectronicsStore } from '../../src/stores/electronicsStore.js'
 import { DamageManager } from '../../src/combat/DamageManager.js'
 import { weaponById } from '../../src/combat/weaponCatalogue.js'
 import { createGeometry } from '../../src/utils/geometryFactory.js'
@@ -32,21 +36,62 @@ const BODY = new Set(['box', 'cylinder', 'wedge', 'half_sphere', 'wheel', 'csg']
 const notInLibrary = (objects, cards) => objects.filter((o) => !BODY.has(o.type) && !cards.has(o.variant ?? o.type)).map((o) => o.variant ?? o.type)
 
 const LOADOUT = {
-  wedge: ['crusher-jaw', 'lifter-forks'],
+  wedge: ['grabber-claws', 'pickaxe-sting'],
   'vertical-spinner': ['vertical-spinner', 'hammer-saw'],
   'horizontal-spinner': ['horizontal-bar-spinner', 'horizontal-disc-spinner'],
   lifter: ['lifter-forks', 'hammer'],
   flipper: ['flipper', 'pickaxe-sting'],
-  drum: ['drum-spinner', 'eggbeater'],
-  tracked: ['hammer', 'lifter-forks'],
-  'four-wheel': ['eggbeater', 'grabber-claws'],
+  drum: ['drum-spinner', 'hammer'],
+  tracked: ['crusher-jaw', 'hammer-saw'],
+  'four-wheel': ['eggbeater', 'hammer'],
+}
+// Type, and the motors that go with it (a card of the Electronics panel + its rating).
+const TYPE = {
+  Heavy: { robots: ['horizontal-spinner', 'drum', 'tracked'], kg: [40, 60], motor: ['metal_gear', 'hightorque'] },
+  Medium: { robots: ['wedge', 'vertical-spinner', 'lifter'], kg: [20, 40], motor: ['n20', 'standard'] },
+  Light: { robots: ['flipper', 'four-wheel'], kg: [0, 20], motor: ['n20', 'turbo'] },
+}
+const typeOf = (slug) => Object.keys(TYPE).find((t) => TYPE[t].robots.includes(slug))
+/** The stats a battle gives the robot in this project file. */
+const statsOf = ({ objects, rigid, electronics }) => {
+  useSceneStore.setState({ objects }); useRigidStore.setState({ bonds: rigid.bonds }); useElectronicsStore.setState({ attachments: electronics.attachments })
+  return computeRobotStats(objects[0].id)
 }
 
 describe('Battle Robots starters', () => {
-  it('gives every robot different stats', () => {
-    const all = Object.values(BATTLE_PROFILES)
-    for (const k of ['hp', 'attack', 'speed', 'defence']) expect(new Set(all.map((p) => p[k])).size, k).toBeGreaterThanOrEqual(5)
-    expect(new Set(all.map((p) => [p.hp, p.attack, p.speed, p.defence].join())).size).toBe(8)
+  it('gives no robot a hidden bonus', () => {
+    expect(Object.keys(BATTLE_PROFILES)).toHaveLength(8)
+    for (const [slug, { hp, attack, speed, defence }] of Object.entries(BATTLE_PROFILES)) expect([hp, attack, speed, defence], slug).toEqual([1, 1, 1, 1])
+  })
+
+  it.each(BATTLE_ROBOT_PRESETS)('$label card shows what the saved robot really has', ({ file, card }) => {
+    const data = load(file), slug = file.replace('battle-robot-', ''), s = statsOf(data)
+    expect(card).toEqual({
+      type: typeOf(slug), speed: Math.round(s.maxSpeed), health: s.armorMax + s.coreMax, weapons: data.objects.filter((o) => o.weaponId).map((o) => weaponById(o.weaponId).name),
+      parts: data.objects.length, massKg: Math.round(s.mass * 10) / 10,
+    })
+    expect(s.class).toBe(card.type.toLowerCase())
+    const [min, max] = TYPE[card.type].kg
+    expect(s.mass).toBeGreaterThan(min)
+    expect(s.mass).toBeLessThan(max)
+    expect(data.objects.length).toBeLessThanOrEqual(23)
+  })
+
+  it('makes heavier types tougher, slower and bigger', () => {
+    const rows = BATTLE_ROBOT_PRESETS.map(({ file, card }) => {
+      const body = JSON.parse(readFileSync(resolve(__dirname, '../net/fixtures/battle-robots', `${file.replace('battle-robot-', '')}.json`), 'utf8')).body.half
+      return { ...card, size: body.x * body.y * body.z }
+    })
+    const of = (t, k) => rows.filter((r) => r.type === t).map((r) => r[k])
+    for (const [a, b] of [['Heavy', 'Medium'], ['Medium', 'Light']]) {
+      for (const k of ['health', 'massKg', 'size']) expect(Math.min(...of(a, k)), k).toBeGreaterThan(Math.max(...of(b, k)))
+      expect(Math.max(...of(a, 'speed'))).toBeLessThan(Math.min(...of(b, 'speed')))
+    }
+  })
+
+  it('has a different picture for every robot', () => {
+    const pics = BATTLE_ROBOT_PRESETS.map((p) => readFileSync(pub('thumbs', `preset_${p.file}.webp`)).toString('base64'))
+    expect(new Set(pics).size).toBe(8)
   })
 
   it('applies attack and defence in the damage funnel', () => {
@@ -104,13 +149,19 @@ describe('Battle Robots starters', () => {
     const { ok, robot } = sanitizeRobotPayload(sent)
     expect(ok).toBe(true)
     const motors = robot.parts.filter((p) => p.type === 'motor_bo')
-    expect(motors.map((m) => m.variant)).toEqual(motors.map(() => 'n20'))
+    expect(motors.map((m) => m.variant)).toEqual(motors.map(() => TYPE[typeOf(file.replace('battle-robot-', ''))].motor[0]))
+    expect(motors.map((m) => m.physics.motor)).toEqual(motors.map(() => TYPE[typeOf(file.replace('battle-robot-', ''))].motor[1]))
   })
 
   // Bonded is not enough: the bond would hold a weapon hanging in the air just as well.
   it.each([
-    ['battle-robot-wedge', { 'crusher-jaw': 'Top armour deck', 'lifter-forks': 'Front wedge and lip' }],
-    ['battle-robot-tracked', { hammer: 'Top armour deck and turret', 'lifter-forks': 'Hull armour' }],
+    ['battle-robot-wedge', { 'grabber-claws': 'Front wedge', 'pickaxe-sting': 'Top armour deck' }],
+    ['battle-robot-vertical-spinner', { 'vertical-spinner': 'Hull armour', 'hammer-saw': 'Top armour deck' }],
+    ['battle-robot-lifter', { 'lifter-forks': 'Fork carriage', hammer: 'Top armour deck' }],
+    ['battle-robot-flipper', { flipper: 'Hull armour', 'pickaxe-sting': 'Top armour deck' }],
+    ['battle-robot-drum', { 'drum-spinner': 'Hull armour', hammer: 'Top armour deck' }],
+    ['battle-robot-tracked', { 'crusher-jaw': 'Hull armour', 'hammer-saw': 'Top armour deck and turret' }],
+    ['battle-robot-four-wheel', { eggbeater: 'Hull armour', hammer: 'Bonnet and deck' }],
   ])('%s has both weapons fixed to the part they stand on', (file, holders) => {
     const { objects, rigid } = load(file)
     const solid = (o) => {
@@ -173,7 +224,8 @@ describe('Battle Robots starters', () => {
     const wheels = of('wheel'), motors = of('motor_bo')
     expect(of('esp32')).toHaveLength(1)
     expect(of('l298n')).toHaveLength(1)
-    for (const m of motors) expect(m.variant, m.name).toBe('n20')
+    const drive = TYPE[typeOf(file.replace('battle-robot-', ''))].motor
+    for (const m of motors) expect([m.variant, m.physics.motor], m.name).toEqual(drive)
     expect(motors.length).toBe(wheels.length)                 // every wheel is driven by its own motor
     const conns = Object.values(data.electronics.connections)
     const pins = new Set(conns.flatMap((c) => [c.fromPinId, c.toPinId]))
