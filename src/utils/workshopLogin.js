@@ -2,10 +2,12 @@
 // (constructa-page.atumx.in/login). The editor only links to it: same app,
 // same Supabase auth, nothing re-implemented here.
 //
-// The login page is always the one VITE_DASHBOARD_URL points at (the live one
-// by default). When the editor itself runs on this machine (localhost), the
-// links carry `next` = this editor page, so signing in brings you back to the
-// local editor instead of the live one.
+// The login page is the one VITE_DASHBOARD_URL points at (the live one by
+// default; npm run dev uses the landing app's dev server, .env.development.local).
+// Anywhere but the live editor (localhost, an ngrok tunnel, a preview deploy) the
+// links carry `next` = this editor page, so signing in comes back here. The
+// landing app only follows a `next` inside its own VITE_EDITOR_ORIGIN, so the live
+// login page always returns to the live editor: test log-in with both apps local.
 const DASHBOARD_URL =
   import.meta.env.VITE_DASHBOARD_URL || 'https://constructa-page.atumx.in/dashboard'
 
@@ -13,15 +15,15 @@ const LIVE_LOGIN = (() => {
   try { return new URL('/login', DASHBOARD_URL).href } catch { return 'https://constructa-page.atumx.in/login' }
 })()
 
-/** True when the editor is served from this machine (npm run dev / preview). */
-export const isLocalEditor = () => {
-  try { return /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname) } catch { return false }
+/** True on the live editor (constructa.atumx.in); false locally, on ngrok, on previews. */
+export const isLiveEditor = () => {
+  try { return /(^|\.)constructa\.atumx\.in$/i.test(window.location.hostname) } catch { return true }
 }
 
 const hereUrl = () => window.location.origin + window.location.pathname + window.location.search
 
-/** `path` on the login site; with `next` back to this page when running locally (or when asked). */
-function loginSiteUrl(path, { returnHere = isLocalEditor() } = {}) {
+/** `path` on the login site; with `next` back to this page when not on the live editor (or when asked). */
+function loginSiteUrl(path, { returnHere = !isLiveEditor() } = {}) {
   try {
     const u = new URL(path, LIVE_LOGIN)
     if (returnHere) u.searchParams.set('next', hereUrl())
@@ -29,7 +31,7 @@ function loginSiteUrl(path, { returnHere = isLocalEditor() } = {}) {
   } catch { return LIVE_LOGIN }
 }
 
-/** "Log in" link: the live login page; locally it returns to this editor. */
+/** "Log in" link; off the live editor it returns to this editor page. */
 export const loginUrl = () => loginSiteUrl('/login')
 /** Kept for callers that read a constant; resolved once at load. */
 export const LOGIN_URL = loginUrl()
@@ -37,7 +39,7 @@ export const LOGIN_URL = loginUrl()
 /**
  * End of the trial: go to the sign-up page in this same tab. The project is saved
  * first (autosave flushed). Live, there is no `next`, so a new account lands on
- * the dashboard; on localhost `next` brings you back to the local editor.
+ * the dashboard; anywhere else `next` brings you back to this editor.
  */
 export async function goToWorkshopSignup() {
   try {
