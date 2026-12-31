@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
@@ -53,9 +53,25 @@ export default function WeightMeter() {
   }, [objects, selectedId, bonds, built])
 
   // The selected object's popup contains the same live robot weight bar.
-  if (simActive || kg == null || !objects.length || selectedId) return null
+  const shown = !(simActive || kg == null || !objects.length || selectedId)
+
+  // The "Click an object to see its tools" pill sits at the same top-centre
+  // spot: publish this card's height so the pill moves down below it.
+  const box = useRef(null)
+  useEffect(() => {
+    const root = document.documentElement.style
+    const el = box.current
+    if (!shown || !el) { root.setProperty('--weight-meter-h', '0px'); return }
+    const set = () => root.setProperty('--weight-meter-h', `${el.offsetHeight + 8}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(el)
+    return () => { ro.disconnect(); root.setProperty('--weight-meter-h', '0px') }
+  }, [shown])
+
+  if (!shown) return null
   return (
-    <div data-testid="weight-meter" style={{ position: 'absolute', left: '50%', top: 10, transform: 'translateX(-50%)', width: 240, zIndex: 20, pointerEvents: 'none', background: '#fff', borderRadius: 12, padding: '8px 12px', boxShadow: '0 6px 18px rgba(15,23,42,.14)' }}>
+    <div ref={box} data-testid="weight-meter" style={{ position: 'absolute', left: '50%', top: 10, transform: 'translateX(-50%)', width: 240, zIndex: 20, pointerEvents: 'none', background: '#fff', borderRadius: 12, padding: '8px 12px', boxShadow: '0 6px 18px rgba(15,23,42,.14)' }}>
       <WeightBar kg={kg} />
     </div>
   )

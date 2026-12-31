@@ -33,6 +33,7 @@ import { pickHole, startHoleDrag, moveHoleDrag, endHoleDrag } from '../managers/
 import AttachAdjust from './AttachAdjust.jsx'
 import ShaftPickCard from './ShaftPickCard.jsx'
 import TopBar from './TopBar.jsx'
+import { outsideDesign } from './outsideDesign.js'
 import ClearAllButton from './ClearAllButton.jsx'
 import SurfaceAttachPrompt from './SurfaceAttachPrompt.jsx'
 import ExtrudePanel from './ExtrudePanel.jsx'
@@ -657,6 +658,7 @@ export default function Viewport() {
   const placing = usePlacement((s) => s.pending)
   const attachToast = useAttachToast((s) => s.toast)
   const rulerArmed = useToolsStore((s) => s.pickMode === 'ruler')
+  const away = useUiStore(outsideDesign)
   const downAt = useRef(null)   // mouse-down position: a click that moved is an orbit, not a placement
 
   const handleMouseDown = useCallback((e) => {
