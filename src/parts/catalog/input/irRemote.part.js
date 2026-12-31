@@ -21,7 +21,7 @@ export default definePart({
   category: 'comms',
   icon: '🎛',
   desc: 'NEC 38 kHz · address 0x00 · CR2025',
-  purpose: 'A handheld infrared remote. Press its buttons in the sim bar: each sends its real NEC code (e.g. POWER = 0x45, "1" = 0x0C) to every powered IR receiver in the scene. No wiring needed — it runs on its own coin cell.',
+  purpose: 'A handheld infrared remote. Press its buttons in the sim bar: each sends its real NEC code (e.g. POWER = 0x45, "1" = 0x0C) to every powered IR receiver in the scene. No wiring needed: it runs on its own coin cell.',
   usage: 'remote-controlled robots and lights · menu navigation',
   spec: { dims_mm: { w: 40, h: 7.5, d: 86 }, mass_kg: 0.012, protocol: 'NEC', carrier_kHz: 38, address: NEC_ADDRESS, battery: 'CR2025 3 V', wavelength_nm: 940,
     summary: 'Sends NEC frames (address 0x00) to every powered IR receiver; holding a key sends repeat frames every 108 ms.' },

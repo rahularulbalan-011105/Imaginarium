@@ -59,6 +59,11 @@ export const COMPONENT_VARIANTS = {
   // have their own models (electronicsFactory createGearMotorGroup, keyed by
   // the variant); the TT ones are the TT model itself (motor_bo.glb), shown at
   // its real 70 mm length (the generic BO card draws it at 50 mm).
+  bo_single: {
+    base:  'motor_bo',
+    name:  'BO_Single',
+    fields: { gearRatio: 48 },                     // the BO motor with a shaft on one side only
+  },
   n20: {
     base:  'motor_bo',
     name:  'N20',

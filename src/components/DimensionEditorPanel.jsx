@@ -125,7 +125,7 @@ export default function DimensionEditorPanel({ obj }) {
               ? 'bg-indigo-700/40 text-indigo-700 border border-indigo-600/50'
               : 'bg-gray-700/40 text-gray-500 hover:text-gray-300'
           }`}
-          title="Move only one face — the opposite face stays fixed"
+          title="Move only one face: the opposite face stays fixed"
         >
           ▷ One-Sided
         </button>

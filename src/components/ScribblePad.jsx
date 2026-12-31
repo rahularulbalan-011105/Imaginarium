@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { strokeToOutline } from '../utils/shapes3d.js'
 import { useOverlay } from './ui/overlay.js'
+import Sheet from './ui/Sheet.jsx'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Scribble (Tinkercad's freehand shape): draw one closed outline with the mouse,
@@ -33,25 +34,21 @@ export default function ScribblePad({ onDone, onCancel }) {
   const up = () => setDrawing(false)
   const done = () => {
     const outline = strokeToOutline(pts)
-    if (!outline) { setError('Draw a closed outline first — one continuous stroke around the shape.'); return }
+    if (!outline) { setError('Draw one line all the way around the shape.'); return }
     onDone(outline)
   }
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center sheet-dim" role="dialog" aria-modal="true" aria-label="Draw a scribble shape">
-      <div className="sheet p-4 w-[min(92vw,420px)]" style={{ background: 'rgb(var(--g-900))', color: 'rgb(var(--g-200))' }}>
-        <div className="text-[13px] font-semibold mb-1">Scribble</div>
-        <div className="text-[11px] mb-2" style={{ color: 'rgb(var(--g-400))' }}>Draw one outline. It closes by itself and becomes a solid you can resize, group and use as a hole.</div>
-        <canvas ref={canvas} width={400} height={300}
-          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up}
-          className="w-full rounded-lg touch-none cursor-crosshair" style={{ background: 'rgb(var(--g-800))', aspectRatio: '4 / 3' }} />
-        {error && <div className="text-[11px] text-red-400 mt-1">{error}</div>}
-        <div className="flex justify-end gap-2 mt-2">
-          <button onClick={() => setPts([])} className="px-2 py-1 text-[12px] rounded ui-icon-btn">Clear</button>
-          <button onClick={onCancel} className="px-2 py-1 text-[12px] rounded ui-icon-btn">Cancel</button>
-          <button onClick={done} className="px-3 py-1 text-[12px] rounded bg-orange-600 text-white font-semibold">Create shape</button>
-        </div>
-      </div>
-    </div>
+    <Sheet title="Draw a shape" text="Draw one outline. It closes by itself." onClose={onCancel}
+      foot={<>
+        <button className="pop-btn mr-auto" onClick={() => setPts([])}>Clear</button>
+        <button className="pop-btn" onClick={onCancel}>Cancel</button>
+        <button className="pop-btn pop-btn-primary" onClick={done}>Create shape</button>
+      </>}>
+      <canvas ref={canvas} width={400} height={300}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up}
+        className="w-full mt-3 rounded-xl touch-none cursor-crosshair" style={{ background: 'rgb(var(--g-800))', aspectRatio: '4 / 3' }} />
+      {error && <div className="pop-error mt-2" role="alert">{error}</div>}
+    </Sheet>
   )
 }

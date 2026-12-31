@@ -112,7 +112,7 @@ void loop() {
   analogWrite(MOTOR, 0);
   delay(300);                     // let it coast to a stop
   Serial.print("one turn: target 528, counted ");
-  Serial.println(ticks);          // a bit more than 528 — the motor coasts
+  Serial.println(ticks);          // a bit more than 528, the motor coasts
 
   // 2. Speed: count pulses for half a second.
   analogWrite(MOTOR, 150);

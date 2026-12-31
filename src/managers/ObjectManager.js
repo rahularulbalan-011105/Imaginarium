@@ -232,7 +232,7 @@ class ObjectManager {
     } else if (obj.type === 'esp32') {
       object3d = createEsp32Group()
     } else if (obj.type === 'motor_bo') {
-      object3d = createMotorBOGroup()
+      object3d = createMotorBOGroup({ single: obj.variant === 'bo_single' })
     } else if (obj.type === 'motor_dc') {
       object3d = createMotorDCGroup()
     } else if (obj.type === 'motor') {

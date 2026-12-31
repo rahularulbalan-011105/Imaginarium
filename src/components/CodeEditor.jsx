@@ -68,7 +68,7 @@ void loop() {
   },
   {
     label: 'Legged: walk',
-    code: `// LEGGED ROBOT — walk it with code.
+    code: `// LEGGED ROBOT: walk it with code.
 // walk(speed) and turn(rate) take -100..100 (%). The built-in gait
 // engine moves the legs; you just steer the body. (You can still use
 // Servo.write() directly for a hand-authored gait instead.)
@@ -385,7 +385,7 @@ export default function CodeEditor({ full = false }) {
 
       {/* Toolbar — Arduino IDE 2: round Verify / Upload, board selector, serial monitor on the right */}
       <div className="flex items-center gap-2 px-3 shrink-0" style={{ height: 52, background: IDE.toolbar, borderBottom: `1px solid ${IDE.line}` }}>
-        <IdeRound title="Verify — check the sketch for errors" onClick={handleVerify}>
+        <IdeRound title="Verify: check the sketch for errors" onClick={handleVerify}>
           <path d="M5 12.5l4.5 4.5L19 7.5" />
         </IdeRound>
         {simulation.running ? (
@@ -393,7 +393,7 @@ export default function CodeEditor({ full = false }) {
             <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" />
           </IdeRound>
         ) : (
-          <IdeRound title={canRun ? 'Upload — run the sketch in the simulator' : 'Add a board and a part (and wire them) to run'} onClick={handleRun} disabled={!canRun} data-tour="code-run">
+          <IdeRound title={canRun ? 'Upload: run the sketch in the simulator' : 'Add a board and a part (and wire them) to run'} onClick={handleRun} disabled={!canRun} data-tour="code-run">
             <path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5" />
           </IdeRound>
         )}

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { sceneManager } from './SceneManager.js'
 import { objectManager } from './ObjectManager.js'
+import { handlesManager } from './HandlesManager.js'
 import { alignmentManager, visibleMeshBox } from './AlignmentManager.js'
 import { useSceneStore, selectedIdsOf } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
@@ -46,6 +47,17 @@ function lineSet(Material, options) {
   return new THREE.LineSegments(geo, new Material(options))
 }
 
+// Round with a white edge, like the dots HandlesManager draws.
+function roundDots(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      float r = length(gl_PointCoord - 0.5);
+      if (r > 0.5) discard;
+      if (r > 0.37) diffuseColor.rgb = vec3(1.0);`)
+  }
+  return material
+}
+
 class CenterLines {
   init(scene) {
     this.scene = scene
@@ -55,7 +67,7 @@ class CenterLines {
     const look = { vertexColors: true, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }
     this.solid = lineSet(THREE.LineBasicMaterial, { ...look, opacity: 0.95 })
     this.dashed = lineSet(THREE.LineDashedMaterial, { ...look, opacity: 0.9, dashSize: 0.22, gapSize: 0.14 })
-    this.dots = new THREE.Points(dotGeo, new THREE.PointsMaterial({ ...look, size: 8, sizeAttenuation: false }))
+    this.dots = new THREE.Points(dotGeo, roundDots(new THREE.PointsMaterial({ ...look, size: 20, sizeAttenuation: false })))
     this.group = new THREE.Group()
     this.group.name = 'center-lines'
     this.group.userData.isGuide = true
@@ -67,6 +79,11 @@ class CenterLines {
       o.geometry.setDrawRange(0, 0)
       this.group.add(o)
     }
+    // A group's order counts first: the dots paint over the move arrows and rings.
+    const top = new THREE.Group()
+    top.renderOrder = 1
+    top.add(this.dots)
+    this.group.add(top)
     scene.add(this.group)
     // Place the lines just before each paint, so they follow every kind of move.
     const prev = scene.onBeforeRender
@@ -94,6 +111,9 @@ class CenterLines {
         }
       }
       count.set(set, v)
+      // Handles with their own dot in the middle: two would look like two controls.
+      // While attaching it would cover the spot being picked.
+      if (dotColor === PRIMARY_DOT && (handlesManager.hasDot || ui.surfaceToolActive)) return
       const c = box.getCenter(new THREE.Vector3())
       color.setHex(dotColor)
       dotPos.setXYZ(d, c.x, c.y, c.z); dotCol.setXYZ(d, color.r, color.g, color.b); d++

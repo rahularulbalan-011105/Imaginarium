@@ -111,7 +111,7 @@ export default definePart({
       const I = h.ch.map(c => c.out(v))
       const worst = Math.max(...I.map(Math.abs))
       if (worst > I_PEAK) api.issue('overcurrent', 'error', `${name} channel carries ${worst.toFixed(2)} A`, 'The L293D is rated 1.2 A peak per channel; its thermal shutdown would trip. Use a smaller motor or an L298N.')
-      else if (worst > I_CONT) api.issue('overcurrent', 'warning', `${name} channel carries ${worst.toFixed(2)} A`, 'Above the 600 mA continuous rating — fine for a start-up surge, not for continuous running.')
+      else if (worst > I_CONT) api.issue('overcurrent', 'warning', `${name} channel carries ${worst.toFixed(2)} A`, 'Above the 600 mA continuous rating. Fine for a start-up surge, not for continuous running.')
       else api.clearIssue('overcurrent')
       return { vcc1: v1, vcc2: v2, outputs: CH.map(([, , y], i) => ({ pin: y, k: h.ch[i].k, v: api.vpin(y) - g, i: I[i] })), current: I }
     },

@@ -7,13 +7,14 @@ import { useElectronicsStore, DEFAULT_CODE } from '../stores/electronicsStore.js
 import { buildShareUrl, readShareFromHash, clearShareHash } from '../utils/share.js'
 import { presetFromUrl, fetchPresetData, clearPresetParam } from '../utils/presets.js'
 import { trackEvent } from '../utils/utmTracking.js'
+import { accessReady, guestBlocked, isGuest, isTrial, openWall, runsUsed } from '../utils/access.js'
 import { exportSTL, analyzePrintability } from '../utils/printExport.js'
 import { useSurfaceStore } from '../stores/surfaceStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
 import { useJointStore } from '../stores/jointStore.js'
 import { useRobotStore } from '../stores/robotStore.js'
 import { storageManager } from '../managers/StorageManager.js'
-import { backToDashboard } from '../managers/CloudProjectManager.js'
+import { backToDashboard, markEditorMounted } from '../managers/CloudProjectManager.js'
 import { clear as clearHistory } from '../managers/history/editorDispatch.js'
 import { saveJSONToFile, readJSONFile } from '../utils/export.js'
 import { useGearStore } from '../stores/gearStore.js'
@@ -22,6 +23,7 @@ import HelpMenu from './onboarding/HelpMenu.jsx'
 import SettingsMenu from './SettingsMenu.jsx'
 import { useOnboardingStore } from '../onboarding/onboardingStore.js'
 import Icon from './ui/Icon.jsx'
+import Sheet from './ui/Sheet.jsx'
 import TrixIcon from './ui/TrixIcon.jsx'
 import FieldMenu, { FIELD_NAMES } from './FieldMenu.jsx'
 import { useFieldStore, showField, senseFloorSensors, pickField } from '../managers/testField.js'
@@ -173,11 +175,15 @@ export default function Header() {
           const data = await fetchPresetData(preset)
           await applyProjectData(data)
           window.dispatchEvent(new CustomEvent('constructa:project-applied'))
-          clearPresetParam()
+          await accessReady()
+          // On trial a reload opens this robot again, never the plain editor.
+          if (!isGuest()) clearPresetParam()
           trackEvent('preset_opened', { preset: preset.file, from: 'link' })
           ui.setPresetBoot(null)
           // Robot card from the landing page → hands-on tutorial on this robot.
-          useOnboardingStore.getState().startRobotTutorial(preset.label)
+          // Choosing another robot after a finished trial asks for the account.
+          if (isTrial() && runsUsed()) openWall('robot')
+          else useOnboardingStore.getState().startRobotTutorial(preset.label)
         } catch (e) {
           console.error('[preset] could not open', preset.file, e)
           ui.setPresetBoot({ label: preset.label, state: 'error', message: e?.message || String(e) })
@@ -201,6 +207,7 @@ export default function Header() {
       finally { window.dispatchEvent(new CustomEvent('constructa:project-applied')) }
     }
     window.addEventListener('constructa:load-project', onLoad)
+    markEditorMounted()
     return () => window.removeEventListener('constructa:load-project', onLoad)
   }, [applyProjectData])
 
@@ -215,6 +222,7 @@ export default function Header() {
 
   // ── save ──────────────────────────────────────────────────────────────────
   const handleSave = async () => {
+    if (guestBlocked('build')) return
     setSaving(true)
     window.dispatchEvent(new CustomEvent('constructa:autosave', { detail: { state: 'saving', at: Date.now() } }))
     try {
@@ -222,7 +230,7 @@ export default function Header() {
       setSaveFlash(true)
       setTimeout(() => setSaveFlash(false), 1200)
       trackEvent('project_saved', { parts: partCount() })
-      window.dispatchEvent(new Event('constructa:saved'))   // → soft email capture
+      window.dispatchEvent(new Event('constructa:saved'))
       window.dispatchEvent(new CustomEvent('constructa:autosave', { detail: { state: 'saved', at: Date.now() } }))
     } catch (e) {
       window.dispatchEvent(new CustomEvent('constructa:autosave', { detail: { state: 'error', at: Date.now() } }))
@@ -235,7 +243,8 @@ export default function Header() {
   // ── new project ───────────────────────────────────────────────────────────
   const handleNewProject = async () => {
     setShowMenu(false)
-    if (partCount() > 0 && !(await askConfirm({ title: 'Start a new project?', message: 'What is on screen now closes. It stays in File → Open if you saved it.', ok: 'New project' }))) return
+    if (guestBlocked('build')) return
+    if (partCount() > 0 && !(await askConfirm({ title: 'Start a new project?', message: 'This project will close. Save it first if you want to keep it.', ok: 'New project' }))) return
     // See applyProjectData: no project swap under a running simulation.
     if (stopSimulation()) { setTimeout(handleNewProjectNow, 100); return }
     handleNewProjectNow()
@@ -264,6 +273,7 @@ export default function Header() {
   // ── open saved projects dialog ────────────────────────────────────────────
   const handleOpenDialog = async () => {
     setShowMenu(false)
+    if (guestBlocked('build')) return
     const projects = await storageManager.getAllProjects()
     setSavedProjects(projects.sort((a, b) => new Date(b.modified) - new Date(a.modified)))
     setShowOpenDlg(true)
@@ -293,7 +303,7 @@ export default function Header() {
 
   const handleDeleteSaved = async (id, e) => {
     e.stopPropagation()
-    if (!(await askConfirm({ title: 'Delete this saved project?', message: 'This cannot be undone.', ok: 'Delete', danger: true }))) return
+    if (!(await askConfirm({ title: 'Delete this project?', message: 'You can’t undo this.', ok: 'Delete', danger: true }))) return
     await storageManager.deleteProject(id)
     setSavedProjects((p) => p.filter((proj) => proj.projectId !== id))
   }
@@ -301,6 +311,7 @@ export default function Header() {
   // ── export / import ───────────────────────────────────────────────────────
   const handleExportJSON = async () => {
     setShowMenu(false)
+    if (guestBlocked('build')) return
     trackEvent('export_json', { parts: partCount() })
     await saveJSONToFile(getSnapshot(), `${projectName || 'project'}.json`)
   }
@@ -308,24 +319,26 @@ export default function Header() {
   // ── share link (full project packed into the URL hash) ────────────────────
   const handleShareLink = async () => {
     setShowMenu(false)
+    if (guestBlocked('build')) return
     try {
       const { url } = await buildShareUrl(getSnapshot())
       try { await navigator.clipboard.writeText(url) } catch { /* clipboard may be blocked */ }
       trackEvent('share_link_created', { parts: partCount() })
       history.replaceState(null, '', url)   // reflect the shareable URL in the address bar
       setShareMsg(url.length > 12000
-        ? "Link copied. It's long — for big projects, Export JSON is more reliable."
+        ? "Link copied. It's very long, so exporting the project is safer."
         : 'Share link copied to clipboard!')
       setTimeout(() => setShareMsg(null), 4500)
     } catch (e) {
       console.error('[share]', e)
-      tellUser({ title: 'Could not create a share link', message: String(e?.message ?? e) })
+      tellUser({ title: 'Couldn’t make a share link', message: String(e?.message ?? e) })
     }
   }
 
   // ── export STL with a printability pre-check ──────────────────────────────
   const handleExportSTL = async () => {
     setShowMenu(false)
+    if (guestBlocked('build')) return
     const objs = useSceneStore.getState().objects
     const report = analyzePrintability(objs, useUiStore.getState().printBedSizeMm)
     if (report.empty) { tellUser({ title: 'Nothing to export yet', message: 'Add some shapes first.' }); return }
@@ -334,17 +347,16 @@ export default function Header() {
     const SHOWN = 8
     const message = (
       <>
-        <p style={{ marginTop: 0 }}>
-          {report.items.length} {report.items.length === 1 ? 'part' : 'parts'} checked.{' '}
-          {bad.length === 0 ? 'Everything looks ready to print.' : `${bad.length} may not print cleanly:`}
-        </p>
+        {bad.length === 0
+          ? (report.items.length === 1 ? 'The part looks ready to print.' : `All ${report.items.length} parts look ready to print.`)
+          : `${bad.length} of ${report.items.length} parts may not print well on a ${report.bedMm} mm plate.`}
         {bad.length > 0 && (
-          <ul className="app-dialog-list">
+          <ul className="pop-list">
             {bad.slice(0, SHOWN).map((i, k) => (
               <li key={k}>
                 <span>{i.name}</span>
-                {i.watertight === false && <span className="app-dialog-warn">{i.boundaryEdges} open edges</span>}
-                {!i.fits && <span className="app-dialog-warn">{i.sizeMm.x} × {i.sizeMm.y} × {i.sizeMm.z} mm, bigger than the plate</span>}
+                {i.watertight === false && <span className="pop-warn">has gaps</span>}
+                {!i.fits && <span className="pop-warn">too big ({i.sizeMm.x} × {i.sizeMm.y} × {i.sizeMm.z} mm)</span>}
               </li>
             ))}
             {bad.length > SHOWN && <li><span>and {bad.length - SHOWN} more</span></li>}
@@ -352,11 +364,12 @@ export default function Header() {
         )}
       </>
     )
-    if (!(await askConfirm({ title: `Print check (${report.bedMm} mm plate)`, message, ok: 'Download STL' }))) return
+    if (!(await askConfirm({ title: 'Download for 3D printing?', message, ok: 'Download STL' }))) return
     await exportSTL(objs, `${projectName || 'model'}.stl`)
   }
 
   const handleImportClick = () => {
+    if (guestBlocked('build')) { setShowMenu(false); return }
     importRef.current?.click()
     setShowMenu(false)
   }
@@ -370,7 +383,7 @@ export default function Header() {
       await applyProjectData(data)
       window.dispatchEvent(new CustomEvent('constructa:project-applied'))
     } catch {
-      tellUser({ title: 'Could not open that file', message: 'It is not a Constructa project file (.json).' })
+      tellUser({ title: 'Couldn’t open that file', message: 'Choose a Constructa project (.json).' })
     }
     e.target.value = ''
   }
@@ -428,15 +441,14 @@ export default function Header() {
           {showMenu && (
             <>
               <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)} />
-              <div className="menu absolute right-0 top-full mt-1.5 w-56 z-20"
-                >
+              <div className="menu absolute right-0 top-full mt-2 w-60 z-20">
                 <MenuItem onClick={handleNewProject}  label="New project" />
                 <MenuItem onClick={() => { setShowMenu(false); handleSave() }} label="Save" keys={isMac ? '⌘S' : 'Ctrl+S'} />
                 <MenuItem onClick={handleOpenDialog}  label="Open…" keys={isMac ? '⌘O' : 'Ctrl+O'} />
                 <div className="my-1" style={{ borderTop: '1px solid rgb(var(--g-700))' }} />
-                <MenuItem onClick={handleExportJSON}  label="Export project (.json)" />
-                <MenuItem onClick={handleImportClick} label="Import project (.json)" />
-                <MenuItem onClick={handleExportSTL}   label="Download STL for 3D printing" />
+                <MenuItem onClick={handleExportJSON}  label="Export project" />
+                <MenuItem onClick={handleImportClick} label="Import project" />
+                <MenuItem onClick={handleExportSTL}   label="Download for 3D printing" />
               </div>
             </>
           )}
@@ -466,73 +478,22 @@ export default function Header() {
 
       {/* ── Open Saved Projects dialog ─────────────────────────────────────── */}
       {showOpenDlg && (
-        <>
-          <div
-            className="sheet-dim fixed inset-0 z-50"
-            onClick={() => setShowOpenDlg(false)}
-          />
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-            <div className="sheet w-full max-w-md pointer-events-auto"
-              style={{ background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))' }}>
-
-              {/* Dialog header */}
-              <div className="flex items-center justify-between px-5 py-3.5"
-                style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
-                <h2 className="text-sm font-semibold text-gray-50">Open Saved Project</h2>
-                <button
-                  onClick={() => setShowOpenDlg(false)}
-                  className="text-gray-500 hover:text-gray-50 text-lg leading-none"
-                >
-                  ✕
-                </button>
-              </div>
-
-              {/* Project list */}
-              <div className="max-h-96 overflow-y-auto">
-                {savedProjects.length === 0 ? (
-                  <div className="flex flex-col items-center gap-2 py-12 text-gray-500">
-                    <span className="text-sm">No saved projects yet</span>
-                    <span className="text-xs text-gray-600">Press Save to keep your work here.</span>
-                  </div>
-                ) : (
-                  savedProjects.map((proj) => (
-                    <div
-                      key={proj.projectId}
-                      onClick={() => handleLoadProject(proj.projectId)}
-                      className="flex items-center gap-3 px-5 py-3.5 cursor-pointer last:border-0 group transition-colors"
-                      style={{ borderBottom: '1px solid rgb(var(--g-700))' }}
-                      onMouseEnter={e => e.currentTarget.style.background='rgb(var(--g-800))'}
-                      onMouseLeave={e => e.currentTarget.style.background='transparent'}
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium text-gray-50 truncate  transition-colors">
-                          {proj.name || 'Untitled Project'}
-                        </div>
-                        <div className="text-xs text-gray-500 mt-0.5">
-                          {new Date(proj.modified).toLocaleString()} · {proj.objects?.length ?? 0} object{proj.objects?.length !== 1 ? 's' : ''}
-                        </div>
-                      </div>
-                      <button
-                        onClick={(e) => handleDeleteSaved(proj.projectId, e)}
-                        className="shrink-0 opacity-0 group-hover:opacity-100 text-gray-500 hover:text-red-400 text-sm px-2 py-1 rounded hover:bg-red-900/20 transition-all"
-                        title="Delete project"
-                      >
-                        <Icon name="trash" size={14} />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              {/* Dialog footer */}
-              {savedProjects.length > 0 && (
-                <div className="px-5 py-3 border-t border-gray-700 text-xs text-gray-500">
-                  {savedProjects.length} saved project{savedProjects.length !== 1 ? 's' : ''} · click a project to open it
-                </div>
-              )}
+        <Sheet title="Open a project" size="md" z={50} onClose={() => setShowOpenDlg(false)}
+          text={savedProjects.length === 0 ? 'No saved projects yet. Press Save to keep one here.' : null}>
+          {savedProjects.map((proj) => (
+            <div key={proj.projectId} className="pop-row group">
+              <button className="flex-1 min-w-0 text-left" onClick={() => handleLoadProject(proj.projectId)}>
+                <span className="pop-label block truncate">{proj.name || 'Untitled project'}</span>
+                <span className="pop-small block">
+                  {new Date(proj.modified).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · {proj.objects?.length ?? 0} {proj.objects?.length === 1 ? 'part' : 'parts'}
+                </span>
+              </button>
+              <button className="pop-close" onClick={(e) => handleDeleteSaved(proj.projectId, e)} title="Delete" aria-label={`Delete ${proj.name || 'project'}`}>
+                <Icon name="trash" size={16} />
+              </button>
             </div>
-          </div>
-        </>
+          ))}
+        </Sheet>
       )}
     </>
   )
@@ -593,10 +554,10 @@ function MenuItem({ onClick, label, keys }) {
   return (
     <button
       onClick={onClick}
-      className="w-full flex items-center gap-4 text-left px-3 py-1.5 text-[13px] text-gray-300 hover:bg-gray-800 hover:text-gray-50 transition-colors"
+      className="menu-item"
     >
       <span className="flex-1">{label}</span>
-      {keys && <kbd className="text-[11px] font-sans" style={{ color: 'rgb(var(--g-500))' }}>{keys}</kbd>}
+      {keys && <kbd className="pop-small">{keys}</kbd>}
     </button>
   )
 }

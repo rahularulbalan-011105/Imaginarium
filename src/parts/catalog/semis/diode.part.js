@@ -37,7 +37,7 @@ export default definePart({
       const i = api.cur(h.d)
       const name = api.obj.name || 'Diode'
       if (i > IF_AV) api.issue('overcurrent', 'error', `${name} carries ${fmtSI(i, 'A')}`,
-        'A 1N4007 is rated 1 A average forward current. It would overheat — add a resistor or use a larger diode.')
+        'A 1N4007 is rated 1 A average forward current. It would overheat. Add a resistor or use a larger diode.')
       else api.clearIssue('overcurrent')
       if (-v > VRRM) api.issue('reverse', 'error', `${name} is reverse-biased by ${v.toFixed(0)} V`,
         'Above its 1000 V repetitive peak reverse voltage the 1N4007 breaks down and is destroyed.')

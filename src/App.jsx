@@ -9,8 +9,9 @@ import ContextPanel from './components/shell/ContextPanel.jsx'
 import CenterWorkspace from './components/shell/CenterWorkspace.jsx'
 import WelcomeOverlay from './components/WelcomeOverlay.jsx'
 import ConstructaLogo from './components/ConstructaLogo.jsx'
-import EmailCapture from './components/EmailCapture.jsx'
-import EmailGate from './components/EmailGate.jsx'
+import SignupWall from './components/SignupWall.jsx'
+import { noResize } from './managers/HandlesManager.js'
+import { useAccess } from './utils/access.js'
 import ProductTour from './components/onboarding/ProductTour.jsx'
 import CoachGate from './components/onboarding/CoachGate.jsx'
 import RobotTutorial from './components/onboarding/RobotTutorial.jsx'
@@ -54,7 +55,6 @@ import { hasGearbox, gearSpeedFactor, ratioOf } from './utils/gearMotor.js'
 import DialogHost from './components/ui/dialog.jsx'
 
 const SHAPE_KEYS = { '1': 'cylinder', '2': 'cone', '3': 'box', '4': 'sphere', '5': 'tetrahedron', '6': 'pyramid', '7': 'pentpyramid', '8': 'octahedron', '9': 'dodecahedron', '0': 'rectprism' }
-const ELEC_TYPES = ['arduino', 'subo', 'motor', 'motor_bo', 'motor_dc', 'led', 'servo', 'servo_cr', 'motor_enc', 'gripper']
 
 // Startup overlay. It does NOT gate the editor: the editor mounts underneath at
 // once and this fades out as soon as the viewport has drawn its first frame.
@@ -67,7 +67,9 @@ function BootOverlay({ onDone }) {
   const [leaving, setLeaving] = useState(false)
   const preset = useUiStore((s) => s.presetBoot)
   const models = useUiStore((s) => s.projectLoading)
-  useEffect(() => bootProgress.subscribe(setSt), [])
+  // Read it again: a stage reached between the first render and this subscription
+  // would be missed, and the overlay would never leave.
+  useEffect(() => { setSt(bootProgress.get()); return bootProgress.subscribe(setSt) }, [])
   useEffect(() => {
     if (!st.workspace || preset) return
     setLeaving(true)
@@ -323,7 +325,6 @@ function AppEditor() {
   // Cloud sync: if opened from the dashboard (?project=) or a share link
   // (?share=), consume the session handoff, load the project, and start
   // auto-saving. No-op otherwise (standalone editor behaves exactly as before).
-  useEffect(() => { initCloudSync() }, [])
 
   // Claude (MCP) bridge — opt-in per browser with ?mcp (src/mcp/mcpFlag.js). The
   // bridge and its tools are a lazy chunk; nothing loads unless it is switched on.
@@ -341,7 +342,9 @@ function AppEditor() {
   // Count every ▶ Run Code click (Code panel, Blocks panel, and the in-sim HUD all
   // dispatch constructa:code-run) → one code_run analytics event.
   useEffect(() => {
-    const onRun = () => trackEvent('code_run', { parts: useSceneStore.getState().objects.length })
+    // Simulate starts the robot's program by itself (detail.auto): that is one
+    // simulation, not also a code run.
+    const onRun = (e) => { if (!e.detail?.auto) trackEvent('code_run', { parts: useSceneStore.getState().objects.length }) }
     window.addEventListener('constructa:code-run', onRun)
     return () => window.removeEventListener('constructa:code-run', onRun)
   }, [])
@@ -458,7 +461,7 @@ function AppEditor() {
         case 'r': case 'R': {
           // Block scale mode for electronics
           const selObj = useSceneStore.getState().objects.find(o => o.id === selectedId)
-          if (!selObj || !ELEC_TYPES.includes(selObj.type)) setTransformMode('handles')
+          if (!selObj || !noResize(selObj)) setTransformMode('handles')
           break
         }
       }
@@ -499,8 +502,7 @@ function AppEditor() {
       <OverlayBridge />
       <DialogHost />
       <CloudSaveBar />
-      <EmailCapture />
-      <EmailGate />
+      <SignupWall />
       <WelcomeOverlay />
       <ProductTour />
       <CoachGate />
@@ -531,9 +533,18 @@ function ProjectLoadingBanner() {
   if (!p) return null
   return (
     <div style={{ position: 'fixed', top: 64, left: '50%', transform: 'translateX(-50%)', zIndex: 200 }}
-      className="px-3 py-1.5 rounded-lg text-xs font-medium shadow-lg"
+      className="hud"
       data-testid="project-loading">
-      <span style={{ color: 'rgb(var(--g-200))' }}>Loading project models… {p.done}/{p.total}</span>
+      <span>Loading parts… {p.done} of {p.total}</span>
+    </div>
+  )
+}
+
+function SessionCheck() {
+  return (
+    <div role="status" style={{ position: 'fixed', inset: 0, background: '#0b0d12', color: '#e5e7eb', fontSize: 13, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 22 }}>
+      <ConstructaLogo width={360} style={{ maxWidth: '72vw' }} />
+      Checking your account…
     </div>
   )
 }
@@ -552,6 +563,12 @@ export default function App() {
     })
   }, [])
   const done = useCallback(() => setBooting(false), [])
+  // Cloud sync also finds out whether the visitor is signed in (utils/access.js).
+  useEffect(() => { initCloudSync() }, [])
+  const mode = useAccess((s) => s.mode)
+  const checking = useAccess((s) => s.checking)
+  // No account and no trial / shared link: the editor is not mounted at all.
+  if (mode === 'none') return checking ? <SessionCheck /> : <SignupWall full />
   return (
     <>
       <AppEditor />

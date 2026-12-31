@@ -80,9 +80,11 @@ share-read function, `updated_at` trigger.
 1. **Run the migration.** In the Supabase SQL editor for project
    `uytepdfgbgjdeefcnadz`, paste and run
    `supabase/migrations/20260830090000_projects.sql`. (Or `supabase db push`.)
-2. **Auth → Providers:** enable **Email**. For the smoothest test, turn **OFF**
-   "Confirm email" (Auth → Providers → Email) so signup logs in immediately; if
-   you keep it on, the signup screen shows a "check your inbox" step.
+2. **Auth → Providers:** enable **Email**. Keep "Confirm email"
+   (Auth → Providers → Email) **ON** in production: with it off, any made-up
+   address becomes an account. The signup screen then shows a "check your inbox"
+   step. Set up custom SMTP first (Auth → Emails): Supabase's built-in sender only
+   allows a few emails an hour. Turn it off only on a test project.
 3. **Auth → URL Configuration:** set **Site URL** to your landing origin
    (`https://constructa-page.atumx.in`) and add it (and `http://localhost:8080`
    for dev) to **Redirect URLs**.

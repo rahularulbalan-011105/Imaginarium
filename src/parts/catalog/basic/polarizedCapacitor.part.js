@@ -83,7 +83,7 @@ export default definePart({
   },
   tests: [
     {
-      name: 'RC charge: 1 kΩ + 100 µF from D13 — τ ≈ 0.1 s, 63 % after one τ',
+      name: 'RC charge: 1 kΩ + 100 µF from D13, τ ≈ 0.1 s, 63 % after one τ',
       run(kit) {
         kit.scene({ U: 'arduino', R: { type: 'resistor', resistance: 1000 }, C: 'polarized_capacitor' },
           [['U:D13', 'R:1'], ['R:2', 'C:ANODE'], ['C:CATHODE', 'U:GND1'], ['C:ANODE', 'U:A0']])

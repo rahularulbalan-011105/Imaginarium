@@ -39,7 +39,6 @@ const cardStyle = (labels, hidden) => ({
   maxHeight: `calc(100% - ${labels ? 180 : 176}px)`,
   zIndex: 25, opacity: hidden ? 0 : 1, transition: 'opacity 150ms ease',
   visibility: hidden ? 'hidden' : 'visible',
-  background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))', boxShadow: '0 6px 20px rgb(0 0 0 / 0.10)',
 })
 
 /** Two or more parts selected: one Colour + Material for every paintable one. */
@@ -54,14 +53,14 @@ function MultiCard({ labels, hidden }) {
   const setAll = (patch, record = true) => { for (const o of paintable) updateObject(o.id, patch); if (record) snapshot() }
   return (
     <div role="dialog" aria-label={`${objs.length} parts settings`} data-inspector
-      className={`absolute right-3 w-[232px] rounded-lg pointer-events-auto flex flex-col overflow-y-auto overscroll-contain ${'top-[124px]'}`}
+      className={`absolute right-3 w-[268px] pop-panel pointer-events-auto flex flex-col overflow-y-auto overscroll-contain ${'top-[124px]'}`}
       style={cardStyle(labels, hidden)} onPointerDown={(e) => e.stopPropagation()}>
-      <div className="flex items-center px-2.5 h-10 text-[13px] font-semibold" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
+      <div className="flex items-center px-3 h-11 pop-title" style={{ borderBottom: '1px solid rgb(var(--g-700))' }}>
         {objs.length} parts selected
       </div>
       <div className="p-2.5 flex flex-col gap-2.5">
         <div>
-          <div className="text-[11px] mb-1.5" style={{ color: 'rgb(var(--g-500))' }}>Colour{paintable.length < objs.length ? ` (${paintable.length} of ${objs.length} parts)` : ''}</div>
+          <div className="pop-small mb-1.5">Colour{paintable.length < objs.length ? ` (${paintable.length} of ${objs.length} parts)` : ''}</div>
           <div className="grid grid-cols-6 gap-1.5">
             {SWATCHES.map((c) => {
               const on = color === c
@@ -72,12 +71,12 @@ function MultiCard({ labels, hidden }) {
               )
             })}
           </div>
-          <label className="mt-2 flex items-center gap-2 text-[11px] cursor-pointer" style={{ color: 'rgb(var(--g-500))' }}>
+          <label className="mt-2 flex items-center gap-2 pop-small cursor-pointer">
             <input type="color" value={color || '#888888'} onChange={(e) => setAll({ color: e.target.value }, false)}
               onBlur={() => snapshot()} className="w-6 h-6 rounded border-0 p-0 bg-transparent cursor-pointer" />
             Pick any colour
           </label>
-          <div className="text-[11px] mt-2.5 mb-1.5" style={{ color: 'rgb(var(--g-500))' }}>Material</div>
+          <div className="pop-small mt-2.5 mb-1.5">Material</div>
           <div className="ui-seg" role="radiogroup" aria-label="Material">
             {MATERIALS.map(([m, label]) => (
               <button key={m} role="radio" aria-checked={material === m} aria-selected={material === m}
@@ -117,7 +116,7 @@ function SelectionInspector() {
     return (
       <div role="dialog" aria-label={`${obj.name} settings`} data-inspector
         data-dim-avoid
-        className="absolute right-3 top-3 w-[268px] rounded-2xl pointer-events-auto flex flex-col overflow-y-auto overscroll-contain"
+        className="absolute right-3 top-3 w-[268px] pop-panel pointer-events-auto flex flex-col overflow-y-auto overscroll-contain"
         style={{ ...cardStyle(labels, anyOverlay), top: 124 }} onPointerDown={(e) => e.stopPropagation()}>
         <ShapeCard key={obj.id} obj={obj} />
       </div>
@@ -134,7 +133,7 @@ function SelectionInspector() {
       role="dialog" aria-label={`${obj.name} settings`} data-inspector
       // Below the View Cube AND the two toolbar rows, so it can never cover a tool
       // on a narrow window (it used to sit over Hide / Show / Names).
-      className={`absolute right-3 ${PART_SETTINGS.has(obj.type) ? 'w-[300px]' : 'w-[232px]'} rounded-lg pointer-events-auto flex flex-col overflow-y-auto overscroll-contain ${'top-[124px]'}`}
+      className={`absolute right-3 ${PART_SETTINGS.has(obj.type) ? 'w-[300px]' : 'w-[268px]'} pop-panel pointer-events-auto flex flex-col overflow-y-auto overscroll-contain ${'top-[124px]'}`}
       style={cardStyle(labels, anyOverlay)}
       onPointerDown={(e) => e.stopPropagation()}
     >
@@ -147,7 +146,7 @@ function SelectionInspector() {
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setName(obj.name); e.currentTarget.blur() } e.stopPropagation() }}
           aria-label="Name"
           title="Rename"
-          className="flex-1 min-w-0 h-7 px-1.5 rounded-md bg-transparent text-[13px] font-semibold border border-transparent hover:border-gray-600 focus:border-gray-500 focus:outline-none"
+          className="flex-1 min-w-0 h-7 px-1.5 rounded-md bg-transparent pop-title border border-transparent hover:border-gray-600 focus:border-gray-500 focus:outline-none"
         />
       </div>
 
@@ -159,7 +158,7 @@ function SelectionInspector() {
           <div className="flex items-center gap-2 px-2.5 h-9 text-[12px]" style={{ borderBottom: '1px solid rgb(var(--g-700))', color: 'rgb(var(--g-300))' }}>
             <Icon name="link" size={14} />
             <span className="flex-1 min-w-0 truncate">{at.kind === 'shaft' ? 'On ' : 'Stuck to '}<b style={{ color: 'rgb(var(--g-100))' }}>{at.name}</b>{at.kind === 'shaft' ? '’s shaft' : ''}</span>
-            <button className="ui-btn !h-7 !px-2.5 text-[11.5px]" onClick={() => unstick([obj.id])}>{at.kind === 'shaft' ? 'Detach' : 'Split'}</button>
+            <button className="ui-btn !h-7 !px-2.5 text-[12px]" onClick={() => unstick([obj.id])}>{at.kind === 'shaft' ? 'Detach' : 'Split'}</button>
           </div>
         )
       })()}
@@ -167,7 +166,7 @@ function SelectionInspector() {
       <div className="p-2.5 flex flex-col gap-2.5">
         {COLOURED_PARTS.has(obj.type) && (
           <div>
-            <div className="text-[11px] mb-1.5" style={{ color: 'rgb(var(--g-500))' }}>Material</div>
+            <div className="pop-small mb-1.5">Material</div>
             <div className="ui-seg" role="radiogroup" aria-label="Material">
               {MATERIALS.map(([m, label]) => (
                 <button key={m} role="radio" aria-checked={(obj.material ?? 'standard') === m} aria-selected={(obj.material ?? 'standard') === m}

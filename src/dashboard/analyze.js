@@ -52,6 +52,17 @@ export function liveSnapshot(allEvents, { now = Date.now(), exclude, includeTest
   }
 }
 
+/**
+ * Did someone without an account do this? New events say so (meta.access, set by
+ * src/utils/access.js). Older ones do not: there, no known email means a guest.
+ */
+export function isGuestEvent(e) {
+  const a = e.meta?.access
+  if (a === 'account') return false
+  if (a === 'trial' || a === 'shared' || a === 'none') return true
+  return !e.who
+}
+
 const lc = (v) => String(v ?? '').trim().toLowerCase()
 
 /** Collector rows (arrays in EVENT_HEADERS order) → event objects, oldest first. */
@@ -178,7 +189,7 @@ export function analyze(allEvents, opts = {}) {
   const attrFor = (e) => (e.who && people.get(e.who)?.attr) || attrOf(e)
 
   const src = new Map()
-  const row = (s) => { let r = src.get(s); if (!r) src.set(s, r = { source: s, vids: new Set(), landingSids: new Set(), ctaSids: new Set(), updates: new Set(), signups: new Set(), workshop: new Set(), builders: new Set(), activeSecs: 0, codeRuns: 0, sims: 0 }); return r }
+  const row = (s) => { let r = src.get(s); if (!r) src.set(s, r = { source: s, vids: new Set(), landingSids: new Set(), ctaSids: new Set(), updates: new Set(), signups: new Set(), workshop: new Set(), builders: new Set(), activeSecs: 0, codeRuns: 0, sims: 0, guestCodeRuns: 0, guestSims: 0 }); return r }
 
   // Active time = per tab-session max cumulative seconds (session_time is cumulative).
   const sidSecs = new Map()
@@ -202,12 +213,19 @@ export function analyze(allEvents, opts = {}) {
     if (!matches(a)) continue
     const r = row(a.source)
     if (e.event === 'signup' && e.who) r.signups.add(e.who)
+    // Trial and shared-link visitors are counted apart: they are not users yet.
+    if (isGuestEvent(e)) {
+      if (e.event === 'code_run') r.guestCodeRuns++
+      if (e.event === 'sim_started') r.guestSims++
+      continue
+    }
     if (e.event === 'editor_open' && e.who) r.workshop.add(e.who)
     if (BUILD_EVENTS.has(e.event) && e.who) r.builders.add(e.who)
     if (e.event === 'code_run') r.codeRuns++
     if (e.event === 'sim_started') r.sims++
   }
   for (const { secs, e } of sidSecs.values()) {
+    if (isGuestEvent(e)) continue          // shown per user, so users' time only
     const a = attrFor(e)
     if (matches(a)) row(a.source).activeSecs += secs
   }
@@ -215,7 +233,7 @@ export function analyze(allEvents, opts = {}) {
   const sources = [...src.values()].map(r => ({
     source: r.source, visitors: r.vids.size, landingVisits: r.landingSids.size, ctaClicks: r.ctaSids.size,
     updates: r.updates.size, signups: r.signups.size, workshopUsers: r.workshop.size, builders: r.builders.size,
-    activeSecs: r.activeSecs, codeRuns: r.codeRuns, sims: r.sims,
+    activeSecs: r.activeSecs, codeRuns: r.codeRuns, sims: r.sims, guestCodeRuns: r.guestCodeRuns, guestSims: r.guestSims,
   })).sort((a, b) => b.visitors - a.visitors || b.signups - a.signups || a.source.localeCompare(b.source))
 
   // Totals use unions (a person can't be counted twice across sources).
@@ -225,6 +243,7 @@ export function analyze(allEvents, opts = {}) {
     signups: uni('signups'), workshopUsers: uni('workshop'), builders: uni('builders'),
     activeSecs: sources.reduce((s, r) => s + r.activeSecs, 0),
     codeRuns: sources.reduce((s, r) => s + r.codeRuns, 0), sims: sources.reduce((s, r) => s + r.sims, 0),
+    guestCodeRuns: sources.reduce((s, r) => s + r.guestCodeRuns, 0), guestSims: sources.reduce((s, r) => s + r.guestSims, 0),
   }
 
   // Users with activity in range.
@@ -233,10 +252,11 @@ export function analyze(allEvents, opts = {}) {
     if (!matches(p.attr)) continue
     const evs = p.evs.filter(inRange)
     if (!evs.length) continue
-    const count = (n) => evs.filter(e => e.event === n).length
-    const sids = new Set(evs.filter(e => e.event === 'editor_open').map(e => e.sid))
+    const own = evs.filter(e => !isGuestEvent(e))      // not their trial before signing up
+    const count = (n) => own.filter(e => e.event === n).length
+    const sids = new Set(own.filter(e => e.event === 'editor_open').map(e => e.sid))
     let secs = 0
-    for (const [sid, v] of sidSecs) if (v.e.who === p.email) secs += v.secs
+    for (const [sid, v] of sidSecs) if (v.e.who === p.email && !isGuestEvent(v.e)) secs += v.secs
     const steps = evs.filter(e => e.event === 'tutorial_step').map(e => Number(e.meta?.step) || 0)
     const last = evs[evs.length - 1]
     users.push({
@@ -285,6 +305,7 @@ export function linkStats(events, people, links) {
     if (!s) continue
     for (const e of p.evs) {
       if (e.event === 'signup') s.signups.add(p.email)
+      if (isGuestEvent(e)) continue
       if (e.event === 'editor_open') s.workshop.add(p.email)
       if (BUILD_EVENTS.has(e.event)) s.builders.add(p.email)
     }

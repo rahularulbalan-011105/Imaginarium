@@ -19,6 +19,7 @@ import { storeImportedGeometry } from '../managers/ObjectManager.js'
 import { svgTextToGeometry } from '../utils/svgImport.js'
 import { trackEvent } from '../utils/utmTracking.js'
 import ScribblePad from './ScribblePad.jsx'
+import { guestBlocked, hasAccount } from '../utils/access.js'
 import { PRESETS, trialPresets, presetThumb, openPreset as loadPreset } from '../utils/presets.js'
 import { useOnboardingStore } from '../onboarding/onboardingStore.js'
 import { isCloudMode } from '../managers/CloudProjectManager.js'
@@ -102,6 +103,7 @@ export default function AssetLibrary() {
   }
 
   const importFiles = async (files) => {
+    if (guestBlocked('build')) return
     setImporting(true)
     setImportErr(null)
     try {
@@ -181,7 +183,7 @@ export default function AssetLibrary() {
 
   const [presetBusy, setPresetBusy] = useState(null)
   // A visitor on trial sees just four other robots; everyone else sees them all.
-  const trialRobot = useOnboardingStore((s) => (s.robotTutorialActive && !isCloudMode() ? s.robotTutorialRobot : null))
+  const trialRobot = useOnboardingStore((s) => (s.robotTutorialActive && !isCloudMode() && !hasAccount() ? s.robotTutorialRobot : null))
   const starters = trialRobot !== null ? trialPresets(trialRobot) : PRESETS
 
   // `constructa:starter-pick` reports each step of opening a starter project
@@ -194,8 +196,9 @@ export default function AssetLibrary() {
 
   const openPreset = async ({ file, label }) => {
     if (!pickEvent('start', file, label)) return
+    if (guestBlocked('robot')) return
     if (useSceneStore.getState().objects.length > 0 &&
-        !(await askConfirm({ title: `Open "${label}"?`, message: 'It replaces what is on screen now.', ok: 'Open' }))) {
+        !(await askConfirm({ title: `Open "${label}"?`, message: 'It replaces the project on screen.', ok: 'Open' }))) {
       pickEvent('cancel', file, label)
       return
     }

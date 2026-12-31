@@ -63,7 +63,7 @@ export function makeGatePart({ type, chip, label, tinkercad, fnName, names, gate
           `Wire pin 14 (VCC) to 5V and pin 7 (GND) to GND. A ${chip} needs 2–6 V; without it every output is dead (high-impedance).`)
         else api.clearIssue('unpowered')
         if (vs > HC.VCC_ABS) api.issue('overvoltage', 'error', `${api.obj.name || chip} has ${vs.toFixed(1)} V on VCC`,
-          `74HC logic is rated 2–6 V (7 V absolute maximum). It would be destroyed — power it from 5 V.`)
+          `74HC logic is rated 2–6 V (7 V absolute maximum). It would be destroyed. Power it from 5 V.`)
         else api.clearIssue('overvoltage')
         // Floating CMOS inputs on a gate that is in use.
         const floating = []

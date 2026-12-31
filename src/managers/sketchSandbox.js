@@ -57,7 +57,21 @@ export function bootstrapHtml(userJs, consts, extraRuntime = '') {
 var IN = { aread:{}, dread:{}, pulse:{}, enc:{}, lib:{}, parts:{}, shiftIn:{}, i2cBus:{}, i2c:[], imu:null, battery:null, hwActive:false,
            touch:{}, ctrl:{}, wifi:null, ble:null, net:null, serialIn:'' };
 var RUNNING = true;
-var send = function (f, a) { try { parent.postMessage({ t:'out', f:f, a:a }, '*') } catch (e) {} };
+// loop() without a delay repeats the same pin writes hundreds of times a second, and
+// each one costs the app a redraw. A pin already at that level is not sent again.
+// Any other call may touch a pin on its own (tone, shiftOut, a driver), so it clears this.
+var SENT = {};
+var __repeat = function (f, a) {
+  if (f === 'serial') return false;
+  var key = f === 'digitalWrite' || f === 'analogWrite' ? 'w' + a[0] : f === 'pinMode' ? 'm' + a[0] : f === 'servoWrite' ? 's' + a[0] : null;
+  if (key === null) { SENT = {}; return false }
+  var v = f + ':' + a[1];
+  if (SENT[key] === v) return true;
+  if (f === 'pinMode') delete SENT['w' + a[0]];
+  SENT[key] = v;
+  return false;
+};
+var send = function (f, a) { if (__repeat(f, a)) return; try { parent.postMessage({ t:'out', f:f, a:a }, '*') } catch (e) {} };
 addEventListener('message', function (e) {
   var d = e.data;
   if (!d) return;
@@ -803,7 +817,7 @@ export function runSketchSandboxed({ userJs, consts, onOut, onError, getInput, e
 
   watchdog = setInterval(() => {
     if (performance.now() - lastBeat > HEARTBEAT_TIMEOUT_MS) {
-      onError('Sketch stopped responding (no yield for 10 s) — it was halted. Add a delay() inside loop().')
+      onError('Sketch stopped responding (no yield for 10 s). It was halted. Add a delay() inside loop().')
       stop()
     }
   }, 2000)

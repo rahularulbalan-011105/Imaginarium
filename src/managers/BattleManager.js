@@ -1,3 +1,4 @@
+import { guestBlocked } from '../utils/access.js'
 import * as THREE from 'three'
 import { sceneManager } from './SceneManager.js'
 import { objectManager } from './ObjectManager.js'
@@ -229,6 +230,7 @@ class BattleManager {
 
   // ── Local 2-player ──────────────────────────────────────────────────────────
   startLocal(p1Id, p2Id) {
+    if (guestBlocked('build')) return
     if (!p1Id || !p2Id || p1Id === p2Id) return false
     const i1 = this.getRobotInfo(p1Id), i2 = this.getRobotInfo(p2Id)
     if (!i1 || !i2) return false
@@ -390,7 +392,7 @@ class BattleManager {
     if (this._mode === 'host') {
       this._beginRound(1, { p1: START_LIVES, p2: START_LIVES })
     } else {
-      g.sync({ status: 'fighting', round: 1, message: 'Round 1 — FIGHT!' })
+      g.sync({ status: 'fighting', round: 1, message: 'Round 1: FIGHT!' })
       this._msgClear = performance.now() + 1200
       this._placeStart()
     }
@@ -567,7 +569,7 @@ class BattleManager {
     this._placeStart()
     useGameStore.getState().sync({
       status: 'fighting', round, lives: lives ?? useGameStore.getState().lives,
-      hp: { p1: START_HP, p2: START_HP }, message: `Round ${round} — FIGHT!`, winner: null,
+      hp: { p1: START_HP, p2: START_HP }, message: `Round ${round}: FIGHT!`, winner: null,
     })
     this._msgClear = performance.now() + 1200
   }
@@ -615,7 +617,7 @@ class BattleManager {
       if (now > this._roundEndAt) {
         me.x = me.startX; me.z = 0; me.vx = 0; me.vz = 0; me.heading = Math.atan2(-me.startX, 0)
         this._applyMesh(me)
-        useGameStore.getState().sync({ status: 'fighting', round: g.round + 1, hp: { ...g.hp, [this._mySide]: START_HP }, message: `Round ${g.round + 1} — FIGHT!` })
+        useGameStore.getState().sync({ status: 'fighting', round: g.round + 1, hp: { ...g.hp, [this._mySide]: START_HP }, message: `Round ${g.round + 1}: FIGHT!` })
         this._msgClear = now + 1200
       }
       this._sendState()

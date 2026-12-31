@@ -376,7 +376,7 @@ export class CircuitSim {
       const v = this.circuit.voltageOf(st.vccNode), key = `board:${st.board}:vcc`
       if (v < 2.7) this._issue(key, 'error', `ATtiny85 is not powered (VCC ${v.toFixed(2)} V)`,
         'The ATtiny85 has no USB power: wire its VCC pin (8) to a 2.7–5.5 V supply and GND (4) to the supply’s negative. Below 2.7 V it does not run reliably.')
-      else if (v > 5.5) this._issue(key, 'error', `ATtiny85 VCC is ${v.toFixed(2)} V — above its 5.5 V limit`,
+      else if (v > 5.5) this._issue(key, 'error', `ATtiny85 VCC is ${v.toFixed(2)} V, above its 5.5 V limit`,
         'The datasheet maximum operating voltage is 5.5 V (6 V absolute). Use 3 × AA (4.5 V) or a 5 V supply, not 4 × AA or 9 V.')
       else this.issues.delete(key)
     }

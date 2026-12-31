@@ -76,7 +76,7 @@ export default definePart({
       const ia = api.cur(h.a), ib = api.cur(h.b)
       const pw = Math.abs(ia * ia * h.a.R) + Math.abs(ib * ib * h.b.R)
       if (pw > P_RATED) api.issue('power', 'error', `${api.obj.name || 'Potentiometer'} dissipates ${fmtSI(pw, 'W')}`,
-        'A small carbon pot is rated about 0.05 W. Probably the wiper is wired straight to 5 V or GND and turned to the end — the track burns there. Wire the wiper to an input only.')
+        'A small carbon pot is rated about 0.05 W. Probably the wiper is wired straight to 5 V or GND and turned to the end, and the track burns there. Wire the wiper to an input only.')
       else api.clearIssue('power')
       return { position: h.p * 100, wiper: api.vpin('W'), power: pw }
     },

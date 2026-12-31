@@ -12,7 +12,7 @@
 export const ESP32_EXAMPLES = [
   {
     label: 'Blink (onboard LED)',
-    code: `// ESP32 DevKit V1 — the onboard blue LED is on GPIO 2.
+    code: `// ESP32 DevKit V1: the onboard blue LED is on GPIO 2.
 const int LED = 2;
 
 void setup() {
@@ -55,7 +55,7 @@ void loop() {
 // ADC1 pins (32-39) are safe with Wi-Fi; ADC2 pins are not.
 // @control readout raw   label="ADC raw"
 // @control readout volts label="Voltage" unit="V"
-const int SENSOR = 34;   // GPIO34 is input-only — perfect for a sensor
+const int SENSOR = 34;   // GPIO34 is input-only, perfect for a sensor
 
 void setup() {
   Serial.begin(115200);
@@ -74,7 +74,7 @@ void loop() {
   },
   {
     label: 'PWM fade (LEDC)',
-    code: `// The ESP32 has no analogWrite() in the classic sense — PWM comes from the
+    code: `// The ESP32 has no analogWrite() in the classic sense. PWM comes from the
 // LEDC peripheral. Core 3.x style: ledcAttach(pin, freq, resolutionBits).
 const int LED = 2;
 
@@ -235,7 +235,7 @@ void loop() {
     label: 'Bluetooth Classic (SPP)',
     code: `#include <BluetoothSerial.h>
 
-// Bluetooth Classic SPP — real on an ESP32, SIMULATED here (and note that the
+// Bluetooth Classic SPP: real on an ESP32, SIMULATED here (and note that the
 // Web Bluetooth API cannot reach Classic SPP at all from a browser).
 // Use Run → Simulation → Network to connect a simulated phone and send text.
 BluetoothSerial SerialBT;

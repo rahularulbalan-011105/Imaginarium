@@ -33,41 +33,16 @@ export default function CloudSaveBar() {
   const { status, title, readOnly } = st
 
   return (
-    <div
-      className="fixed top-2 left-1/2 -translate-x-1/2 z-[70] flex items-center gap-2 px-2 py-1.5 rounded-full shadow-lg text-xs"
-      style={{ background: 'rgb(var(--g-900) / 0.92)', border: '1px solid rgb(var(--g-700))', backdropFilter: 'blur(8px)' }}
-    >
-      {!readOnly && (
-        <button
-          onClick={backToDashboard}
-          className="flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold text-white transition-all hover:brightness-110"
-          style={{ background: 'rgb(var(--a-500))' }}
-          title="Save and return to your dashboard"
-        >
-          <span aria-hidden>←</span> Dashboard
-        </button>
-      )}
-
-      {!readOnly && (
-        <button
-          onClick={saveNow}
-          className="flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold text-white transition-all hover:brightness-110"
-          style={{ background: 'rgb(34 197 94)' }}
-          title="Save now (Ctrl+S)"
-        >
-          💾 Save
-        </button>
-      )}
-
-      {readOnly && (
-        <span className="flex items-center gap-1 px-2 py-1 rounded-full font-semibold"
-          style={{ background: 'rgb(var(--g-800))', color: 'rgb(var(--g-200))' }}>
-          👁 Read-only
-        </span>
+    <div className="save-bar">
+      {readOnly ? <span className="pop-label px-2">View only</span> : (
+        <>
+          <button onClick={backToDashboard} className="pop-btn" title="Save and go to your dashboard">Dashboard</button>
+          <button onClick={saveNow} className="pop-btn" title="Save (Ctrl+S)">Save</button>
+        </>
       )}
 
       {title && (
-        <span className="max-w-[180px] truncate font-medium" style={{ color: 'rgb(var(--g-200))' }}>
+        <span className="pop-label max-w-[180px] truncate">
           {title}
         </span>
       )}
@@ -83,13 +58,13 @@ function StatusPill({ status }) {
     dirty: { label: 'Saving…', color: 'var(--g-300)', dot: 'var(--a-500)', spin: true },
     saving: { label: 'Saving…', color: 'var(--g-300)', dot: 'var(--a-500)', spin: true },
     saved: { label: 'Saved', color: 'var(--g-300)', dot: '34 197 94', check: true },
-    error: { label: 'Unable to save', color: '248 113 113', dot: '248 113 113' },
-    auth: { label: 'Session expired', color: '248 113 113', dot: '248 113 113' },
+    error: { label: 'Couldn’t save', color: '248 113 113', dot: '248 113 113' },
+    auth: { label: 'You’re logged out', color: '248 113 113', dot: '248 113 113' },
   }
   const s = map[status] || map.loading
 
   return (
-    <span className="flex items-center gap-1.5 px-2 py-1 rounded-full" style={{ color: `rgb(${cssVar(s.color)})` }}>
+    <span className="flex items-center gap-1.5 px-2 text-[12px]" style={{ color: `rgb(${cssVar(s.color)})` }}>
       {s.check ? (
         <span style={{ color: 'rgb(34 197 94)' }}>✓</span>
       ) : (
@@ -98,7 +73,7 @@ function StatusPill({ status }) {
           style={{ background: `rgb(${cssVar(s.dot)})` }}
         />
       )}
-      <span className="font-medium">{s.label}</span>
+      <span>{s.label}</span>
       {(status === 'error') && (
         <button onClick={retrySave} className="ml-1 underline font-semibold hover:no-underline">
           Retry
@@ -106,7 +81,7 @@ function StatusPill({ status }) {
       )}
       {status === 'auth' && (
         <button onClick={backToDashboard} className="ml-1 underline font-semibold hover:no-underline">
-          Reopen
+          Log in
         </button>
       )}
     </span>

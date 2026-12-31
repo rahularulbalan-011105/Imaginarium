@@ -34,6 +34,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { PartProperties } from './PartControls.jsx'
 import ShapeParams from './ShapeParams.jsx'
 import { mirrorPatch } from '../utils/mirror.js'
+import { duplicateSelection } from '../managers/editActions.js'
 import { canCarryMounts, mountCandidates, mountedOn, MOUNT_BLOCKER_TEXT } from '../utils/servoMount.js'
 
 function Vec3Input({ label, value, onChange, onBlurSnapshot, step = 0.1 }) {
@@ -43,11 +44,11 @@ function Vec3Input({ label, value, onChange, onBlurSnapshot, step = 0.1 }) {
   }
   return (
     <div className="mb-3">
-      <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1">{label}</div>
+      <div className="text-[12px] text-gray-400 mb-1">{label}</div>
       <div className="grid grid-cols-3 gap-1">
         {['x', 'y', 'z'].map((axis) => (
           <div key={axis} className="relative">
-            <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[9px] font-bold text-gray-500 uppercase">
+            <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[12px] font-bold text-gray-500">
               {axis}
             </span>
             <input
@@ -84,7 +85,7 @@ function PatchDimInput({ label, value, onChange }) {
 
   return (
     <div className="flex items-center gap-1">
-      <span className="text-[9px] font-bold text-cyan-500 uppercase w-3 shrink-0">{label}</span>
+      <span className="text-[12px] font-bold text-cyan-500 w-3 shrink-0">{label}</span>
       <input
         type="number"
         value={local}
@@ -102,7 +103,7 @@ function PatchDimInput({ label, value, onChange }) {
 function SurfacePatchPanel({ patches, canAttach, onAttach, onRemove, onUpdatePatch, objects }) {
   return (
     <div className="flex flex-col gap-2 p-3">
-      <div className="text-[10px] text-cyan-400 uppercase tracking-wider font-semibold mb-1">
+      <div className="text-[12px] text-cyan-400 font-semibold mb-1">
         ⬡ Surface Patches
       </div>
       {patches.map((p, i) => {
@@ -110,12 +111,12 @@ function SurfacePatchPanel({ patches, canAttach, onAttach, onRemove, onUpdatePat
         return (
           <div key={p.id} className="bg-gray-800/60 border border-cyan-700/40 rounded p-2">
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[10px] text-cyan-300 font-medium">
-                Patch {i + 1} — <span className="text-gray-100">{obj?.name ?? '?'}</span>
+              <span className="text-[12px] text-cyan-300 font-medium">
+                Patch {i + 1}: <span className="text-gray-100">{obj?.name ?? '?'}</span>
               </span>
               <button
                 onClick={() => onRemove(p.id)}
-                className="text-[9px] text-red-400 hover:text-red-300 px-1"
+                className="text-[12px] text-red-400 hover:text-red-300 px-1"
               >
                 ✕
               </button>
@@ -135,7 +136,7 @@ function SurfacePatchPanel({ patches, canAttach, onAttach, onRemove, onUpdatePat
               />
             </div>
 
-            <div className="text-[9px] text-gray-500">
+            <div className="text-[12px] text-gray-500">
               Normal ({p.localNormal.x.toFixed(2)}, {p.localNormal.y.toFixed(2)}, {p.localNormal.z.toFixed(2)})
             </div>
           </div>
@@ -147,16 +148,16 @@ function SurfacePatchPanel({ patches, canAttach, onAttach, onRemove, onUpdatePat
           onClick={onAttach}
           className="w-full py-2.5 mt-1 bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-semibold rounded transition-colors"
         >
-          ⊕ Surface Attach — Align &amp; Bond
+          ⊕ Surface Attach: Align &amp; Bond
         </button>
       )}
       {patches.length === 1 && (
-        <div className="text-[9px] text-gray-500 text-center mt-1">
+        <div className="text-[12px] text-gray-500 text-center mt-1">
           Select a patch on a second object to enable Surface Attach
         </div>
       )}
       {patches.length === 2 && !canAttach && (
-        <div className="text-[9px] text-yellow-600 text-center mt-1">
+        <div className="text-[12px] text-yellow-600 text-center mt-1">
           Both patches are on the same object
         </div>
       )}
@@ -183,7 +184,7 @@ function RelationCard({ kind, parent, child, self }) {
       <div className="rounded-lg px-2.5 py-1.5" style={mine
         ? { background: 'rgb(var(--a-600) / 0.12)', border: '1.5px solid rgb(var(--a-600))' }
         : { background: 'rgb(var(--g-800))', border: '1.5px solid rgb(var(--g-700) / 0.6)' }}>
-        <div className="text-[9px] font-bold uppercase tracking-wider" style={{ color: mine ? 'rgb(var(--a-600))' : 'rgb(var(--g-500))' }}>
+        <div className="text-[12px] font-bold" style={{ color: mine ? 'rgb(var(--a-600))' : 'rgb(var(--g-500))' }}>
           {role === 'parent' ? 'Parent' : 'Child'}{mine ? ' · this object' : ''}
         </div>
         <div className="text-xs font-semibold truncate" style={{ color: 'rgb(var(--g-100))' }}>{name}</div>
@@ -192,7 +193,7 @@ function RelationCard({ kind, parent, child, self }) {
   }
   return (
     <div className="mb-2">
-      <div className="text-[9px] font-semibold uppercase tracking-wider mb-1" style={{ color: 'rgb(var(--g-400))' }}>{kind}</div>
+      <div className="text-[12px] font-semibold mb-1" style={{ color: 'rgb(var(--g-400))' }}>{kind}</div>
       {box('parent', parent)}
       <div className="flex justify-center py-0.5 text-sm leading-none" style={{ color: 'rgb(var(--a-600))' }} aria-hidden="true">↓</div>
       {box('child', child)}
@@ -204,11 +205,11 @@ function RelationCard({ kind, parent, child, self }) {
 function SizeRow({ label, value, min, max, step, onChange, onCommit, suffix }) {
   return (
     <div className="flex items-center gap-2 mb-1.5">
-      <span className="text-[9px] text-gray-400 w-14 shrink-0">{label}</span>
+      <span className="text-[12px] text-gray-400 w-14 shrink-0">{label}</span>
       <input type="range" min={min} max={max} step={step} value={value}
         onChange={(e) => onChange(+e.target.value)} onPointerUp={onCommit}
         className="flex-1 accent-orange-500" />
-      <span className="text-[10px] text-gray-100 w-10 text-right">{value.toFixed(1)}{suffix}</span>
+      <span className="text-[12px] text-gray-100 w-10 text-right">{value.toFixed(1)}{suffix}</span>
     </div>
   )
 }
@@ -221,27 +222,27 @@ function RoundPartControls({ obj, objects, attachedTo, update, snapshot }) {
     const mec = obj.wheelStyle === 'mecanum', hand = obj.rollerHand ?? 'A'
     return (
       <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
-        <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">Wheel</div>
+        <div className="text-[12px] text-orange-400 mb-2 font-semibold">Wheel</div>
         <SizeRow label="Diameter" value={d} min={1} max={10} step={0.1} onChange={(v) => update({ wheelDiameter: v })} onCommit={snapshot} />
         <SizeRow label="Width"    value={w} min={0.3} max={4} step={0.1} onChange={(v) => update({ wheelWidth: v })} onCommit={snapshot} />
         {/* Plain tyre or mecanum rollers (utils/mecanum.js); a mecanum wheel comes in two hands. */}
         <div className="flex items-center gap-1 mb-1.5">
-          <span className="text-[9px] text-gray-400 w-14 shrink-0">Type</span>
+          <span className="text-[12px] text-gray-400 w-14 shrink-0">Type</span>
           {[['plain', 'Plain'], ['mecanum', 'Mecanum']].map(([v, label]) => (
             <button key={v} onClick={() => { if ((obj.wheelStyle ?? 'plain') !== v) { update(v === 'mecanum' ? { wheelStyle: 'mecanum', rollerHand: obj.rollerHand ?? 'A' } : { wheelStyle: undefined }); snapshot() } }}
-              className={`flex-1 py-0.5 rounded text-[10px] font-semibold ${(obj.wheelStyle ?? 'plain') === v ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>{label}</button>
+              className={`flex-1 py-0.5 rounded text-[12px] font-semibold ${(obj.wheelStyle ?? 'plain') === v ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>{label}</button>
           ))}
         </div>
         {mec && (
           <>
             <div className="flex items-center gap-1 mb-1">
-              <span className="text-[9px] text-gray-400 w-14 shrink-0">Rollers</span>
+              <span className="text-[12px] text-gray-400 w-14 shrink-0">Rollers</span>
               {['A', 'B'].map((h) => (
                 <button key={h} onClick={() => { if (hand !== h) { update({ rollerHand: h }); snapshot() } }}
-                  className={`flex-1 py-0.5 rounded text-[10px] font-semibold ${hand === h ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>{h}</button>
+                  className={`flex-1 py-0.5 rounded text-[12px] font-semibold ${hand === h ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>{h}</button>
               ))}
             </div>
-            <div className="text-[9px] text-gray-400 mb-1.5">
+            <div className="text-[12px] text-gray-400 mb-1.5">
               A mecanum robot needs two of each, in an X: <span className="text-gray-100 font-semibold">A</span> on front-left + rear-right,
               <span className="text-gray-100 font-semibold"> B</span> on front-right + rear-left. Mixed up, it can't drive sideways.
             </div>
@@ -249,17 +250,17 @@ function RoundPartControls({ obj, objects, attachedTo, update, snapshot }) {
         )}
         {/* The rim uses the normal Colour picker; the tyre has its own. */}
         <div className="flex items-center gap-2 mb-1.5">
-          <span className="text-[9px] text-gray-400 w-14 shrink-0">{mec ? 'Rollers' : 'Tyre'}</span>
+          <span className="text-[12px] text-gray-400 w-14 shrink-0">{mec ? 'Rollers' : 'Tyre'}</span>
           <input type="color" value={obj.tyreColor ?? WHEEL_TYRE_COLOR}
             onChange={(e) => update({ tyreColor: e.target.value })} onBlur={snapshot}
             className="w-8 h-5 rounded border border-gray-700 bg-transparent cursor-pointer" title="Tyre colour (the rim uses the main Colour)" />
-          <span className="text-[9px] text-gray-500">rim = Colour above</span>
+          <span className="text-[12px] text-gray-500">rim = Colour above</span>
         </div>
-        <div className="text-[9px] text-gray-400 mt-1">
-          Drive speed <span className="text-gray-100 font-semibold">×{factor.toFixed(2)}</span> vs the default wheel — a bigger wheel covers more ground per turn.
+        <div className="text-[12px] text-gray-400 mt-1">
+          Drive speed <span className="text-gray-100 font-semibold">×{factor.toFixed(2)}</span> vs the default wheel. A bigger wheel covers more ground per turn.
         </div>
-        <div className={`text-[9px] mt-1 ${attachedTo ? 'text-green-500' : 'text-yellow-500/80'}`}>
-          {attachedTo ? `✓ On ${attachedTo.name} — it sets that side's speed.` : '⚠ Not on a motor yet — use “Attach to …” below so it drives the robot.'}
+        <div className={`text-[12px] mt-1 ${attachedTo ? 'text-green-500' : 'text-yellow-500/80'}`}>
+          {attachedTo ? `✓ On ${attachedTo.name}. It sets that side's speed.` : '⚠ Not on a motor yet. Use “Attach to …” below so it drives the robot.'}
         </div>
       </div>
     )
@@ -291,7 +292,7 @@ function RoundPartControls({ obj, objects, attachedTo, update, snapshot }) {
   }
   return (
     <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
-      <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">Ball Caster</div>
+      <div className="text-[12px] text-orange-400 mb-2 font-semibold">Ball Caster</div>
       <SizeRow label="Height" value={H} min={0.4} max={6} step={0.1} onChange={(v) => update({ casterHeight: v })} onCommit={snapshot} />
       <SizeRow label="Ball ⌀"  value={B} min={0.2} max={3} step={0.1} onChange={(v) => update({ casterBall: v })} onCommit={snapshot} />
       <button
@@ -302,7 +303,7 @@ function RoundPartControls({ obj, objects, attachedTo, update, snapshot }) {
       >
         Level with wheels
       </button>
-      <div className="text-[9px] text-gray-500 mt-1">Mount it under the chassis, opposite the wheels. The ball shrinks automatically if it can't fit the height.</div>
+      <div className="text-[12px] text-gray-500 mt-1">Mount it under the chassis, opposite the wheels. The ball shrinks automatically if it can't fit the height.</div>
     </div>
   )
 }
@@ -326,13 +327,13 @@ function StepperControls({ obj, objects, snapshot }) {
   }
   return (
     <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
-      <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">Stepper · 28BYJ-48</div>
+      <div className="text-[12px] text-orange-400 mb-2 font-semibold">Stepper · 28BYJ-48</div>
       {into ? (
-        <div className="text-[9px] text-green-500 mb-1.5">✓ Plugged into {into.name}{plugged.common.has(obj.id) ? '' : ' — ⚠ red common wire missing'}</div>
+        <div className="text-[12px] text-green-500 mb-1.5">✓ Plugged into {into.name}{plugged.common.has(obj.id) ? '' : ': ⚠ red common wire missing'}</div>
       ) : (
-        <div className="text-[9px] text-yellow-500/80 mb-1.5">⚠ Not connected — it needs a ULN2003 driver.</div>
+        <div className="text-[12px] text-yellow-500/80 mb-1.5">⚠ Not connected. It needs a ULN2003 driver.</div>
       )}
-      {drivers.length === 0 && <div className="text-[9px] text-gray-400 mb-1">Add a ULN2003 from Electronics → Motor Drivers.</div>}
+      {drivers.length === 0 && <div className="text-[12px] text-gray-400 mb-1">Add a ULN2003 from Electronics → Motor Drivers.</div>}
       {drivers.filter((d) => d !== into).map((d) => (
         <button key={d.id} onClick={() => plug(d)}
           className="w-full mb-1 py-1.5 rounded text-xs bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
@@ -341,9 +342,9 @@ function StepperControls({ obj, objects, snapshot }) {
       ))}
       {mine.length > 0 && (
         <button onClick={() => { unplug(); snapshot() }}
-          className="w-full mb-1 py-1 rounded text-[11px] bg-gray-700 hover:bg-gray-600 text-gray-200 transition-colors">Unplug</button>
+          className="w-full mb-1 py-1 rounded text-[12px] bg-gray-700 hover:bg-gray-600 text-gray-200 transition-colors">Unplug</button>
       )}
-      <div className="text-[9px] text-gray-500 mt-1">
+      <div className="text-[12px] text-gray-500 mt-1">
         2048 steps = one turn of the shaft, at most ~{MAX_RPM} RPM. Attach a part to the Stepper Shaft to turn it. In code: <span className="font-mono text-gray-300">Stepper s(2048, 8, 10, 9, 11);</span>
       </div>
     </div>
@@ -367,22 +368,22 @@ function GripperControls({ obj, objects, update, snapshot }) {
   const padN = padForceN(servo, GRIP.maxGap / 2)
   return (
     <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
-      <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">Gripper</div>
+      <div className="text-[12px] text-orange-400 mb-2 font-semibold">Gripper</div>
       <div className="grid grid-cols-3 gap-1 mb-2">
         {GRIPPER_SERVOS.map((v) => (
           <button key={v} onClick={() => pick(v)}
-            className={`py-1 rounded text-[11px] font-semibold transition-colors ${v === servo ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>
+            className={`py-1 rounded text-[12px] font-semibold transition-colors ${v === servo ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>
             {v.toUpperCase()}
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-x-2 text-[10px] mb-1.5">
+      <div className="grid grid-cols-2 gap-x-2 text-[12px] mb-1.5">
         <span className="text-gray-400">Servo</span><span className="text-gray-100 font-semibold text-right">{SERVO_PRESETS[servo].label.split('(')[1]?.replace(')', '')}</span>
         <span className="text-gray-400">Opening</span><span className="text-gray-100 font-semibold text-right">0 – {GRIP.maxGap.toFixed(1)} cm</span>
         <span className="text-gray-400">Squeeze (each pad)</span><span className="text-gray-100 font-semibold text-right">{padN.toFixed(1)} N</span>
         <span className="text-gray-400">Holds up to</span><span className="text-gray-100 font-semibold text-right">{(holdCapacityN(padN) / gravity).toFixed(2)} kg</span>
       </div>
-      <div className="text-[9px] text-gray-400 border-t border-gray-700/60 pt-1.5">
+      <div className="text-[12px] text-gray-400 border-t border-gray-700/60 pt-1.5">
         {loose.length === 0
           ? <span className="text-yellow-500/80">⚠ No loose parts. Select the part to pick up and tick “Loose object”.</span>
           : loose.map((o) => {
@@ -399,7 +400,7 @@ function GripperControls({ obj, objects, update, snapshot }) {
               )
             })}
       </div>
-      <div className="text-[9px] text-gray-500 mt-1.5">
+      <div className="text-[12px] text-gray-500 mt-1.5">
         In code it is a servo: <span className="font-mono text-gray-300">claw.write(0)</span> opens fully, <span className="font-mono text-gray-300">claw.write(180)</span> closes. Close a little past the part so the servo squeezes. Mount it on an arm servo's horn to lift what it holds.
       </div>
     </div>
@@ -413,8 +414,8 @@ function LooseToggle({ obj, update, snapshot }) {
     <label className="mb-3 flex items-start gap-2 p-2 bg-gray-800/40 rounded border border-gray-700/50 cursor-pointer">
       <input type="checkbox" className="mt-0.5" checked={!!obj.loose}
         onChange={(e) => { update({ loose: e.target.checked || undefined }); snapshot() }} />
-      <span className="text-[10px] text-gray-300">
-        <span className="font-semibold text-gray-100">Loose object</span> — not part of the robot. A gripper can pick it up; the robot doesn't collide with it.
+      <span className="text-[12px] text-gray-300">
+        <span className="font-semibold text-gray-100">Loose object</span>, not part of the robot. A gripper can pick it up; the robot doesn't collide with it.
       </span>
     </label>
   )
@@ -457,9 +458,9 @@ function PcaControls({ obj, objects, update, snapshot }) {
   const nameOf = (id) => objects.find((o) => o.id === id)?.name ?? id
   return (
     <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
-      <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">Servo driver · PCA9685</div>
+      <div className="text-[12px] text-orange-400 mb-2 font-semibold">Servo driver · PCA9685</div>
       <div className="flex items-center gap-2 mb-2">
-        <span className="text-[10px] text-gray-400 w-16">I2C address</span>
+        <span className="text-[12px] text-gray-400 w-16">I2C address</span>
         <select value={addrOf(obj)} onChange={(e) => { update({ i2cAddr: Number(e.target.value) }); snapshot() }}
           className="flex-1 bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-xs text-gray-100">
           {PCA_ADDRESSES.map((a) => (
@@ -468,9 +469,9 @@ function PcaControls({ obj, objects, update, snapshot }) {
         </select>
       </div>
       {ok ? (
-        <div className="text-[9px] text-green-500 mb-1.5">✓ On the I2C bus and powered{w.rail ? '' : ' — ⚠ V+ (servo power) not connected'}</div>
+        <div className="text-[12px] text-green-500 mb-1.5">✓ On the I2C bus and powered{w.rail ? '' : ': ⚠ V+ (servo power) not connected'}</div>
       ) : (
-        <div className="text-[9px] text-yellow-500/80 mb-1.5">
+        <div className="text-[12px] text-yellow-500/80 mb-1.5">
           ⚠ {w?.swapped ? 'SDA and SCL are swapped' : !(w?.sda && w?.scl) ? 'Not on the I2C bus (SDA / SCL)' : 'Chip has no power (VCC / GND)'}
         </div>
       )}
@@ -480,14 +481,14 @@ function PcaControls({ obj, objects, update, snapshot }) {
           Connect to {b.name}
         </button>
       ))}
-      {!ok && boards.length === 0 && <div className="text-[9px] text-gray-400 mb-1">Add an Arduino (or ESP32) to control it.</div>}
+      {!ok && boards.length === 0 && <div className="text-[12px] text-gray-400 mb-1">Add an Arduino (or ESP32) to control it.</div>}
 
-      <div className="text-[10px] text-gray-400 mt-2 mb-1">Channels ({onCh.size}/{PCA_CHANNELS} used)</div>
+      <div className="text-[12px] text-gray-400 mt-2 mb-1">Channels ({onCh.size}/{PCA_CHANNELS} used)</div>
       {[...onCh.entries()].sort((a, b) => a[1] - b[1]).map(([id, ch]) => (
-        <div key={id} className="flex items-center gap-2 text-[11px] text-gray-200 py-0.5">
+        <div key={id} className="flex items-center gap-2 text-[12px] text-gray-200 py-0.5">
           <span className="font-mono text-orange-300 w-8">CH{ch}</span>
           <span className="flex-1 truncate">{nameOf(id)}</span>
-          <button onClick={() => { unplug(id); snapshot() }} className="text-[10px] text-gray-400 hover:text-red-400">unplug</button>
+          <button onClick={() => { unplug(id); snapshot() }} className="text-[12px] text-gray-400 hover:text-red-400">unplug</button>
         </div>
       ))}
       {unplugged.length > 0 && free.length > 0 && (
@@ -501,8 +502,8 @@ function PcaControls({ obj, objects, update, snapshot }) {
             className="px-2 py-1 rounded text-xs bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white">→ CH{free[0]}</button>
         </div>
       )}
-      {servos.length === 0 && <div className="text-[9px] text-gray-400 mt-1">Add servos from Electronics → Actuators, then plug them in here.</div>}
-      <div className="text-[9px] text-gray-500 mt-2">
+      {servos.length === 0 && <div className="text-[12px] text-gray-400 mt-1">Add servos from Electronics → Actuators, then plug them in here.</div>}
+      <div className="text-[12px] text-gray-500 mt-2">
         Plugging a servo adds its three wires: SIGNAL → PWM<i>n</i>, VCC → V+, GND → GND. In code:{' '}
         <span className="font-mono text-gray-300">Adafruit_PWMServoDriver pwm{addrOf(obj) === 0x40 ? '' : `(${hex(addrOf(obj))})`};</span> then{' '}
         <span className="font-mono text-gray-300">pwm.setPWM(channel, 0, pulse);</span>
@@ -519,21 +520,21 @@ function GearboxControls({ obj, update, snapshot }) {
   const pick = (r) => { if (r !== ratio) { update({ gearRatio: r }); snapshot() } }
   return (
     <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
-      <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">Gearbox</div>
+      <div className="text-[12px] text-orange-400 mb-2 font-semibold">Gearbox</div>
       <div className="grid grid-cols-4 gap-1 mb-2">
         {GEAR_RATIOS.map(({ ratio: r }) => (
           <button key={r} onClick={() => pick(r)}
-            className={`py-1 rounded text-[11px] font-semibold transition-colors ${r === ratio ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>
+            className={`py-1 rounded text-[12px] font-semibold transition-colors ${r === ratio ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>
             1:{r}
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-x-2 text-[10px] mb-1.5">
+      <div className="grid grid-cols-2 gap-x-2 text-[12px] mb-1.5">
         <span className="text-gray-400">Speed (no load)</span><span className="text-gray-100 font-semibold text-right">{Math.round(spec.rpm)} RPM</span>
         <span className="text-gray-400">Stall torque</span><span className="text-gray-100 font-semibold text-right">{spec.stallKgCm.toFixed(1)} kg·cm</span>
       </div>
       {obj.type === 'motor_enc' && (
-        <div className="text-[9px] text-gray-400 border-t border-gray-700/60 pt-1.5 mt-1.5">
+        <div className="text-[12px] text-gray-400 border-t border-gray-700/60 pt-1.5 mt-1.5">
           Encoder: {ENC_PPR} pulses per motor turn × 1:{ratio} = <span className="text-gray-100 font-semibold">{pulsesPerWheelTurn(ratio)}</span> per wheel turn
           (A rising edges; {pulsesPerWheelTurn(ratio) * 4} with 4× counting / the Encoder library).
         </div>
@@ -548,7 +549,6 @@ export default function PropertiesPanel() {
   const objects         = useSceneStore((s) => s.objects)
   const updateObject    = useSceneStore((s) => s.updateObject)
   const removeObject    = useSceneStore((s) => s.removeObject)
-  const duplicateObject = useSceneStore((s) => s.duplicateObject)
   const insertObject    = useSceneStore((s) => s.insertObject)
   const markStandalone  = useSceneStore((s) => s.markStandalone)
   const toggleHole      = useSceneStore((s) => s.toggleHole)
@@ -806,8 +806,7 @@ export default function PropertiesPanel() {
   }
 
   const handleDuplicate = () => {
-    duplicateObject(selectedId)
-    snapshot()
+    duplicateSelection()
   }
 
   const handleDetach = () => {
@@ -864,14 +863,14 @@ export default function PropertiesPanel() {
         const mounted    = mountedOn(obj.id, objects, bondList)
         return (
           <div className="m-3 ui-card p-2.5" data-tour="servo-mounts">
-            <div className="text-[10px] text-orange-400 uppercase tracking-wider font-semibold mb-1">
+            <div className="text-[12px] text-orange-400 font-semibold mb-1">
               ⚙ Mount servos here {mounted.length > 0 && <span className="text-gray-400 normal-case">· {mounted.length} mounted</span>}
             </div>
-            <div className="text-[9px] text-gray-500 mb-1.5">
+            <div className="text-[12px] text-gray-500 mb-1.5">
               Place a servo where it should sit, then mount it: it stays fixed to {obj.name} and moves with it. A part can carry any number of servos.
             </div>
             {candidates.length === 0 ? (
-              <div className="text-[9px] text-gray-500">{mounted.length ? 'Every servo in the scene is placed.' : 'Add a servo from Electronics first.'}</div>
+              <div className="text-[12px] text-gray-500">{mounted.length ? 'Every servo in the scene is placed.' : 'Add a servo from Electronics first.'}</div>
             ) : (
               <div className="flex flex-col gap-1 max-h-48 overflow-y-auto">
                 {candidates.map(({ servo, blocker }) => (
@@ -883,7 +882,7 @@ export default function PropertiesPanel() {
                     className="ui-btn w-full !justify-start text-left disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <span className="truncate">+ {servo.name}</span>
-                    {blocker && <span className="ml-auto pl-2 shrink-0 text-[9px] text-gray-500">{MOUNT_BLOCKER_TEXT[blocker] ?? ''}</span>}
+                    {blocker && <span className="ml-auto pl-2 shrink-0 text-[12px] text-gray-500">{MOUNT_BLOCKER_TEXT[blocker] ?? ''}</span>}
                   </button>
                 ))}
               </div>
@@ -956,60 +955,60 @@ export default function PropertiesPanel() {
 
         return (
           <div className="mb-3 p-2 bg-gray-800/40 rounded border border-orange-700/30">
-            <div className="text-[10px] text-orange-400 uppercase tracking-wider mb-2 font-semibold">Gear</div>
+            <div className="text-[12px] text-orange-400 mb-2 font-semibold">Gear</div>
 
             {/* Teeth */}
             <div className="flex items-center gap-2 mb-1.5">
-              <span className="text-[9px] text-gray-400 w-14 shrink-0">Teeth</span>
+              <span className="text-[12px] text-gray-400 w-14 shrink-0">Teeth</span>
               <input type="range" min={6} max={48} step={1}
                 value={teeth}
                 onChange={e => { const v = +e.target.value; updateObject(selectedId, { teeth: v }); rebuild(v, gearMod, faceWidth, bore) }}
                 className="flex-1 accent-orange-500"
               />
-              <span className="text-[10px] text-gray-100 w-6 text-right">{teeth}</span>
+              <span className="text-[12px] text-gray-100 w-6 text-right">{teeth}</span>
             </div>
 
             {/* Module */}
             <div className="flex items-center gap-2 mb-1.5">
-              <span className="text-[9px] text-gray-400 w-14 shrink-0">Module</span>
+              <span className="text-[12px] text-gray-400 w-14 shrink-0">Module</span>
               <input type="range" min={0.1} max={0.6} step={0.05}
                 value={gearMod}
                 onChange={e => { const v = +e.target.value; updateObject(selectedId, { module: v }); rebuild(teeth, v, faceWidth, bore) }}
                 className="flex-1 accent-orange-500"
               />
-              <span className="text-[10px] text-gray-100 w-8 text-right">{gearMod.toFixed(2)}</span>
+              <span className="text-[12px] text-gray-100 w-8 text-right">{gearMod.toFixed(2)}</span>
             </div>
 
             {/* Face width */}
             <div className="flex items-center gap-2 mb-1.5">
-              <span className="text-[9px] text-gray-400 w-14 shrink-0">Width</span>
+              <span className="text-[12px] text-gray-400 w-14 shrink-0">Width</span>
               <input type="range" min={0.1} max={2.0} step={0.1}
                 value={faceWidth}
                 onChange={e => { const v = +e.target.value; updateObject(selectedId, { faceWidth: v }); rebuild(teeth, gearMod, v, bore) }}
                 className="flex-1 accent-orange-500"
               />
-              <span className="text-[10px] text-gray-100 w-8 text-right">{faceWidth.toFixed(1)}</span>
+              <span className="text-[12px] text-gray-100 w-8 text-right">{faceWidth.toFixed(1)}</span>
             </div>
 
             {/* Bore hole — 0 = solid (no hole), >0 = shaft hole as fraction of root radius */}
             <div className="flex items-center gap-2 mb-2">
-              <span className="text-[9px] text-gray-400 w-14 shrink-0">Bore</span>
+              <span className="text-[12px] text-gray-400 w-14 shrink-0">Bore</span>
               <input type="range" min={0} max={0.8} step={0.05}
                 value={bore}
                 onChange={e => { const v = +e.target.value; updateObject(selectedId, { bore: v }); rebuild(teeth, gearMod, faceWidth, v) }}
                 className="flex-1 accent-orange-500"
               />
-              <span className="text-[10px] text-gray-100 w-8 text-right">{bore === 0 ? 'none' : bore.toFixed(2)}</span>
+              <span className="text-[12px] text-gray-100 w-8 text-right">{bore === 0 ? 'none' : bore.toFixed(2)}</span>
             </div>
 
-            <div className="text-[9px] text-gray-600 mb-2">
+            <div className="text-[12px] text-gray-600 mb-2">
               Pitch ⌀ {(pitchR * 2).toFixed(2)} u · {teeth} teeth
             </div>
 
             {/* Gear mesh pairs */}
-            <div className="text-[9px] text-gray-400 mb-1">Meshed with</div>
+            <div className="text-[12px] text-gray-400 mb-1">Meshed with</div>
             {myPairs.length === 0 && (
-              <div className="text-[9px] text-gray-600 mb-1 italic">No connections</div>
+              <div className="text-[12px] text-gray-600 mb-1 italic">No connections</div>
             )}
             {myPairs.map(pair => {
               const otherId  = pair.gearAId === selectedId ? pair.gearBId : pair.gearAId
@@ -1017,12 +1016,12 @@ export default function PropertiesPanel() {
               const ratio    = ((otherObj?.teeth ?? 12) / teeth).toFixed(2)
               return (
                 <div key={pair.id}
-                  className="flex items-center gap-1 mb-1 bg-gray-900/60 rounded px-2 py-1 text-[9px]"
+                  className="flex items-center gap-1 mb-1 bg-gray-900/60 rounded px-2 py-1 text-[12px]"
                 >
                   <span className="text-orange-700 flex-1 truncate">{otherObj?.name ?? 'Deleted'}</span>
                   <span className="text-gray-500">×{ratio}</span>
                   <button onClick={() => removeMeshPair(pair.id)}
-                    className="text-red-500 hover:text-red-400 ml-1 text-[11px] leading-none"
+                    className="text-red-500 hover:text-red-400 ml-1 text-[12px] leading-none"
                   >×</button>
                 </div>
               )
@@ -1032,7 +1031,7 @@ export default function PropertiesPanel() {
               <select
                 onChange={e => { if (e.target.value) { addMeshPair(selectedId, e.target.value); e.target.value = '' } }}
                 defaultValue=""
-                className="w-full mt-1 bg-gray-900 border border-orange-700/40 rounded text-[9px] text-gray-300 px-2 py-1 focus:outline-none cursor-pointer"
+                className="w-full mt-1 bg-gray-900 border border-orange-700/40 rounded text-[12px] text-gray-300 px-2 py-1 focus:outline-none cursor-pointer"
               >
                 <option value="">+ Mesh with…</option>
                 {otherGears.map(g => (
@@ -1065,7 +1064,7 @@ export default function PropertiesPanel() {
 
         return (
           <div className="mb-3">
-            <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1.5">Edge Style</div>
+            <div className="text-[12px] text-gray-400 mb-1.5">Edge Style</div>
 
             {/* Fillet vs Chamfer type selector */}
             <div className="flex gap-1 mb-2">
@@ -1076,7 +1075,7 @@ export default function PropertiesPanel() {
                 <button
                   key={label}
                   onClick={() => { update({ filletSegments: segs }); snapshot() }}
-                  className={`flex-1 py-1 rounded text-[10px] uppercase font-semibold border transition-colors ${
+                  className={`flex-1 py-1 rounded text-[12px] font-semibold border transition-colors ${
                     active
                       ? segs === 1
                         ? 'bg-orange-700/60 border-orange-500 text-white'
@@ -1096,7 +1095,7 @@ export default function PropertiesPanel() {
                 <button
                   key={label}
                   onClick={() => { update({ filletMode: partial ? 'partial' : 'all' }); snapshot() }}
-                  className={`flex-1 py-1 rounded text-[10px] font-semibold border transition-colors ${
+                  className={`flex-1 py-1 rounded text-[12px] font-semibold border transition-colors ${
                     isPartial === partial
                       ? 'bg-teal-700/60 border-teal-500 text-white'
                       : 'bg-gray-800 border-gray-600/50 text-gray-400 hover:text-slate-900 hover:bg-gray-700'
@@ -1108,13 +1107,13 @@ export default function PropertiesPanel() {
             {/* Per-edge picker (partial mode) */}
             {isPartial && (
               <div className="mb-2 p-2 rounded bg-gray-800/50 border border-teal-700/30">
-                <div className="text-[9px] text-gray-400 mb-1">Edges run along</div>
+                <div className="text-[12px] text-gray-400 mb-1">Edges run along</div>
                 <div className="flex gap-1 mb-2">
                   {['x', 'y', 'z'].map(a => (
                     <button
                       key={a}
                       onClick={() => { update({ filletAxis: a }); snapshot() }}
-                      className={`flex-1 py-1 rounded text-[10px] uppercase font-semibold border transition-colors ${
+                      className={`flex-1 py-1 rounded text-[12px] font-semibold border transition-colors ${
                         axis === a
                           ? 'bg-teal-700/60 border-teal-500 text-white'
                           : 'bg-gray-800 border-gray-600/50 text-gray-400 hover:text-slate-900 hover:bg-gray-700'
@@ -1122,7 +1121,7 @@ export default function PropertiesPanel() {
                     >{a}</button>
                   ))}
                 </div>
-                <div className="text-[9px] text-gray-400 mb-1">Tap an edge to round it</div>
+                <div className="text-[12px] text-gray-400 mb-1">Tap an edge to round it</div>
                 {/* 2×2 corner grid — each cell is one of the 4 edges parallel to the axis */}
                 <div className="grid grid-cols-2 gap-1 w-24 mx-auto mb-1">
                   {gridOrder.map(i => (
@@ -1134,21 +1133,21 @@ export default function PropertiesPanel() {
                           ? 'bg-teal-600/50 border-teal-400 text-teal-700'
                           : 'bg-gray-900 border-gray-600 text-gray-600 hover:border-gray-400'
                       }`}
-                      title={corners[i] ? 'Rounded — click to sharpen' : 'Sharp — click to round'}
+                      title={corners[i] ? 'Rounded: click to sharpen' : 'Sharp: click to round'}
                     >{corners[i] ? '◜' : '└'}</button>
                   ))}
                 </div>
                 <div className="flex gap-1">
                   <button
                     onClick={() => { update({ filletCorners: [true, true, true, true] }); snapshot() }}
-                    className="flex-1 py-0.5 text-[9px] rounded bg-gray-800 border border-gray-600/50 text-gray-400 hover:text-slate-900"
+                    className="flex-1 py-0.5 text-[12px] rounded bg-gray-800 border border-gray-600/50 text-gray-400 hover:text-slate-900"
                   >All 4</button>
                   <button
                     onClick={() => { update({ filletCorners: [false, false, false, false] }); snapshot() }}
-                    className="flex-1 py-0.5 text-[9px] rounded bg-gray-800 border border-gray-600/50 text-gray-400 hover:text-slate-900"
+                    className="flex-1 py-0.5 text-[12px] rounded bg-gray-800 border border-gray-600/50 text-gray-400 hover:text-slate-900"
                   >None</button>
                 </div>
-                <div className="text-[9px] text-gray-600 mt-1">
+                <div className="text-[12px] text-gray-600 mt-1">
                   One cell = one edge · two adjacent = one side
                 </div>
               </div>
@@ -1182,19 +1181,19 @@ export default function PropertiesPanel() {
                 onBlur={snapshot}
                 className="flex-1 bg-gray-800 border border-gray-600/50 rounded text-xs text-slate-800 px-2 py-1 focus:outline-none focus:border-indigo-500"
               />
-              <span className="text-[9px] text-gray-500 shrink-0">r</span>
+              <span className="text-[12px] text-gray-500 shrink-0">r</span>
               {curR > 0 && (
                 <button
                   onClick={() => { update({ fillet: 0 }); snapshot() }}
                   title="Remove fillet"
-                  className="shrink-0 text-[9px] text-gray-500 hover:text-red-400 px-1.5 py-0.5 rounded hover:bg-red-900/30 transition-colors"
+                  className="shrink-0 text-[12px] text-gray-500 hover:text-red-400 px-1.5 py-0.5 rounded hover:bg-red-900/30 transition-colors"
                 >✕</button>
               )}
             </div>
-            <div className="text-[9px] text-gray-600 mt-1">
+            <div className="text-[12px] text-gray-600 mt-1">
               {isPartial
-                ? (isChamfer ? 'Chamfer — only the picked edges are cut' : 'Fillet — only the picked edges are rounded')
-                : (isChamfer ? 'Chamfer — flat angled cut on every edge' : 'Fillet — smooth round on every edge')}
+                ? (isChamfer ? 'Chamfer: only the picked edges are cut' : 'Fillet: only the picked edges are rounded')
+                : (isChamfer ? 'Chamfer: flat angled cut on every edge' : 'Fillet: smooth round on every edge')}
             </div>
           </div>
         )
@@ -1203,7 +1202,7 @@ export default function PropertiesPanel() {
       {/* Bend / Deform — only for primitive geometry */}
       {!isElectronics && !isPart && obj.type !== 'csg' && (
         <div className="mb-3">
-          <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1.5">Bend</div>
+          <div className="text-[12px] text-gray-400 mb-1.5">Bend</div>
           {/* Axis selector */}
           <div className="flex gap-1 mb-2">
             {['x', 'y', 'z'].map(axis => (
@@ -1214,7 +1213,7 @@ export default function PropertiesPanel() {
                   update({ deform: { bend: angle, bendAxis: axis } })
                   objectManager.setBend(obj.id, angle, axis)
                 }}
-                className={`flex-1 py-1 rounded text-[10px] uppercase font-semibold border transition-colors ${
+                className={`flex-1 py-1 rounded text-[12px] font-semibold border transition-colors ${
                   (obj.deform?.bendAxis ?? 'y') === axis
                     ? 'bg-purple-700/60 border-purple-500 text-white'
                     : 'bg-gray-800 border-gray-600/50 text-gray-400 hover:text-slate-900 hover:bg-gray-700'
@@ -1260,7 +1259,7 @@ export default function PropertiesPanel() {
               onBlur={snapshot}
               className="flex-1 bg-gray-800 border border-gray-600/50 rounded text-xs text-slate-800 px-2 py-1 focus:outline-none focus:border-purple-500"
             />
-            <span className="text-[9px] text-gray-500 shrink-0">°</span>
+            <span className="text-[12px] text-gray-500 shrink-0">°</span>
             {(obj.deform?.bend ?? 0) !== 0 && (
               <button
                 onClick={() => {
@@ -1270,13 +1269,13 @@ export default function PropertiesPanel() {
                   snapshot()
                 }}
                 title="Reset bend to straight"
-                className="shrink-0 text-[9px] text-gray-500 hover:text-red-400 px-1.5 py-0.5 rounded hover:bg-red-900/30 transition-colors"
+                className="shrink-0 text-[12px] text-gray-500 hover:text-red-400 px-1.5 py-0.5 rounded hover:bg-red-900/30 transition-colors"
               >
                 ✕
               </button>
             )}
           </div>
-          <div className="text-[9px] text-gray-600 mt-1">
+          <div className="text-[12px] text-gray-600 mt-1">
             Axis = which direction the object extends · angle = total arc
           </div>
         </div>
@@ -1285,7 +1284,7 @@ export default function PropertiesPanel() {
       {/* ── Fillet / Bevel (boxes use Edge style above instead; never parts) ─── */}
       {!isPart && obj.type !== 'box' && obj.type !== 'rectprism' && (
         <details className="mb-3 group">
-          <summary className="text-[10px] text-gray-400 uppercase tracking-wider cursor-pointer hover:text-indigo-400 flex items-center gap-1 select-none">
+          <summary className="text-[12px] text-gray-400 cursor-pointer hover:text-indigo-400 flex items-center gap-1 select-none">
             <span className="text-gray-600 group-open:text-indigo-400">▶</span>
             Fillet / Bevel
           </summary>
@@ -1308,11 +1307,11 @@ export default function PropertiesPanel() {
             className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs font-semibold text-purple-200 hover:bg-purple-500/10 transition-colors"
           >
             ⊟ De-union ({obj.unionMembers.length})
-            <span className="ml-auto text-[10px] text-purple-300/70">{showDeunion ? '▾' : '▸'}</span>
+            <span className="ml-auto text-[12px] text-purple-300/70">{showDeunion ? '▾' : '▸'}</span>
           </button>
           {showDeunion && (
             <div className="px-2 pb-2">
-              <div className="text-[10px] text-gray-400 mb-1.5 px-0.5">Click an object to separate it from the union:</div>
+              <div className="text-[12px] text-gray-400 mb-1.5 px-0.5">Click an object to separate it from the union:</div>
               <div className="flex flex-col gap-1 max-h-40 overflow-y-auto">
                 {obj.unionMembers.map((m, i) => (
                   <button
@@ -1322,14 +1321,14 @@ export default function PropertiesPanel() {
                     className="group flex items-center gap-2 px-2 py-1.5 rounded bg-gray-800/70 hover:bg-purple-500/15 border border-transparent hover:border-purple-500/40 transition-colors text-left"
                   >
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: m.def?.color ?? '#888' }} />
-                    <span className="text-[11px] text-gray-200 truncate flex-1">{m.def?.name ?? `Object ${i + 1}`}</span>
-                    <span className="text-[10px] text-purple-300 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">De-union →</span>
+                    <span className="text-[12px] text-gray-200 truncate flex-1">{m.def?.name ?? `Object ${i + 1}`}</span>
+                    <span className="text-[12px] text-purple-300 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">De-union →</span>
                   </button>
                 ))}
               </div>
               <button
                 onClick={() => { if (deUnionAll(obj.id)) snapshot() }}
-                className="w-full mt-2 py-1.5 rounded text-[11px] font-semibold bg-gray-700 hover:bg-gray-600 text-gray-100 transition-colors"
+                className="w-full mt-2 py-1.5 rounded text-[12px] font-semibold bg-gray-700 hover:bg-gray-600 text-gray-100 transition-colors"
               >
                 ⊟ Split all ({obj.unionMembers.length})
               </button>
@@ -1348,7 +1347,7 @@ export default function PropertiesPanel() {
 function TextShapeEditor({ obj, update, snapshot }) {
   return (
     <div className="mb-3">
-      <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1">Text</div>
+      <div className="text-[12px] text-gray-400 mb-1">Text</div>
       <input
         type="text"
         value={obj.textContent ?? ''}
@@ -1358,7 +1357,7 @@ function TextShapeEditor({ obj, update, snapshot }) {
         className="w-full bg-gray-800 border border-gray-600/50 rounded text-xs text-slate-800 px-2 py-1.5 mb-2 focus:outline-none focus:border-amber-500"
       />
       <div className="grid grid-cols-2 gap-2">
-        <label className="text-[9px] text-gray-500">
+        <label className="text-[12px] text-gray-500">
           Size
           <input
             type="number" step={0.1} min={0.1}
@@ -1368,7 +1367,7 @@ function TextShapeEditor({ obj, update, snapshot }) {
             className="w-full bg-gray-800 border border-gray-600/50 rounded text-xs text-slate-800 px-2 py-1 focus:outline-none focus:border-amber-500"
           />
         </label>
-        <label className="text-[9px] text-gray-500">
+        <label className="text-[12px] text-gray-500">
           Thickness
           <input
             type="number" step={0.1} min={0.05}

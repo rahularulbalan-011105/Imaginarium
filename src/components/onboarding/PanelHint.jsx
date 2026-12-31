@@ -5,12 +5,12 @@ import { useOnboardingStore } from '../../onboarding/onboardingStore.js'
 // (localStorage). Purely informational — renders nothing once dismissed.
 
 const HINTS = {
-  properties: { icon: '🛠', text: 'Type exact sizes and positions, and change part settings, edges and attachments. Colour, material and copy/delete are on the card next to the part.' },
-  objects:    { icon: '📋', text: 'Everything in your scene is listed here. Click one to select it; use the eye to hide it.' },
-  wiring:     { icon: '⚡', text: 'Connect electronics together. Click a pin on one component, then a pin on another, to run a wire.' },
-  joints:     { icon: '⚙', text: 'Joints link two parts so they move together — hinges, sliders, and pivots. Shift-click a 2nd object to start.' },
-  battle:     { icon: '⚔', text: 'Drive your robot in a head-to-head robo-sumo match — same PC or online.' },
-  library:    { icon: '📦', text: 'Add more shapes, import your own 3D models (GLB/GLTF/STL), or reuse parts you saved.' },
+  properties: { icon: '🛠', text: 'Set exact sizes and positions here. Colour and material are on the card next to the part.' },
+  objects:    { icon: '📋', text: 'Every part is listed here. Click one to select it. The eye hides it.' },
+  wiring:     { icon: '⚡', text: 'Click a pin, then the pin it should join.' },
+  joints:     { icon: '⚙', text: 'Joints let two parts move together. Shift-click a second part to start.' },
+  battle:     { icon: '⚔', text: 'Fight another robot in the sumo ring, on this computer or online.' },
+  library:    { icon: '📦', text: 'Click a part, then click the grid to place it.' },
 }
 
 export default function PanelHint({ panelId }) {
@@ -25,11 +25,11 @@ export default function PanelHint({ panelId }) {
   if (!hint || dismissed[panelId] || dismissed.__all || closedCount >= 3) return null
 
   return (
-    <div className="px-4 pt-2.5 pb-2 text-[12px] leading-snug"
+    <div className="px-4 pt-2.5 pb-2"
       style={{ background: 'rgb(var(--g-800))', borderBottom: '1px solid rgb(var(--g-700))', color: 'rgb(var(--g-400))' }}>
-      <p className="m-0">{hint.text}</p>
+      <p className="pop-text">{hint.text}</p>
       <div className="flex items-center justify-end gap-3 mt-1.5">
-        <button onClick={dismissAll} className="text-[11px] underline-offset-2 hover:underline" style={{ color: 'rgb(var(--g-400))', minHeight: 28 }}>
+        <button onClick={dismissAll} className="pop-link" style={{ minHeight: 28 }}>
           Hide all tips
         </button>
         <button

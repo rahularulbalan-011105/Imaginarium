@@ -18,7 +18,7 @@ class StorageManager {
     if (this.db) return this.db
     // Private/embedded modes can lack IndexedDB — fail with a clear message
     // instead of a ReferenceError; the editor keeps working without local saves.
-    if (typeof indexedDB === 'undefined') throw new Error('Local storage (IndexedDB) is unavailable in this browser mode — use File → Export to keep your work')
+    if (typeof indexedDB === 'undefined') throw new Error('Local storage (IndexedDB) is unavailable in this browser mode. Use File → Export to keep your work')
     return new Promise((resolve, reject) => {
       const req = indexedDB.open(DB_NAME, DB_VERSION)
       req.onupgradeneeded = (e) => {

@@ -1,9 +1,9 @@
-import { useEffect } from 'react'
 import { useOnboardingStore } from '../../onboarding/onboardingStore.js'
+import Sheet from '../ui/Sheet.jsx'
 
 const GROUPS = [
   {
-    title: 'Create shapes',
+    title: 'Add a shape',
     rows: [
       ['1', 'Cylinder'], ['2', 'Cone'], ['3', 'Cube'], ['4', 'Sphere'], ['5', 'Tetrahedron'],
       ['6', 'Square pyramid'], ['7', 'Pentagonal pyramid'], ['8', 'Octahedron'],
@@ -11,37 +11,37 @@ const GROUPS = [
     ],
   },
   {
-    title: 'Transform',
+    title: 'Move and turn',
     rows: [
-      ['Q', 'Handles: squares resize, cone lifts, arrows turn'],
+      ['Q', 'Resize handles'],
       ['W', 'Move arrows'], ['E', 'Rotate rings'], ['R', 'Scale handles'],
-      ['Arrow keys', 'Nudge (Shift = up/down)'],
-      ['Shift + S', 'Snap rotation to nearest axis'],
+      ['Arrow keys', 'Nudge (Shift: up, down)'],
+      ['Shift + S', 'Straighten'],
     ],
   },
   {
     title: 'Edit',
     rows: [
       ['Ctrl + Z', 'Undo'], ['Ctrl + Y', 'Redo'],
-      ['Ctrl + C', 'Copy selected'], ['Ctrl + V', 'Paste'],
-      ['Ctrl + D', 'Duplicate (repeat to copy the last step)'], ['Delete', 'Delete selected'],
+      ['Ctrl + C', 'Copy'], ['Ctrl + V', 'Paste'],
+      ['Ctrl + D', 'Duplicate'], ['Delete', 'Delete'],
       ['Ctrl + G', 'Group'],
-      ['Ctrl + L', 'Lock / unlock'], ['Ctrl + Shift + H', 'Hide'],
+      ['Ctrl + L', 'Lock or unlock'], ['Ctrl + Shift + H', 'Hide'],
     ],
   },
   {
-    title: 'View & selection',
+    title: 'View',
     rows: [
-      ['F', 'Frame / fit selection'],
-      ['Tab', 'Hide / show the right side'],
-      ['Esc', 'Deselect / cancel'],
+      ['F', 'Zoom to the part'],
+      ['Tab', 'Hide or show the right side'],
+      ['Esc', 'Cancel'],
     ],
   },
   {
-    title: 'Camera (mouse)',
+    title: 'Mouse',
     rows: [
-      ['Drag a part', 'Move it on the grid'], ['Drag empty space / Shift + right-drag', 'Orbit'],
-      ['Right-drag / middle-drag', 'Pan'], ['Scroll', 'Zoom'], ['Alt + drag', 'Orbit (trackpad)'],
+      ['Drag it', 'Move a part'], ['Drag empty space', 'Turn the view'],
+      ['Right-drag', 'Slide the view'], ['Scroll', 'Zoom'], ['Alt + drag', 'Turn the view (trackpad)'],
     ],
   },
 ]
@@ -50,43 +50,25 @@ export default function KeyboardShortcutsModal() {
   const open  = useOnboardingStore((s) => s.shortcutsOpen)
   const close = useOnboardingStore((s) => s.closeShortcuts)
 
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e) => { if (e.key === 'Escape') close() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, close])
-
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center p-4">
-      <div className="absolute inset-0 sheet-dim" onClick={close} />
-      <div className="relative w-full max-w-2xl sheet overflow-hidden"
-        >
-        <div className="cx-sheet-head">
-          <h2 className="cx-pop-title">Shortcuts</h2>
-          <button onClick={close} aria-label="Close" className="cx-sheet-close">×</button>
-        </div>
-
-        <div className="p-5 max-h-[70vh] overflow-y-auto grid sm:grid-cols-2 gap-x-8 gap-y-5">
-          {GROUPS.map((g) => (
-            <div key={g.title}>
-              <div className="text-[13px] font-semibold text-gray-100 mb-2">{g.title}</div>
-              <div className="space-y-1">
-                {g.rows.map(([key, desc]) => (
-                  <div key={key} className="flex items-center justify-between gap-3">
-                    <span className="text-[11px] text-gray-400">{desc}</span>
-                    <kbd className="cx-kbd">
-                      {key}
-                    </kbd>
-                  </div>
-                ))}
-              </div>
+    <Sheet title="Shortcuts" size="lg" onClose={close}>
+      <div className="pt-2 sm:columns-2 gap-x-8">
+        {GROUPS.map((g) => (
+          <div key={g.title} className="mb-4 break-inside-avoid">
+            <div className="pop-label mb-2">{g.title}</div>
+            <div className="space-y-1">
+              {g.rows.map(([key, desc]) => (
+                <div key={key} className="flex items-center justify-between gap-3">
+                  <span className="pop-text">{desc}</span>
+                  <kbd className="pop-kbd">{key}</kbd>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </div>
+        ))}
       </div>
-    </div>
+    </Sheet>
   )
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useOnboardingStore } from '../../onboarding/onboardingStore.js'
 import { openedSignedIn } from '../../managers/CloudProjectManager.js'
+import { hasAccount, isGuest } from '../../utils/access.js'
 import { useOverlay } from '../ui/overlay.js'
 import Icon from '../ui/Icon.jsx'
 import CxIcon from '../ui/CxIcon.jsx'
@@ -34,11 +35,11 @@ export default function HelpMenu() {
   }, [])
 
   const Item = ({ glyph, label, sub, onClick, dataTour }) => (
-    <button data-tour={dataTour} onClick={() => { onClick(); setOpen(false) }} className="learn-item">
+    <button data-tour={dataTour} onClick={() => { onClick(); setOpen(false) }} className="menu-item">
       <CxIcon glyph={glyph} size={34} />
       <span className="min-w-0">
-        <span className="learn-label">{label}</span>
-        <span className="learn-sub">{sub}</span>
+        <span className="pop-label block">{label}</span>
+        <span className="pop-small block">{sub}</span>
       </span>
     </button>
   )
@@ -56,17 +57,17 @@ export default function HelpMenu() {
       </button>
 
       {open && (
-        <div className="learn-menu">
-          <div className="learn-title">Learn</div>
+        <div className="menu menu-drop w-[300px]">
+          <div className="pop-title menu-title">Learn</div>
           {/* Hands-on first: learning by doing in the real workspace beats a tour. */}
           <Item glyph="wheelAttach" label="Build your first robot" sub="A step-by-step lesson" onClick={startCoach} />
           {/* For people trying Constructa; logged-in users have their own robots. */}
-          {!openedSignedIn() && (
+          {!openedSignedIn() && !hasAccount() && !isGuest() && (
             <Item glyph="cad" label="Run a robot" sub="Simulate, then open a starter robot" dataTour="menu-robot-tutorial" onClick={() => startRobotTutorial()} />
           )}
           <Item glyph="eye" label="Take the tour" sub="What each part of the screen does" dataTour="menu-tour" onClick={startTour} />
           <Item glyph="sliders" label="Shortcuts" sub="Keys and mouse" onClick={openShortcuts} />
-          <button className="learn-discord" onClick={() => window.open('https://discord.gg/DN3TVdf3V', '_blank', 'noopener,noreferrer')}>
+          <button className="pop-btn w-full mt-2" onClick={() => window.open('https://discord.gg/DN3TVdf3V', '_blank', 'noopener,noreferrer')}>
             Join our Discord
           </button>
         </div>

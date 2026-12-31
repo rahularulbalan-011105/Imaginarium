@@ -674,10 +674,34 @@ const DEFAULT_SHAFT = {
   motor_dc: 'Object_9',
 }
 
-export function createMotorBOGroup() {
+/** `single`: the shaft comes out of one side only (the 'bo_single' variant). */
+export function createMotorBOGroup({ single = false } = {}) {
   const glbScene = cloneModel('motor_bo')
+  if (glbScene && single) cutBackShaft(glbScene, DEFAULT_SHAFT.motor_bo)
   if (glbScene) return buildMotorFromGLB(glbScene, DEFAULT_SHAFT.motor_bo)
   return buildMotorProcedural()
+}
+
+// Pull the far half of a through-shaft back inside the gearbox.
+function cutBackShaft(scene, name) {
+  const shaft = scene.getObjectByName(name)
+  if (!shaft?.geometry) return
+  scene.updateMatrixWorld(true)
+  const mid = new THREE.Box3().setFromObject(shaft).getCenter(new THREE.Vector3())
+  const box = new THREE.Box3().setFromObject(shaft), size = box.getSize(new THREE.Vector3())
+  const axis = size.x > size.y && size.x > size.z ? 'x' : size.y > size.z ? 'y' : 'z'
+  const back = shaft.matrixWorld.clone().invert()
+  const geo = shaft.geometry.clone(), from = geo.attributes.position, v = new THREE.Vector3()
+  // Plain floats: the model stores its points as packed whole numbers.
+  const at = new Float32Array(from.count * 3)
+  for (let i = 0; i < from.count; i++) {
+    v.fromBufferAttribute(from, i).applyMatrix4(shaft.matrixWorld)
+    if (v[axis] < mid[axis]) v[axis] = mid[axis]
+    v.applyMatrix4(back).toArray(at, i * 3)
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(at, 3))
+  geo.boundingBox = null; geo.boundingSphere = null
+  shaft.geometry = geo
 }
 
 export function createMotorDCGroup() {

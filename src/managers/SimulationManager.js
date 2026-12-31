@@ -713,7 +713,7 @@ class SimulationManager {
     // sketch uses them with no physics robot running, say so once — the readings
     // are neutral placeholders, not measurements.
     if (/\b(IMU|Encoder|Battery)\b/.test(code) && !roboticsHardware.active && this._onSerialOut)
-      this._onSerialOut('[sim] IMU/Encoder/Battery read physics sensors — start the Simulation to get live values\n')
+      this._onSerialOut('[sim] IMU/Encoder/Battery read physics sensors. Start the Simulation to get live values\n')
 
     // ESP32 interrupt handlers are written `void IRAM_ATTR onA()`: the attribute
     // only places code in fast RAM, so it is dropped before parsing.
@@ -931,6 +931,11 @@ class SimulationManager {
       }
       Object.assign(pulse, this._circuit.pulses())            // pulseIn() from catalogue parts
     }
+    // On an Uno analogRead(0) means A0 (pin 14), and so on up to 5.
+    if (this._board === 'arduino') for (let n = 0; n <= 5; n++) {
+      if (aread[n] == null && aread[14 + n] != null) aread[n] = aread[14 + n]
+      if (lib[n] == null && lib[14 + n] != null) lib[n] = lib[14 + n]
+    }
     // SUBO on-board buttons are not in sensorMap but are read with digitalRead.
     for (const p of [47, 1]) if (dread[p] == null) dread[p] = digitalRead(p)
     // Encoders read the servo wired to a pin.
@@ -1042,7 +1047,7 @@ class SimulationManager {
       const plugged = Object.values(stepWire.outMap).some(outs => Object.values(outs).some(l => l.some(t => t.id === o.id)))
       if (!plugged) reportIssue(makeIssue('electronics', `elec:stepper-plug:${o.id}`,
         `${name} is not connected to a ULN2003 driver`,
-        'A stepper’s coils need a driver — a board pin cannot supply the current.',
+        'A stepper’s coils need a driver. A board pin cannot supply the current.',
         `Select ${name} → Properties → “Plug into ULN2003”, or wire its BLUE/PINK/YELLOW/ORANGE wires to OUT1–OUT4.`, 'warning'))
       else if (!stepWire.common.has(o.id)) reportIssue(makeIssue('electronics', `elec:stepper-com:${o.id}`,
         `${name}: the red common wire is not connected`,

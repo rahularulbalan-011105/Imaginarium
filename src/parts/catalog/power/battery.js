@@ -42,7 +42,7 @@ export function batterySim({ V, rInt, iMax, what }) {
         else api.clearIssue('overload')
       }
       if (i < -0.01) api.issue('reverse', 'warning', `Current is flowing INTO ${name} (${fmtSI(-i, 'A')})`,
-        `Another source in the circuit is forcing current backwards through it (a higher-voltage supply in parallel, or a cell connected the wrong way round). A ${what} is not rechargeable — it can leak or vent. Check the polarity of every source.`)
+        `Another source in the circuit is forcing current backwards through it (a higher-voltage supply in parallel, or a cell connected the wrong way round). A ${what} is not rechargeable. It can leak or vent. Check the polarity of every source.`)
       else api.clearIssue('reverse')
       return { voltage: v, current: i, power: v * i, emf: V, rInt }
     },

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { stickAfterDrop, useAttachToast, hideAttachToast, carriedBy } from '../managers/attach.js'
 import { keepAboveFloor, bondGroup } from '../managers/floor.js'
+import { jointOf } from '../managers/attachAdjust.js'
 import { followGizmo, beginBondResize, refitBondResize } from '../managers/bondCarry.js'
 import { closestEuler } from '../managers/rotateRing.js'
 import * as THREE from 'three'
@@ -26,7 +27,6 @@ import SlicePolylineOverlay from './SlicePolylineOverlay.jsx'
 import HolePanel from './HolePanel.jsx'
 import { holeClick } from '../managers/holeTool.js'
 import { pickHole, startHoleDrag, moveHoleDrag, endHoleDrag } from '../managers/holeDrag.js'
-import AttachAdjust from './AttachAdjust.jsx'
 import ShaftPickCard from './ShaftPickCard.jsx'
 import TopBar from './TopBar.jsx'
 import ClearAllButton from './ClearAllButton.jsx'
@@ -62,6 +62,14 @@ const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
 // not the start of drawing a custom patch.
 const DRAW_MIN_PX = 8
 
+// Resize mode never moves a part that can be resized. (Electronics can't be, so
+// they keep their Move arrows there and still slide.)
+function staysPut(id) {
+  const ui = useUiStore.getState(), s = useSceneStore.getState()
+  if (ui.transformMode !== 'handles' || ui.holeToolActive) return false
+  return !noResize(s.objects.find((o) => o.id === id))
+}
+
 export default function Viewport() {
   const canvasRef = useRef(null)
   const containerRef = useRef(null)
@@ -93,6 +101,8 @@ export default function Viewport() {
   const selObjNoResize = () => { const s = useSceneStore.getState(); const o = s.objects.find((x) => x.id === s.selectedId); return !!o && noResize(o) }
 
   const attachments   = useElectronicsStore((s) => s.attachments)
+  const bondCount     = useRigidStore((s) => Object.keys(s.bonds).length)
+  const joined        = useSceneStore((s) => s.selectedId) ? !!jointOf(useSceneStore.getState().selectedId) : false
   const detachFromMotor = useElectronicsStore((s) => s.detachFromMotor)
 
   const surfaceToolActive = useUiStore((s) => s.surfaceToolActive)
@@ -112,6 +122,8 @@ export default function Viewport() {
 
   // Refs so callbacks always see latest values without re-creating handlers
   const surfaceToolRef    = useRef(false)
+  const lastSelected = useRef(null)
+  const [overPart, setOverPart] = useState(false)   // Attach: is the mouse on a part?
   const extrudeToolRef    = useRef(false)
   const extrudeStateRef   = useRef(null)
   const patchesRef        = useRef({})
@@ -365,11 +377,14 @@ export default function Viewport() {
     const leftTurnsView = (e) => {
       if (e.button !== 0 || !initialized.current) return false
       if (usePlacement.getState().pending || useUiStore.getState().simActive) return true
-      if (surfaceToolRef.current || sceneManager.transformControls?.axis) return false
+      if (sceneManager.transformControls?.axis) return false
       const bounds = canvas.getBoundingClientRect()
+      // Attach: a drag on a part draws a spot, a drag on empty space turns the view.
+      if (surfaceToolRef.current) return !patchManager.pick(e, bounds) && !sceneManager.pickObject(e, bounds)
       if (useUiStore.getState().holeToolActive && !e.shiftKey && pickHole(e, bounds, sceneManager.camera)) return false
       if (handlesManager.isAt(e, bounds) || wireManager.isInteractiveAt(e, bounds)) return false
-      return !sceneManager.pickObject(e, bounds)
+      const hit = sceneManager.pickObject(e, bounds)
+      return !hit || (!e.shiftKey && staysPut(hit.userData.id))
     }
     const mapButtons = (e) => applyMouseMapping(e, leftTurnsView(e))
     canvas.addEventListener('pointerdown', mapButtons, { capture: true })
@@ -538,21 +553,32 @@ export default function Viewport() {
     // The arrows go on ONE part: not on parts riding a motor rotor, not on a
     // locked part, not while several parts are selected (drag those on the grid)
     // and not in Tinkercad-handles mode (the handles replace them).
-    const extras = extraFor && extraFor === selectedId ? extraIds : []
+    let extras = extraFor && extraFor === selectedId ? extraIds : []
     // In the Hole tool a hole is moved by dragging it, so no move arrows on it.
     const draggedByHand = holeToolActive && transformMode === 'translate' &&
       useSceneStore.getState().objects.find((o) => o.id === selectedId)?.isHole
-    if (selectedId && !attachments[selectedId] && !primaryLocked && !secondaryId && (transformMode !== 'handles' || (selObjNoResize())) && !draggedByHand && !toolBusy) {
+    // Picking an attached part always starts with its arrows; Resize is chosen each time.
+    if (selectedId !== lastSelected.current) {
+      lastSelected.current = selectedId
+      if (transformMode === 'handles' && jointOf(selectedId)) { useUiStore.getState().resetTransformMode(); return }
+    }
+    // An attached part: arrows on its joint, unless it is being resized.
+    const resizing = transformMode === 'handles'
+    const onJoint = selectedId && !secondaryId && !primaryLocked && !toolBusy && !holeToolActive && !!jointOf(selectedId) && (!resizing || selObjNoResize())
+    if (onJoint) {
+      sceneManager.detachTransform()
+    } else if (selectedId && !attachments[selectedId] && !primaryLocked && !secondaryId && (transformMode !== 'handles' || (selObjNoResize())) && !draggedByHand && !toolBusy) {
       const mesh = objectManager.getMesh(selectedId)
       sceneManager.attachTransformTo(mesh || null)
     } else {
       sceneManager.detachTransform()
     }
     objectManager.setSelectionHighlights(selectedId, secondaryId, extras)
+    if (onJoint) { handlesManager.setTarget(selectedId, 'joint'); return }
     // A part on a shaft always shows its slide arrow and spin ring.
     const showHandles = !toolBusy && selectedId && !secondaryId && !primaryLocked && (attachments[selectedId] || (transformMode === 'handles' && !selObjNoResize()))
     handlesManager.setTarget(showHandles ? selectedId : null)
-  }, [selectedId, secondaryId, extraIds, extraFor, attachments, simActive, transformMode, primaryLocked, holeToolActive, toolBusy])
+  }, [selectedId, secondaryId, extraIds, extraFor, attachments, simActive, transformMode, primaryLocked, holeToolActive, toolBusy, joined, bondCount])
 
   // Sync grid/axes visibility
   useEffect(() => {
@@ -598,10 +624,11 @@ export default function Viewport() {
       patchDownRef.current = { x: e.clientX, y: e.clientY }
       patchDrawingRef.current = false
       patchMovedRef.current = false
-      // Surface mode: pick existing patch/handle to move/resize, or start drawing a new one
       const hit = patchManager.pick(e, bounds)
-      if (hit) {
-        const patch = patchesRef.current[hit.patchId]
+      // A drag resizes a patch by its corners, moves a drawn one, or draws a new one.
+      const onto = hit && patchesRef.current[hit.patchId]
+      if (hit && (hit.type === 'handle' || !onto || onto.drawn)) {
+        const patch = onto
         if (patch) {
           const type = hit.type === 'handle' ? 'resize' : 'move'
           if (patchManager.startInteract(e, bounds, hit.patchId, type, hit.handleIdx, patch)) trackDragRef.current?.()
@@ -642,7 +669,9 @@ export default function Viewport() {
     const hit = sceneManager.pickObject(e, bounds)
     // Hole tool: a press on the model being cut places a hole; it must not slide the model.
     if (ui.holeToolActive && hit?.userData.id === ui.holeTargetId) return
-    gesture.current = { kind: hit ? 'part' : 'empty', id: hit?.userData.id, x: e.clientX, y: e.clientY, shift: e.shiftKey, active: false }
+    // In Resize a drag on a part turns the view instead: only Move moves parts.
+    const slides = hit && (e.shiftKey || !staysPut(hit.userData.id))
+    gesture.current = { kind: slides ? 'part' : 'empty', id: hit?.userData.id, x: e.clientX, y: e.clientY, shift: e.shiftKey, active: false }
     trackDragRef.current?.()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -687,6 +716,7 @@ export default function Viewport() {
 
     if (surfaceToolRef.current) {
       if (patchManager.isDrawing) patchManager.updateDraw(e, bounds)
+      else if (!e.buttons) setOverPart(!!(patchManager.pick(e, bounds) || sceneManager.pickObject(e, bounds)))
       // A click wobbles a few pixels: only a real drag moves a patch.
       const down = patchDownRef.current
       if (patchManager.isDragging && (patchMovedRef.current || Math.hypot(e.clientX - down.x, e.clientY - down.y) >= DRAW_MIN_PX)) {
@@ -721,7 +751,8 @@ export default function Viewport() {
         const patch = moved >= DRAW_MIN_PX ? patchManager.endDraw(e, bounds) : (patchManager.cancelDraw(), null)
         if (patch) {
           const store = useSurfaceStore.getState()
-          store.addPatch(patch)
+          store.removePatchesForObject(patch.objectId)   // one spot per part: this one replaces it
+          store.addPatch({ ...patch, drawn: true })
           store.toggleSelectPatch(patch.id)   // a drawn patch is selected, like a clicked face
           snapshot()
           // Keep patchDrawingRef = true so the click event (which fires after mouseup)
@@ -997,7 +1028,7 @@ export default function Viewport() {
         } else if (mode === 'note' && hit) {
           const p = hit.point.clone().addScaledVector(hit.normal, 0.05)
           const n = useSceneStore.getState().addObject('note', { x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3) }, { noteText: 'Note' })
-          useSceneStore.getState().selectObject?.(n.id)
+          useSceneStore.getState().selectObject?.(n?.id ?? null)
           snapshot()
         }
         return
@@ -1065,6 +1096,8 @@ export default function Viewport() {
       // ── Surface tool: click a face to create+select a patch instantly ────
       if (surfaceToolRef.current) {
         if (patchDrawingRef.current) { patchDrawingRef.current = false; return }
+        const d = patchDownRef.current
+        if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > DRAW_MIN_PX) return   // that turned the view
 
         // Did they click an existing patch? Toggle its selection.
         const existingHit = patchManager.pick(e, bounds)
@@ -1176,7 +1209,7 @@ export default function Viewport() {
       <canvas
         ref={canvasRef}
         className={`block w-full h-full ${
-          placing || surfaceToolActive || extrudeToolActive || holeToolActive || jointPick ? 'cursor-crosshair' : pickMode ? 'cursor-cell' : 'cursor-default'
+          placing || extrudeToolActive || holeToolActive || jointPick ? 'cursor-crosshair' : surfaceToolActive ? (overPart ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing') : pickMode ? 'cursor-cell' : 'cursor-default'
         }`}
         onMouseDown={handleMouseDown}
         onMouseMove={(e) => { if (!stopTracking.current) handleMouseMove(e) }}
@@ -1202,7 +1235,6 @@ export default function Viewport() {
       {!simActive && !WORKSPACE_PANELS.has(activePanel) && <TopBar />}
       {!simActive && !WORKSPACE_PANELS.has(activePanel) && <ClearAllButton />}
       {!simActive && !WORKSPACE_PANELS.has(activePanel) && <ShaftPickCard />}
-      {!simActive && !surfaceToolActive && !WORKSPACE_PANELS.has(activePanel) && <AttachAdjust />}
 
       {/* Mode hints — one quiet toast at the bottom centre, so they never sit
           on top of the toolbar or the view cube. At most one shows at a time,
@@ -1268,7 +1300,8 @@ export default function Viewport() {
       {/* Selection inspector (Tinkercad-style shape card) under the view cube */}
       {!WORKSPACE_PANELS.has(activePanel) && <SelectionInspector />}
 
-      {!toolBusy && <DimensionOverlay />}
+      {/* Sizes would sit on top of the slide arrows, and are one part's, not everything's. */}
+      {!toolBusy && !(joined === 'all' || (joined === 'part' && transformMode !== 'handles')) && <DimensionOverlay />}
       <NotesOverlay />
       <ExtrudePanel />
 

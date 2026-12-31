@@ -41,7 +41,7 @@ export default function BattlePanel() {
     return (
       <>
         <div className="flex flex-col gap-2 p-3">
-          <div className="text-[10px] text-red-400 uppercase tracking-wider font-semibold">⚔ Battle — Round {round}</div>
+          <div className="text-[10px] text-red-400 uppercase tracking-wider font-semibold">⚔ Battle: Round {round}</div>
           {/* Change the nose live — no need to exit the match */}
           {mode === 'online'
             ? <LiveFront title="Your nose" slot="p1" accent="#22c55e" />
@@ -81,7 +81,7 @@ export default function BattlePanel() {
 
   return (
     <div className="flex flex-col gap-3 p-3">
-      <div className="text-[10px] text-red-400 uppercase tracking-wider font-semibold">⚔ Robo Sumo — Battle</div>
+      <div className="text-[10px] text-red-400 uppercase tracking-wider font-semibold">⚔ Robo Sumo battle</div>
 
       {/* Mode switch */}
       <div className="flex gap-1">
@@ -106,11 +106,11 @@ export default function BattlePanel() {
             disabled={!(p1Id && p2Id && p1Id !== p2Id)}
             className="w-full py-2 mt-1 rounded-lg text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed"
             style={{ background: 'linear-gradient(90deg,#6366f1,#4338ca)', color: 'white' }}>
-            🤖 Physics Arena — You vs AI <span className="opacity-70 font-normal">(beta)</span>
+            🤖 Physics Arena: you vs AI <span className="opacity-70 font-normal">(beta)</span>
           </button>
           <div className="text-[10px] leading-snug px-1" style={{ color: 'rgb(var(--g-500))' }}>
             <b>Arena:</b> Player 1 = <b>you</b> (WASD move · LMB primary · RMB secondary · F1–F4 camera). Player 2 = <b>AI enemy</b>.<br />
-            Add a <b>⚔ Weapon</b> part (Electronics → Weapons) to arm your primary — every robot also has a built-in short-range secondary.
+            Add a <b>⚔ Weapon</b> part (Electronics → Weapons) to arm your primary. Every robot also has a built-in short-range secondary.
           </div>
           <ControlsLegend online={false} />
         </>
@@ -135,7 +135,7 @@ export default function BattlePanel() {
             <div className="flex flex-col gap-2">
               {role === 'host' && (
                 <div className="text-center bg-gray-800/70 border border-indigo-700/40 rounded-lg p-2">
-                  <div className="text-[9px] text-gray-400 uppercase tracking-wider">Room code — share it</div>
+                  <div className="text-[9px] text-gray-400 uppercase tracking-wider">Share this room code</div>
                   <div className="text-2xl font-mono font-bold tracking-[0.3em] text-indigo-300 my-1">{roomCode}</div>
                   <button onClick={() => navigator.clipboard?.writeText(roomCode)} className="text-[10px] text-gray-400 hover:text-slate-900 underline">copy</button>
                 </div>
@@ -157,7 +157,7 @@ export default function BattlePanel() {
                 <div className="text-[11px] text-center text-yellow-400 py-1">Connecting to host…</div>
               ) : (
                 <div className="text-[11px] text-center text-gray-400 py-1">
-                  {myRobotId ? 'Ready — waiting for host to start…' : 'Pick your robot.'}
+                  {myRobotId ? 'Ready. Waiting for host to start…' : 'Pick your robot.'}
                 </div>
               )}
               {role === 'host' && !oppReady && connState === 'connected' && <div className="text-[10px] text-gray-500 text-center">Waiting for opponent to pick a robot…</div>}
@@ -243,7 +243,7 @@ function ControlsEditor({ slot, title, accent }) {
 function ControlsLegend({ online }) {
   return (
     <div className="mt-2 flex flex-col gap-2 border-t border-gray-700/50 pt-2">
-      <div className="text-[10px] text-gray-400 font-semibold">Controls — click a box, press any key to rebind</div>
+      <div className="text-[10px] text-gray-400 font-semibold">Click a control, then press a key to change it</div>
       {online
         ? <ControlsEditor slot="p1" title="Your keys" accent="#22c55e" />
         : <>
@@ -251,7 +251,7 @@ function ControlsLegend({ online }) {
             <ControlsEditor slot="p2" title="Player 2" accent="#ef4444" />
           </>}
       <div className="text-[9px] text-gray-600">
-        Set <b className="text-gray-400">Front side</b> if Forward drives sideways — it tells the game which face of your robot is the nose.
+        Set <b className="text-gray-400">Front side</b> if Forward drives sideways. It tells the game which face of your robot is the nose.
       </div>
     </div>
   )
@@ -264,7 +264,7 @@ function PlayerPick({ label, value, onChange, candidates, accent }) {
       <select value={value ?? ''} onChange={e => onChange(e.target.value || null)}
         className="w-full bg-gray-800 border border-gray-600/50 rounded text-xs text-slate-800 px-2 py-1.5 focus:outline-none"
         style={{ borderColor: value ? accent : undefined }}>
-        <option value="">— select robot —</option>
+        <option value="">Select a robot</option>
         {candidates.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
       </select>
     </div>

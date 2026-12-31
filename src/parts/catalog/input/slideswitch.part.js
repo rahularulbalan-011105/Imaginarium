@@ -71,7 +71,7 @@ export default definePart({
       },
     },
     {
-      name: 'selector: COM to A0 picks 5 V (T1) or GND (T2) — analogRead 1023 / 0',
+      name: 'selector: COM to A0 picks 5 V (T1) or GND (T2), analogRead 1023 / 0',
       run(kit) {
         kit.scene({ U: 'arduino', S: 'slideswitch' }, [['S:COM', 'U:A0'], ['S:T1', 'U:5V'], ['S:T2', 'U:GND1']])
         kit.step(0.02)

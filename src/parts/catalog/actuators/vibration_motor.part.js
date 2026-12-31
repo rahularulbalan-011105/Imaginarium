@@ -21,7 +21,7 @@ export default definePart({
   category: 'actuators',
   icon: '📳',
   desc: '10 mm coin · 3 V · ≈60 mA (50 Ω)',
-  purpose: 'A tiny motor with an off-centre weight that buzzes when powered. It needs 60–100 mA — more than an Arduino pin can give (40 mA max) — so switch it with an NPN transistor (and a flyback diode) from 5 V or 3.3 V. Red lead + , blue lead −.',
+  purpose: 'A tiny motor with an off-centre weight that buzzes when powered. It needs 60–100 mA, more than an Arduino pin can give (40 mA max), so switch it with an NPN transistor (and a flyback diode) from 5 V or 3.3 V. Red lead + , blue lead −.',
   usage: 'haptic feedback · alarms · wearables',
   spec: {
     dims_mm: { w: 10, h: 5.2, d: 13.0 }, mass_kg: 0.0009,

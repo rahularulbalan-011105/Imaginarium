@@ -93,7 +93,7 @@ export default function RobotPanel() {
         <div className="ui-section-title">Robot</div>
         {assemblies.length === 0 ? (
           <div className="text-[11px] leading-relaxed" style={{ color: 'rgb(var(--g-400))' }}>
-            Build a robot first — bond parts together and attach wheels or legs — then generate it here.
+            Build a robot first. Bond parts together and attach wheels or legs. Then generate it here.
           </div>
         ) : (
           <>

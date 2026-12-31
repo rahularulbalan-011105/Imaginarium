@@ -24,7 +24,7 @@ export function turnCapability(legCount, hingeAxes) {
   if (legCount >= 4) return { canTurn: true, reason: null }
   return {
     canTurn: false,
-    reason: `Can't turn: every leg joint swings forward/back only — a ${legCount}-legged robot needs a twisting (vertical-axis) servo to turn.`,
+    reason: `Can't turn: every leg joint swings forward/back only. A ${legCount}-legged robot needs a twisting (vertical-axis) servo to turn.`,
   }
 }
 
@@ -306,7 +306,7 @@ export class LeggedSystem {
       `[LeggedSystem] ${n} legs` +
       (kneeCount ? ` (${kneeCount} with knee servo, CV=${cv.toFixed(2)})` : '') +
       `, gait=${this._gaitType}, mass=${robotMass.toFixed(2)} kg` +
-      (this.caps.canTurn ? '' : ' — cannot turn (no twist joint)')
+      (this.caps.canTurn ? '' : '. Cannot turn (no twist joint)')
     )
     return true
   }

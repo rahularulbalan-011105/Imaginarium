@@ -32,8 +32,8 @@ export default function FieldMenu() {
   const kind = useFieldStore((s) => s.kind)
   const [note, setNote] = useState('')
   return (
-    <div className="field-menu" role="dialog" aria-label="Test field">
-      <div className="field-menu-title">Test field</div>
+    <div className="menu menu-drop field-menu" role="dialog" aria-label="Test field">
+      <div className="pop-title menu-title">Test field</div>
       <div className="field-grid">
         {[null, ...FIELD_KINDS].map((k) => (
           <button key={k ?? 'none'} className="field-tile" aria-pressed={kind === k} data-field={k ?? 'none'} data-tour={`field-${k ?? 'none'}`}
@@ -45,12 +45,12 @@ export default function FieldMenu() {
       </div>
       {kind && (
         <div className="field-foot">
-          <p>{FIELDS[kind].hint}</p>
-          <button data-tour="field-start" onClick={() => setNote(robotToStart() ? 'Your robot is at the start.' : 'Build a robot first.')}>Robot to start</button>
+          <p className="pop-small">{FIELDS[kind].hint}</p>
+          <button className="pop-btn pop-btn-primary" data-tour="field-start" onClick={() => setNote(robotToStart() ? 'Your robot is at the start.' : 'Build a robot first.')}>Robot to start</button>
         </div>
       )}
       {note && <div className="field-note" role="status">{note}</div>}
-      <button className="field-battle" onClick={() => setNote('Battle is coming soon.')}>
+      <button className="pop-btn w-full mt-2" onClick={() => setNote('Battle is coming soon.')}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M4 4l11 11M4 4v4l9.5 9.5M4 4h4l9.5 9.5M20 4L9 15M20 4v4l-9.5 9.5M20 4h-4L6.5 13.5M5 19l3-3M19 19l-3-3" />
         </svg>

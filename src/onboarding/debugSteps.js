@@ -35,7 +35,7 @@ export const DEBUG_STEPS = [
   {
     id: 'debug-greet', selector: 'viewport', icon: '🐶',
     title: 'Meet Puppy',
-    why: "Woof! I'm PUPPY 🐶 — a little rover with two drive motors, an ultrasonic nose 📡, an IR eye 👁️, a servo tail, and an Arduino brain. But something's wrong with me… I can't drive straight! Will you help fix me?",
+    why: "Woof! I'm PUPPY 🐶, a little rover with two drive motors, an ultrasonic nose 📡, an IR eye 👁️, a servo tail, and an Arduino brain. But something's wrong with me… I can't drive straight! Will you help fix me?",
     how: "Let's run me in the simulator, spot what's wrong, and get me rolling.",
     cta: "Let's fix you, Puppy! 🔧",
     success: "Yes! Let's debug! 🐾",
@@ -46,7 +46,7 @@ export const DEBUG_STEPS = [
   {
     id: 'debug-open-sim', selector: 'tab-sim', icon: '🎮',
     title: 'Take me for a drive',
-    why: "Let's see how I drive — open the simulator and we'll spot what's wrong.",
+    why: "Let's see how I drive. Open the simulator and we'll spot what's wrong.",
     how: 'Open Simulate → Controls.',
     cta: 'Open the Sim panel.',
     success: "Simulator ready. Let's roll! 🎮",
@@ -55,7 +55,7 @@ export const DEBUG_STEPS = [
   {
     id: 'debug-start-sim', selector: 'simulate-header', fallback: 'simulate', icon: '🚀',
     title: 'Start the simulation',
-    why: "Drop me into the world — click Simulate in the top bar.",
+    why: "Drop me into the world. Click Simulate in the top bar.",
     how: 'Click Simulate in the top bar.',
     cta: 'Start the simulation.',
     success: "I'm alive in the arena! Now run my code… 🚀",
@@ -63,7 +63,7 @@ export const DEBUG_STEPS = [
   },
   {
     id: 'debug-run-in-sim', selector: 'sim-run-code', fallback: 'tab-sim', icon: '▶',
-    title: 'Run my code — watch closely',
+    title: 'Run my code and watch closely',
     why: "Now hit Run code in the simulation bar at the bottom, and keep your eyes on me. Let's see how I drive…",
     how: 'Click Run code (bottom bar of the 3D view) and watch me try to move.',
     cta: 'Click Run code.',
@@ -72,8 +72,8 @@ export const DEBUG_STEPS = [
   },
   {
     id: 'debug-observe-circle', selector: 'sim-exit', fallback: 'sim-run-code', icon: '🌀',
-    title: 'Oops — I only spin!',
-    why: "Argh! 🌀 I just spin in circles — my LEFT wheel isn't turning! Only ONE motor is getting a signal. That's a wiring bug: my left motor has no signal wire. Let's leave the sim and open the hood.",
+    title: 'Oops, I only spin!',
+    why: "Argh! 🌀 I just spin in circles. My LEFT wheel isn't turning! Only ONE motor is getting a signal. That's a wiring bug: my left motor has no signal wire. Let's leave the sim and open the hood.",
     how: 'Click Stop simulation (bottom bar, or Stop in the top bar) so we can rewire.',
     cta: 'Exit the simulation.',
     success: "Out of the sim. To the wiring bench! 🔧",
@@ -84,7 +84,7 @@ export const DEBUG_STEPS = [
   {
     id: 'debug-open-wiring', selector: 'tab-wiring', icon: '🔌',
     title: 'Open my wiring',
-    why: "Let's look under my hood. Open Electronics → Wiring — the Workbench shows every connection.",
+    why: "Let's look under my hood. Open Electronics → Wiring. The Workbench shows every connection.",
     how: 'Open Electronics → Wiring.',
     cta: 'Open the Wiring panel.',
     success: "There's my wiring. Spot the problem? 🔍",
@@ -93,19 +93,19 @@ export const DEBUG_STEPS = [
   {
     id: 'debug-connect-left', selector: wiringFixSelector, fallback: 'tab-wiring', icon: '⚡',
     title: 'Connect the LEFT motor',
-    why: "See it? My LEFT motor's TERM_A pin is a dead end — no wire, no signal, so that wheel never spins. My RIGHT motor already runs to D3, so wire my LEFT TERM_A to that same D3 pin and both wheels will drive together.",
+    why: "See it? My LEFT motor's TERM_A pin is a dead end: no wire, no signal, so that wheel never spins. My RIGHT motor already runs to D3, so wire my LEFT TERM_A to that same D3 pin and both wheels will drive together.",
     how: 'Click LEFT motor TERM_A → then Arduino D3 → then ⚡ Connect.',
     cta: 'Wire LEFT TERM_A → D3.',
-    success: "Connected! Both motors have signal now — let's test it! ⚡🎉",
+    success: "Connected! Both motors have signal now. Let's test it! ⚡🎉",
     detect: { type: 'motorSignalFixed' },
-    toolTip: { tool: 'Wiring', text: 'Pick the first pin, then the second, then Connect — the wire snaps in.' },
+    toolTip: { tool: 'Wiring', text: 'Pick the first pin, then the second, then Connect. The wire snaps in.' },
   },
 
   // ── Verify the fix ───────────────────────────────────────────────────────
   {
     id: 'debug-open-sim-2', selector: 'tab-sim', icon: '🎮',
     title: 'Test the fix',
-    why: "Moment of truth — back to the simulator to see if I drive straight now.",
+    why: "Moment of truth! Back to the simulator to see if I drive straight now.",
     how: 'Open Simulate → Controls again.',
     cta: 'Open the Sim panel.',
     success: "Here we go! 🎮",
@@ -122,7 +122,7 @@ export const DEBUG_STEPS = [
   },
   {
     id: 'debug-run-2', selector: 'sim-run-code', fallback: 'tab-sim', icon: '▶',
-    title: 'Run my code — go go go!',
+    title: 'Run my code. Go go go!',
     why: "Hit Run code (bottom-left) and watch me GO!",
     how: 'Click Run code in the bottom bar and watch me drive.',
     cta: 'Click Run code.',
@@ -131,9 +131,9 @@ export const DEBUG_STEPS = [
   },
   {
     id: 'debug-victory', selector: 'viewport', icon: '🏆',
-    title: 'HURRAY — you fixed me!',
-    why: "HURRAAY! 🎉🐶 Both wheels spin and I drive STRAIGHT! You found my dead motor wire and fixed it. You're a real robot doctor. 🩺 Woof woof — thank you!",
-    how: "Debugging done — you found the bug and fixed it.",
+    title: 'HURRAY, you fixed me!',
+    why: "HURRAAY! 🎉🐶 Both wheels spin and I drive STRAIGHT! You found my dead motor wire and fixed it. You're a real robot doctor. 🩺 Woof woof, thank you!",
+    how: "Debugging done. You found the bug and fixed it.",
     cta: 'Mission complete! 🏆',
     success: "You did it! 🎉🐾",
     detect: { type: 'ack' },
@@ -151,7 +151,7 @@ export const DEBUG_STEPS = [
     id: 'debug-find-learn', selector: 'menu-tour', fallback: 'help', icon: '🧭',
     exitSim: true, clearScene: true, openLearn: true, auto: 7000,
     title: 'Take the grand tour!',
-    why: "Nice work! 🎉 Now let me show you around — take the Product Tour for a quick highlight of every panel. You'll find it (and more) under 🎓 Learn anytime.",
+    why: "Nice work! 🎉 Now let me show you around. Take the Product Tour for a quick highlight of every panel. You'll find it (and more) under 🎓 Learn anytime.",
     how: 'Open 🎓 Learn → Show Product Tour.',
     cta: 'Product Tour lives under 🎓 Learn',
     success: "Enjoy the tour! 👋",

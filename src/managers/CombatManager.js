@@ -1,3 +1,4 @@
+import { guestBlocked } from '../utils/access.js'
 import * as THREE from 'three'
 import { physicsManager } from './physics/PhysicsManager.js'
 import { objectManager } from './ObjectManager.js'
@@ -81,6 +82,7 @@ class CombatManager {
   // ── Start a local arena match. Weapons come from the robots themselves (a
   // `weapon_*` part attached to the assembly) — no in-battle picker. ───────────
   startArena(robotIds) {
+    if (guestBlocked('build')) return
     const ids = (robotIds || []).filter(Boolean)
     if (ids.length < 2) { console.warn('[Combat] need at least 2 robots'); return }
     if (this._active || useCombatStore.getState().arenaActive) this.stop()   // no re-entry orphans

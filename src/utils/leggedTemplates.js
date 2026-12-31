@@ -46,10 +46,10 @@ void loop() {
 export const LEGGED_TEMPLATES = [
   {
     label: '2 legs: forward / back',
-    code: `// 2-LEGGED ROBOT — forward and backward only.
+    code: `// 2-LEGGED ROBOT: forward and backward only.
 // For a biped whose hip/knee servos all swing front-to-back (e.g. the micro
 // duck): it physically cannot turn, so this sketch never asks it to.
-// walk(speed): -100..100 (%). The built-in gait moves the legs — don't also
+// walk(speed): -100..100 (%). The built-in gait moves the legs, so don't
 // Servo.write() the leg servos in this sketch.
 // Tip: if "Forward" walks it backward, set Simulate → Physics → Robot →
 // Forward axis to the way the robot faces.
@@ -82,11 +82,11 @@ void loop() {
   },
   {
     label: '2 legs: full movement',
-    code: `// 2-LEGGED ROBOT — full movement: forward, backward, left, right and the
+    code: `// 2-LEGGED ROBOT, full movement: forward, backward, left, right and the
 // four diagonals (forward/backward + left/right).
 // Turning needs a TWIST servo (vertical hinge) at the hips. A biped without
-// one can't turn: the sim ignores turn() and says so on the Serial monitor —
-// use the "2 legs: forward / back" template for that robot instead.
+// one can't turn: the sim ignores turn() and says so on the Serial monitor.
+// Use the "2 legs: forward / back" template for that robot instead.
 // walk(+) forward · walk(-) backward · turn(+) left · turn(-) right (-100..100 %).
 // Tip: if "Forward" walks it backward, set Simulate → Physics → Robot →
 // Forward axis to the way the robot faces.
@@ -95,10 +95,10 @@ ${MOVES}`,
   },
   {
     label: '4 legs: full movement',
-    code: `// 4-LEGGED ROBOT — full movement: forward, backward, left, right and the
+    code: `// 4-LEGGED ROBOT, full movement: forward, backward, left, right and the
 // four diagonals (forward/backward + left/right).
 // A quadruped turns tank-style (one side strides longer), so it needs no
-// twist servo. The built-in trot gait moves the legs — don't also
+// twist servo. The built-in trot gait moves the legs, so don't
 // Servo.write() the leg servos in this sketch.
 // walk(+) forward · walk(-) backward · turn(+) left · turn(-) right (-100..100 %).
 // Tip: if "Forward" walks it backward, set Simulate → Physics → Robot →

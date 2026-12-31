@@ -52,7 +52,7 @@ var EVENTS = {
   shape_added: 1, preset_opened: 1, code_run: 1, sim_started: 1, battle_started: 1,
   arena_started: 1, project_saved: 1, export_json: 1, share_link_created: 1,
   tutorial_started: 1, tutorial_step: 1, tutorial_completed: 1, tutorial_exited: 1,
-  whatsapp_join: 1, popup_dismiss: 1
+  whatsapp_join: 1, popup_dismiss: 1, signup_wall: 1
 };
 
 function tab_(name, headers) {

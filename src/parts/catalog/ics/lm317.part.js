@@ -46,7 +46,7 @@ export default definePart({
       if (h.p.mode === 'dropout' && vin > 0.5) api.issue('dropout', 'warning', `${name}: input ${vin.toFixed(2)} V is too low`,
         `IN must be ≈1.5 V above the set output; the output fell to ${vout.toFixed(2)} V.`)
       else api.clearIssue('dropout')
-      if (h.p.mode === 'limit') api.issue('overcurrent', 'error', `${name} is current-limiting at ${ILIM} A`, 'The load draws more than the regulator can supply — check for a short.')
+      if (h.p.mode === 'limit') api.issue('overcurrent', 'error', `${name} is current-limiting at ${ILIM} A`, 'The load draws more than the regulator can supply. Check for a short.')
       else api.clearIssue('overcurrent')
       if (h.p.mode === 'reg' && I < IMIN) api.issue('minload', 'warning', `${name} load is only ${(I * 1000).toFixed(1)} mA`,
         'The LM317 needs 3.5–10 mA of load to regulate; keep R1 at 240 Ω (or less).')

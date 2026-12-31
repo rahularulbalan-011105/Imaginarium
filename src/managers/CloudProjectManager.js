@@ -13,6 +13,7 @@
 import { getSupabase, cloudConfigured, SUPABASE_REST, SUPABASE_APIKEY } from '../lib/supabaseClient.js'
 import { buildProjectSnapshot } from '../utils/helpers.js'
 import { setLoginEmail } from '../utils/utmTracking.js'
+import { maySignIn, resolveAccess } from '../utils/access.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { storageManager } from './StorageManager.js'
@@ -83,36 +84,46 @@ function setStatus(status, extra = {}) {
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
 
+// The editor mounts only once the visitor may use it, so a project must not be
+// handed over before its listener (Header) is there.
+let mounted = null
+const editorMounted = new Promise((r) => { mounted = r })
+export const markEditorMounted = () => mounted()
+
 export async function initCloudSync() {
   if (S.started) return
   S.started = true
-  if (!cloudConfigured || !isCloudMode()) return
+  // The SDK is only needed for a cloud project / share, or to check a session.
+  if (!cloudConfigured || (!isCloudMode() && !maySignIn())) { resolveAccess(null); return }
 
-  const supabase = await getSupabase()
-  if (!supabase) return
-  S.active = true
-  setStatus('loading')
+  const supabase = await getSupabase().catch((e) => { console.warn('[cloud] SDK failed to load:', e?.message ?? e); return null })
+  if (!supabase) { resolveAccess(null); return }
+  if (isCloudMode()) { S.active = true; setStatus('loading') }
 
   // 1) Session handoff from the fragment, then wipe it from the URL/history.
   await consumeSessionHandoff(supabase)
 
   // Keep a synchronous copy of the access token for keepalive flush on unload,
   // and tag analytics with the logged-in email so their workshop work is recorded.
+  let session = null
   try {
-    const { data } = await supabase.auth.getSession()
-    S.accessToken = data.session?.access_token ?? null
-    if (data.session?.user?.email) setLoginEmail(data.session.user.email)
+    session = (await supabase.auth.getSession()).data.session
+    S.accessToken = session?.access_token ?? null
   } catch { /* ignore */ }
+  resolveAccess(session)      // before the email: that sends the queued events, labelled
+  if (session?.user?.email) setLoginEmail(session.user.email)
   supabase.auth.onAuthStateChange((_e, session) => {
     S.accessToken = session?.access_token ?? null
-    if (session?.user?.email) setLoginEmail(session.user.email)
+    if (session?.user?.email) { resolveAccess(session); setLoginEmail(session.user.email) }
   })
+  if (!isCloudMode()) return
 
   const params = new URLSearchParams(window.location.search)
   S.projectId = params.get('project')
   S.shareToken = params.get('share')
   S.readOnly = params.get('ro') === '1' || Boolean(S.shareToken)
 
+  await editorMounted
   if (S.shareToken) {
     await loadShared(supabase, S.shareToken)
   } else if (S.projectId) {

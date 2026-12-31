@@ -6,7 +6,7 @@
 // The same sketches ship as .ino files in src/arduino/libraries/examples/.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const PIR_EXAMPLE_SKETCH = `// PIR motion alarm — HC-SR501
+export const PIR_EXAMPLE_SKETCH = `// PIR motion alarm: HC-SR501
 // Wiring: PIR VCC -> 5V, GND -> GND, OUT -> D2 · LED + -> D9 (− -> GND)
 const int PIR_PIN = 2;
 const int LED_PIN = 9;
@@ -28,7 +28,7 @@ void loop() {
 }
 `
 
-export const FLAME_EXAMPLE_SKETCH = `// Flame alarm — IR flame module (LM393)
+export const FLAME_EXAMPLE_SKETCH = `// Flame alarm: IR flame module (LM393)
 // Wiring: VCC -> 5V, GND -> GND, DO -> D3, AO -> D4 · Buzzer I/O -> D9
 const int FLAME_DO = 3;
 const int FLAME_AO = 4;
@@ -51,7 +51,7 @@ void loop() {
 }
 `
 
-export const SOIL_EXAMPLE_SKETCH = `// Plant watering monitor — YL-69 probe + YL-38 board
+export const SOIL_EXAMPLE_SKETCH = `// Plant watering monitor: YL-69 probe + YL-38 board
 // Wiring: VCC -> 5V, GND -> GND, AO -> D4, DO -> D5
 const int SOIL_AO = 4;
 const int SOIL_DO = 5;
@@ -72,7 +72,7 @@ void loop() {
 }
 `
 
-export const RAIN_EXAMPLE_SKETCH = `// Rain detector — FC-37 rain plate
+export const RAIN_EXAMPLE_SKETCH = `// Rain detector: FC-37 rain plate
 // Wiring: VCC -> 5V, GND -> GND, DO -> D5, AO -> D6
 const int RAIN_DO = 5;
 const int RAIN_AO = 6;
@@ -91,7 +91,7 @@ void loop() {
 }
 `
 
-export const SOUND_EXAMPLE_SKETCH = `// Clap switch — KY-038 sound sensor
+export const SOUND_EXAMPLE_SKETCH = `// Clap switch: KY-038 sound sensor
 // Wiring: + -> 5V, G -> GND, DO -> D6 · LED + -> D9 (− -> GND)
 const int SOUND_DO = 6;
 const int LED_PIN  = 9;
@@ -113,7 +113,7 @@ void loop() {
 }
 `
 
-export const TOUCH_EXAMPLE_SKETCH = `// Touch lamp — TTP223 capacitive touch
+export const TOUCH_EXAMPLE_SKETCH = `// Touch lamp: TTP223 capacitive touch
 // Wiring: VCC -> 5V, GND -> GND, I/O -> D7 · LED + -> D9 (− -> GND)
 const int TOUCH_PIN = 7;
 const int LED_PIN   = 9;
@@ -138,7 +138,7 @@ void loop() {
 }
 `
 
-export const HALL_EXAMPLE_SKETCH = `// Magnet detector — A3144 Hall sensor (KY-003)
+export const HALL_EXAMPLE_SKETCH = `// Magnet detector: A3144 Hall sensor (KY-003)
 // Wiring: + -> 5V, - -> GND, S -> D8 · LED + -> D9 (− -> GND)
 const int HALL_PIN = 8;
 const int LED_PIN  = 9;
@@ -160,7 +160,7 @@ void loop() {
 }
 `
 
-export const BMP280_EXAMPLE_SKETCH = `// Barometer + altimeter — BMP280 (Adafruit_BMP280 library)
+export const BMP280_EXAMPLE_SKETCH = `// Barometer + altimeter: BMP280 (Adafruit_BMP280 library)
 // Wiring: VCC -> 5V, GND -> GND, SCL -> SCL (A5), SDA -> SDA (A4)
 // The purple GY-BMP280 board answers at 0x76 (wire SDO -> VCC for 0x77).
 #include <Wire.h>
@@ -194,7 +194,7 @@ void loop() {
 }
 `
 
-export const ACCEL_EXAMPLE_SKETCH = `// Tilt meter — MPU6050 accelerometer (MPU6050_light library)
+export const ACCEL_EXAMPLE_SKETCH = `// Tilt meter: MPU6050 accelerometer (MPU6050_light library)
 // Wiring: VCC -> 5V, GND -> GND, SCL -> SCL (A5), SDA -> SDA (A4)
 // Tilt the board (rotate it in the scene in Auto mode) and watch the angles.
 #include <Wire.h>
@@ -226,7 +226,7 @@ void loop() {
 }
 `
 
-export const GYRO_EXAMPLE_SKETCH = `// Turn tracker — MPU6050 gyroscope (MPU6050_light library)
+export const GYRO_EXAMPLE_SKETCH = `// Turn tracker: MPU6050 gyroscope (MPU6050_light library)
 // Wiring: VCC -> 5V, GND -> GND, SCL -> SCL (A5), SDA -> SDA (A4)
 // Spin the board about its Z axis: rotation rate in deg/s, heading in degrees.
 #include <Wire.h>
