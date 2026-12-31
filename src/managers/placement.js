@@ -4,7 +4,7 @@
 // keeps placing more of the same; Esc cancels). Dragging a library card onto
 // the 3D view does the same in one gesture.
 //
-// The library decides HOW a part is created (`create`); this module only
+// The library decides HOW a part is created (`create(pt)`); this module only
 // decides WHERE. `create()` must add the object(s) and return the new scene
 // object (or its id) — its default height (which already rests it on the
 // workplane) is kept, only x/z move to the chosen point.
@@ -79,7 +79,10 @@ export async function placeAt(pt, keep = false) {
   const p = usePlacement.getState().pending
   if (!p || !pt) return null
   if (!keep) cancelPlacement()            // clear first so a second click can't place twice
-  const made = await p.create()
+  const made = await p.create(pt)
+  // A create() that already put its parts where they belong (e.g. a battle weapon
+  // merged onto a robot) says so: just select it — nothing to move or record.
+  if (made?.placed) { if (made.id) useSceneStore.getState().selectObject(made.id); return made.id ? useSceneStore.getState().objects.find((o) => o.id === made.id) ?? null : null }
   const id = typeof made === 'string' ? made : made?.id
   const scene = useSceneStore.getState()
   const obj = id && scene.objects.find((o) => o.id === id)

@@ -1,5 +1,5 @@
 // Test field picker, opened from the arrow beside Simulate: a picture of each
-// field (drawn from the field's own data), one tip, and Battle.
+// field (drawn from the field's own data), and one tip.
 import { useEffect, useRef, useState } from 'react'
 import { FIELDS, FIELD_KINDS, INKS, drawField } from '../utils/fields.js'
 import { useFieldStore, pickField, robotToStart } from '../managers/testField.js'
@@ -50,12 +50,6 @@ export default function FieldMenu() {
         </div>
       )}
       {note && <div className="field-note" role="status">{note}</div>}
-      <button className="field-battle" onClick={() => setNote('Battle is coming soon.')}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4 4l11 11M4 4v4l9.5 9.5M4 4h4l9.5 9.5M20 4L9 15M20 4v4l-9.5 9.5M20 4h-4L6.5 13.5M5 19l3-3M19 19l-3-3" />
-        </svg>
-        Battle
-      </button>
     </div>
   )
 }

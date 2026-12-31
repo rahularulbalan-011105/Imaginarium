@@ -25,11 +25,18 @@ export class CameraShake {
     this._seed = [12.9898, 78.233, 37.719]
     this._offset = new THREE.Vector3()
     this._rot = { yaw: 0, pitch: 0 }
+    // Player preference (gameStore.fx.shake, 0..1.5). Applied here rather than
+    // at each call site so EVERY source — impacts, recoil, explosions, parts
+    // breaking off — honours it, and 0 really means no shake at all.
+    this.scale = 1
   }
+
+  setScale(v) { this.scale = Number.isFinite(v) ? Math.max(0, Math.min(1.5, v)) : 1 }
 
   // Add trauma from a named preset or a raw 0..1 amount.
   add(amount) {
-    const v = typeof amount === 'string' ? (SHAKE[amount] ?? 0) : amount
+    const v = (typeof amount === 'string' ? (SHAKE[amount] ?? 0) : amount) * this.scale
+    if (!(v > 0)) return
     this._trauma = Math.min(1, this._trauma + v)
   }
 

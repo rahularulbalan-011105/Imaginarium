@@ -28,8 +28,10 @@
 // model's full-PWM speed), so every robot built before this keeps its speed.
 // Torques are typical datasheet values for a TT motor; real ones vary ±20 %.
 //
-// Imports nothing (DriveManager, PropertiesPanel and tests use it).
+// Imports only the pure motors table (DriveManager, PropertiesPanel and tests use it).
 // ─────────────────────────────────────────────────────────────────────────────
+
+import { motorSpeedMul, motorTorqueMul } from './motors.js'
 
 /** Gearbox options: ratio → gear efficiency (more stages → more friction). */
 export const GEAR_RATIOS = [
@@ -39,6 +41,7 @@ export const GEAR_RATIOS = [
   { ratio: 220, efficiency: 0.60 },
 ]
 export const DEFAULT_GEAR_RATIO = 48
+
 
 /** The drive model's full-PWM speed for a 1:48 BO motor (DifferentialDrive Kv 20 × 7.4 V). */
 const BASE_RPM = 20 * 7.4
@@ -69,6 +72,15 @@ export const gearSpeedFactor = (ratio) => gearSpecs(ratio).rpm / BASE_RPM
 /** Load torque (N·m) on EACH drive motor from rolling resistance. */
 export function rollingLoadNm({ massKg, gravity = 9.81, rollingFriction = 0.015, wheelRadiusM = DEFAULT_WHEEL_RADIUS_M, driveMotors = 2 }) {
   return (Math.abs(rollingFriction) * massKg * Math.abs(gravity) * wheelRadiusM) / Math.max(1, driveMotors)
+}
+
+/**
+ * Rated no-load speed (rpm) and stall torque (N·m) of the motor CHOSEN on a
+ * drive component: its gearbox / 360° servo data × the motor's speed and torque.
+ */
+export function driveRating(obj) {
+  const base = obj?.type === 'servo_cr' ? { rpm: 110, stallNm: 0.15 } : gearSpecs(hasGearbox(obj) ? ratioOf(obj) : undefined)
+  return { rpm: base.rpm * motorSpeedMul(obj), stallNm: base.stallNm * motorTorqueMul(obj) }
 }
 
 /** Fraction of no-load speed left under `loadNm` (0 = stalled). */
@@ -107,11 +119,10 @@ export function sideSpeedScale(motorIds, byId, loadNmOf) {
   let sum = 0, worst = 1
   for (const id of motorIds) {
     const m = byId.get(id)
-    if (!hasGearbox(m)) { sum += 1; continue }
-    const spec = gearSpecs(ratioOf(m))
-    const lf = loadFactor(spec.stallNm, loadNmOf(m))
+    const stall = driveRating(m).stallNm
+    const lf = loadFactor(stall, loadNmOf(m))
     worst = Math.min(worst, lf)
-    sum += gearSpeedFactor(spec.ratio) * lf
+    sum += (hasGearbox(m) ? gearSpeedFactor(ratioOf(m)) : 1) * motorSpeedMul(m) * lf
   }
   return { scale: sum / motorIds.length, worst }
 }

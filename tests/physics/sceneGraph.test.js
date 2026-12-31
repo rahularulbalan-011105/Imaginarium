@@ -13,6 +13,8 @@ const { buildGraphFromScene } = await import('../../src/managers/physics/robotic
 const { validateGraph } = await import('../../src/managers/physics/robotics/PhysicsGraph.js')
 const { makeWorld, seconds } = await import('./helpers.js')
 const { L } = await import('../../src/managers/physics/robotics/units.js')
+const { MOTOR_IDS, MOTORS } = await import('../../src/utils/motors.js')
+const { SERVO_PRESETS, DEFAULT_SERVO_PRESET } = await import('../../src/managers/physics/robotics/ServoActuator.js')
 
 function boxMesh(id, w, h, d, pos) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial())
@@ -77,6 +79,21 @@ function buildScene() {
 }
 
 describe('scene → physics graph', () => {
+  it('applies each selected motor rating to every servo joint in an articulated robot', () => {
+    for (const motor of MOTOR_IDS) {
+      const { objectMgr, objects, topLevel, attachments } = buildScene()
+      for (const o of objects) if (o.type === 'servo') o.physics = { motor }
+      const { graph } = buildGraphFromScene({ objects: topLevel, allObjects: objects, objectMgr, attachments, bonds: [], joints: [], rootId: 'chassis', robotConfig: {} })
+      const base = SERVO_PRESETS[DEFAULT_SERVO_PRESET]
+      expect(graph.actuators).toHaveLength(8)
+      for (const actuator of graph.actuators) {
+        expect(actuator.spec.maxVelocity, motor).toBeCloseTo(base.maxVelocity * MOTORS[motor].speed)
+        expect(actuator.spec.maxTorque, motor).toBeCloseTo(base.maxTorque * MOTORS[motor].torque)
+        expect(actuator.spec.stallCurrent, motor).toBeCloseTo(base.stallCurrent * MOTORS[motor].power)
+      }
+    }
+  })
+
   it('derives links and actuated joints from servo horns, attachments and contact', () => {
     const { objectMgr, objects, topLevel, attachments } = buildScene()
     const { graph, warnings } = buildGraphFromScene({ objects: topLevel, allObjects: objects, objectMgr, attachments, bonds: [], joints: [], rootId: 'chassis', robotConfig: {} })

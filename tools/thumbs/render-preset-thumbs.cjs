@@ -50,16 +50,16 @@ const files = readdirSync(join('public', 'presets')).filter((f) => f.endsWith('.
       const cam = sceneManager.camera
       // Robots face −Z: a few starters read best from the front.
       const FRONT = ['robot-dog', 'humanoid', 'k-1000', 'solarvision-rover']
-      const dir = new THREE.Vector3(1, 0.85, FRONT.includes(file) ? -1.2 : 1.2).normalize()
+      const dir = new THREE.Vector3(1, 0.85, FRONT.includes(file) || file.startsWith('battle-robot-') ? -1.2 : 1.2).normalize()
       // The picture is 1.6:1, so a tall robot needs the camera further back to fit its height.
       const size = box.getSize(new THREE.Vector3())
       const tall = Math.max(1, size.y / Math.max(size.x, size.z) * 0.75)
-      cam.position.copy(center).addScaledVector(dir, r / Math.sin((cam.fov * Math.PI) / 360) * 0.85 * tall)
+      cam.position.copy(center).addScaledVector(dir, r / Math.sin((cam.fov * Math.PI) / 360) * 0.85 * tall * (file.startsWith('battle-robot-') ? 1.3 : 1))
       sceneManager.orbitControls.target.copy(center)
       sceneManager.orbitControls.update()
       sceneManager.requestRender?.(500)
       const style = document.createElement('style')
-      style.textContent = 'header,nav,footer,[role=toolbar],[role=dialog],[aria-label="View cube"],.absolute:not(canvas){visibility:hidden!important}'
+      style.textContent = 'body *{visibility:hidden!important}canvas{visibility:visible!important}'
       document.head.appendChild(style)
     }, { base, file })
     await page.waitForTimeout(1200)

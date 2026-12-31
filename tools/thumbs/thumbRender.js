@@ -56,6 +56,14 @@ BUILDERS.shape_scribble = () => {
   const pts = Array.from({ length: 60 }, (_, i) => { const t = (i / 59) * Math.PI * 3.2; return new THREE.Vector3(Math.cos(t) * (0.6 + t * 0.12), Math.sin(t * 1.3) * 0.15, Math.sin(t) * (0.6 + t * 0.12) - 0.3) })
   return new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 160, 0.12, 10), createMaterial(SHAPE_COLORS.scribble ?? '#f97316'))
 }
+// Battle chassis (Design → Library), at the proportions they are added with.
+for (const [name, type, scale] of [['box', 'box', [1.4, 0.6, 1.8]], ['wedge', 'wedge', [1.8, 0.6, 1.4]], ['long', 'box', [1.0, 0.6, 2.6]], ['low', 'box', [1.6, 0.35, 2.0]], ['wide', 'box', [2.2, 0.6, 1.6]]]) {
+  BUILDERS['chassis_' + name] = () => {
+    const m = new THREE.Mesh(createGeometry(type), createMaterial(SHAPE_COLORS[type]))
+    m.scale.set(...scale)
+    return m
+  }
+}
 // Mechanical parts (Build → Mechanical), with the same defaults sceneStore gives them.
 const MECH_GREY = '#9ca3af'
 const wheel = (extra = {}) => buildRoundGroup({ id: 'thumb', type: 'wheel', color: WHEEL_RIM_COLOR, material: 'standard', ...WHEEL_DEFAULTS, tyreColor: WHEEL_TYRE_COLOR, ...extra })
@@ -92,7 +100,7 @@ export async function renderThumbs(size = 160, only = null) {
   }
   const keys = only ?? [...Object.keys(BUILDERS), ...WEAPONS]
   const modelKey = (k) => COMPONENT_VARIANTS[k]?.base ?? modelKeyOf(k)
-  await ensureModels([...new Set(keys.filter((k) => !k.startsWith('shape_')).map(modelKey))])
+  await ensureModels([...new Set(keys.filter((k) => !k.startsWith('shape_') && !k.startsWith('chassis_')).map(modelKey))])
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
   renderer.setPixelRatio(1)

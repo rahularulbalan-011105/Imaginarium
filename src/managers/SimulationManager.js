@@ -3,6 +3,7 @@ import { buildPinToComponentMap, buildSensorInputMap, isSensorPowered, isDriverG
 import { buildDriverOutputMap, l298nOutputs } from '../utils/l298n.js'
 import { crMotorSpeed } from '../utils/continuousServo.js'
 import { encoderWiring, outputRpm, stepRpm, quadCount, UNO_INTERRUPT_PINS } from '../utils/encoderMotor.js'
+import { motorSpeedMul } from '../utils/motors.js'
 import { ratioOf } from '../utils/gearMotor.js'
 import { pcaWiring, pulseToAngle, hex, SERVO_MAX_HZ } from '../utils/pca9685.js'
 
@@ -956,7 +957,7 @@ class SimulationManager {
     for (const [id, st] of Object.entries(this.encoders)) {
       const o = this._objects.find(x => x.id === id)
       const ratio = ratioOf(o)
-      st.rpm = stepRpm(st.rpm, outputRpm(this.motorSpeeds[id] ?? 0, ratio, this.motorLoad[id] ?? 1), dt)
+      st.rpm = stepRpm(st.rpm, outputRpm(this.motorSpeeds[id] ?? 0, ratio, this.motorLoad[id] ?? 1, motorSpeedMul(o)), dt)
       st.revs += (st.rpm / 60) * dt * ratio                 // motor shaft turns
       const w = this._encWire[id]
       if (!w?.powered || (w.pinA == null && w.pinB == null)) continue   // unpowered encoder: no pulses

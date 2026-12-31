@@ -31,8 +31,8 @@ export const ENC_MOTOR_PIN_ORDER = ['TERM_A', 'TERM_B', 'ENC_A', 'ENC_B', 'VCC',
 export const pulsesPerWheelTurn = (ratio) => ENC_PPR * ratio
 
 /** Output-shaft rpm for a signed −255…255 drive value through gearbox `ratio`. */
-export function outputRpm(net, ratio, loadFactor = 1) {
-  return Math.sign(net) * gearSpecs(ratio).rpm * (Math.min(255, Math.abs(net)) / 255) * Math.max(0, loadFactor)
+export function outputRpm(net, ratio, loadFactor = 1, speedMul = 1) {
+  return Math.sign(net) * gearSpecs(ratio).rpm * (Math.min(255, Math.abs(net)) / 255) * Math.max(0, loadFactor) * Math.max(0, speedMul)
 }
 
 /** First-order step of the actual rpm toward the target over dt seconds. */

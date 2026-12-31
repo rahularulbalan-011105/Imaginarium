@@ -1,6 +1,7 @@
 // Constructa Analytics dashboard (utm-dashboard.html). Reads the collector's
 // cx_events / cx_links tabs (key-protected, JSONP) and renders everything from
 // the pure functions in analyze.js.
+import './dashboard.css'
 import { COLLECTOR_ENDPOINT } from '../utils/utmTracking.js'
 import { getJson as collectorGet, readError } from './collector.js'
 import { parseRows, resolveIdentities, analyze, linkStats, makeExcluder, buildCampaignUrl, slug, resolveRange, liveSnapshot, LIVE_WINDOW_MS } from './analyze.js'

@@ -11,6 +11,7 @@ vi.mock('../../src/utils/utmTracking.js', () => ({ trackEvent: () => {}, setLogi
 const { buildGraphFromScene } = await import('../../src/managers/physics/robotics/sceneGraph.js')
 const { validateGraph } = await import('../../src/managers/physics/robotics/PhysicsGraph.js')
 const { makeWorld, seconds } = await import('./helpers.js')
+const { MOTOR_IDS, MOTORS } = await import('../../src/utils/motors.js')
 
 const R_WHEEL = 1.7, W_WHEEL = 1.3
 
@@ -47,7 +48,7 @@ function wheelMesh(id, pos) {
 }
 
 /** Car facing −Z: motors on ±X, wheels on their shafts. '4wd', or '2wd' + two ball casters. */
-function buildCar(kind = '4wd') {
+function buildCar(kind = '4wd', motorType = 'motor_bo', motorChoice = 'standard', weightKg = null) {
   const scene = new THREE.Scene()
   const meshes = new Map(), objects = [], attachments = {}
   const add = (obj, mesh) => { scene.add(mesh); meshes.set(obj.id, mesh); objects.push(obj) }
@@ -64,7 +65,7 @@ function buildCar(kind = '4wd') {
   }
   for (const [i, sx, sz] of layout) {
     const m = motorMesh(`m${i}`, { x: sx * 1.6, y: yAxle + 0.2, z: sz }, sx)
-    add({ id: `m${i}`, type: 'motor_bo' }, m)
+    add({ id: `m${i}`, type: motorType, physics: { motor: motorChoice, ...(weightKg ? { mass: weightKg } : {}) } }, m)
     motors.push({ id: `m${i}`, side: sx })
     scene.updateMatrixWorld(true)
     const w = wheelMesh(`w${i}`, { x: sx * 2.95, y: yAxle, z: sz })
@@ -85,8 +86,8 @@ function buildCar(kind = '4wd') {
 
 const yawOf = (q) => new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w), 'YXZ').y
 
-async function drive(left, right, secs = 2, kind = '4wd') {
-  const { graph, motors } = buildCar(kind)
+async function drive(left, right, secs = 2, kind = '4wd', motorType = 'motor_bo', motorChoice = 'standard') {
+  const { graph, motors } = buildCar(kind, motorType, motorChoice)
   const { rt } = await makeWorld()
   const robot = rt.addRobot(graph)
   rt.run(seconds(rt, 0.6))                               // settle on the wheels
@@ -140,5 +141,40 @@ describe('wheeled robot on real physics', () => {
     const r = await drive(220, -220, 2, '2wd')
     expect(Math.abs(r.yaw)).toBeGreaterThan(0.6)
     expect(Math.hypot(r.dx, r.dz)).toBeLessThan(2.5)
+  })
+
+  it('all motor choices drive both supported wheeled layouts and preserve signed direction', async () => {
+    for (const kind of ['2wd', '4wd']) {
+      for (const choice of MOTOR_IDS) {
+        const forward = await drive(200, 200, 1.2, kind, 'motor_bo', choice)
+        const reverse = await drive(-200, -200, 1.2, kind, 'motor_bo', choice)
+        expect(forward.dz, `${kind}/${choice} forward`).toBeLessThan(-0.4)
+        expect(reverse.dz, `${kind}/${choice} reverse`).toBeGreaterThan(0.4)
+      }
+    }
+  }, 120_000)
+
+  it('every supported continuous motor component carries each selected motor rating into physics', async () => {
+    const types = ['motor', 'motor_bo', 'motor_dc', 'dc_motor', 'motor_enc', 'servo_cr']
+    for (const type of types) for (const choice of MOTOR_IDS) {
+      const { graph } = buildCar('2wd', type, choice)
+      const actuator = graph.actuators.find(a => a.componentId === 'm0')
+      expect(actuator, `${type}/${choice} actuator`).toBeTruthy()
+      expect(actuator.spec.speedMul).toBe(MOTORS[choice].speed)
+      expect(actuator.spec.torqueMul).toBe(MOTORS[choice].torque)
+      const { rt } = await makeWorld()
+      const robot = rt.addRobot(graph)
+      expect(robot.motors.get('m0').model.omega0, `${type}/${choice} speed`).toBeGreaterThan(0)
+      expect(robot.motors.get('m0').model.stallNm, `${type}/${choice} torque`).toBeGreaterThan(0)
+      rt.dispose()
+    }
+  }, 120_000)
+
+  it('Light, Normal, Heavy, and Ultra weights become the motor component mass in the physics graph', () => {
+    for (const mass of [0.5, 1, 1.5, 2]) {
+      const { graph } = buildCar('2wd', 'motor_bo', 'standard', mass)
+      const collider = graph.links.flatMap(l => l.colliders).find(c => c.objectId === 'm0')
+      expect(collider.mass).toBeCloseTo(mass + 0, 8)
+    }
   })
 })

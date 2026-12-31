@@ -147,7 +147,7 @@ export default function RobotPanel() {
             <div className="text-[9px] font-bold uppercase tracking-wider" style={{ color: 'rgb(var(--g-500))' }}>Physics</div>
             <div className="grid grid-cols-2 gap-x-3 text-[11px] mb-2.5" style={{ color: 'rgb(var(--g-200))' }}>
               <span>Mass: {st.mass.toFixed(2)} kg</span><span>Joints: {st.joints}</span>
-              <span>Parts: {st.parts}</span><span>Power: {validatePower(bp).draw_mA} mA</span>
+              <span>Parts: {st.parts}</span><span>Power: {validatePower(bp, byId).draw_mA} mA</span>
             </div>
             <button onClick={() => setEditing(open ? null : bp.id)} aria-expanded={open} className="ui-btn w-full">
               {open ? 'Done' : 'Edit'}

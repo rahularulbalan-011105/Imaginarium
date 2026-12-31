@@ -136,6 +136,8 @@ descriptions are quoted verbatim from the source.
 
 ### Weapons (`ElectronicsLibrary.jsx:48-56`) — arena combat parts, not wireable electronics
 
+> The four guns below are no longer in the Electronics library (removed 2026-12-09). Robots that already carry one still load and fight.
+
 | type | label | icon | desc | purpose | usage |
 |---|---|---|---|---|---|
 | `weapon_autocannon` | Auto Cannon | 🔫 | Sustained DPS | Continuous fire, armor break, crit on exposed core. | main gun · sustained damage |

@@ -12,7 +12,34 @@ const loadPerf = () => {
 }
 const savePerf = (p) => { try { localStorage.setItem(PERF_KEY, JSON.stringify(p)) } catch { /* private mode */ } }
 
+// The material new structural parts are built from. A TOOL setting, like snap
+// step — it belongs to the person, not the project, so it lives in
+// localStorage and is never written into a saved file. What each PART is made
+// of is stored on the part itself (`obj.physics.material`).
+const MAT_KEY = 'constructa.buildMaterial'
+const loadBuildMaterial = () => {
+  try { return localStorage.getItem(MAT_KEY) || 'plastic' } catch { return 'plastic' }
+}
+// Tool names under the toolbar tiles (per-device; ON by default — icons alone are
+// hard to guess for beginners, NN/g "Icon Usability"; experts can turn it off).
+const LABELS_KEY = 'constructa.toolLabels'
+const loadToolLabels = () => { try { return localStorage.getItem(LABELS_KEY) !== '0' } catch { return true } }
+// Drop-to-attach (managers/attach.js): parts stick to what they're dropped on.
+// OFF by default — parts attach only when the user presses Stick / Mount.
+const STICK_KEY = 'constructa.autoStick'
+const loadAutoStick = () => { try { return localStorage.getItem(STICK_KEY) === '1' } catch { return false } }
+
+// Center axes of the selected part (managers/CenterLines.js); on by default.
+const CENTER_KEY = 'constructa.centerLines'
+const loadCenterLines = () => { try { return localStorage.getItem(CENTER_KEY) !== '0' } catch { return true } }
+
 export const useUiStore = create((set, get) => ({
+  buildMaterial: loadBuildMaterial(),
+  setBuildMaterial: (key) => {
+    try { localStorage.setItem(MAT_KEY, key) } catch { /* private mode */ }
+    set({ buildMaterial: key })
+  },
+
   // Performance: 'auto' | 'low' | 'medium' | 'high' + advanced overrides
   // { renderScale, shadows, antialias, physicsQuality, effects, telemetryHz }.
   perf: loadPerf(),
@@ -40,15 +67,20 @@ export const useUiStore = create((set, get) => ({
   // Smart alignment guides (Phase 5). `smartGuides` is the master toggle; the
   // two snap modes can be enabled independently (grid snap is `snapTranslate`).
   smartGuides: true,
-  centerLines: true,
-  toolLabels: true,
-  // Drop-to-attach (managers/attach.js): off — parts attach only with Attach.
-  autoStick: false,
+  // The robot's FRONT arrow in the editor. Remembered across visits.
+  showFront: (() => { try { return localStorage.getItem('constructa.showFront') !== '0' } catch { return true } })(),
+  centerLines: loadCenterLines(),
+  toolLabels: loadToolLabels(),
+  autoStick: loadAutoStick(),
   snapObject: true,    // center + edge alignment to other objects
   snapSurface: true,   // face / stacking (one object's face onto another's)
 
   surfaceToolActive: false,
   simActive: false,
+  // Builder aids: the live stats card and the centre-of-mass dot. On by
+  // default — they are how a builder sees a trade happen — but this editor is
+  // also used for robots that never fight, so they can be turned off.
+  showBuilderStats: true,
 
   // Slice tool — draw an editable polyline, then cut the selected shape in two
   sliceToolActive: false,
@@ -157,6 +189,7 @@ export const useUiStore = create((set, get) => ({
   }),
   setHoleSettings: (patch) => set(patch),
   setSimActive: (v) => set({ simActive: v, ...(v ? { holeToolActive: false, holeTargetId: null } : {}) }),
+  setShowBuilderStats: (v) => set({ showBuilderStats: !!v }),
 
   // Project hydration progress (NOT app startup): { done, total } while a
   // project's models are being fetched before its objects are created.
@@ -176,9 +209,10 @@ export const useUiStore = create((set, get) => ({
   setPrintBedVisible: (v) => set({ printBedVisible: v }),
   setPrintBedSizeMm: (v) => set({ printBedSizeMm: v }),
   setSmartGuides: (v) => set({ smartGuides: v }),
-  setCenterLines: (v) => set({ centerLines: v }),
-  setAutoStick: (v) => set({ autoStick: v }),
-  setToolLabels: (v) => set({ toolLabels: v }),
+  setShowFront: (v) => { try { localStorage.setItem('constructa.showFront', v ? '1' : '0') } catch { /* private mode */ } set({ showFront: !!v }) },
+  setCenterLines: (v) => { try { localStorage.setItem(CENTER_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ centerLines: v }) },
+  setAutoStick: (v) => { try { localStorage.setItem(STICK_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ autoStick: v }) },
+  setToolLabels: (v) => { try { localStorage.setItem(LABELS_KEY, v ? '1' : '0') } catch { /* private mode */ } set({ toolLabels: v }) },
   setSnapObject:  (v) => set({ snapObject: v }),
   setSnapSurface: (v) => set({ snapSurface: v }),
 }))

@@ -141,6 +141,7 @@ function ViewGizmo() {
   return (
     <div
       ref={boxRef}
+      data-viewcube
       className="absolute right-3 select-none flex flex-col items-end gap-1.5 pointer-events-none"
       aria-hidden={suppressed}
       style={{ top: narrow ? 72 : 12, zIndex: Z.viewCube, opacity: suppressed ? 0 : 1, transition: 'opacity 180ms ease' }}

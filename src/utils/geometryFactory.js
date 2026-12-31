@@ -112,7 +112,7 @@ export function createPartialFilletedBoxGeometry(type, radius, segments, axis, c
 }
 
 // Every primitive createGeometry() knows (used to tell shapes from catalogue parts).
-export const SHAPE_TYPES = new Set(['cylinder', 'cone', 'box', 'sphere', 'tetrahedron', 'pyramid', 'pentpyramid', 'octahedron', 'dodecahedron', 'rectprism', 'torus', 'plane', 'capsule', 'prism', 'diamond', 'hexagon', 'star', 'gear', 'wheel', 'caster', ...NEW_SHAPE_TYPES])
+export const SHAPE_TYPES = new Set(['wedge', 'cylinder', 'cone', 'box', 'sphere', 'tetrahedron', 'pyramid', 'pentpyramid', 'octahedron', 'dodecahedron', 'rectprism', 'torus', 'plane', 'capsule', 'prism', 'diamond', 'hexagon', 'star', 'gear', 'wheel', 'caster', ...NEW_SHAPE_TYPES])
 
 export function createGeometry(type, obj) {
   // Tinkercad shapes added later (utils/shapes3d.js) — parametric from `obj`.

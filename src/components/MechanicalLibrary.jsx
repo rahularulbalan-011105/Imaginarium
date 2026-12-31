@@ -26,16 +26,19 @@ const PARTS = [
 const THUMB = (k) => `${import.meta.env.BASE_URL}thumbs/${k}.webp`
 
 // Rendered as a section of Design → Library (it used to be its own tab).
-export default function MechanicalLibrary() {
+export default function MechanicalLibrary({ query = '' }) {
   const addObject = useSceneStore((s) => s.addObject)
   const pendingKey = usePlacement((st) => st.pending?.key)
+
+  const parts = PARTS.filter(p => !query || `${p.label} mechanical`.toLowerCase().includes(query))
+  if (!parts.length) return null
 
   return (
     <section data-tour="lib-mechanical">
       <div className="ui-lib-head">Mechanical parts</div>
       {/* Same picture grid as Library and Electronics (was a text-only list). */}
       <div className="grid grid-cols-3 gap-0.5">
-        {PARTS.map(({ type, key, thumb, label, desc, overrides }) => (
+        {parts.map(({ type, key, thumb, label, desc, overrides }) => (
           <button
             key={key ?? type}
             {...placeCardProps({ key: `mech:${key ?? type}`, label: label.toLowerCase(), create: () => addObject(type, undefined, overrides) }, pendingKey)}
