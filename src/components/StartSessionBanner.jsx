@@ -42,8 +42,7 @@ export default function StartSessionBanner() {
             Ready to build?
           </h1>
           <p className="text-xs text-gray-400 mt-2 leading-relaxed max-w-xs mx-auto">
-            Start your session and we'll kick off with a quick hands-on mission —
-            meet a little robot that needs your help. 🐶🔧
+            Start with a quick mission. A little robot needs your help. 🐶🔧
           </p>
         </div>
 

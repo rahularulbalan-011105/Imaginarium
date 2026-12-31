@@ -28,8 +28,8 @@ function SurfaceAttachPrompt() {
   const canAttach = selectedPatches.length === 2 &&
     selectedPatches[0]?.objectId !== selectedPatches[1]?.objectId
 
-  // Connecting finishes the job: the tool closes and Slide / Rotate appears
-  // over the joint (AttachAdjust).
+  // Connecting finishes the job: the tool closes and the slide / turn
+  // arrows appear on the part (attachAdjust.js).
   const handleAttach = useCallback(() => {
     const [a, b] = selectedPatches
     if (!connectPatches(a, b)) return
@@ -50,10 +50,10 @@ function SurfaceAttachPrompt() {
   if (!canAttach) {
     const sameObject = selectedPatches.length === 2
     const text = sameObject
-      ? 'Both surfaces are on the same part — pick a face on a different part to join them.'
+      ? 'Both faces are on the same part. Pick one on another part.'
       : selectedPatches.length === 1
-        ? 'Now click a face on a different part.'
-        : 'Click a face to pick the first surface.'
+        ? 'Now click a side of another part, or drag on it to draw a spot. Drag empty space to turn the view.'
+        : 'Click a side, or drag on it to draw a spot. Drag empty space to turn the view.'
     return (
       <Shell>
         <span className="hud-dot" style={sameObject ? { background: '#d97706' } : undefined} />

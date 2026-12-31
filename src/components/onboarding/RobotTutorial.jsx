@@ -6,6 +6,7 @@ import { Z } from '../ui/zIndex.js'
 import { ROBOT_TUTORIAL_STEPS as STEPS, WATCH_SECONDS } from '../../onboarding/robotTutorialSteps.js'
 import { goToWorkshopSignup } from '../../utils/workshopLogin.js'
 import { isCloudMode } from '../../managers/CloudProjectManager.js'
+import { hasAccount } from '../../utils/access.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RobotTutorial — the hands-on tour a visitor gets after opening a robot from
@@ -17,12 +18,12 @@ import { isCloudMode } from '../../managers/CloudProjectManager.js'
 //   design                   →  the Design panel scrolled to Starter projects
 //   pick                     →  constructa:starter-pick (a starter robot is clicked)
 //                               → the site's /signup page, in this same tab
-// All it shows is an arrow at the control to use next (none while the robot
-// runs): nothing is dimmed or blocked, the whole app stays usable. It hides
-// while a blocking popup is open.
+// It greys out the page around the control to use next and bounces an orange
+// arrow at it (neither while the robot is being watched). Nothing is blocked:
+// clicks go through the grey. It hides while a blocking popup is open.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const PAUSE_FOR = ['email-gate', 'start-screen', 'onboarding-welcome']
+const PAUSE_FOR = ['signup-wall', 'start-screen', 'onboarding-welcome']
 const PAD = 6
 
 const byTour = (id) => document.querySelector(`[data-tour="${id}"]`)
@@ -32,11 +33,23 @@ const boxOf = (el) => {
   return r.width > 0 && r.height > 0 ? { top: r.top, left: r.left, right: r.right, bottom: r.bottom } : null
 }
 
+// Starter projects scrolled out of the panel: 'up' or 'down' to get back to it, or null.
+function scrollTo() {
+  const sec = boxOf(byTour('starter-projects')), panel = boxOf(byTour('panel'))
+  if (!sec || !panel) return null
+  if (sec.top > panel.bottom - 200) return 'down'
+  return sec.bottom < panel.top + 250 ? 'up' : null
+}
+
 // The box the arrow points at: the step's first visible target, cut to `clip`.
 function holeFor(step) {
   for (const id of step.targets) {
-    let b = boxOf(byTour(id))
+    const el = byTour(id)
+    let b = boxOf(el)
     if (!b) continue
+    // Behind something (the code editor covers the simulator's Stop): try the next one.
+    const front = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2)
+    if (!step.clip && front && !el.contains(front)) continue
     if (step.clip) {
       const c = boxOf(byTour(step.clip))
       if (c) b = { top: Math.max(b.top, c.top), left: Math.max(b.left, c.left), right: Math.min(b.right, c.right), bottom: Math.min(b.bottom, c.bottom) }
@@ -44,21 +57,24 @@ function holeFor(step) {
     }
     const top = Math.max(0, b.top - PAD), left = Math.max(0, b.left - PAD)
     const right = Math.min(window.innerWidth, b.right + PAD), bottom = Math.min(window.innerHeight, b.bottom + PAD)
-    return { top, left, width: right - left, height: bottom - top }
+    return { id, top, left, width: right - left, height: bottom - top }
   }
   return null
 }
-const sameHole = (a, b) => a === b || (!!a && !!b &&
+const sameHole = (a, b) => a === b || (!!a && !!b && a.id === b.id &&
   Math.abs(a.top - b.top) < 0.5 && Math.abs(a.left - b.left) < 0.5 &&
   Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5)
 
 // Where the arrow goes and which way it points.
-const ARROW = 52
-const TIP_GAP = 8
+const ARROW = 84
+const TIP_GAP = 14
 function placePointer(hole, scroll) {
   const W = window.innerWidth, H = window.innerHeight
   const clamp = (v, lo, hi) => Math.min(Math.max(lo, v), Math.max(lo, hi))
   const cx = hole.left + hole.width / 2, cy = hole.top + hole.height / 2
+  if (scroll === 'up') {
+    return { dir: 'up', arrow: { left: clamp(cx - ARROW / 2, 12, W - ARROW - 12), top: clamp(hole.top + 150, 12, H - ARROW - 12) } }
+  }
   if (scroll) {
     // "Scroll down": inside the panel, near its bottom, pointing down.
     return { dir: 'down', arrow: { left: clamp(cx - ARROW / 2, 12, W - ARROW - 12), top: clamp(hole.top + hole.height - ARROW - 28, 12, H - ARROW - 12) } }
@@ -124,11 +140,18 @@ export default function RobotTutorial() {
     if (ui.railHidden) ui.setRailHidden(false)
     if (!ui.panelOpen || !['library', 'mechanical'].includes(ui.activePanel)) ui.setActivePanel('library')
     const t = setInterval(() => {
-      const sec = boxOf(byTour('starter-projects')), panel = boxOf(byTour('panel'))
-      if (sec && panel && sec.top <= panel.bottom - 200) go('pick')
+      if (boxOf(byTour('starter-projects')) && !scrollTo()) go('pick')
     }, 200)
     return () => clearInterval(t)
   }, [active, step.id, go])
+
+  // Pick: the panel was closed or scrolled away, so there is nothing to point at.
+  // Back to the step that leads there, or the arrow would just vanish.
+  useEffect(() => {
+    if (!active || paused || step.id !== 'pick') return
+    const t = setInterval(() => { if (!boxOf(byTour('starter-projects')) || scrollTo()) go('design') }, 400)
+    return () => clearInterval(t)
+  }, [active, paused, step.id, go])
 
   // ── A starter robot is clicked (at any step) ──────────────────────────────
   // On trial (no account): the click opens the sign-up page instead of the robot.
@@ -137,7 +160,7 @@ export default function RobotTutorial() {
     if (!active) return
     const onPick = (e) => {
       const { phase } = e.detail || {}
-      if (isCloudMode()) {
+      if (isCloudMode() || hasAccount()) {
         if (phase === 'done') useOnboardingStore.getState().endRobotTutorial()
         return
       }
@@ -151,11 +174,15 @@ export default function RobotTutorial() {
 
   if (!active || paused || !step.hint || !hole) return null
 
-  const ptr = placePointer(hole, step.arrow === 'scroll')
+  const ptr = placePointer(hole, step.arrow === 'scroll' && hole.id === 'panel' ? scrollTo() || 'down' : null)
+  const { left: x, top: y, width: w, height: h } = hole
   const label = step.hint.replaceAll('{robot}', robot || 'robot')
 
   return (
     <div data-testid="robot-tutorial" data-step={step.id} style={{ position: 'fixed', inset: 0, zIndex: Z.coach, pointerEvents: 'none' }}>
+      <div className={`rt-dim${simActive ? ' rt-dim-live' : ''}`} data-testid="robot-tutorial-dim" aria-hidden="true"
+        style={{ clipPath: `path(evenodd, "M0 0H${window.innerWidth}V${window.innerHeight}H0Z M${x} ${y}h${w}v${h}h${-w}Z")` }} />
+      <div className="rt-ring" aria-hidden="true" style={{ left: x, top: y, width: w, height: h }} />
       <div className={`rt-ptr rt-ptr-${ptr.dir}`} data-testid="robot-tutorial-arrow" role="status" aria-label={label}
         style={{ position: 'absolute', left: ptr.arrow.left, top: ptr.arrow.top, width: ARROW, height: ARROW }}>
         <svg viewBox="0 0 48 48" width={ARROW} height={ARROW} className={`rt-ptr-svg rt-ptr-svg-${ptr.dir}`} aria-hidden="true">

@@ -62,7 +62,7 @@ export default function Esp32Panel() {
 
       {errs.length > 0 && (
         <div className="mt-1.5 rounded border border-red-700/50 bg-red-950/40 px-2 py-1 text-[10px] text-red-300">
-          {errs.slice(0, 3).map((e, i) => <div key={i}>line {e.line}: {e.message}{e.hint ? ` — ${e.hint}` : ''}</div>)}
+          {errs.slice(0, 3).map((e, i) => <div key={i}>line {e.line}: {e.message}{e.hint ? `: ${e.hint}` : ''}</div>)}
         </div>
       )}
 
@@ -72,7 +72,7 @@ export default function Esp32Panel() {
           <p className="mt-2 text-[10px] leading-relaxed text-gray-500">
             No controls declared. Add a line like{' '}
             <code className="rounded bg-gray-800 px-1 text-sky-300">{'// @control slider speed 0 255'}</code>{' '}
-            to your sketch and press Run — the control appears here and{' '}
+            to your sketch and press Run. The control appears here and{' '}
             <code className="rounded bg-gray-800 px-1 text-sky-300">controlValue("speed")</code> reads it.
           </p>
         ) : (
@@ -112,7 +112,7 @@ export default function Esp32Panel() {
               <Row k="MAC" v={E.wifi.mac} />
             </div>
             <p className="mt-1 text-[9px] leading-snug text-gray-500">
-              The sketch drives this with WiFi.begin() / softAP(). It is a simulated network — no radio is involved.
+              The sketch drives this with WiFi.begin() / softAP(). It is a simulated network. No radio is involved.
             </p>
           </div>
 

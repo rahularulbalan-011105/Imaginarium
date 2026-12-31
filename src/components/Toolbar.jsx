@@ -39,25 +39,25 @@ const ELEC_CATEGORIES = [
   {
     key: 'mcu', label: 'MCUs', icon: '🧠', hue: 'green',
     items: [
-      { type: 'arduino', label: 'Arduino', icon: '🟢', tip: 'Arduino — programmable controller board that runs your code.\nUsed for: robot brains, automation, reading sensors.' },
-      { type: 'subo',    label: 'SUBO',    icon: '🟣', tip: 'SUBO — controller board with built-in I/O ports.\nUsed for: fast prototyping, plug-and-play wiring.' },
+      { type: 'arduino', label: 'Arduino', icon: '🟢', tip: 'Arduino: programmable controller board that runs your code.\nUsed for: robot brains, automation, reading sensors.' },
+      { type: 'subo',    label: 'SUBO',    icon: '🟣', tip: 'SUBO: controller board with built-in I/O ports.\nUsed for: fast prototyping, plug-and-play wiring.' },
     ],
   },
   {
     key: 'actuators', label: 'Actuators', icon: '⚙', hue: 'green',
     items: [
-      { type: 'servo',    label: 'Servo',    icon: '🔩', tip: 'Servo — rotates to a precise angle (0–180°).\nUsed for: robot arms, steering, camera gimbals.' },
-      { type: 'motor_dc', label: 'DC Motor', icon: '🔧', tip: 'DC Motor — spins continuously at a set speed.\nUsed for: wheels, fans, propellers.' },
-      { type: 'motor_bo', label: 'BO Motor', icon: '⚙',  tip: 'BO Motor — geared DC motor with high torque.\nUsed for: driving robot wheels.' },
-      { type: 'led',      label: 'LED',      icon: '💡', tip: 'LED — a light you switch on/off or dim from code.\nUsed for: status indicators, signals.' },
+      { type: 'servo',    label: 'Servo',    icon: '🔩', tip: 'Servo: rotates to a precise angle (0–180°).\nUsed for: robot arms, steering, camera gimbals.' },
+      { type: 'motor_dc', label: 'DC Motor', icon: '🔧', tip: 'DC Motor: spins continuously at a set speed.\nUsed for: wheels, fans, propellers.' },
+      { type: 'motor_bo', label: 'BO Motor', icon: '⚙',  tip: 'BO Motor: geared DC motor with high torque.\nUsed for: driving robot wheels.' },
+      { type: 'led',      label: 'LED',      icon: '💡', tip: 'LED: a light you switch on/off or dim from code.\nUsed for: status indicators, signals.' },
     ],
   },
 ]
 
 const MECH = [
-  { type: 'gear',  label: 'Gear',  icon: '⚙', tip: 'Spur Gear — mesh two gears to transfer motion.' },
-  { type: 'bolt',  label: 'Bolt',  icon: '⬡', tip: 'Bolt — decorative fastener part.' },
-  { type: 'screw', label: 'Screw', icon: '⊛', tip: 'Screw — decorative fastener part.' },
+  { type: 'gear',  label: 'Gear',  icon: '⚙', tip: 'Spur Gear: mesh two gears to transfer motion.' },
+  { type: 'bolt',  label: 'Bolt',  icon: '⬡', tip: 'Bolt: decorative fastener part.' },
+  { type: 'screw', label: 'Screw', icon: '⊛', tip: 'Screw: decorative fastener part.' },
 ]
 
 // ── Reusable section header ──────────────────────────────────────────────────
@@ -224,7 +224,7 @@ export default function Toolbar() {
               shortcut={key}
               active={transformMode === mode}
               onClick={() => setTransformMode(mode)}
-              title={`${label} (${key}) — ${desc}`}
+              title={`${label} (${key}): ${desc}`}
             />
           ))}
         </div>
@@ -297,7 +297,7 @@ export default function Toolbar() {
         <SectionLabel>Join</SectionLabel>
         <button
           onClick={handleSurfaceTool}
-          title={surfaceToolActive ? 'Exit surface attach mode' : 'Surface Attach — click faces to snap objects together, or drag to draw a custom patch'}
+          title={surfaceToolActive ? 'Exit surface attach mode' : 'Surface Attach: click faces to snap objects together, or drag to draw a spot'}
           className={`w-full flex flex-col items-center justify-center gap-0.5 py-2 rounded-lg transition-all duration-150 ${
             surfaceToolActive
               ? 'bg-cyan-500 ring-2 ring-cyan-300 shadow-lg shadow-cyan-500/30'
@@ -321,7 +321,7 @@ export default function Toolbar() {
         <SectionLabel>Edit</SectionLabel>
         <button
           onClick={handleExtrudeTool}
-          title={extrudeToolActive ? 'Exit extrude mode' : 'Extrude — click a face to pull it outward into a new solid'}
+          title={extrudeToolActive ? 'Exit extrude mode' : 'Extrude: click a face to pull it outward into a new solid'}
           className={`w-full flex flex-col items-center justify-center gap-0.5 py-2 rounded-lg transition-all duration-150 ${
             extrudeToolActive
               ? 'bg-purple-500 ring-2 ring-purple-300 shadow-lg shadow-purple-500/30'
@@ -335,7 +335,7 @@ export default function Toolbar() {
         </button>
         <button
           onClick={handleSliceTool}
-          title={sliceToolActive ? 'Exit slice mode' : 'Slice — draw a line across a selected shape to cut it into two pieces'}
+          title={sliceToolActive ? 'Exit slice mode' : 'Slice: draw a line across a selected shape to cut it into two pieces'}
           className={`mt-1 w-full flex flex-col items-center justify-center gap-0.5 py-2 rounded-lg transition-all duration-150 ${
             sliceToolActive
               ? 'bg-red-500 ring-2 ring-red-300 shadow-lg shadow-red-500/30'
@@ -357,7 +357,7 @@ export default function Toolbar() {
         <button
           data-tour="simulate"
           onClick={() => setSimActive(!simActive)}
-          title={simActive ? 'Exit simulation mode' : 'Enter simulation mode — drive the robot with physics'}
+          title={simActive ? 'Exit simulation mode' : 'Enter simulation mode: drive the robot with physics'}
           className={`w-full flex flex-col items-center justify-center gap-0.5 py-2.5 rounded-lg transition-all duration-150 ${
             simActive
               ? 'bg-yellow-500 ring-1 ring-yellow-300 animate-pulse'

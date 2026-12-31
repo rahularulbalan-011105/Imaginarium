@@ -36,7 +36,7 @@ export default definePart({
   category: 'instruments',
   icon: '📟',
   desc: 'DMM · DC V (10 MΩ) · DC mA (1 Ω, 200 mA fuse) · Ω',
-  purpose: 'Measures voltage, current or resistance. VOLTS: black lead (COM) and red lead (VΩ) ACROSS the part. CURRENT: break the circuit and put the meter IN SERIES using the mA and COM jacks — never across a battery, or the fuse blows. OHMS: across a part with the power OFF. Change mode with the V / mA / Ω buttons.',
+  purpose: 'Measures voltage, current or resistance. VOLTS: black lead (COM) and red lead (VΩ) ACROSS the part. CURRENT: break the circuit and put the meter IN SERIES using the mA and COM jacks. Never put it across a battery, or the fuse blows. OHMS: across a part with the power OFF. Change mode with the V / mA / Ω buttons.',
   usage: 'checking battery voltage · measuring LED current · reading resistor values',
   spec: {
     dims_mm: { w: 70, h: 24, d: 126 }, mass_kg: 0.2,

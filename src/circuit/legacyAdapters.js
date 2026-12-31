@@ -34,7 +34,7 @@ export const LEGACY_ADAPTERS = {
     solved(h, api) {
       const i = api.cur(h.d)
       if (i > 0.03) api.issue('overcurrent', 'error', `${api.obj.name || 'LED'} has ${(i * 1000).toFixed(0)} mA through it`,
-        'A 5 mm LED is rated 20 mA continuous (30 mA max). It would burn out — add a series resistor (220 Ω from 5 V).')
+        'A 5 mm LED is rated 20 mA continuous (30 mA max). It would burn out. Add a series resistor (220 Ω from 5 V).')
       else api.clearIssue('overcurrent')
       return { current: i, brightness: Math.max(0, Math.min(255, Math.round((i / 0.02) * 255))) }
     },

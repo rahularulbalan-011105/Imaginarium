@@ -279,7 +279,7 @@ class DriveManager {
     // supplies mechanical parameters (motor positions), never the type decision.
     const ids = topLevel.map(o => o.id)
     this._blueprint  = robotRuntime.blueprintForObjects(ids) ?? autoBlueprintForObjects(topLevel)
-    const forcedPath = execPathFor(this._blueprint)
+    const forcedPath = this._isBenchServo(topLevel) ? 'freefall' : execPathFor(this._blueprint)
     this._forcedPath = forcedPath
     this._hostTried  = false
     if (this._moduleHost) { this._moduleHost.exit(); this._moduleHost = null }
@@ -556,10 +556,13 @@ class DriveManager {
       // a loose object → its own simple body. Bonded child members get no body
       // (they follow the root via bonds).
       this._freefallSkip = new Set()
+      const wired = new Set(Object.values(useElectronicsStore.getState().connections).flatMap(c => [c.fromPinId, c.toPinId]).map(id => id.split(':')[0]))
       const topIdSet = new Set(topLevel.map(o => o.id))
       for (const a of buildAssemblies()) {
         const memberIds = a.memberIds.filter(id => topIdSet.has(id))
         if (!memberIds.length) continue
+        // A part on its own that is wired up is a circuit on the table: it stays put.
+        if (memberIds.length === 1 && wired.has(memberIds[0])) { this._freefallSkip.add(memberIds[0]); continue }
         const rootId   = memberIds.includes(a.rootId) ? a.rootId : memberIds[0]
         const rootMesh = this.objectMgr.getMesh(rootId)
         if (!rootMesh || rootMesh.parent !== this.scene) continue
@@ -993,6 +996,15 @@ class DriveManager {
     return out
   }
 
+  /** Servos with nothing attached to them are a circuit on the table, not a walking robot. */
+  _isBenchServo(topLevel) {
+    if (!this._blueprint?.metadata?.auto || this._blueprint.locomotion?.type !== 'legs') return false
+    const servos = new Set(topLevel.filter(o => o.type === 'servo').map(o => o.id))
+    if (topLevel.some(o => o.type !== 'servo' && (MOTOR_TYPES.has(o.type) || o.type === 'servo_cr'))) return false
+    if (Object.values(useElectronicsStore.getState().attachments ?? {}).some(host => servos.has(host))) return false
+    return !buildAssemblies().some(a => a.memberIds.length > 1 && a.memberIds.some(id => servos.has(id)))
+  }
+
   /** Horizontal direction the editor camera looks (null if unknown). */
   _viewDir() {
     const cam = sceneManager?.camera
@@ -1008,7 +1020,7 @@ class DriveManager {
     this._articulatedFail = null
     if (robotConfig.model === 'kinematic') return false            // user chose the simplified walk
     if (!_ArticulatedSession) {                                     // not loaded yet → can't simulate this run
-      loadRobotics(); this._articulatedFail = 'the physics engine is still loading — exit and start again'; return false
+      loadRobotics(); this._articulatedFail = 'the physics engine is still loading. Exit and start again'; return false
     }
     const ps = usePhysicsStore.getState()
     const session = new _ArticulatedSession({ scene: this.scene, objectMgr: this.objectMgr, physicsManager, simulation: simulationManager })
@@ -1233,7 +1245,7 @@ class DriveManager {
       'A plain tyre grips sideways, so it stops the robot sliding across: it can drive and turn but barely strafe.',
       'Put a mecanum wheel on every drive motor (Mechanical → Mecanum Wheel A / B).', 'warning'))
     else if (chk.pattern === 'O') reportIssue(makeIssue('cad', 'cad:mecanum-o',
-      'The mecanum wheels are in an O pattern — swap A and B',
+      'The mecanum wheels are in an O pattern: swap A and B',
       'Every wheel has the other hand from the standard X layout. The robot still moves, but sideways and turning come out reversed compared with normal mecanum code, and it barely holds its heading.',
       'Swap each wheel’s rollers (select it → Properties → Rollers A/B): A on front-left and rear-right, B on front-right and rear-left.', 'warning'))
     else if (!chk.canStrafe) reportIssue(makeIssue('cad', 'cad:mecanum-pattern',
@@ -1279,7 +1291,7 @@ class DriveManager {
     const worst = Math.min(L.worst, R.worst)
     clearIssues('cad:gear')
     if (worst <= 0) {
-      reportIssue(makeIssue('cad', 'cad:gear-stall', 'The drive motors are too weak for this robot — they stall',
+      reportIssue(makeIssue('cad', 'cad:gear-stall', 'The drive motors are too weak for this robot and stall',
         `The robot weighs ${massKg.toFixed(2)} kg. Its rolling load needs more torque than these gearboxes give, so the wheels can't turn.`,
         'Select a motor → pick a stronger Motor (High-torque / Geared turbo) or, for a BO motor, a higher Gearbox ratio (1:120 / 1:220) — or make the robot lighter.'))
     } else if (worst < 0.5) {
@@ -1895,7 +1907,7 @@ class DriveManager {
       // Once per sketch run (each run gets a fresh leggedDrive object).
       if (codeDriving && this._turnWarned !== simulationManager.leggedDrive) {
         this._turnWarned = simulationManager.leggedDrive
-        simulationManager._onSerialOut?.(`[sim] turn() ignored — ${caps.reason}\n`)
+        simulationManager._onSerialOut?.(`[sim] turn() ignored: ${caps.reason}\n`)
       }
       turn = 0
     }

@@ -33,6 +33,18 @@ describe('sandbox bootstrap', () => {
     expect(missing, 'send() channels not allow-listed: ' + missing.join(', ')).toEqual([])
   })
 
+  it('sends a pin write once, not on every pass of loop()', () => {
+    const js = scriptOf(bootstrapHtml('', ''))
+    const out = []
+    const run = new Function('parent', 'addEventListener', js.slice(js.indexOf('var SENT'), js.indexOf('addEventListener(')) + ';return send')
+    const send = run({ postMessage: (m) => out.push(m.f + m.a.join()) }, () => {})
+    for (let i = 0; i < 50; i++) { send('pinMode', [5, 1]); send('analogWrite', [5, 200]) }
+    send('analogWrite', [5, 0]); send('digitalWrite', [5, 1]); send('digitalWrite', [5, 0])
+    expect(out).toEqual(['pinMode5,1', 'analogWrite5,200', 'analogWrite5,0', 'digitalWrite5,1', 'digitalWrite5,0'])
+    send('tone', [5, 440]); send('digitalWrite', [5, 0])      // tone changed the pin: LOW must go out again
+    expect(out.slice(-2)).toEqual(['tone5,440', 'digitalWrite5,0'])
+  })
+
   it('exposes the ESP32 API the way firmware uses it', () => {
     const js = scriptOf(bootstrapHtml('', ''))
     for (const n of ['ledcAttach', 'ledcSetup', 'ledcWrite', 'dacWrite', 'touchRead', 'controlValue', 'controlPublish', 'WiFi']) has(js, n)

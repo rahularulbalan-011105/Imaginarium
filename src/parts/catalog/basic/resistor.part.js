@@ -15,7 +15,7 @@ export default definePart({
   category: 'basic',
   icon: '▭',
   desc: '¼ W carbon film · any value',
-  purpose: 'Limits current. Every LED needs one in series (220 Ω from 5 V gives ≈14 mA). Set its value in Properties; the colour bands follow. Rated ¼ W — the simulator warns if it would overheat.',
+  purpose: 'Limits current. Every LED needs one in series (220 Ω from 5 V gives ≈14 mA). Set its value in Properties; the colour bands follow. Rated ¼ W. The simulator warns if it would overheat.',
   usage: 'LED current limiting · pull-up / pull-down · voltage dividers',
   spec: { dims_mm: { w: 10.8, h: 5.4, d: 2.4 }, mass_kg: 0.00025, power_W: 0.25, tolerance: 0.05, summary: '¼ W carbon film, ±5 %. Ohm’s law: I = V / R.' },
   props: {

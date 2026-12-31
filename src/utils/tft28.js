@@ -8,15 +8,15 @@
 // separately here. MISO is on the connector but NOT connected on this module
 // (the panel is write-only) — kept so the header matches the hardware.
 export const TFT28_PINS_TABLE = [
-  { name: 'VCC',     role: 'power',   desc: '3.3 V or 5 V — match the board’s logic level' },
+  { name: 'VCC',     role: 'power',   desc: '3.3 V or 5 V, match the board’s logic level' },
   { name: 'GND',     role: 'gnd',     desc: 'Ground' },
-  { name: 'MISO',    role: 'digital', desc: 'SPI data out — not connected on this module' },
+  { name: 'MISO',    role: 'digital', desc: 'SPI data out, not connected on this module' },
   { name: 'MOSI',    role: 'digital', desc: 'SPI data in (LCD)' },
   { name: 'SCLK',    role: 'digital', desc: 'SPI clock' },
   { name: 'LCD_CS',  role: 'digital', desc: 'LCD chip select, active low' },
   { name: 'LCD_DC',  role: 'digital', desc: 'Data / command: low = command, high = data' },
   { name: 'LCD_RST', role: 'digital', desc: 'LCD reset, active low' },
-  { name: 'LCD_BL',  role: 'pwm',     desc: 'Backlight — PWM sets the brightness' },
+  { name: 'LCD_BL',  role: 'pwm',     desc: 'Backlight, PWM sets the brightness' },
   { name: 'TP_SDA',  role: 'digital', desc: 'Touch I2C data' },
   { name: 'TP_SCL',  role: 'digital', desc: 'Touch I2C clock' },
   { name: 'TP_INT',  role: 'digital', desc: 'Touch interrupt' },

@@ -30,8 +30,8 @@ export default function SettingsMenu() {
         <Icon name="gear" size={16} />
       </button>
       {open && (
-        <div className="learn-menu" role="dialog" aria-label="Settings">
-          <div className="learn-title">Settings</div>
+        <div className="menu menu-drop w-[300px]" role="dialog" aria-label="Settings">
+          <div className="pop-title menu-title">Settings</div>
           <SettingsPanel />
         </div>
       )}

@@ -5,16 +5,19 @@
 import { describe, it, expect } from 'vitest'
 import * as Blockly from 'blockly'
 import { transformSync } from 'esbuild'
-import { defineArduinoBlocks, ARDUINO_TOOLBOX } from '../../src/blockly/arduinoBlocks.js'
+import { loadParts, allParts } from '../../src/parts/registry.js'
+import { defineArduinoBlocks, toolboxWithParts } from '../../src/blockly/arduinoBlocks.js'
 import { arduinoGenerator } from '../../src/blockly/arduinoGenerator.js'
 import { analyzeArduino } from '../../src/utils/arduinoDiagnostics.js'
 import { parseAndTranspile } from '../../src/utils/arduinoParser.js'
 
+await loadParts()
 defineArduinoBlocks()
+const TOOLBOX = toolboxWithParts(new Set(allParts().map((p) => p.type)))   // every part in the project
 
 // Toolbox block entries (with their preset inputs / extraState), category by category.
 const entries = []
-for (const cat of ARDUINO_TOOLBOX.contents) {
+for (const cat of TOOLBOX.contents) {
   // The setup/loop frame itself wraps every generated program below.
   for (const item of cat.contents ?? []) if (item.kind === 'block' && item.type !== 'arduino_setup_loop') entries.push({ cat: cat.name, ...item })
 }
@@ -46,6 +49,26 @@ describe('Blocks toolbox → Arduino C++', () => {
       expect(types.has(t), t).toBe(true)
     }
     expect(entries.length).toBeGreaterThan(60)
+  })
+
+  it('lists each category once, and hides blocks of parts a student cannot add', () => {
+    const names = toolboxWithParts().contents.map((c) => c.name)
+    expect(new Set(names).size).toBe(names.length)
+    expect(names.slice(0, 5)).toEqual(['Basic', 'Lights & Sound', 'Motors', 'Servo', 'Sensors'])
+    for (const gone of ['ICs & logic', 'Displays', 'Lights', 'Motor drivers', 'Communication']) expect(names).not.toContain(gone)
+  })
+
+  it('variables take the type of what is put in them', () => {
+    const make = (value) => {
+      const ws = new Blockly.Workspace()
+      const v = ws.createVariable('x')
+      Blockly.serialization.blocks.append({ type: 'arduino_setup_loop', inputs: { LOOP: { block: { type: 'variables_set', fields: { VAR: { id: v.getId() } }, inputs: { VALUE: { block: value } } } } } }, ws)
+      const code = arduinoGenerator.workspaceToCode(ws); ws.dispose()
+      return code
+    }
+    expect(make({ type: 'math_number', fields: { NUM: 3 } })).toMatch(/int x = 0;/)
+    expect(make({ type: 'math_number', fields: { NUM: 2.5 } })).toMatch(/float x = 0;/)
+    expect(make({ type: 'text', fields: { TEXT: 'hi' } })).toMatch(/String x = "";/)
   })
 
   it('a break outside any loop becomes a comment, not broken code', () => {

@@ -5,7 +5,7 @@
 export const MISSIONS = [
   { id: 'cube',    label: 'Add a cube',          tip: 'Click ⬛ Cube in the left toolbar (or press 3).',                 flash: 'Cube added! 🎉' },
   { id: 'move',    label: 'Move the cube',        tip: 'Click the cube to select it, press W, then drag a colored arrow.', flash: 'Nice move! 👍' },
-  { id: 'scale',   label: 'Resize the cube',      tip: 'Press R for Scale and drag a handle — or edit Scale in Properties.', flash: 'Resized! 📏' },
+  { id: 'scale',   label: 'Resize the cube',      tip: 'Press R for Scale and drag a handle, or edit Scale in Properties.', flash: 'Resized! 📏' },
   { id: 'arduino', label: 'Add an Arduino',       tip: 'In the “Elec” group of the toolbar, click 🟢 Arduino.',           flash: 'Brain added! 🧠' },
   { id: 'motor',   label: 'Add a motor',          tip: 'In the “Elec” group, click a Motor (BO or DC).',                  flash: 'Motor ready! ⚙' },
   { id: 'wire',    label: 'Connect components',   tip: 'Open the ⚡ Wiring tab, then click a pin on each part to join them.', flash: 'Wired up! ⚡' },

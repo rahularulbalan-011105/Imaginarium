@@ -27,7 +27,7 @@ function packPart({ n, type, tinkercad, holderX, holderZ }) {
     category: 'power',
     icon: '🔋',
     desc: `${n} × AA in series · ${V.toFixed(1)} V · ≈${rInt} Ω`,
-    purpose: `${n} AA cells in a holder, in series: ${V.toFixed(1)} V between the red (+) and black (−) leads. Good for motors, LED strings${n >= 4 ? ' and an Arduino through VIN (marginal) or straight to 5V-tolerant loads' : ' and 3 V logic'}. Can deliver amps — never join the leads.`,
+    purpose: `${n} AA cells in a holder, in series: ${V.toFixed(1)} V between the red (+) and black (−) leads. Good for motors, LED strings${n >= 4 ? ' and an Arduino through VIN (marginal) or straight to 5V-tolerant loads' : ' and 3 V logic'}. It can deliver amps, so never join the leads.`,
     usage: n >= 4 ? 'robot motors · servos (6 V) · portable projects' : 'LEDs · small motors · 3 V sensors',
     spec: {
       dims_mm: { w: (holderX + LEAD_L) * 10, h: H * 10, d: holderZ * 10 }, mass_kg: 0.01 + n * 0.023,

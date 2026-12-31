@@ -108,7 +108,7 @@ export default function WiringPanel() {
             <span className="w-3 h-3 rounded-full shrink-0" style={{ background: preview.color }} />
             <span className="font-medium" style={{ color: 'rgb(var(--g-100))' }}>{friendlyPin(dstPin, objects)}</span>
           </div>
-          <div className="text-[10px] mt-2" style={{ color: 'rgb(var(--g-400))' }}>{preview.label} wire — colour set automatically (change it later with right-click → Edit).</div>
+          <div className="text-[10px] mt-2" style={{ color: 'rgb(var(--g-400))' }}>{preview.label} wire. Colour set automatically (change it later with right-click → Edit).</div>
         </div>
         <button onClick={connect} data-tour="wire-connect" className="ui-btn ui-btn-primary w-full !py-2">⚡ Connect</button>
         <button onClick={reset} className="ui-btn w-full">Cancel</button>
@@ -191,7 +191,7 @@ export default function WiringPanel() {
                             <button key={connId}
                               data-tour={`conn-cut-${connId}`}
                               onClick={openMenu(connId)} onContextMenu={openMenu(connId)}
-                              title={`${st.label} wire to ${friendlyPin(other, objects)} — click or right-click to edit / delete`}
+                              title={`${st.label} wire to ${friendlyPin(other, objects)}: click or right-click to edit / delete`}
                               className="max-w-full flex items-center gap-1 pl-1 pr-1.5 py-0.5 rounded-md text-[9.5px] font-medium hover:brightness-95"
                               style={{ background: 'rgb(var(--g-800))', color: 'rgb(var(--g-200))' }}>
                               <span className="w-4 h-[3px] rounded-full shrink-0" style={{ background: st.color }} aria-hidden="true" />

@@ -34,7 +34,7 @@ export default definePart({
   category: 'lights',
   icon: '💡',
   desc: 'Incandescent · 6.3 V 0.15 A (set rating)',
-  purpose: 'A small filament lamp. Connect it across a supply near its rated voltage (it has no polarity). Its cold filament draws ≈10× the running current for a moment; too much voltage burns it out. An Arduino pin cannot power it — use the 5 V pin, a battery, or a transistor.',
+  purpose: 'A small filament lamp. Connect it across a supply near its rated voltage (it has no polarity). Its cold filament draws ≈10× the running current for a moment; too much voltage burns it out. An Arduino pin cannot power it. Use the 5 V pin, a battery, or a transistor.',
   usage: 'indicator lamps · lighting · resistance-vs-temperature demos',
   spec: {
     dims_mm: { w: 14, h: 25.5, d: 14 }, mass_kg: 0.002,

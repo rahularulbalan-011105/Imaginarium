@@ -220,7 +220,8 @@ function render() {
     ['Workshop users', T.workshopUsers, 'emails that opened the workshop'],
     ['Active builders', T.builders, `${pct(T.builders, T.workshopUsers)} of workshop users`],
     ['Time building', fmtDur(T.activeSecs), T.workshopUsers ? `avg ${fmtDur(T.activeSecs / T.workshopUsers)} / user` : ''],
-    ['Code runs', T.codeRuns, `${num(T.sims)} simulations`],
+    ['Code runs', T.codeRuns, `${num(T.sims)} simulations, by users`],
+    ['Guest runs', T.guestCodeRuns, `${num(T.guestSims)} simulations, no account`],
     ['Update-list emails', T.updates, '“Keep me posted” form'],
     ['Countries', RESULT.countries.length, RESULT.places.length ? `${RESULT.places.length} place${RESULT.places.length === 1 ? '' : 's'} on the globe` : 'no location data yet'],
     ].map(([l, v, s]) => `<div class="card"><div class="v">${typeof v === 'number' ? num(v) : esc(v)}</div><div class="l">${l}</div><div class="s">${esc(s)}</div></div>`).join('')
@@ -237,6 +238,7 @@ function render() {
     { k: 'builders', t: 'Active builders', n: 1, f: r => num(r.builders) },
     { k: 'activeSecs', t: 'Avg time / user', n: 1, f: r => r.workshopUsers ? fmtDur(r.activeSecs / r.workshopUsers) : '—' },
     { k: 'codeRuns', t: 'Code runs', n: 1, f: r => num(r.codeRuns) },
+    { k: 'guestCodeRuns', t: 'Guest runs', n: 1, f: r => num(r.guestCodeRuns) },
     { k: 'sims', t: 'Simulations', n: 1, f: r => num(r.sims) },
     { k: 'updates', t: 'Update emails', n: 1, f: r => num(r.updates) },
   ], sources, { sortState: sortSources })

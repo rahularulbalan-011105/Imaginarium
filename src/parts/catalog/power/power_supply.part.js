@@ -127,8 +127,8 @@ export default definePart({
       const i = api.cur(h.s)
       const cc = !!h.s.state.cc
       const name = api.obj.name || 'Power supply'
-      if (cc && h.s.Vset >= 0.5 && v < 0.05 * h.s.Vset) api.issue('short', 'warning', `${name} output is shorted — limiting at ${fmtSI(i, 'A')}`,
-        `The + and − outputs are joined by almost no resistance. The supply protects itself by holding its ${fmtSI(h.s.Ilim, 'A')} current limit, but whatever is between them gets ${fmtSI(i * i * Math.max(v / Math.max(i, 1e-9), 0), 'W')} — check the wiring.`)
+      if (cc && h.s.Vset >= 0.5 && v < 0.05 * h.s.Vset) api.issue('short', 'warning', `${name} output is shorted, limiting at ${fmtSI(i, 'A')}`,
+        `The + and − outputs are joined by almost no resistance. The supply protects itself by holding its ${fmtSI(h.s.Ilim, 'A')} current limit, but whatever is between them gets ${fmtSI(i * i * Math.max(v / Math.max(i, 1e-9), 0), 'W')}. Check the wiring.`)
       else api.clearIssue('short')
       if (i < -0.001) api.issue('backfeed', 'warning', `Current is being forced back into ${name}`,
         'Another source above the set voltage is connected to the output. A bench supply cannot sink current; disconnect the other source or raise the set voltage.')

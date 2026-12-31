@@ -5,6 +5,7 @@ import { objectManager } from '../managers/ObjectManager.js'
 import { keepAboveFloor } from '../managers/floor.js'
 import { beginBondResize, refitBondResize } from '../managers/bondCarry.js'
 import { resizeWeaponFromScale } from '../managers/weaponResize.js'
+import { isRealSize } from '../managers/HandlesManager.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useGameStore } from '../stores/gameStore.js'
@@ -135,9 +136,11 @@ export default function DimensionOverlay() {
   const updateObject = useSceneStore(s => s.updateObject)
   // Dimensions are an editing aid — never shown while a simulation, battle or arena runs.
   const simActive    = useUiStore(s => s.simActive)
+  const resizing     = useUiStore(s => s.transformMode === 'handles')
   const battleActive = useGameStore(s => s.battleActive)
   const arenaActive  = useCombatStore(s => s.arenaActive)
-  const selectedId = (simActive || battleActive || arenaActive) ? null : rawSelectedId
+  const realSize = useSceneStore(s => { const o = s.objects.find(x => x.id === s.selectedId); return !!o && isRealSize(o) })
+  const selectedId = (simActive || battleActive || arenaActive || realSize) ? null : rawSelectedId
   const { snapshot } = useHistory()
 
   const [d, setD]           = useState(null)
@@ -275,7 +278,7 @@ export default function DimensionOverlay() {
 
   const { size, W, H, obstacles } = d
   const widths = { x: labelWidth(size.x), y: labelWidth(size.y), z: labelWidth(size.z) }
-  const { x0, x1, y0, y1, topY, botY, rgtX, labels } = layoutDimensions({ box: d, W, H, widths, obstacles })
+  const { x0, x1, y0, y1, topY, botY, rgtX, labels } = layoutDimensions({ box: d, W, H, widths, obstacles, gap: resizing ? 54 : undefined })
   const EL  = 10
   const LR = 4
 

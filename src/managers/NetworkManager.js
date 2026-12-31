@@ -115,7 +115,7 @@ class NetworkManager {
         return
       }
       const msg = e?.type === 'peer-unavailable'
-        ? 'no host with that code — make sure the host screen still shows the code and retry'
+        ? 'no host with that code. Make sure the host screen still shows the code and retry'
         : (e?.type || String(e))
       this._set({ connState: 'error', netError: msg })
     })

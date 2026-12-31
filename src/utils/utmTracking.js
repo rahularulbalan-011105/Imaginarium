@@ -5,7 +5,9 @@
 // stream (docs/utm-collector.gs → "cx_events" tab), joined in utm-dashboard.html:
 //   • vid   — visitor id. Created on the landing page and handed to the editor in
 //             the URL (?cx_vid=…), so landing visits and editor work link up.
-//   • email — from the Supabase login (setLoginEmail) or the editor email gate.
+//   • email — from the Supabase login only (setLoginEmail). Nobody types one in.
+//   • meta.access — account / trial / shared / none (utils/access.js), so guest
+//             runs are never counted as users' runs.
 //   • attribution — utm_source/medium/campaign/content/term + ref, captured on
 //             arrival and kept (last non-direct touch) so it is never lost.
 //
@@ -13,11 +15,13 @@
 // email column is filled in on every event the user produces.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { accessLabel, accessReady } from './access.js'
+
 export const COLLECTOR_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxgWlc_0ZkVdtNGznRm1pCRmKZes18Yrm_XzgDknByKcRfiHxfNh6lfgM0EWIi2SKc0sw/exec'
 
 const ATTR_KEY  = 'cx_attr_v2'
 const VID_KEY   = 'cx_vid'
-const EMAIL_KEY = 'cx_email'
+const EMAIL_KEY = 'cx_email'   // old: an email typed or kept in this browser. Only removed now.
 const SID_KEY   = 'cx_sid'
 const UTM_KEYS  = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']
 // Ingest token for the collector. It ships in this bundle, so it is NOT a secret:
@@ -37,7 +41,6 @@ let _activeMs = 0
 let _visibleSince = 0
 let _lastSentActive = 0
 let _started = false
-const _emailListeners = new Set()
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 function lsGet(k) { try { return localStorage.getItem(k) } catch { return null } }
@@ -129,13 +132,13 @@ function build(event, meta, value) {
     content: a.content || '', term: a.term || '', ref: a.ref || '', referrer: a.referrer || '',
     page: location.pathname + location.search.replace(/([?&])(cx_vid|cx_ref)=[^&]*/g, '$1').slice(0, 300),
     host: location.hostname, device: deviceType(), tz: visitorZone(), lang: visitorLang(),
-    value: value ?? '', meta: meta && Object.keys(meta).length ? meta : undefined,
+    value: value ?? '', meta: { ...meta, access: accessLabel() },
   }
 }
 
 function flush() {
   const q = _queue; _queue = []
-  for (const rec of q) { if (!rec.email) rec.email = _email; send(rec) }
+  for (const rec of q) { if (!rec.email) rec.email = _email; if (rec.meta.access === 'checking') rec.meta.access = accessLabel(); send(rec) }
 }
 
 function markIdentityReady() {
@@ -172,9 +175,11 @@ export function captureUTM() {
   lsSet(VID_KEY, _vid)
   _sid = ssGet(SID_KEY) || makeId('s')
   ssSet(SID_KEY, _sid)
-  _email = cleanEmail(lsGet(EMAIL_KEY))
-  if (_email) _identityReady = true
-  else setTimeout(markIdentityReady, IDENTITY_WAIT_MS)
+  // Never reuse the last person's email: on a shared computer the next student's
+  // work was recorded as theirs.
+  try { localStorage.removeItem(EMAIL_KEY) } catch { /* private mode */ }
+  setTimeout(markIdentityReady, IDENTITY_WAIT_MS)
+  accessReady().then(markIdentityReady)
 
   // Remove the hand-off params so a copied/shared URL doesn't carry this visitor's id.
   if (params.has('cx_vid') || params.has('cx_ref')) {
@@ -201,33 +206,15 @@ export function trackEvent(name, meta = {}, value) {
   if (_identityReady) send(rec); else _queue.push(rec)
 }
 
-/** The logged-in (Supabase) email — authoritative; overrides a gate email. */
+/** The logged-in (Supabase) email: the only source of the email column. */
 export function setLoginEmail(email) {
   const clean = cleanEmail(email)
   if (!clean) return
-  const changed = clean !== _email
   _email = clean
-  lsSet(EMAIL_KEY, clean)
-  if (changed) _emailListeners.forEach(fn => { try { fn(clean) } catch { /* ignore */ } })
   markIdentityReady()
 }
-
-/** Email typed into the editor's email gate. */
-export function setGateEmail(email) {
-  const clean = cleanEmail(email)
-  if (!clean) return false
-  setLoginEmail(clean)
-  trackEvent('email_entered')
-  return true
-}
-
-export function getKnownEmail() { return _email }
-export function onEmailChange(fn) { _emailListeners.add(fn); return () => _emailListeners.delete(fn) }
 
 /** How the community popup was handled: 'join_whatsapp' | 'dismiss'. */
 export function recordPopupAction(action) {
   if (action === 'dismiss') trackEvent('popup_dismiss')
 }
-
-/** Legacy save-time email prompt → same identity path as the gate. */
-export function submitEmail(email) { return setGateEmail(email) }

@@ -89,33 +89,22 @@ export default function ProductTour() {
 
   return (
     <div className="fixed inset-0 z-[120]">
-      {/* Spotlight + dimmer (box-shadow makes everything outside the hole dark) */}
-      {rect ? (
-        <div
-          className="absolute rounded-lg pointer-events-none transition-all duration-200"
-          style={{
-            top: rect.top - 6, left: rect.left - 6,
-            width: rect.width + 12, height: rect.height + 12,
-            boxShadow: '0 0 0 9999px rgba(0,0,0,0.66)',
-            border: '2px solid rgb(var(--a-500) / 0.9)',
-          }}
-        />
-      ) : (
-        <div className="absolute inset-0 bg-black/66 pointer-events-none" />
-      )}
+      {/* Same light fade and orange outline as the Try-free arrow (RobotTutorial). */}
+      <div className="rt-dim" aria-hidden="true" style={rect ? { clipPath: `path(evenodd, "M0 0H${window.innerWidth}V${window.innerHeight}H0Z M${rect.left - 6} ${rect.top - 6}h${rect.width + 12}v${rect.height + 12}h${-rect.width - 12}Z")` } : undefined} />
+      {rect && <div className="rt-ring" aria-hidden="true" style={{ left: rect.left - 6, top: rect.top - 6, width: rect.width + 12, height: rect.height + 12 }} />}
 
       {/* Explanation card */}
-      <div className="absolute sheet cx-card" style={cardStyle}>
-        <div className="cx-card-head">
+      <div className="absolute sheet pop-card" style={cardStyle}>
+        <div className="pop-card-head">
           <span>{step + 1} of {total}</span>
-          <button onClick={end} className="cx-card-text-btn">Skip</button>
+          <button onClick={end} className="pop-link">Skip</button>
         </div>
-        <h3 className="cx-pop-title">{current.title}</h3>
-        <p className="cx-card-body">{current.text}</p>
-        <div className="cx-card-bar"><div style={{ width: `${((step + 1) / total) * 100}%` }} /></div>
+        <h3 className="pop-title">{current.title}</h3>
+        <p className="pop-text">{current.text}</p>
+        <div className="pop-bar"><div style={{ width: `${((step + 1) / total) * 100}%` }} /></div>
         <div className="flex items-center justify-between gap-2">
-          <button onClick={prev} disabled={step === 0} className="cx-card-quiet">Back</button>
-          <button onClick={() => (isLast ? end() : next())} className="cx-card-main">{isLast ? 'Finish' : 'Next'}</button>
+          <button onClick={prev} disabled={step === 0} className="pop-btn">Back</button>
+          <button onClick={() => (isLast ? end() : next())} className="pop-btn pop-btn-primary">{isLast ? 'Finish' : 'Next'}</button>
         </div>
       </div>
     </div>

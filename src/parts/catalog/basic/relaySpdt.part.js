@@ -36,7 +36,7 @@ export default definePart({
   category: 'basic',
   icon: '⎍',
   desc: '5 V coil · SPDT 10 A · SRD-05VDC type',
-  purpose: 'An electrically operated switch: current through the coil (≈70 mA at 5 V) pulls COM from NC over to NO, so a small circuit can switch a big separate one. An Arduino pin cannot supply 70 mA — drive the coil through a transistor (e.g. 2N2222A + 1 kΩ) and put a diode across the coil (band toward +) to absorb the spike when it turns off.',
+  purpose: 'An electrically operated switch: current through the coil (≈70 mA at 5 V) pulls COM from NC over to NO, so a small circuit can switch a big separate one. An Arduino pin cannot supply 70 mA. Drive the coil through a transistor (e.g. 2N2222A + 1 kΩ) and put a diode across the coil (band toward +) to absorb the spike when it turns off.',
   usage: 'switching lamps, pumps, motors or mains loads from a sketch (through a transistor)',
   spec: {
     dims_mm: { w: 19.0, h: 18.3, d: 15.5 }, mass_kg: 0.01,

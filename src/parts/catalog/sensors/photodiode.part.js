@@ -23,7 +23,7 @@ export default definePart({
   category: 'sensors',
   icon: '◪',
   desc: 'BPW34 · 75 nA/lux reverse photocurrent',
-  purpose: 'Makes a current proportional to the light on it. Reverse-bias it: cathode (K) to 5 V, anode (A) to A0 and a 10 kΩ resistor from A0 to GND — 1000 lux gives ≈75 µA, so ≈0.75 V on A0. Unbiased it makes up to ≈0.35 V by itself (photovoltaic). Set the light in the sim bar.',
+  purpose: 'Makes a current proportional to the light on it. Reverse-bias it: cathode (K) to 5 V, anode (A) to A0 and a 10 kΩ resistor from A0 to GND. 1000 lux gives ≈75 µA, so ≈0.75 V on A0. Unbiased it makes up to ≈0.35 V by itself (photovoltaic). Set the light in the sim bar.',
   usage: 'fast light detection · light meters · IR remote / beam sensing',
   spec: { dims_mm: { w: 5.4, h: 8.3, d: 3.2 }, mass_kg: 0.0002, sensitivity_A_per_lux: A_PER_LUX, Voc_1klx: 0.35, darkCurrent_A: 2e-9, VRmax: 60,
     summary: 'Photocurrent ≈ 75 nA × lux (reverse bias). K is the cathode (marked lead).' },

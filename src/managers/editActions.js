@@ -17,9 +17,9 @@ import { objectManager } from './ObjectManager.js'
 import { loadCSG } from '../utils/csgLib.js'
 import { PIN_DEFS } from '../utils/electronicsFactory.js'
 import { showAttachToast } from './attach.js'
+import { takeSet, placeSet, besideOffset } from './attachedSet.js'
 
 const scene = () => useSceneStore.getState()
-const now = () => new Date().toISOString()
 const isWired = (o) => !!PIN_DEFS[o.type] || o.type === 'subo' || o.type === 'esp32'
 
 /** The selected scene objects, primary first. */
@@ -29,81 +29,81 @@ export function selectedObjects() {
   return selectedIdsOf(s).map((id) => byId.get(id)).filter(Boolean)
 }
 
-const cloneOf = (o, offset = { x: 2, z: 2 }) => ({
-  ...JSON.parse(JSON.stringify(o)),
-  id: crypto.randomUUID(),
-  name: o.name.replace(/_copy.*$/, '') + '_copy',
-  locked: false,
-  position: { x: o.position.x + offset.x, y: o.position.y, z: o.position.z + offset.z },
-  metadata: { createdAt: now(), updatedAt: now() },
-})
-
 // ── Clipboard ────────────────────────────────────────────────────────────────
-let clipboard = []
+let clipboard = null
 /** Reactive clipboard size, so a Paste button can enable itself. */
 export const useClipboard = create(() => ({ count: 0 }))
 
+/** Copy the selection with everything attached to it. */
 export function copySelection() {
-  // Wired parts keep their pins/wires by id — copying them would make orphan
-  // connections, so (as before) only shapes and mechanical parts are copied.
-  clipboard = selectedObjects().filter((o) => !isWired(o)).map((o) => JSON.parse(JSON.stringify(o)))
-  useClipboard.setState({ count: clipboard.length })
-  return clipboard.length
+  const sel = selectedObjects()
+  clipboard = sel.length ? takeSet(sel.map((o) => o.id)) : null
+  pasteStep = clipboard && besideOffset(clipboard)
+  pasted = 0
+  useClipboard.setState({ count: clipboard?.objects.length ?? 0 })
+  return clipboard?.objects.length ?? 0
 }
-export const canPaste = () => clipboard.length > 0
+let pasteStep = null, pasted = 0
+export const canPaste = () => !!clipboard
 
 export function paste() {
-  if (!clipboard.length) return
-  const copies = clipboard.map((o) => cloneOf(o))
-  const s = scene()
-  for (const c of copies) s.insertObject(c)
-  s.setSelectionList(copies.map((c) => c.id))
-  clipboard = copies.map((c) => JSON.parse(JSON.stringify(c)))   // paste again → next step along
+  if (!clipboard) return
+  const k = pasted + 1   // paste again → next step along
+  const made = placeSet(clipboard, { x: pasteStep.x * k, y: 0, z: pasteStep.z * k })
+  if (!made) return
+  pasted = k
+  selectCopy(made)
   recordSnapshot('Paste')
 }
 
-// ── Duplicate (Tinkercad smart duplicate for one part) ───────────────────────
-// The FIRST duplicate offsets a copy; move/rotate/scale that copy and each
-// further duplicate repeats the same step, building an array from one example.
+// Select the copy, ready to be moved as one.
+function selectCopy(made) {
+  if (made.picked.length > 1) { scene().setSelectionList(made.picked); return }
+  // A part on a shaft can't be moved on its own: pick what carries it.
+  const on = useElectronicsStore.getState().attachments
+  let id = made.picked[0]
+  while (on[id]) id = on[id]
+  scene().selectObject(id)
+}
+
+// ── Duplicate (Tinkercad smart duplicate) ────────────────────────────────────
+// A copy always brings everything attached to it. The FIRST duplicate lands
+// beside the original; move that copy and each further duplicate repeats the
+// same step, building a row from one example (a single part also repeats its
+// turn and resize).
 let dupChain = null   // { newId, prev: { position, rotation, scale } }
 
 export function duplicateSelection() {
   const sel = selectedObjects()
   if (!sel.length) return
-  const s = scene()
-  if (sel.length > 1) {
-    const copies = sel.map((o) => cloneOf(o))
-    for (const c of copies) s.insertObject(c)
-    s.setSelectionList(copies.map((c) => c.id))
-    dupChain = null
-    recordSnapshot('Duplicate')
-    return
-  }
+  const set = takeSet(sel.map((o) => o.id))
   const src = sel[0]
   const keep = (o) => ({ position: { ...o.position }, rotation: { ...o.rotation }, scale: { ...o.scale } })
-  if (dupChain && dupChain.newId === src.id) {
-    const p = dupChain.prev
-    const dPos = { x: src.position.x - p.position.x, y: src.position.y - p.position.y, z: src.position.z - p.position.z }
-    const dRot = { x: src.rotation.x - p.rotation.x, y: src.rotation.y - p.rotation.y, z: src.rotation.z - p.rotation.z }
-    const dScl = { x: src.scale.x / (p.scale.x || 1), y: src.scale.y / (p.scale.y || 1), z: src.scale.z / (p.scale.z || 1) }
-    const moved = Math.abs(dPos.x) + Math.abs(dPos.y) + Math.abs(dPos.z) +
-                  Math.abs(dRot.x) + Math.abs(dRot.y) + Math.abs(dRot.z) +
-                  Math.abs(dScl.x - 1) + Math.abs(dScl.y - 1) + Math.abs(dScl.z - 1) > 1e-6
-    if (moved) {
-      const clone = {
-        ...cloneOf(src, { x: 0, z: 0 }),
-        position: { x: src.position.x + dPos.x, y: src.position.y + dPos.y, z: src.position.z + dPos.z },
-        rotation: { x: src.rotation.x + dRot.x, y: src.rotation.y + dRot.y, z: src.rotation.z + dRot.z },
-        scale:    { x: src.scale.x * dScl.x,    y: src.scale.y * dScl.y,    z: src.scale.z * dScl.z },
+  const p = sel.length === 1 && dupChain?.newId === src.id ? dupChain.prev : null
+  let offset = besideOffset(set), turn = null
+  if (p) {
+    const d = { x: src.position.x - p.position.x, y: src.position.y - p.position.y, z: src.position.z - p.position.z }
+    const rot = { x: src.rotation.x - p.rotation.x, y: src.rotation.y - p.rotation.y, z: src.rotation.z - p.rotation.z }
+    const scl = { x: src.scale.x / (p.scale.x || 1), y: src.scale.y / (p.scale.y || 1), z: src.scale.z / (p.scale.z || 1) }
+    const alone = set.objects.length === 1
+    const off = (v, at) => Math.abs(v.x - at) + Math.abs(v.y - at) + Math.abs(v.z - at)
+    if (off(d, 0) + (alone ? off(rot, 0) + off(scl, 1) : 0) > 1e-6) {
+      offset = d
+      if (alone) turn = {
+        rotation: { x: src.rotation.x + rot.x, y: src.rotation.y + rot.y, z: src.rotation.z + rot.z },
+        scale: { x: src.scale.x * scl.x, y: src.scale.y * scl.y, z: src.scale.z * scl.z },
       }
-      s.insertObject(clone)
-      dupChain = { newId: clone.id, prev: keep(src) }
-      recordSnapshot('Duplicate')
-      return
     }
   }
-  const dupe = s.duplicateObject(src.id)
-  if (dupe) { dupChain = { newId: dupe.id, prev: keep(src) }; recordSnapshot('Duplicate') }
+  if (turn) Object.assign(set.objects[0], turn)
+  const made = placeSet(set, offset)
+  if (!made) return
+  selectCopy(made)
+  const at = scene().selectedId
+  const from = [...made.ids].find(([, id]) => id === at)?.[0]
+  const was = scene().objects.find((o) => o.id === from)
+  dupChain = sel.length === 1 && was ? { newId: at, prev: keep(was) } : null
+  recordSnapshot('Duplicate')
 }
 
 // ── Delete ───────────────────────────────────────────────────────────────────

@@ -6,14 +6,21 @@ import * as Blockly from 'blockly'
 import { useElectronicsStore, isHandWrittenCode } from '../stores/electronicsStore.js'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
-import { simulationManager } from '../managers/SimulationManager.js'
-import { objectManager } from '../managers/ObjectManager.js'
-import { defineArduinoBlocks, toolboxWithParts } from '../blockly/arduinoBlocks.js'
+import { runSketch, stopSketch, onSketchOutput } from '../managers/sketchRunner.js'
+import { stopSimulation } from '../managers/simControl.js'
+import { defineArduinoBlocks, toolboxWithParts, variablesDrawer } from '../blockly/arduinoBlocks.js'
 import { loadParts, partsLoaded } from '../parts/registry.js'
 import { arduinoGenerator } from '../blockly/arduinoGenerator.js'
-import { analyzeArduino } from '../utils/arduinoDiagnostics.js'
 import CompilerOutput from './CompilerOutput.jsx'
-import { askConfirm } from './ui/dialog.jsx'
+import { askConfirm, askText, tellUser } from './ui/dialog.jsx'
+
+// Naming a variable uses the app's own popup: browser popups are blocked in embedded views.
+Blockly.dialog.setPrompt((message, value, done) => askText({ title: message.replace(/:\s*$/, ''), value }).then(done))
+Blockly.dialog.setConfirm((message, done) => askConfirm({ title: message }).then(done))
+Blockly.dialog.setAlert((message, done) => tellUser({ title: message }).then(() => done?.()))
+
+// Something for the program to run on.
+const BOARDS = new Set(['arduino', 'subo', 'esp32', 'attiny85', 'microbit'])
 
 // A fresh workspace starts with a setup/loop container.
 const STARTER = {
@@ -46,11 +53,8 @@ export default function BlocksPanel({ workspace = false }) {
   // A program written in C++ is never overwritten by the blocks unless the user says so.
   const handWritten   = useElectronicsStore(isHandWrittenCode)
   const simulation    = useElectronicsStore(s => s.simulation)
-  const connections   = useElectronicsStore(s => s.connections)
-  const startSimulation = useElectronicsStore(s => s.startSimulation)
-  const stopSimulation  = useElectronicsStore(s => s.stopSimulation)
-  const setMotorSpeed   = useElectronicsStore(s => s.setMotorSpeed)
-  const setServoAngle   = useElectronicsStore(s => s.setServoAngle)
+  const simActive     = useUiStore(s => s.simActive)
+  const setCodePane   = useUiStore(s => s.setCodePane)
 
   // Catalogue parts bring blocks: wait for the catalogue before building the toolbox.
   const [partsReady, setPartsReady] = useState(partsLoaded())
@@ -67,8 +71,10 @@ export default function BlocksPanel({ workspace = false }) {
 
     defineArduinoBlocks()
     const ws = Blockly.inject(blocklyDiv.current, {
-      toolbox: toolboxWithParts(),
+      toolbox: toolboxWithParts(new Set(useSceneStore.getState().objects.map(o => o.type))),
       trashcan: true,
+      // One program: a second "Arduino setup / loop" would not compile.
+      maxInstances: { arduino_setup_loop: 1 },
       // Trix house style: palette theme + chunky rounded blocks.
       theme: getTrixTheme(),
       renderer: 'thrasos',
@@ -85,6 +91,7 @@ export default function BlocksPanel({ workspace = false }) {
       zoom: { controls: false, wheel: true, startScale: BASE_SCALE, maxScale: 1.8, minScale: 0.4, scaleSpeed: 1.15 },
     })
     wsRef.current = ws
+    ws.registerToolboxCategoryCallback('VARIABLE', variablesDrawer)
 
     // Restore saved workspace, else load the starter
     const saved = useElectronicsStore.getState().blocksJson
@@ -161,39 +168,48 @@ export default function BlocksPanel({ workspace = false }) {
 
   // Replace a C++ program with what these blocks make (the user asked for it).
   const useBlocksProgram = async () => {
-    if (!(await askConfirm({ title: 'Use blocks for this program?', message: 'The C++ program is replaced by the program these blocks make. The C++ you wrote will be gone.', ok: 'Replace with blocks', danger: true }))) return
-    setCode(code); setBlocksCode(code)
+    if (!(await askConfirm({ title: 'Switch to blocks?', message: 'The C++ code you wrote will be replaced by these blocks.', ok: 'Use blocks', danger: true }))) return false
+    const program = freshCode()
+    setCode(program); setBlocksCode(program)
+    return true
   }
+
+  // The program as the blocks stand right now (the C++ tab follows a moment later).
+  const freshCode = () => {
+    try { return arduinoGenerator.workspaceToCode(wsRef.current) } catch { return code }
+  }
+
+  // The code covers the 3D view, so a run tucks it away and Stop brings it back.
+  const tucked = useRef(false)
+  const untuck = () => { if (tucked.current) { tucked.current = false; setCodePane({ collapsed: false }) } }
+  useEffect(() => { if (!simActive) untuck() }, [simActive])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => untuck, [])                                  // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Errors while the program runs.
+  useEffect(() => onSketchOutput(({ runtimeError }) => { setError(runtimeError); if (runtimeError) untuck() }), [])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleRun = async () => {
     setError(null)
-    // A C++ program the blocks don't own runs as it is; otherwise the blocks' program runs.
-    const program = isHandWrittenCode(useElectronicsStore.getState()) ? useElectronicsStore.getState().code : code
-    if (program === code) { setCode(code); setBlocksCode(code) }
-    window.dispatchEvent(new Event('constructa:code-run'))   // → community popup (first run only)
-    const objects = useSceneStore.getState().objects
-    // Same compiler diagnostics as the text editor, run on the generated C++.
-    const board = objects.some(o => o.type === 'subo') ? 'subo'
-      : (!objects.some(o => o.type === 'arduino') && objects.some(o => o.type === 'attiny85')) ? 'attiny85'
-      : (!objects.some(o => o.type === 'arduino') && objects.some(o => o.type === 'microbit')) ? 'microbit' : 'arduino'
-    const report = analyzeArduino(program, { board })
-    setDiag(report)
-    if (!report.ok) return   // blocking errors — withhold execution
-    simulationManager.configure(
-      connections, objects, setMotorSpeed,
-      (errMsg) => { setError(errMsg); stopSimulation() },
-      () => {},
-      (ledId, brightness) => objectManager.animateLed(ledId, brightness),
-      (servoId, angle) => setServoAngle(servoId, angle),
-    )
-    const err = simulationManager.start(program)
-    if (err) setError(err.error)
-    else startSimulation()
+    const hasBlocks = blockCount > 1
+    let program
+    if (isHandWrittenCode(useElectronicsStore.getState())) {
+      // The project has a C++ program. Blocks were added: ask before they replace it.
+      if (hasBlocks && !(await useBlocksProgram())) return
+      program = useElectronicsStore.getState().code
+    } else {
+      if (!hasBlocks) { tellUser({ title: 'No blocks yet', message: 'Drag a block into "loop forever" first.' }); return }
+      program = freshCode()
+      setCode(program); setBlocksCode(program)
+    }
+    const watch = useSceneStore.getState().objects.some(o => BOARDS.has(o.type))
+    const res = await runSketch(program, { watch })
+    if (res.report) setDiag(res.report)
+    if (res.error) setError(res.error)
+    if (res.ok && useUiStore.getState().simActive) { tucked.current = true; setCodePane({ collapsed: true }) }
   }
 
   const handleStop = () => {
-    simulationManager.stop()
-    objectManager.resetAllLeds()
+    stopSketch()
     stopSimulation()
     setError(null)
   }

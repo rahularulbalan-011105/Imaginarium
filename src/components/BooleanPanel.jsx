@@ -92,7 +92,7 @@ export default function BooleanPanel({ selectedId, secondaryId }) {
       const op = opId === 'union' && aHole !== bHole ? (bHole ? 'subtract' : 'subtractB') : opId
       const result = runBoolean(selectedId, secondaryId, op)
       if (!result) {
-        setError('Operation failed — make sure the shapes overlap.')
+        setError('Operation failed. Make sure the shapes overlap.')
         setBusy(false)
         return
       }
@@ -163,7 +163,7 @@ export default function BooleanPanel({ selectedId, secondaryId }) {
       </div>
       {(aIsElec || bIsElec) && (
         <div className="text-[10px] text-indigo-700 bg-indigo-900/20 border border-indigo-700/30 rounded p-2">
-          ⚡ Electronics geometry mode — the physical shapes of the components will be used for the boolean operation.
+          ⚡ Electronics geometry mode. The physical shapes of the components will be used for the boolean operation.
         </div>
       )}
 

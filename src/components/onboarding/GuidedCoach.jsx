@@ -794,23 +794,23 @@ function GuidedCoachActive() {
       {/* Coaching card — the only interactive part of the overlay */}
       <div
         ref={cardRef}
-        className="absolute sheet p-4 pointer-events-auto"
+        className="absolute sheet pop-card pointer-events-auto"
         style={{ ...cardStyle, background: 'rgb(var(--g-900))', color: 'rgb(var(--g-200))' }}
       >
         {/* Header doubles as the drag handle — move the card anywhere on screen */}
-        <div onMouseDown={onDragStart} className="flex items-center justify-between mb-1.5 cursor-move select-none">
-          <span className="text-[11px] font-semibold" style={{ color: '#EA580C' }}>
+        <div onMouseDown={onDragStart} className="pop-card-head cursor-move select-none">
+          <span>
             Step {stepIdx + 1} of {total}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             {stepIdx > 0 && (
-              <button onClick={prevStep} className="text-gray-500 hover:text-gray-100 text-xs leading-none" title="Go back a step">Back</button>
+              <button onClick={prevStep} className="pop-link" title="Go back a step">Back</button>
             )}
-            <button onClick={exitEarly} className="text-gray-500 hover:text-gray-100 text-xs leading-none">Exit</button>
+            <button onClick={exitEarly} className="pop-link">Exit</button>
           </div>
         </div>
 
-        <h3 className="text-sm font-semibold text-gray-50 mb-2">{step.title}</h3>
+        <h3 className="pop-title">{step.title}</h3>
 
         {videoSrc && !videoBroken && (
           <video
@@ -818,48 +818,42 @@ function GuidedCoachActive() {
             src={videoSrc}
             autoPlay loop muted playsInline
             onError={() => setVideoBroken(true)}
-            className="w-full rounded-lg mb-2 bg-black"
+            className="w-full rounded-xl mt-2 bg-black"
             style={{ maxHeight: 200 }}
           />
         )}
 
-        <p className="text-[12px] text-gray-200 leading-snug">{step.how}</p>
+        <p className="pop-text">{step.how}</p>
 
         {/* Scroll hint — the target is below the fold; we auto-scroll to it */}
         {needsScroll && (
-          <div className="mt-2 text-[11px] font-medium" style={{ color: '#C2410C' }}>Scrolling the panel to it. Watch for the arrow.</div>
+          <div className="pop-small mt-2">Scrolling to it. Watch for the arrow.</div>
         )}
 
         {prog && prog[1] > 1 && (
-          <div className="mt-2 text-[11px] font-medium" style={{ color: 'rgb(var(--g-400))' }}>{prog[0]} of {prog[1]} done</div>
+          <div className="pop-small mt-2">{prog[0]} of {prog[1]} done</div>
         )}
 
         {wireWrong && (
-          <div className="mt-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium"
-            style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: '#B91C1C' }}>
-            Oops, that was the wrong pin, so the wire was taken off. Try again: follow the arrow.
+          <div className="pop-error mt-2" role="alert">
+            Wrong pin, so the wire was removed. Follow the arrow and try again.
           </div>
         )}
 
         {step.action ? (
           <button onClick={runAction}
-            className="mt-3 w-full py-2 rounded-lg text-xs font-semibold text-white hover:brightness-110 transition-all"
-            style={{ background: '#F97316' }}>
+            className="pop-btn pop-btn-primary w-full mt-3">
             {step.action.label}
           </button>
         ) : manualReady && (
           <button onClick={finishStep}
-            className="mt-3 w-full py-2 rounded-lg text-xs font-semibold text-white hover:brightness-110 transition-all"
-            style={{ background: '#F97316' }}>
+            className="pop-btn pop-btn-primary w-full mt-3">
             Continue
           </button>
         )}
 
         {/* Slim progress bar */}
-        <div className="mt-3 h-1 rounded-full overflow-hidden" style={{ background: 'rgb(var(--g-700))' }}>
-          <div className="h-full rounded-full transition-all"
-            style={{ width: `${Math.round(((stepIdx + 1) / total) * 100)}%`, background: 'rgb(var(--a-500))' }} />
-        </div>
+        <div className="pop-bar"><div style={{ width: `${Math.round(((stepIdx + 1) / total) * 100)}%` }} /></div>
       </div>
     </div>
   )

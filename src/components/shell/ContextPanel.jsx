@@ -32,7 +32,7 @@ function Body({ panel }) {
     case 'workbench':
       return (
         <Placeholder title="Wiring">
-          Your parts stand on a 3D bench in the main area. Point at a pin to see its name, click it, click to add bends, then click another pin. Right-drag to turn the bench, scroll to zoom. Moving a part here doesn't change your design.
+          Click a pin, then the pin it should join. Click empty space on the way to bend the wire.
         </Placeholder>
       )
 
@@ -90,7 +90,7 @@ function ContextPanel({ width }) {
       style={{ width, background: 'rgb(var(--g-900))', borderLeft: '1px solid rgb(var(--g-700))' }}>
       <header className="shrink-0">
         <div className="flex items-center gap-2 h-11 pl-4 pr-2">
-          <span className="text-[14px] font-semibold" style={{ color: 'rgb(var(--g-50))' }}>{parent.label}</span>
+          <span className="pop-title">{parent.label}</span>
           <button onClick={() => setPanelOpen(false)} title="Close panel" aria-label="Close panel"
             className="ml-auto w-7 h-7 flex items-center justify-center ui-icon-btn">
             <Icon name="close" size={14} />

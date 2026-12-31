@@ -101,8 +101,8 @@ export default function SlicePolylineOverlay({ containerRef }) {
     await loadCSG()   // CSG engine loads on demand
     try {
       const res = sliceByScreenPolyline(targetId, screenPts, sceneManager.camera, r)
-      if (res?.error === 'crosses') { setErr('The line crosses itself (or its ends would) — make the curve gentler or move a point.'); return }
-      if (!res) { setErr('Cut failed — make sure the line crosses right through the shape.'); return }
+      if (res?.error === 'crosses') { setErr('The line crosses itself (or its ends would). Make the curve gentler or move a point.'); return }
+      if (!res) { setErr('Cut failed. Make sure the line crosses right through the shape.'); return }
       const base = useSceneStore.getState().objects.find(o => o.id === targetId)
       const name = base?.name ?? 'Piece'
       // Pieces stay what the source was: a sliced hole is still two holes.

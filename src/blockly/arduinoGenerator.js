@@ -45,11 +45,12 @@ arduinoGenerator.init = function (workspace) {
 
 // Assemble: includes + globals (variables + servos) + setup()/loop() code.
 arduinoGenerator.finish = function (code) {
-  // Declare every workspace variable as a global int
+  // Declare every workspace variable as a global
   const varDefs = []
   try {
     for (const v of Blockly.Variables.allUsedVarModels(this._workspace)) {
-      varDefs.push(`int ${this.getVariableName(v.getId())} = 0;`)
+      const type = variableType(this._workspace, v.getId())
+      varDefs.push(`${type} ${this.getVariableName(v.getId())} = ${type === 'String' ? '""' : '0'};`)
     }
   } catch (_) { /* no variables */ }
 
@@ -62,6 +63,25 @@ arduinoGenerator.finish = function (code) {
   this.nameDB_?.reset()
 
   return [includes, defs, code].filter(s => s && s.trim()).join('\n\n') + '\n'
+}
+
+/** Is there a live block of this type (on this pin) anywhere in the program? */
+const uses = (block, type, pin) => block.workspace.getBlocksByType(type, false)
+  .some((b) => b.isEnabled() && (pin == null || b.getFieldValue('PIN') === pin))
+
+// A variable is a word if it is ever set to one, a decimal if it is ever set to a
+// reading with decimals, and a whole number otherwise.
+const DECIMALS = new Set(['arduino_dht_temperature', 'arduino_dht_humidity', 'sensor_bmp280_read', 'sensor_mpu6050_read', 'part_imu_tilt', 'part_tmp36_celsius', 'math_trig3', 'math_single'])
+function variableType(ws, id) {
+  let type = 'int'
+  for (const set of ws.getAllBlocks(false)) {
+    if ((set.type !== 'variables_set' && set.type !== 'math_change') || set.getFieldValue('VAR') !== id || !set.isEnabled()) continue
+    const value = set.getInputTargetBlock(set.type === 'variables_set' ? 'VALUE' : 'DELTA')
+    if (!value) continue
+    if (value.outputConnection?.getCheck()?.includes('String')) return 'String'
+    if (value.getDescendants(false).some((b) => DECIMALS.has(b.type) || (b.type === 'math_number' && !Number.isInteger(Number(b.getFieldValue('NUM')))))) type = 'float'
+  }
+  return type
 }
 
 // Append the code of statement blocks chained below this one.
@@ -86,13 +106,20 @@ G['arduino_setup_loop'] = function (block, gen) {
 G['arduino_pinmode'] = function (block) {
   return `pinMode(${block.getFieldValue('PIN')}, ${block.getFieldValue('MODE')});\n`
 }
-G['arduino_digitalwrite'] = function (block) {
+// A pin that is written to is an output, unless the program sets its mode itself.
+function outputPin(block, gen) {
+  const pin = block.getFieldValue('PIN')
+  if (!uses(block, 'arduino_pinmode', pin)) gen.setups_['out_' + pin] = `pinMode(${pin}, OUTPUT);`
+}
+G['arduino_digitalwrite'] = function (block, gen) {
+  outputPin(block, gen)
   return `digitalWrite(${block.getFieldValue('PIN')}, ${block.getFieldValue('LEVEL')});\n`
 }
 G['arduino_digitalread'] = function (block) {
   return [`digitalRead(${block.getFieldValue('PIN')})`, Order.ATOMIC]
 }
 G['arduino_analogwrite'] = function (block, gen) {
+  outputPin(block, gen)
   const val = gen.valueToCode(block, 'VALUE', Order.NONE) || '0'
   return `analogWrite(${block.getFieldValue('PIN')}, ${val});\n`
 }
@@ -104,11 +131,17 @@ G['arduino_delay'] = function (block, gen) {
   return `delay(${ms});\n`
 }
 
+// Printing needs Serial.begin once; add it when the program has no "serial begin" block.
+function beginSerial(block, gen) {
+  if (!uses(block, 'arduino_serial_begin')) gen.setups_.serial = 'Serial.begin(9600);'
+}
+
 // ── Serial ──────────────────────────────────────────────────────────────────
 G['arduino_serial_begin'] = function (block) {
   return `Serial.begin(${block.getFieldValue('BAUD')});\n`
 }
 G['arduino_serial_print'] = function (block, gen) {
+  beginSerial(block, gen)
   const v = gen.valueToCode(block, 'VALUE', Order.NONE) || '""'
   return `Serial.println(${v});\n`
 }
@@ -126,6 +159,8 @@ G['arduino_servo_attach'] = function (block, gen) {
 G['arduino_servo_write'] = function (block, gen) {
   const pin = block.getFieldValue('PIN')
   ensureServo(gen, pin)
+  // No "attach servo" block for this pin: attach it once at the start.
+  if (!uses(block, 'arduino_servo_attach', pin)) gen.setups_['servo_' + pin] = `servo_pin${pin}.attach(${pin});`
   const angle = gen.valueToCode(block, 'ANGLE', Order.NONE) || '0'
   return `servo_pin${pin}.write(${angle});\n`
 }
@@ -337,6 +372,7 @@ G['text'] = function (block) {
   return [`"${s}"`, Order.ATOMIC]
 }
 G['text_print'] = function (block, gen) {
+  beginSerial(block, gen)
   const v = gen.valueToCode(block, 'TEXT', Order.NONE) || '""'
   return `Serial.println(${v});\n`
 }

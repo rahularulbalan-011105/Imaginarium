@@ -114,7 +114,7 @@ export default definePart({
       const iPk = h.iPeak, ePk = h.ePeak
       h.iPeak = 0; h.ePeak = 0
       if (ePk > 0.2 && iPk > 0.8 * ePk / R_OUT) api.issue('short', 'warning', `${name} output is shorted (${fmtSI(iPk, 'A')} peak)`,
-        `Almost all of the signal is lost across the generator's own ${R_OUT} Ω output resistance — the load between + and − is close to 0 Ω. Check for a wire across the outputs; use at least ≈1 kΩ of load for a clean signal.`)
+        `Almost all of the signal is lost across the generator's own ${R_OUT} Ω output resistance. The load between + and − is close to 0 Ω. Check for a wire across the outputs; use at least ≈1 kΩ of load for a clean signal.`)
       else api.clearIssue('short')
       const ppp = h.lastDt > 0 ? 1 / (h.f * h.lastDt) : Infinity
       if (ppp < 20) api.issue('aliasing', 'warning', `${name}: ${fmtSI(h.f, 'Hz')} is too fast for the simulation step`,

@@ -59,12 +59,12 @@ describe('SurfaceAttachPrompt', () => {
   })
 
   it('prompts for the first surface when nothing is picked', () => {
-    expect(render()).toContain('Click a face to pick the first surface')
+    expect(render()).toContain('Click a side, or drag on it to draw a spot')
   })
 
   it('asks for a second face on another part after one pick', () => {
     select(patch('boxA'))
-    expect(render()).toContain('Now click a face on a different part')
+    expect(render()).toContain('Now click a side of another part')
   })
 
   it('explains the same-part case instead of rendering nothing', () => {

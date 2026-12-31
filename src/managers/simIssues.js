@@ -8,7 +8,7 @@ import { CATEGORY_LABEL } from './physics/robotics/diagnosis.js'
 let serialSink = null
 const echoed = new Set()
 
-const line = (i) => `[${CATEGORY_LABEL[i.category] ?? i.category}] ${i.title} — ${i.fix}\n`
+const line = (i) => `[${CATEGORY_LABEL[i.category] ?? i.category}] ${i.title}: ${i.fix}\n`
 
 export function reportIssue(issue) {
   if (!issue) return

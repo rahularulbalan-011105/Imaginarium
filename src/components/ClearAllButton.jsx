@@ -13,7 +13,7 @@ async function confirmClearAll() {
   const count = useSceneStore.getState().objects.length
   const sure = await askConfirm({
     title: 'Clear everything?',
-    message: `This removes ${count === 1 ? 'the 1 part' : `all ${count} parts`} in the project, including hidden and locked ones, with their wiring. Your code stays. Undo brings it all back.${useUiStore.getState().simActive ? ' The simulation will stop.' : ''}`,
+    message: `${count === 1 ? 'The part and its' : `All ${count} parts and their`} wires will be removed. Your code stays. You can undo this.`,
     ok: 'Clear all', danger: true,
   })
   if (!sure) return

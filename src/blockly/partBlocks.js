@@ -31,6 +31,12 @@ export const PART_BLOCKS = [
   // Motors ───────────────────────────────────────────────────────────────────
   { type: 'part_motor_speed', message0: 'motor on pin %1 speed %2', args0: [pin('PIN', 5), num('SPEED')], ...stmt, colour: C.motors,
     tooltip: 'DC / BO motor speed, 0 (stop) to 255 (full). Uses analogWrite on a PWM pin (~).' },
+  { type: 'part_car_drive', message0: 'car %1 speed %2 left pins %3 %4 right pins %5 %6',
+    args0: [{ type: 'field_dropdown', name: 'DIR', options: [['forward', 'F'], ['backward', 'B'], ['turn left', 'L'], ['turn right', 'R'], ['stop', 'S']] }, num('SPEED'), pin('L1', 5), pin('L2', 6), pin('R1', 10), pin('R2', 11)], ...stmt, colour: C.motors,
+    tooltip: 'Drives a two-side robot car, speed 0 to 255. The pins go to IN1, IN2 (left) and IN3, IN4 (right) on the motor driver. The ready-made cars use 5, 6, 10, 11.' },
+  { type: 'part_motor_driver', message0: 'motor on driver pins %1 %2 %3 speed %4',
+    args0: [pin('A', 5), pin('B', 6), { type: 'field_dropdown', name: 'DIR', options: [['forward', 'F'], ['backward', 'B'], ['stop', 'S']] }, num('SPEED')], ...stmt, colour: C.motors,
+    tooltip: 'One motor through a motor driver, both ways. The pins go to IN1 and IN2 (or IN3 and IN4). Speed 0 to 255.' },
   { type: 'part_l298n_drive', message0: 'L298N drive  left %1  right %2', args0: [num('LEFT'), num('RIGHT')], ...stmt, colour: C.motors,
     tooltip: 'Both motors through an L298N driver: -255 (full reverse) to 255 (full forward). Pins: ENA 5, IN1 7, IN2 8, ENB 6, IN3 9, IN4 10.' },
   { type: 'part_l298n_stop', message0: 'L298N stop both motors', ...stmt, colour: C.motors, tooltip: 'Stops both motors on the L298N driver.' },
@@ -56,10 +62,13 @@ export const PART_BLOCKS = [
     tooltip: 'HC-SR04 ultrasonic distance sensor, in centimetres.' },
   { type: 'part_ir_sees', message0: 'IR sensor on pin %1 sees something', args0: [pin('PIN', 2)], output: 'Boolean', colour: C.sensor,
     tooltip: 'True when the IR sensor detects an object close in front of it.' },
-  { type: 'part_gas_level', message0: 'gas level on pin %1', args0: [pin('PIN', 14)], output: 'Number', colour: C.sensor,
-    tooltip: 'MQ gas sensor analog reading, 0 (clean air) to 1023. Use an analog pin (A0 = 14).' },
+  { type: 'part_gas_level', message0: 'gas level on pin %1', args0: [pin('PIN', 0)], output: 'Number', colour: C.sensor,
+    tooltip: 'MQ gas sensor analog reading, 0 (clean air) to 1023. Pin 0 means A0.' },
   { type: 'part_imu_tilt', message0: 'robot tilt %1', args0: [{ type: 'field_dropdown', name: 'AXIS', options: [['roll (side)', 'Roll'], ['pitch (front/back)', 'Pitch'], ['yaw (turn)', 'Yaw']] }], output: 'Number', colour: C.sensor,
     tooltip: 'Tilt angle in degrees from the robot’s IMU (motion sensor).' },
+
+  { type: 'part_color_is', message0: 'colour sensor on pin %1 sees %2', args0: [pin('PIN', 8), { type: 'field_dropdown', name: 'COLOR', options: ['Red', 'Green', 'Blue', 'Yellow', 'Orange', 'White', 'Black'].map((c) => [c.toLowerCase(), c]) }], output: 'Boolean', colour: C.sensor,
+    tooltip: 'True when the colour sensor (OUT on this pin) sees this colour.' },
 
   // Lights & sound ───────────────────────────────────────────────────────────
   { type: 'part_led_set', message0: 'LED on pin %1 %2', args0: [pin('PIN', 13), { type: 'field_dropdown', name: 'STATE', options: [['on', 'HIGH'], ['off', 'LOW']] }], ...stmt, colour: C.lights,
@@ -77,6 +86,10 @@ export const PART_BLOCKS = [
   { type: 'part_oled_text', message0: 'screen write %1 on line %2 size %3', args0: [num('TEXT', null), { type: 'field_number', name: 'LINE', value: 0, min: 0, max: 7, precision: 1 }, { type: 'field_dropdown', name: 'SIZE', options: [['small', '1'], ['big', '2']] }], ...stmt, colour: C.display,
     tooltip: 'Writes text or a number on the OLED (line 0 is the top). Use “screen show” to update it.' },
   { type: 'part_oled_show', message0: 'screen show', ...stmt, colour: C.display, tooltip: 'Sends everything you drew to the OLED screen.' },
+
+  // SUBO ─────────────────────────────────────────────────────────────────────
+  { type: 'subo_button', message0: 'SUBO %1 button is pressed', args0: [{ type: 'field_dropdown', name: 'BTN', options: [['left', 'SUBO_BUTTONL'], ['right', 'SUBO_BUTTONR']] }], output: 'Boolean', colour: C.subo,
+    tooltip: 'True while this button on the SUBO board is held.' },
 
   // Walking robot ────────────────────────────────────────────────────────────
   { type: 'part_walk', message0: 'walk at speed %1', args0: [num('SPEED')], ...stmt, colour: C.robot,
@@ -102,6 +115,37 @@ const ensureServoObj = (gen, p) => { gen.includes_.add('<Servo.h>'); def(gen, 's
 const servoAttach = (p) => `if (!servo_pin${p}.attached()) servo_pin${p}.attach(${p});\n`
 
 G['part_motor_speed'] = (b, gen) => { const p = b.getFieldValue('PIN'); return `pinMode(${p}, OUTPUT);\nanalogWrite(${p}, constrain(${v(gen, b, 'SPEED')}, 0, 255));\n` }
+
+// PWM on the driver's IN pins sets speed and direction (its ENA / ENB jumpers stay on).
+const DRIVE_HELPER = `// One motor: -255 (full backward) to 255 (full forward).
+void driveMotor(int in1, int in2, int speed) {
+  speed = constrain(speed, -255, 255);
+  pinMode(in1, OUTPUT); pinMode(in2, OUTPUT);
+  analogWrite(in1, speed > 0 ? speed : 0);
+  analogWrite(in2, speed < 0 ? -speed : 0);
+}`
+G['part_car_drive'] = (b, gen) => {
+  def(gen, 'drive_motor', DRIVE_HELPER)
+  const s = v(gen, b, 'SPEED', '200'), dir = b.getFieldValue('DIR'), f = (n) => b.getFieldValue(n)
+  const side = (sign) => (sign === 0 ? '0' : sign < 0 ? `-(${s})` : s)
+  const [l, r] = { F: [1, 1], B: [-1, -1], L: [-1, 1], R: [1, -1] }[dir] ?? [0, 0]
+  return `driveMotor(${f('L1')}, ${f('L2')}, ${side(l)});\ndriveMotor(${f('R1')}, ${f('R2')}, ${side(r)});\n`
+}
+G['part_motor_driver'] = (b, gen) => {
+  def(gen, 'drive_motor', DRIVE_HELPER)
+  const s = v(gen, b, 'SPEED', '200'), dir = b.getFieldValue('DIR')
+  return `driveMotor(${b.getFieldValue('A')}, ${b.getFieldValue('B')}, ${dir === 'S' ? '0' : dir === 'B' ? `-(${s})` : s});\n`
+}
+G['part_color_is'] = (b, gen) => {
+  const [read] = G['arduino_read_color'](b, gen)
+  return [`(${read} == "${b.getFieldValue('COLOR')}")`, Order.ATOMIC]
+}
+G['subo_button'] = (b, gen) => {
+  gen.includes_.add('<Subo.h>')
+  const p = b.getFieldValue('BTN')
+  gen.setups_[p] = `pinMode(${p}, INPUT_PULLUP);`
+  return [`(digitalRead(${p}) == LOW)`, Order.ATOMIC]
+}
 
 const L298N_HELPER = `// L298N: ENA 5, IN1 7, IN2 8 (left) · ENB 6, IN3 9, IN4 10 (right). -255…255 per side.
 void l298nDrive(int left, int right) {
@@ -253,8 +297,9 @@ const label = (text) => ({ kind: 'label', text })
 export const MOTOR_CATEGORY = {
   kind: 'category', name: 'Motors', ...trixCategory('motors'),
   contents: [
-    label('DC / BO motor'), b('part_motor_speed', { SPEED: n(200) }),
-    label('L298N driver (2 motors)'), b('part_l298n_drive', { LEFT: n(200), RIGHT: n(200) }), b('part_l298n_stop'),
+    label('Robot car'), b('part_car_drive', { SPEED: n(200) }),
+    label('One motor'), b('part_motor_driver', { SPEED: n(200) }), b('part_motor_speed', { SPEED: n(200) }),
+    label('L298N driver with speed pins'), b('part_l298n_drive', { LEFT: n(200), RIGHT: n(200) }), b('part_l298n_stop'),
     label('Stepper (28BYJ-48 + ULN2003)'), b('part_stepper_speed', { RPM: n(12) }), b('part_stepper_turn', { DEG: n(90) }),
     label('Encoder motor'), b('part_encoder_count'), b('part_encoder_reset'),
   ],
@@ -264,8 +309,13 @@ export const SERVO_EXTRAS = [
   label('Claw (gripper)'), b('part_gripper'),
   label('PCA9685 (16 servos)'), b('part_pca_servo', { ANGLE: n(90) }),
 ]
-export const SENSOR_EXTRAS = [
-  b('part_ultrasonic_cm'), b('part_ir_sees'), b('part_gas_level'), b('part_imu_tilt'),
+export const SENSOR_BLOCKS = [
+  label('Distance & movement'), b('part_ultrasonic_cm'), b('part_ir_sees'), b('sensor_pir_motion'),
+  label('Light & colour'), b('arduino_read_ldr'), b('part_color_is'), b('arduino_read_color'), b('sensor_flame_detected'),
+  label('Weather & air'), b('arduino_dht_temperature'), b('arduino_dht_humidity'), b('sensor_soil_moisture'), b('sensor_rain_detected'), b('part_gas_level'),
+  label('Touch, sound & magnet'), b('sensor_touch'), b('sensor_sound_detected'), b('sensor_sound_level'), b('sensor_hall_magnet'),
+  label('Tilt'), b('part_imu_tilt'), b('sensor_mpu6050_begin'), b('sensor_mpu6050_update'), b('sensor_mpu6050_read'),
+  label('Pressure (BMP280)'), b('sensor_bmp280_begin'), b('sensor_bmp280_read'),
 ]
 export const LIGHTS_CATEGORY = {
   kind: 'category', name: 'Lights & Sound', ...trixCategory('lights'),

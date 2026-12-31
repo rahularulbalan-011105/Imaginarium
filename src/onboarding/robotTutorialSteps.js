@@ -21,7 +21,7 @@ export const ROBOT_TUTORIAL_STEPS = [
   { id: 'stop', targets: ['sim-exit', 'simulate-header'],
     title: 'Stop the simulation', hint: 'Click here to stop the simulation',
     text: 'Nice! Click Stop simulation to go back to building.' },
-  { id: 'design', targets: ['panel'],
+  { id: 'design', targets: ['panel', 'nav-cad'],
     title: 'The Design panel', hint: 'Scroll down to Starter projects', arrow: 'scroll',
     text: 'Shapes, parts and ready-made robots live here. Scroll down in this panel to Starter projects.' },
   { id: 'pick', targets: ['starter-projects'], clip: 'panel',
