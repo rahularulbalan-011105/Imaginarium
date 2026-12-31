@@ -10,7 +10,7 @@ const { join } = require('node:path')
 
 const base = process.env.DEV_URL ?? 'http://localhost:5173/Imaginarium/'
 const files = readdirSync(join('public', 'presets')).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, ''))
-  .filter((f) => !process.argv[2] || f === process.argv[2])   // node render-preset-thumbs.cjs <preset> = just that one
+  .filter((f) => process.argv.length < 3 || process.argv.includes(f))   // node render-preset-thumbs.cjs <preset> … = just those
 
 ;(async () => {
   let browser
@@ -54,7 +54,7 @@ const files = readdirSync(join('public', 'presets')).filter((f) => f.endsWith('.
       // The picture is 1.6:1, so a tall robot needs the camera further back to fit its height.
       const size = box.getSize(new THREE.Vector3())
       const tall = Math.max(1, size.y / Math.max(size.x, size.z) * 0.75)
-      cam.position.copy(center).addScaledVector(dir, r / Math.sin((cam.fov * Math.PI) / 360) * 0.85 * tall * (file.startsWith('battle-robot-') ? 1.3 : 1))
+      cam.position.copy(center).addScaledVector(dir, r / Math.sin((cam.fov * Math.PI) / 360) * 0.85 * tall * (file.startsWith('battle-robot-') ? 1.3 : file.startsWith('kit-') ? 1.2 : 1))
       sceneManager.orbitControls.target.copy(center)
       sceneManager.orbitControls.update()
       sceneManager.requestRender?.(500)

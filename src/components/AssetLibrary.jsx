@@ -4,6 +4,7 @@ import Icon, { ICON_NAMES } from './ui/Icon.jsx'
 const GLYPH = { box: 'cube' }
 import MechanicalLibrary from './MechanicalLibrary.jsx'
 import CodeLibrary from './CodeLibrary.jsx'
+import PartKits, { matchingKits } from './PartKits.jsx'
 import WeaponWorkshop, { matchingWeapons } from './battle/WeaponWorkshop.jsx'
 import { useRef, useState } from 'react'
 import { v4 as uuidv4 } from 'uuid'
@@ -308,7 +309,7 @@ export default function AssetLibrary() {
   const shownAssets = assets.filter((x) => has(x.name, 'my parts'))
   const chassis = CHASSIS.filter((c) => has(c.label, 'battle bot chassis body make your strong'))
   const weapons = matchingWeapons(q)
-  const nothing = q && !groups.length && !shownStarters.length && !shownBattleRobots.length && !shownAssets.length && !chassis.length && !weapons.length
+  const nothing = q && !groups.length && !shownStarters.length && !shownBattleRobots.length && !shownAssets.length && !chassis.length && !weapons.length && !matchingKits(q).length
 
   return (
     <div className="flex flex-col h-full overflow-y-auto px-2 pb-4">
@@ -346,6 +347,9 @@ export default function AssetLibrary() {
 
       {/* ── Mechanical parts (wheels, caster, gear, fasteners) ─────────────── */}
       <MechanicalLibrary query={q} />
+
+      {/* ── Ready-made parts: working kits added to the open project ──────── */}
+      <PartKits query={q} />
 
       {/* ── Starter projects (ready-made projects) ───────────────────────── */}
       <section data-tour="starter-projects" hidden={!shownStarters.length && !shownBattleRobots.length}>

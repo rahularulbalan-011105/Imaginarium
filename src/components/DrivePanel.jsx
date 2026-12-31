@@ -1,3 +1,4 @@
+import { keepPropsInView } from '../managers/propView.js'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { simulationManager } from '../managers/SimulationManager.js'
 import { objectManager } from '../managers/ObjectManager.js'
@@ -228,6 +229,12 @@ export default function DrivePanel() {
     stopResize.current = up
   }
   useEffect(() => () => stopResize.current?.(), [])
+
+  // The panel covers the bottom of the view: keep what a ready-made part reacts to above it.
+  useEffect(() => {
+    const t = setTimeout(() => keepPropsInView({ room: true }), 60)
+    return () => clearTimeout(t)
+  }, [pane.minimized, pane.height])
 
   const extended = !pane.minimized && pane.height != null
 

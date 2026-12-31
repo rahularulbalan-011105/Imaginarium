@@ -52,6 +52,22 @@ export function assemblyMembers(rootId) {
   return a ? a.memberIds : [rootId]
 }
 
+/**
+ * Ids of everything that is NOT part of the robot when it drives: parts the user
+ * detached (sceneStore.standaloneIds) and things that stand on their own
+ * (`obj.fixture`, saved with the project: a gate, a bay, a cone). A fixture fixed
+ * onto a robot belongs to that robot again and rides along.
+ */
+export function standaloneIdSet() {
+  const { objects, standaloneIds } = useSceneStore.getState()
+  const out = new Set(standaloneIds)
+  const fixtures = new Set(objects.filter(o => o.fixture).map(o => o.id))
+  if (fixtures.size) {
+    for (const a of buildAssemblies()) if (a.memberIds.every(id => fixtures.has(id))) a.memberIds.forEach(id => out.add(id))
+  }
+  return out
+}
+
 // Dropdown options: one entry per robot assembly, labelled with the part count.
 export function robotOptions() {
   return buildAssemblies().map(a => ({

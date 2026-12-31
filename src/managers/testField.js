@@ -10,6 +10,7 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { createFieldGroup } from '../utils/fieldMesh.js'
+import { standaloneIdSet } from '../utils/robotAssembly.js'
 import { FIELDS, INKS, MAT_TOP, BLACK_BELOW, SENSE_MAX_HEIGHT, inkAt, colorSeen, ldrSeen } from '../utils/fields.js'
 
 const KEY = 'constructa.testField'
@@ -143,7 +144,8 @@ export function robotToStart() {
   const field = FIELDS[useFieldStore.getState().kind]
   const st = useSceneStore.getState()
   const attached = useElectronicsStore.getState().attachments
-  const robot = st.objects.filter((o) => !o.loose && !st.standaloneIds.includes(o.id))
+  const apart = standaloneIdSet()
+  const robot = st.objects.filter((o) => !o.loose && !apart.has(o.id))
   if (!field || !robot.length) return false
   const box = new THREE.Box3()
   for (const o of robot) { const m = objectManager.getMesh(o.id); if (m) { m.updateMatrixWorld(true); box.expandByObject(m) } }

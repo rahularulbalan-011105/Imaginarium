@@ -760,7 +760,11 @@ export function runSketchSandboxed({ userJs, consts, onOut, onError, getInput, e
   frame.setAttribute('aria-hidden', 'true')
   frame.setAttribute('tabindex', '-1')
   frame.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden;pointer-events:none'
-  frame.srcdoc = bootstrapHtml(userJs, consts, extraRuntime)
+  // The first sensor values go in with the sketch: they used to arrive only after it
+  // had started, so its first loops read 0 (a distance sensor: "nothing there").
+  let first = null
+  try { first = JSON.stringify(getInput()) } catch { /* the first frame brings them */ }
+  frame.srcdoc = bootstrapHtml(userJs, consts, (extraRuntime || '') + (first ? `\nObject.assign(IN, ${first});\n` : ''))
 
   let stopped = false
   let lastBeat = performance.now()

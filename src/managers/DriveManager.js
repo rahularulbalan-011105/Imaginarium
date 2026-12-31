@@ -14,7 +14,7 @@ import { totalMass, totalMomentOfInertia, maxFrontalArea } from './physics/MassC
 import { PhysicsIntegrator } from './physics/PhysicsIntegrator.js'
 import { SCENE_TO_M } from './physics/EnvironmentConfig.js'
 import { robotRuntime } from '../robot/RobotRuntime.js'
-import { buildAssemblies } from '../utils/robotAssembly.js'
+import { buildAssemblies, standaloneIdSet } from '../utils/robotAssembly.js'
 import { ModuleHost } from '../robot/ModuleHost.js'
 import { aiRuntime } from '../robot/ai/AIRuntime.js'
 import { execPathFor } from '../robot/RobotBlueprint.js'
@@ -234,10 +234,10 @@ class DriveManager {
 
     // Split scene objects into robot parts (go into rootGroup) and standalone
     // obstacles (stay fixed; get static Rapier colliders so the robot stops on contact).
-    // Only objects the user explicitly detached (standaloneIds) are treated as obstacles.
+    // Only objects the user detached and fixtures (standaloneIdSet) are treated as obstacles.
     // Everything else — including geometric bodies like wheels that may not have direct
     // electronic connections — moves with the robot.
-    const standaloneSet = new Set(useSceneStore.getState().standaloneIds)
+    const standaloneSet = standaloneIdSet()
     const topLevel = []
     const standaloneObjects = []
     for (const obj of objects) {
@@ -594,7 +594,7 @@ class DriveManager {
       // Static colliders for standalone obstacles
       for (const obj of standaloneObjects) {
         const mesh = this.objectMgr.getMesh(obj.id)
-        if (!mesh || obj.loose) continue        // loose parts are gripper targets, not walls
+        if (!mesh || obj.loose || obj.fixture === 'floor' || obj.kitProp) continue   // gripper targets, a road, things moved by hand
         mesh.updateMatrixWorld(true)
         const box  = new THREE.Box3().setFromObject(mesh)
         const ctr2 = new THREE.Vector3(); box.getCenter(ctr2)
@@ -822,7 +822,7 @@ class DriveManager {
     physicsManager.init().then(() => {
       for (const obj of standaloneObjects) {
         const mesh = this.objectMgr.getMesh(obj.id)
-        if (!mesh || obj.loose) continue        // loose parts are gripper targets, not walls
+        if (!mesh || obj.loose || obj.fixture === 'floor' || obj.kitProp) continue   // gripper targets, a road, things moved by hand
         mesh.updateMatrixWorld(true)
         const box    = new THREE.Box3().setFromObject(mesh)
         const center = new THREE.Vector3(); box.getCenter(center)
@@ -901,7 +901,7 @@ class DriveManager {
     // also picks the AXIS — the leg layout alone can't tell a wide robot from
     // a long one (a guard bot wider than it is long walked sideways).
     const EYES = new Set(['ultrasonic', 'ir_sensor'])
-    const standalone = new Set(useSceneStore.getState().standaloneIds)
+    const standalone = standaloneIdSet()
     const p = new THREE.Vector3()
     let eye = null
     for (const o of all) {
@@ -983,7 +983,7 @@ class DriveManager {
 
   /** World XZ positions of the robot's distance sensors ("eyes"). */
   _eyePositions() {
-    const standalone = new Set(useSceneStore.getState().standaloneIds)
+    const standalone = standaloneIdSet()
     const out = [], p = new THREE.Vector3()
     for (const o of useSceneStore.getState().objects) {
       if ((o.type !== 'ultrasonic' && o.type !== 'ir_sensor') || standalone.has(o.id)) continue

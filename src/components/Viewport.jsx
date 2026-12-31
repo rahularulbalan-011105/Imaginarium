@@ -1,3 +1,4 @@
+import { keepPropsInView } from '../managers/propView.js'
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { stickAfterDrop, useAttachToast, hideAttachToast, carriedBy } from '../managers/attach.js'
 import { keepAboveFloor, bondGroup } from '../managers/floor.js'
@@ -700,6 +701,15 @@ export default function Viewport() {
     //    draws a selection box. Not in tool modes, not
     //    while simulating, and not when the press lands on the gizmo / a handle.
     const ui = useUiStore.getState()
+    // While simulating only the things to try a kit with (apple, hand, toy car) can be slid about.
+    if (ui.simActive && e.button === 0 && !e.altKey) {
+      const id = sceneManager.pickObject(e, bounds)?.userData.id
+      if (id && useSceneStore.getState().objects.find((o) => o.id === id)?.kitProp) {
+        gesture.current = { kind: 'part', id, x: e.clientX, y: e.clientY, shift: false, active: false }
+        trackDragRef.current?.()
+      }
+      return
+    }
     if (e.button !== 0 || e.altKey || ui.simActive || ui.shaftPick || extrudeToolRef.current || ui.sliceToolActive || jointPickRef.current || pickModeRef.current) return
     if (sceneManager.transformControls?.axis) {               // pressing the move/rotate/scale gizmo
       suppressClick.current = true   // releasing it is not a click on whatever is under the cursor
@@ -828,7 +838,7 @@ export default function Viewport() {
     gesture.current = null
     if (g?.active) {
       suppressClick.current = true
-      if (g.kind === 'part') endSlide()
+      if (g.kind === 'part') { endSlide(); if (useUiStore.getState().simActive) keepPropsInView() }
       else if (g.kind === 'hole') endHoleDrag()
       else {
         const r = { x0: Math.min(g.x, e.clientX), y0: Math.min(g.y, e.clientY), x1: Math.max(g.x, e.clientX), y1: Math.max(g.y, e.clientY) }

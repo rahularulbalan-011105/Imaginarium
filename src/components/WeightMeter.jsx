@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSceneStore } from '../stores/sceneStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { useRigidStore } from '../stores/rigidStore.js'
-import { buildAssemblies } from '../utils/robotAssembly.js'
+import { buildAssemblies, standaloneIdSet } from '../utils/robotAssembly.js'
 import { combatTotalMass } from '../managers/physics/MassCalculator.js'
 import { WEIGHT_LIMIT_KG, WEIGHT_COLOR, weightState, fmtWeight } from '../combat/battleSpec.js'
 import { onModelLoaded } from '../utils/modelLoader.js'
@@ -44,7 +44,9 @@ export default function WeightMeter() {
   }, [objects])
 
   const kg = useMemo(() => {
-    const all = buildAssemblies()
+    // A gate, a bay or a cone stands on its own: it is not a robot to weigh.
+    const apart = standaloneIdSet()
+    const all = buildAssemblies().filter((a) => !a.memberIds.every((id) => apart.has(id)))
     const asm = all.find((a) => a.memberIds.includes(selectedId))
       ?? [...all].sort((a, b) => b.memberIds.length - a.memberIds.length)[0]
     if (!asm) return null

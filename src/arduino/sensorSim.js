@@ -124,9 +124,11 @@ export const MODULE_SENSOR_TYPES = new Set(Object.keys(MODULE_DEFAULTS))
 /** The physical quantity (panel units) for a module sensor; null if disconnected. */
 // ── HC-SR04 ultrasonic / IR obstacle / MQ gas rules (used by SimulationManager) ──
 /** Distance (cm) an HC-SR04 reports for a scene distance in units (parts are real size: 1 unit = 1 cm); no echo → 400 cm (its max range). */
-export function ultrasonicCm(units) { return units == null ? 400 : Math.min(400, Math.round(units)) }
+export function ultrasonicCm(units) { return units == null ? 400 : Math.min(400, Math.max(ULTRASONIC_MIN_CM, Math.round(units))) }
+/** An HC-SR04 reads nothing closer than this. An echo of 0 would mean "nothing there". */
+export const ULTRASONIC_MIN_CM = 2
 /** Echo pulse width (µs) for a distance in cm: the sound's round trip, 1 cm ≈ 58 µs. */
-export function ultrasonicEchoUs(cm) { return Math.round(cm * 58) }
+export function ultrasonicEchoUs(cm) { return Math.round(Math.max(ULTRASONIC_MIN_CM, cm) * 58) }
 /** IR obstacle module: detects anything within 30 cm. */
 export function irDetects(units) { return units != null && Math.round(units) <= 30 ? 1 : 0 }
 /** MQ-2 module DO: its comparator trips above mid-scale (raw > 512). */

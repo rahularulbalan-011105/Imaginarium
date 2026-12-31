@@ -184,7 +184,8 @@ export function endSlide() {
   alignmentManager.endDrag()
   if (sceneManager.orbitControls) sceneManager.orbitControls.enabled = true
   if (moved) {
-    if (ids.length === 1 && !weapon) stickAfterDrop(ids[0])   // one undo step covers the move + the stick
+    const prop = useSceneStore.getState().objects.find((o) => o.id === ids[0])?.kitProp   // moved by hand to try a sensor: never welds on
+    if (ids.length === 1 && !weapon && !prop) stickAfterDrop(ids[0])   // one undo step covers the move + the stick
     recordSnapshot(weapon ? 'Move weapon' : 'Move')
   }
   return true
