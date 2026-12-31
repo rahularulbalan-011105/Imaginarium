@@ -1,11 +1,14 @@
 import { create } from 'zustand'
 import { presetFromUrl } from '../utils/presets.js'
 
-// Performance preferences (small, per-device) — localStorage, never the project.
+// Performance: the device is detected and resolution adapts by itself; only the
+// F9 overlay is remembered. Older saved profiles are ignored, because Settings no
+// longer offers a way to change them back.
 const PERF_KEY = 'constructa.performance.v1'
 const loadPerf = () => {
-  try { return { profile: 'auto', overrides: {}, overlay: false, ...JSON.parse(localStorage.getItem(PERF_KEY) || '{}') } }
-  catch { return { profile: 'auto', overrides: {}, overlay: false } }
+  let overlay = false
+  try { overlay = JSON.parse(localStorage.getItem(PERF_KEY) || '{}').overlay === true } catch { /* private mode */ }
+  return { profile: 'auto', overrides: {}, overlay }
 }
 const savePerf = (p) => { try { localStorage.setItem(PERF_KEY, JSON.stringify(p)) } catch { /* private mode */ } }
 

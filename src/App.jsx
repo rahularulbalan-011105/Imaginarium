@@ -18,7 +18,7 @@ import CloudSaveBar from './components/CloudSaveBar.jsx'
 import { PERSISTENT_SLICES } from './utils/persistentSlices.js'
 import StaleBuildNotice from './components/StaleBuildNotice.jsx'
 import { initCloudSync } from './managers/CloudProjectManager.js'
-import { readMcpSetting } from './mcp/mcpFlag.js'
+// import { readMcpSetting } from './mcp/mcpFlag.js'   // MCP disabled, see below
 import KeyboardShortcutsModal from './components/onboarding/KeyboardShortcutsModal.jsx'
 import OverlayBridge from './components/OverlayBridge.jsx'
 import { useSceneStore } from './stores/sceneStore.js'
@@ -171,8 +171,6 @@ function AppEditor() {
   const duplicateObject = useSceneStore((s) => s.duplicateObject)
   const selectedId = useSceneStore((s) => s.selectedId)
   const secondaryId = useSceneStore((s) => s.secondaryId)
-  const toggleGrid = useSceneStore((s) => s.toggleGrid)
-  const toggleAxes = useSceneStore((s) => s.toggleAxes)
   const setTransformMode = useUiStore((s) => s.setTransformMode)
   const activePanel = useUiStore((s) => s.activePanel)
   const setActivePanel = useUiStore((s) => s.setActivePanel)
@@ -386,10 +384,12 @@ function AppEditor() {
 
   // Claude (MCP) bridge — opt-in per browser with ?mcp (src/mcp/mcpFlag.js). The
   // bridge and its tools are a lazy chunk; nothing loads unless it is switched on.
-  useEffect(() => {
-    const { enabled, port } = readMcpSetting()
-    if (enabled) import('./mcp/mcpBridge.js').then((m) => m.startMcpBridge(port))
-  }, [])
+  // DISABLED for now: to bring it back, uncomment this effect, the readMcpSetting
+  // import and <StatusBar /> below.
+  // useEffect(() => {
+  //   const { enabled, port } = readMcpSetting()
+  //   if (enabled) import('./mcp/mcpBridge.js').then((m) => m.startMcpBridge(port))
+  // }, [])
 
   // First the "Start Session" banner is shown (StartSessionBanner). When the user
   // starts it, the banner is removed and it launches the puppy mission itself —
@@ -493,8 +493,6 @@ function AppEditor() {
           snapshot()
           break
         }
-        case 'g': case 'G': toggleGrid(); break
-        case 'a': case 'A': toggleAxes(); break
         case 'f': case 'F':
           if (selectedId) sceneManager.fitToView(selectedId); else sceneManager.fitAll(); break
         case 'Escape':
@@ -535,7 +533,7 @@ function AppEditor() {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedId, snapshot, undo, redo, addObject, insertObject, deleteSelected, duplicateObject, toggleGrid, toggleAxes, setTransformMode])
+  }, [selectedId, snapshot, undo, redo, addObject, insertObject, deleteSelected, duplicateObject, setTransformMode])
 
   const startRightResize = (e) => {
     e.preventDefault()

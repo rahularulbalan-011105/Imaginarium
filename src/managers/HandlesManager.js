@@ -1,10 +1,10 @@
 // Tinkercad-style handles on the selected part (transformMode === 'handles'):
 //
 //   white squares  — 4 bottom corners resize width + depth (Shift = keep
-//                    proportions); the 4 smaller ones half-way along the bottom
-//                    edges stretch the length one way only (width or depth);
-//                    the orange one on top sets the height (Shift = evenly); the
-//                    base stays put for all of these.
+//                    proportions); the one on top sets the height (Shift =
+//                    evenly); the base stays put for all of these.
+//   black squares  — half-way along the bottom edges: stretch one length only
+//                    (width or depth).
 //   bottom square  — orange, in the middle of the base: moves the base up or
 //                    down while the top stays put (Shift = evenly, about the top).
 //   Shift + drag   — on the selected part itself (any mode): an even resize;
@@ -106,7 +106,16 @@ class HandlesManager {
       this.group.add(m); this.handles.push(m)
       return m
     }
-    const square = () => new THREE.BoxGeometry(1, 1, 1)
+    // A flat square turned to face the camera (_layout); white ones get an ink rim.
+    const square = (color, handle) => {
+      const h = add(new THREE.PlaneGeometry(1, 1), color, handle)
+      if (color !== INK) {
+        const rim = new THREE.LineSegments(new THREE.EdgesGeometry(h.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false, transparent: true }))
+        rim.renderOrder = 1001
+        h.add(rim)
+      }
+      return h
+    }
     if (this.onShaft) {
       add(new THREE.ConeGeometry(0.5, 1.2, 20), ORANGE, { kind: 'slide' })
       add(new THREE.BufferGeometry(), AXIS_COLOR.z, { kind: 'spin' })
@@ -116,22 +125,12 @@ class HandlesManager {
     // cone would sit exactly there. (Depth is set in the tool's own bar.)
     const dragged = this.inHoleTool && obj.isHole && obj.holeFor
     if (!noResize(obj)) {
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const h = add(square(), WHITE, { kind: 'corner', sx, sz })
-        h.add(new THREE.LineSegments(new THREE.EdgesGeometry(h.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
-      }
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) square(WHITE, { kind: 'corner', sx, sz })
       // Length: one side moves, the opposite side stays (sx or sz is 0).
-      for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const h = add(square(), WHITE, { kind: 'corner', sx, sz, side: true })
-        h.add(new THREE.LineSegments(new THREE.EdgesGeometry(h.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
-      }
+      for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) square(INK, { kind: 'corner', sx, sz, side: true })
       // Bottom: the base moves, the top stays.
-      const bottom = add(square(), ORANGE, { kind: 'bottom' })
-      bottom.add(new THREE.LineSegments(new THREE.EdgesGeometry(bottom.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
-      if (!dragged) {
-        const top = add(square(), ORANGE, { kind: 'top' })
-        top.add(new THREE.LineSegments(new THREE.EdgesGeometry(top.geometry), new THREE.LineBasicMaterial({ color: INK, depthTest: false })))
-      }
+      square(ORANGE, { kind: 'bottom' })
+      if (!dragged) square(WHITE, { kind: 'top' })
     }
     // Size mode shows only the resize squares: moving and turning have their own
     // controls (Move / Turn in the top bar).
@@ -185,21 +184,24 @@ class HandlesManager {
       } else if (k.kind === 'corner') {
         const at = (s, ax) => (s > 0 ? hi[ax] : s < 0 ? lo[ax] : mid[ax])
         const p = W(at(k.sx, 'x'), lo.y, at(k.sz, 'z'))
-        h.position.copy(p); h.quaternion.copy(f.quat); h.scale.setScalar(px(p) * (k.side ? 0.8 : 1))
+        h.position.copy(p); h.quaternion.copy(cam.quaternion); h.scale.setScalar(px(p) * (k.side ? 0.8 : 1))
         // A side square only where its edge is long enough on screen to keep it
         // clear of the two corners (else the corners do the job).
         if (k.side) {
           const ax = k.sx ? 'z' : 'x'
           const a = W(k.sx ? at(k.sx, 'x') : lo.x, lo.y, k.sz ? at(k.sz, 'z') : lo.z)
           const b = a.clone().add(new THREE.Vector3(ax === 'x' ? size.x : 0, 0, ax === 'z' ? size.z : 0).applyQuaternion(f.quat))
-          h.visible = a.distanceTo(b) > px(p) * 3.5
+          // Nor where it would stretch straight towards the camera (Front / Side
+          // views): that can't be dragged, and it would cover the bottom square.
+          const dir = new THREE.Vector3(k.sx, 0, k.sz).applyQuaternion(f.quat)
+          h.visible = a.distanceTo(b) > px(p) * 3.5 && Math.abs(dir.dot(cam.getWorldDirection(new THREE.Vector3()))) < 0.97
         }
       } else if (k.kind === 'bottom') {
         const p = W(mid.x, lo.y, mid.z)
-        h.position.copy(p); h.quaternion.copy(f.quat); h.scale.setScalar(px(p) * 1.25)
+        h.position.copy(p); h.quaternion.copy(cam.quaternion); h.scale.setScalar(px(p) * 1.25)
       } else if (k.kind === 'top') {
         const p = W(mid.x, hi.y, mid.z)
-        h.position.copy(p); h.quaternion.copy(f.quat); h.scale.setScalar(px(p) * 1.25)
+        h.position.copy(p); h.quaternion.copy(cam.quaternion); h.scale.setScalar(px(p) * 1.25)
       } else if (k.kind === 'lift') {
         const base = W(mid.x, hi.y, mid.z)
         const s = px(base)

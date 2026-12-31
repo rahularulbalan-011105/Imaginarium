@@ -89,6 +89,10 @@ export const CATEGORIES = [
     ],
   },
 ]
+
+// Single parts not offered, from sections that are otherwise shown.
+const HIDDEN_PARTS = new Set(['attiny85'])
+
 // Weapon parts (weapon_*) are no longer offered here. Their code stays, so
 // projects that already have them still open.
 
@@ -101,7 +105,7 @@ const HIDDEN_CATEGORIES = new Set(['basic', 'input', 'ics', 'semis', 'power', 'b
 function mergedCategories() {
   const cats = CATEGORIES.map(c => ({ ...c, items: [...c.items] }))
   for (const p of allParts()) {
-    if (HIDDEN_CATEGORIES.has(p.category)) continue
+    if (HIDDEN_CATEGORIES.has(p.category) || HIDDEN_PARTS.has(p.type)) continue
     let cat = cats.find(c => c.key === p.category)
     if (!cat) {
       const meta = PART_CATEGORIES.find(c => c.key === p.category)

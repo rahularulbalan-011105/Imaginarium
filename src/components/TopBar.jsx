@@ -22,7 +22,7 @@ import { recordSnapshot } from '../managers/history/editorDispatch.js'
 import {
   showAttachToast, hideAttachToast, unstick,
   attachmentOf, putOnShaft, isShaftMotor, isHorn, partsOn, hasRoom, slotsOn, partsFor, addPartToShaft,
-  startShaftPick, confirmShaftPick, cancelShaftPick,
+  startShaftPick, shaftTargetsFor,
 } from '../managers/attach.js'
 import { flipOnShaft } from '../managers/shaftAdjust.js'
 import { startCut, cutNow, cancelCut } from '../managers/cutMerge.js'
@@ -34,7 +34,6 @@ import { outsideDesign, inWorkspace } from './outsideDesign.js'
 import { locatePanel } from './shell/nav.js'
 import ToolPopover from './ui/ToolPopover.jsx'
 import CxIcon from './ui/CxIcon.jsx'
-import { askConfirm } from './ui/dialog.jsx'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TopBar — the one tool bar, a 3-column grid of named tiles in the top-left
@@ -44,8 +43,6 @@ import { askConfirm } from './ui/dialog.jsx'
 // ─────────────────────────────────────────────────────────────────────────────
 
 const SWATCHES = ['#8726F6', '#FF2191', '#FF2C11', '#FF7104', '#FFC21A', '#1ECE21', '#0E9AAA', '#19BCCF', '#2FADE7', '#2926DC', '#f4f4f5', '#27272a']
-const TRANSLATE_STEPS = [0, 0.5, 1, 2]
-const ROTATE_STEPS = [0, 15, 45, 90]
 function Btn({ glyph, swatch, label, title, onClick, active, primary, badge, dataTour, disabled }) {
   return (
     <button onClick={onClick} data-tour={dataTour} aria-label={label} title={title && title !== label ? `${label}: ${title}` : label}
@@ -179,72 +176,23 @@ function MotorButton({ motor }) {
   )
 }
 
-function MenuSeg({ label, value, steps, fmt, onChange }) {
+/** A selected loose wheel: put it on a motor or servo with a free shaft. */
+function WheelButton({ wheel }) {
+  const motors = shaftTargetsFor(wheel) ?? []
   return (
-    <div>
-      <div className="tool-popover-label">{label}</div>
-      <div className="ui-seg" role="radiogroup" aria-label={label}>
-        {steps.map((v) => <button key={v} role="radio" aria-checked={value === v} aria-selected={value === v} onClick={() => onChange(v)}>{fmt(v)}</button>)}
-      </div>
-    </div>
-  )
-}
-function MenuToggle({ label, keys, on, onClick }) {
-  return (
-    <button className="tool-popover-row" role="switch" aria-checked={!!on} onClick={onClick}>
-      <span className="flex-1 text-left">{label}</span>
-      {keys && <kbd>{keys}</kbd>}
-      <span className="tool-switch" data-on={on ? 'true' : undefined} aria-hidden="true" />
-    </button>
-  )
-}
-
-function SnapMenu() {
-  const ui = useUiStore(useShallow((s) => ({
-    snapTranslate: s.snapTranslate, setSnapTranslate: s.setSnapTranslate, snapRotateDeg: s.snapRotateDeg, setSnapRotateDeg: s.setSnapRotateDeg,
-    smartGuides: s.smartGuides, setSmartGuides: s.setSmartGuides, centerLines: s.centerLines, setCenterLines: s.setCenterLines,
-  })))
-  const gridVisible = useSceneStore((s) => s.gridVisible)
-  const axesVisible = useSceneStore((s) => s.axesVisible)
-  const toggleGrid = useSceneStore((s) => s.toggleGrid)
-  const toggleAxes = useSceneStore((s) => s.toggleAxes)
-  return (
-    <ToolPopover id="snap-menu" width={252} button={(open, toggle) => (
-      <Btn glyph="magnet" label="Snap" title="Snap, guides, center lines, grid and axes" active={open} onClick={toggle} />
+    <ToolPopover id="wheel-menu" width={220} button={(open, toggle) => (
+      <Btn glyph="wheelAttach" label="Attach part" title="Put this wheel on a motor or servo shaft" primary active={open} onClick={toggle} />
     )}>
-      <div className="flex flex-col gap-3">
-        <MenuSeg label="Move snap" value={ui.snapTranslate} steps={TRANSLATE_STEPS} fmt={(v) => (v ? `${v}` : 'Off')} onChange={ui.setSnapTranslate} />
-        <MenuSeg label="Turn snap" value={ui.snapRotateDeg} steps={ROTATE_STEPS} fmt={(v) => (v ? `${v}°` : 'Off')} onChange={ui.setSnapRotateDeg} />
-        <div className="flex flex-col">
-          <MenuToggle label="Alignment guides" on={ui.smartGuides} onClick={() => ui.setSmartGuides(!ui.smartGuides)} />
-          <MenuToggle label="Center lines" on={ui.centerLines} onClick={() => ui.setCenterLines(!ui.centerLines)} />
-          <MenuToggle label="Grid" keys="G" on={gridVisible} onClick={toggleGrid} />
-          <MenuToggle label="Axes" keys="A" on={axesVisible} onClick={toggleAxes} />
-        </div>
+      <div className="flex flex-col max-h-64 overflow-y-auto">
+        {motors.map((m) => <button key={m.id} data-close className="tool-popover-row" onClick={() => putOnShaft(wheel.id, m.id)}>{m.name}</button>)}
+        {!motors.length && <span className="px-2 py-1.5 text-[11.5px]">No free shaft. Add a motor or servo from Electronics.</span>}
       </div>
     </ToolPopover>
   )
 }
 
-/** Remove every part, after asking. Undo brings them back. */
-async function confirmClearAll() {
-  const count = useSceneStore.getState().objects.length
-  const sure = await askConfirm({
-    title: 'Clear everything?',
-    message: `This removes ${count === 1 ? 'the 1 part' : `all ${count} parts`} in the project, including hidden and locked ones, with their wiring. Your code stays. Undo brings it all back.`,
-    ok: 'Clear all', danger: true,
-  })
-  if (!sure) return
-  patchManager.clearExtrudeHover()
-  const tools = useToolsStore.getState()
-  tools.clearPickMode()
-  tools.setRuler(null)
-  edit.clearModel()
-}
-
 function TopBar() {
   const objs = useSceneStore(useShallow((s) => selectedIdsOf(s).map((id) => s.objects.find((o) => o.id === id)).filter(Boolean)))
-  const anyParts = useSceneStore((s) => s.objects.length > 0)
   const anyHidden = useSceneStore((s) => s.objects.some((o) => o.visible === false))
   const clip = edit.useClipboard((s) => s.count)
   const simActive = useUiStore((s) => s.simActive)
@@ -256,7 +204,6 @@ function TopBar() {
   const away = useUiStore(outsideDesign)
   const fullScreen = useUiStore(inWorkspace)
   const section = useUiStore((s) => locatePanel(s.activePanel).parent.id)
-  const appSettings = useUiStore((s) => s.panelOpen && s.activePanel === 'settings')
   const patchCount = Object.keys(useSurfaceStore((s) => s.patches)).length
   // Re-render when attachments / bonds / the part list change.
   useRigidStore((s) => s.bonds)
@@ -276,20 +223,7 @@ function TopBar() {
   }, [section])
   // Hidden on the full-screen views, and on another section until a part is clicked.
   if (simActive || fullScreen || (away && !objs.length)) return null
-  if (shaftPick) {
-    const motor = useSceneStore.getState().objects.find((o) => o.id === shaftPick.motorId)
-    const word = motor?.type === 'stepper' ? 'stepper' : 'servo'
-    return (
-      <div className="toolrail">
-        <div data-tour="toolbar" role="toolbar" aria-label="Edit tools" className="topbar">
-          {!shaftPick.hit && <span className="pick-banner" role="status">Now click a spot on a glowing part</span>}
-          {shaftPick.hit && <span className="pick-banner" role="status">Good! Now press “Attach to {word}”</span>}
-          {shaftPick.hit && <Btn label={`Attach to ${word}`} primary onClick={confirmShaftPick} />}
-          <Btn label="Cancel" onClick={cancelShaftPick} />
-        </div>
-      </div>
-    )
-  }
+  if (shaftPick) return null   // its buttons float beside the object (ShaftPickCard)
 
   const n = objs.length
   const one = n === 1 ? objs[0] : null
@@ -353,10 +287,10 @@ function TopBar() {
       paintable.length > 0 && <ColourMenu key="colour" parts={paintable} />,
       <Btn key="cut" glyph="cutShapes" label="Cut shapes" dataTour="tool-cut" title="Use this shape to cut a hole in another shape" onClick={() => startCut(one.id)} />,
       holeable && holeBtn,
-      <Btn key="slice" glyph="slice" label="Slice" title={sliceable || sliceOn ? 'Draw a line across the shape to cut it in two' : sliceTargetProblem(one)} active={sliceOn} disabled={!sliceable && !sliceOn} onClick={toggleSlice} />,
       <Btn key="attach" glyph="attach" label="Attach" dataTour="tool-surface" title="Click a face on each part to stick them together"
         active={surfaceOn} badge={patchCount > 0 ? patchCount : null} onClick={toggleAttach} />,
-      stuck && <Btn key="unstick" glyph="unstick" label="Split" title="Let go of the other part" onClick={() => unstick([one.id])} />,
+      stuck && <Sep key="unstick-sep" />,
+      stuck && <Btn key="unstick" glyph="unstick" label="Detach" title="Let go of the other part" onClick={() => unstick([one.id])} />,
       <Btn key="dup" glyph="copy" label="Duplicate" onClick={edit.duplicateSelection} />,
       <Btn key="settings" glyph="sliders" label="Advanced" title="Size, colour and more" active={cardOpen} onClick={toggleCard} />,
     ].filter(Boolean)
@@ -367,39 +301,38 @@ function TopBar() {
       !onShaft && <Btn key="copy" glyph="copy" label="Duplicate" onClick={edit.duplicateSelection} />,
       holeable && holeBtn,
       one && isShaftMotor(one) && <MotorButton key="motor" motor={one} />,
+      one?.type === 'wheel' && !onShaft && !one.isHole && <WheelButton key={`wheel-${one.id}`} wheel={one} />,
       onShaft && <Btn key="flip" glyph="flip" label="Flip" title="Face it the other way on the shaft" onClick={() => flipOnShaft(one.id)} />,
       onShaft && <Btn key="off" glyph="takeoff" label="Detach" title="Take it off the shaft" onClick={() => unstick([one.id])} />,
-      stuck && <Btn key="unstick" glyph="unstick" label="Split" onClick={() => unstick([one.id])} />,
+      stuck && <Sep key="unstick-sep" />,
+      stuck && <Btn key="unstick" glyph="unstick" label="Detach" onClick={() => unstick([one.id])} />,
     ].filter(Boolean)
   }
 
+  // With nothing selected there may be nothing to offer: no empty tray.
+  const empty = !n && !holeOn && !surfaceOn && !sliceOn && !clip && !anyHidden
+
   return (
     <>
-    {!n && !anyParts && !surfaceOn && !holeOn && <ToolHint />}
+    {!n && !surfaceOn && !holeOn && <div className="toolhint">Click an object to see its tools</div>}
+    {!empty && (
     <div className="toolrail">
     <div data-tour="toolbar" role="toolbar" aria-label="Edit tools" aria-orientation="vertical" className="topbar">
       {one && !onShaft && !one.locked && !cutting && <><ModeSwitch part={one} /><Sep /></>}
       {selection && <>{selection}{!compact && <Sep />}</>}
       {clip > 0 && !n && <Btn glyph="paste" label="Paste" onClick={edit.paste} />}
       {!cutting && !onShaft && !compact && !holeOn && (sliceOn || isShape) && (
-        <>
-          <Btn glyph="cutShapes" label="Cut shapes" dataTour="tool-cut" title="Use a shape to cut a hole in another shape" onClick={() => startCut(one?.id)} />
-          <Btn glyph="slice" label="Slice" title={sliceable || sliceOn ? 'Draw a line across a shape to cut it in two' : sliceTargetProblem(one)} active={sliceOn} disabled={!sliceable && !sliceOn} onClick={toggleSlice} />
-        </>
+        <Btn glyph="cutShapes" label="Cut shapes" dataTour="tool-cut" title="Use a shape to cut a hole in another shape" onClick={() => startCut(one?.id)} />
       )}
       {!cutting && !onShaft && !compact && !holeOn && (surfaceOn || isShape || fixable) && (
         <Btn glyph="attach" label="Attach" dataTour="tool-surface" title="Click a face on each part to stick them together"
           active={surfaceOn} badge={patchCount > 0 ? patchCount : null} onClick={toggleAttach} />
       )}
-      {/* Snap is one setting for the whole workspace: only in the nothing-selected bar. */}
-      {!n && <SnapMenu />}
-      {!n && <Btn glyph="gear" label="Settings" title="Theme, grid, performance" active={appSettings}
-        onClick={() => { const ui = useUiStore.getState(); if (appSettings) ui.setPanelOpen(false); else ui.setActivePanel('settings') }} />}
-      {!n && anyParts && !surfaceOn && <Btn glyph="trash" label="Clear all" title="Remove every part from the project" onClick={confirmClearAll} />}
       {anyHidden && <Btn glyph="eye" label="Show all" onClick={edit.showAll} />}
       {hasCard && !cutting && !compact && !holeOn && <Btn glyph="sliders" label="Advanced" title="Size, colour and more" active={cardOpen} onClick={toggleCard} />}
     </div>
     </div>
+    )}
     </>
   )
 }

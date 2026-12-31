@@ -7,7 +7,7 @@ import { modelLoadTimes } from '../utils/modelLoader.js'
 import { driveManager } from '../managers/DriveManager.js'
 import { Z } from './ui/zIndex.js'
 
-// Performance overlay. Off by default (Settings → Performance, or F9). Samples at
+// Performance overlay. Off by default (F9 toggles it). Samples at
 // 2 Hz from counters the render loop already keeps — it adds no per-frame work.
 export default function PerfOverlay() {
   const on = useUiStore((s) => s.perf.overlay)

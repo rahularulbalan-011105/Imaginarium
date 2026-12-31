@@ -1,6 +1,10 @@
-// Fine-tuning right after "Connect Surfaces": slide or turn ONE of the two joined
-// parts along the touching faces, then OK. The other part stays where it is and
-// the bond is rewritten to match. History is recorded once, on OK.
+// Fine-tuning right after attaching: slide or turn ONE of the two joined parts,
+// then OK. Two kinds of joint:
+//   • faces joined (a bond) — the part moves along the touching faces and the bond
+//     is rewritten to match;
+//   • a part on a motor shaft / servo horn — it slides along the shaft and turns
+//     about it.
+// History is recorded once, on OK.
 import * as THREE from 'three'
 import { create } from 'zustand'
 import { useSceneStore } from '../stores/sceneStore.js'
@@ -8,22 +12,67 @@ import { useRigidStore } from '../stores/rigidStore.js'
 import { objectManager } from './ObjectManager.js'
 import { sceneManager } from './SceneManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
+import { shaftOf, turnOnShaft, saveShaftPose } from './shaftAdjust.js'
 
-/** { first, second, parentId, childId, pivot: Vector3, moved } while adjusting. */
+/**
+ * While adjusting: { key, first, second, moved } plus, for a bond,
+ * { parentId, childId, pivot: Vector3 }, or, on a shaft, { shaft: true, sign }
+ * with first = the motor and second = the part on it.
+ */
 export const useAttachAdjust = create(() => ({ job: null }))
 
 const bondOf = (job) => useRigidStore.getState().getBonds().find((b) => b.parentId === job.parentId && b.childId === job.childId)
+
+let jobKey = 0   // each new job opens the card afresh, even for the same two parts
 
 export function startAttachAdjust(first, second) {
   const bond = useRigidStore.getState().getBonds().find((b) =>
     (b.parentId === first && b.childId === second) || (b.parentId === second && b.childId === first))
   const parent = bond && objectManager.getMesh(bond.parentId)
-  if (!parent) return
+  if (!parent || !bond.contactLocalCenter || !bond.contactLocalNormal) return
   parent.updateMatrixWorld(true)
   const c = bond.contactLocalCenter
   const pivot = new THREE.Vector3(c.x, c.y, c.z).applyMatrix4(parent.matrixWorld)
-  useAttachAdjust.setState({ job: { first, second, parentId: bond.parentId, childId: bond.childId, pivot, moved: false } })
-  useSceneStore.getState().selectObject(second)
+  // The part that hangs is the one offered first.
+  const { parentId, childId } = bond
+  useAttachAdjust.setState({ job: { key: ++jobKey, first: parentId, second: childId, parentId, childId, pivot, moved: false } })
+  useSceneStore.getState().selectObject(childId)
+}
+
+/** The part now sits on `motorId`'s shaft: offer to slide / turn it there. */
+export function startShaftAdjust(motorId, partId) {
+  const s = shaftOf(partId)
+  if (!s) return
+  // `sign` is fixed here, so "out" stays "out" however far the part is slid.
+  useAttachAdjust.setState({ job: { key: ++jobKey, first: motorId, second: partId, shaft: true, sign: s.sign, moved: false } })
+  useSceneStore.getState().selectObject(partId)
+}
+
+function shaftMoved(job) {
+  saveShaftPose(job.second)
+  useAttachAdjust.setState({ job: { ...job, moved: true } })
+}
+
+/** Slide the part along its shaft: +1 = away from the motor, -1 = toward it. */
+export function slideOnShaft(direction, step) {
+  const { job } = useAttachAdjust.getState()
+  const s = job?.shaft && shaftOf(job.second)
+  if (!s) return
+  const scale = s.rotor.getWorldScale(new THREE.Vector3())[s.axis] || 1
+  s.mesh.position[s.axis] += (direction * step / scale) * job.sign
+  s.mesh.updateMatrixWorld(true)
+  shaftMoved(job)
+}
+
+/** Turn the part about the shaft line (so an arm stays on its horn). */
+export function turnAboutShaft(degrees) {
+  const { job } = useAttachAdjust.getState()
+  const s = job?.shaft && shaftOf(job.second)
+  if (!s) return
+  const q = new THREE.Quaternion().setFromAxisAngle(s.axisLocal, THREE.MathUtils.degToRad(degrees) * job.sign)
+  const from = { position: s.mesh.position.clone(), quaternion: s.mesh.quaternion.clone() }
+  turnOnShaft(s, q, from, s.rotor.getWorldPosition(new THREE.Vector3()))
+  shaftMoved(job)
 }
 
 export function finishAttachAdjust() {

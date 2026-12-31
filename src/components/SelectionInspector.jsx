@@ -36,7 +36,7 @@ const SWATCHES = ['#8726F6', '#FF2191', '#FF2C11', '#FF7104', '#FFC21A', '#1ECE2
 
 
 const cardStyle = (labels, hidden) => ({
-  maxHeight: `calc(100% - ${labels ? 152 : 136}px)`,
+  maxHeight: `calc(100% - ${labels ? 180 : 176}px)`,
   zIndex: 25, opacity: hidden ? 0 : 1, transition: 'opacity 150ms ease',
   visibility: hidden ? 'hidden' : 'visible',
   background: 'rgb(var(--g-900))', border: '1px solid rgb(var(--g-700))', boxShadow: '0 6px 20px rgb(0 0 0 / 0.10)',
@@ -116,6 +116,7 @@ function SelectionInspector() {
   if (shape) {
     return (
       <div role="dialog" aria-label={`${obj.name} settings`} data-inspector
+        data-dim-avoid
         className="absolute right-3 top-3 w-[268px] rounded-2xl pointer-events-auto flex flex-col overflow-y-auto overscroll-contain"
         style={{ ...cardStyle(labels, anyOverlay), top: 124 }} onPointerDown={(e) => e.stopPropagation()}>
         <ShapeCard key={obj.id} obj={obj} />
