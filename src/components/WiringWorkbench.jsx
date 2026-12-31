@@ -777,7 +777,7 @@ export default function WiringWorkbench({ onClose, embedded = false }) {
               return (
                 <g key={id} style={{ pointerEvents: draft ? 'none' : 'stroke', cursor: 'pointer' }}
                   onMouseDown={wireDown(id)} onDoubleClick={addBend(id, a, b)} onContextMenu={openMenu(id)}>
-                  <title>{`${st.label} wire — click to select · double-click to add a bend · right-click for more`}</title>
+                  <title>{`${st.label} wire. Click to select · double-click to add a bend · right-click for more`}</title>
                   <path d={d} fill="none" stroke="transparent" strokeWidth="14" />
                   {on && <path d={d} fill="none" stroke="#22c55e" strokeOpacity="0.35" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />}
                   <path d={d} fill="none" stroke="#0f172a" strokeOpacity="0.22" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -869,7 +869,7 @@ export default function WiringWorkbench({ onClose, embedded = false }) {
             <div className="text-[9px] font-bold uppercase tracking-wider mb-1.5" style={{ color: 'rgb(var(--g-500))' }}>Colour</div>
             <div className="flex flex-wrap gap-1.5 mb-3">
               <button onClick={() => { updateWire(selWire, { color: undefined }); snapshot('wire colour') }}
-                title="Automatic — red for power, black for GND, a signal colour otherwise"
+                title="Automatic: red for power, black for GND, a signal colour otherwise"
                 className="h-6 px-2 rounded-full text-[10px] font-semibold border"
                 style={!sel.color ? { borderColor: 'rgb(var(--a-600))', color: 'rgb(var(--a-600))' } : { borderColor: 'rgb(var(--g-700))', color: 'rgb(var(--g-400))' }}>
                 Auto

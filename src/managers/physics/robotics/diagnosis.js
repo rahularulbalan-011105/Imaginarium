@@ -23,13 +23,13 @@ export function walkabilityIssue(walk) {
   if (walk.legs === 2 && walk.stuckLegs?.length && /side-to-side/.test(walk.reason ?? '')) {
     return makeIssue('cad', 'cad:biped-roll',
       "Two legs can't balance on one foot",
-      'To step, a biped stands on one foot while the other swings — so it must lean its body over that foot. Every joint on this robot swings front-to-back; none tilts it sideways.',
-      'Add a side-to-side (roll) servo to each leg — at the ankle or the hip.')
+      'To step, a biped stands on one foot while the other swings, so it must lean its body over that foot. Every joint on this robot swings front-to-back; none tilts it sideways.',
+      'Add a side-to-side (roll) servo to each leg, at the ankle or the hip.')
   }
   const n = walk.stuckLegs?.length ?? 0
   return makeIssue('cad', 'cad:legs-cant-lift',
     `${n} of ${walk.legs} legs can't lift a foot`,
-    "A step needs a foot lifted clear of the ground while the others stand. With only a swing servo, a foot just sweeps along an arc on the floor — pushing back and forward equally, so the robot stays put.",
+    "A step needs a foot lifted clear of the ground while the others stand. With only a swing servo, a foot just sweeps along an arc on the floor, pushing back and forward equally, so the robot stays put.",
     'Add a knee (lift) servo to each leg, so the foot can rise during its forward swing.')
 }
 
@@ -91,7 +91,7 @@ export function weightIssues(massKg, loads) {
   if (w.walkNm > 0.8 * w.maxNm) {
     return [makeIssue('cad', 'cad:weight-margin',
       `Heavy for its servos: ${mass} kg`,
-      `While stepping, ${w.name} works at ${Math.round(w.walkNm / w.maxNm * 100)}% of its torque — any extra load or a low battery will make it stall.`,
+      `While stepping, ${w.name} works at ${Math.round(w.walkNm / w.maxNm * 100)}% of its torque. Any extra load or a low battery will make it stall.`,
       'Lighten the robot or pick a stronger servo (Physics → Actuator).', 'warning')]
   }
   return []
@@ -103,7 +103,7 @@ export function looseIssue(names) {
   const shown = names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} +${names.length - 3} more`
   return makeIssue('cad', 'cad:loose',
     `${shown} ${names.length === 1 ? "isn't" : "aren't"} attached to the robot`,
-    `${names.length === 1 ? 'This part is' : 'These parts are'} not bonded, not on a servo horn, and not touching any other part. On a real robot ${names.length === 1 ? 'it' : 'they'} would fall off — the simulator holds ${names.length === 1 ? 'it' : 'them'} to the body for now, so the weight is still counted.`,
+    `${names.length === 1 ? 'This part is' : 'These parts are'} not bonded, not on a servo horn, and not touching any other part. On a real robot ${names.length === 1 ? 'it' : 'they'} would fall off. The simulator holds ${names.length === 1 ? 'it' : 'them'} to the body for now, so the weight is still counted.`,
     'Select the part, use Attach to join it to the robot (or put it on a servo), or delete it.')
 }
 
@@ -118,7 +118,7 @@ export function graphWarningIssue(warnings) {
 export function collapsedIssue(massKg) {
   return makeIssue('cad', 'run:collapsed',
     'The legs collapsed under the weight',
-    `The body sank well below its standing height${massKg ? ` — the servos can't carry ${massKg < 10 ? massKg.toFixed(2) : massKg.toFixed(0)} kg` : ''}.`,
+    `The body sank well below its standing height${massKg ? `. The servos can't carry ${massKg < 10 ? massKg.toFixed(2) : massKg.toFixed(0)} kg` : ''}.`,
     'Make the robot lighter or use stronger servos (Physics → Actuator).')
 }
 
@@ -177,13 +177,13 @@ export function servoWiringIssues(servos, wiring) {
   if (noPower.length) {
     issues.push(makeIssue('electronics', 'elec:servo-power',
       `${list(noPower)} ${noPower.length === 1 ? 'has' : 'have'} no power`,
-      "A servo needs its VCC wired to a supply pin (5V) and its GND to a ground pin. Without power it can't hold or move — it goes limp.",
+      "A servo needs its VCC wired to a supply pin (5V) and its GND to a ground pin. Without power it can't hold or move, and goes limp.",
       'Electronics → Wiring: connect each servo VCC → 5V and GND → GND.'))
   }
   if (noSignal.length) {
     issues.push(makeIssue('electronics', 'elec:servo-signal',
       `${list(noSignal)} ${noSignal.length === 1 ? 'is' : 'are'} not connected to the board`,
-      "Nothing is wired to the servo's SIGNAL pin, so the code can't reach it — it goes limp.",
+      "Nothing is wired to the servo's SIGNAL pin, so the code can't reach it and it goes limp.",
       'Electronics → Wiring: connect each servo SIGNAL to a board pin (and use that pin in Servo.attach()), or plug it into a PCA9685 channel.'))
   }
   return issues
@@ -222,7 +222,7 @@ export function idleCodeIssue() {
   return makeIssue('code', 'code:idle',
     "The code doesn't move anything",
     'The sketch is running but never calls walk()/turn() or Servo.write(), so the robot has no reason to move.',
-    'Call walk(speed) — or attach the servos and Servo.write() angles in loop().', 'warning')
+    'Call walk(speed), or attach the servos and Servo.write() angles in loop().', 'warning')
 }
 
 // ── Runtime: the robot is told to move but doesn't (physics telemetry) ──────
@@ -242,7 +242,7 @@ export function stuckIssue(t, ctx) {
     const kg = t?.stability?.mass
     return makeIssue('cad', 'run:servo-weak',
       "The servos are too weak for this robot's weight",
-      `The leg servos are stalling at full torque${kg ? ` holding up ${kg.toFixed(2)} kg` : ''} — they can't move the legs, so the robot sags instead of stepping.`,
+      `The leg servos are stalling at full torque${kg ? ` holding up ${kg.toFixed(2)} kg` : ''}. They can't move the legs, so the robot sags instead of stepping.`,
       'Choose a stronger servo (Physics → Actuator) or make the parts lighter.')
   }
   if ((ctx.slipFrac ?? 0) > 0.5) {
@@ -258,8 +258,8 @@ export function stuckIssue(t, ctx) {
         ? "The legs move, but each foot pushes forward on the ground as much as backward, so the pushes cancel."
         : "The legs move, but no foot ever leaves the ground: each one pushes forward as much as backward, so the pushes cancel.",
       ctx.walkable
-        ? 'Lift each foot (knee servo) while it swings forward and keep it down while it sweeps back — or use walk().'
-        : 'This needs feet that lift (see the CAD issue) — a different servo pattern alone cannot make it walk.')
+        ? 'Lift each foot (knee servo) while it swings forward and keep it down while it sweeps back, or use walk().'
+        : 'This needs feet that lift (see the CAD issue). A different servo pattern alone cannot make it walk.')
   }
   return makeIssue('cad', 'run:stuck',
     "The robot isn't moving forward",

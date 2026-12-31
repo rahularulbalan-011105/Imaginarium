@@ -22,15 +22,14 @@ function Row({ icon, label, hint, active, valueLabel, onClick }) {
     <button
       onClick={onClick}
       aria-pressed={!!active}
-      className="settings-row w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-left transition-colors"
-      style={{ color: 'rgb(var(--g-200))' }}
+      className="settings-row menu-item"
     >
       <TrixIcon glyph={icon} size={26} mono muted={!active} flat />
       <span className="flex-1 min-w-0">
-        <span className="block text-[12.5px] font-semibold leading-tight">{label}</span>
-        {hint && <span className="block text-[11px] leading-snug mt-0.5" style={{ color: 'rgb(var(--g-400))' }}>{hint}</span>}
+        <span className="pop-label block">{label}</span>
+        {hint && <span className="pop-small block">{hint}</span>}
       </span>
-      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0"
+      <span className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full shrink-0"
         style={active
           ? { background: 'var(--trix-ink)', color: '#fff' }
           : { background: 'transparent', color: 'rgb(var(--g-400))', boxShadow: 'inset 0 0 0 1.5px rgb(var(--g-600))' }}>
@@ -53,7 +52,7 @@ export default function SettingsPanel() {
   const [theme, setTheme] = useState(getTheme)
 
   return (
-    <div className="p-2 flex flex-col gap-0.5">
+    <div className="flex flex-col gap-0.5">
       <Row icon={theme === 'dark' ? 'moon' : 'sun'} label="Theme" hint="Light or dark colours" active
         valueLabel={theme === 'dark' ? 'Dark' : 'Light'} onClick={() => setTheme(toggleTheme())} />
       <Row icon="magnet" label="Move snap" hint="Move parts in fixed steps" active={snapTranslate > 0}

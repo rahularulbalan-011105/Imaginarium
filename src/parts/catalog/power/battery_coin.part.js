@@ -26,7 +26,7 @@ export default definePart({
   category: 'power',
   icon: '🪙',
   desc: 'CR2032 lithium · 3 V · ≈40 Ω under load',
-  purpose: 'A small 3 V lithium cell in a holder with two legs. Its high internal resistance (≈40 Ω under load) limits the current by itself, so an LED placed straight across it lights without burning out — the "LED throwie". It cannot run motors or an Arduino.',
+  purpose: 'A small 3 V lithium cell in a holder with two legs. Its high internal resistance (≈40 Ω under load) limits the current by itself, so an LED placed straight across it lights without burning out (an "LED throwie"). It cannot run motors or an Arduino.',
   usage: 'LED throwies · low-power sensors · RTC backup',
   spec: {
     dims_mm: { w: 25, h: 10.2, d: 21 }, mass_kg: 0.005,

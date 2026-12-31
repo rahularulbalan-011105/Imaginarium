@@ -137,9 +137,9 @@ function ViewportToolbox() {
 
   const handleClear = async () => {
     const sure = await askConfirm({
-      title: 'Clear the whole model?',
-      message: `This removes all ${partCount === 1 ? '1 part' : `${partCount} parts`}, including hidden and locked ones, with their wiring. Your code stays. Undo brings the model back.`,
-      ok: 'Clear model', danger: true,
+      title: 'Clear everything?',
+      message: `${partCount === 1 ? 'The part and its' : `All ${partCount} parts and their`} wires will be removed. Your code stays. You can undo this.`,
+      ok: 'Clear all', danger: true,
     })
     if (sure) { patchManager.clearExtrudeHover(); clearModel() }
   }

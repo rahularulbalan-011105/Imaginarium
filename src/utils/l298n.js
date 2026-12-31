@@ -94,7 +94,7 @@ export function motorsOnDrivers(connections, objects) {
 export const L298N_EXAMPLE_SKETCH = `// L298N dual motor driver
 // Wiring:  ENA → ~5   IN1 → 7   IN2 → 8      (left motor on OUT1 / OUT2)
 //          ENB → ~6   IN3 → 9   IN4 → 10     (right motor on OUT3 / OUT4)
-//          L298N GND → Arduino GND   (shared ground — required!)
+//          L298N GND → Arduino GND   (shared ground, required!)
 // IN1/IN2 set the direction, ENA sets the speed (0–255).
 int ENA = 5, IN1 = 7, IN2 = 8;
 int ENB = 6, IN3 = 9, IN4 = 10;

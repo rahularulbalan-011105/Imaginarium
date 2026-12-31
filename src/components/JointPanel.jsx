@@ -295,7 +295,7 @@ export default function JointPanel() {
         <div className="text-[9px] text-gray-500 leading-relaxed">
           Click a <span className="text-teal-700">corner</span>, <span className="text-teal-700">edge</span>, or{' '}
           <span className="text-teal-700">face</span> on the first object, then on the second. The pick decides the
-          motion — corner → ball pivot · edge → slider · face → hinge.
+          motion. Corner → ball pivot · edge → slider · face → hinge.
         </div>
 
         <div className="h-px bg-gray-700/50 my-1" />

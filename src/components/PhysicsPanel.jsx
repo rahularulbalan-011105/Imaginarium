@@ -261,7 +261,7 @@ const f = (x, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : '—')
 
 function TelemetrySection({ t }) {
   if (!t) return (
-    <Section title="Telemetry"><div style={S.muted}>Kinematic model or no actuated joints — telemetry is available when the robot runs on articulated physics.</div></Section>
+    <Section title="Telemetry"><div style={S.muted}>No telemetry yet. It shows when the robot runs on articulated physics.</div></Section>
   )
   const st = t.stability
   return (<>

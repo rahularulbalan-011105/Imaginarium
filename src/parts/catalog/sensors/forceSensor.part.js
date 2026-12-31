@@ -60,7 +60,7 @@ export default definePart({
     solved(h, api) {
       const i = Math.abs(api.cur(h.r))
       if (i > 0.0013) api.issue('current', 'warning', `${api.obj.name} passes ${(i * 1000).toFixed(1)} mA`,
-        'Interlink rates the FSR at about 1 mA per cm² of active area (≈1.3 mA for the 402). Higher current drifts and wears the ink — use a ≥10 kΩ divider.')
+        'Interlink rates the FSR at about 1 mA per cm² of active area (≈1.3 mA for the 402). Higher current drifts and wears the ink. Use a ≥10 kΩ divider.')
       else api.clearIssue('current')
       return { resistance: h.r.R, current: i }
     },

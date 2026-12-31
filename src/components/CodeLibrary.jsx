@@ -20,7 +20,7 @@ export default function CodeLibrary() {
   }, [reveal, clearReveal])
 
   const remove = async (file) => {
-    if (!(await askConfirm({ title: `Remove "${file.filename}"?`, message: 'It is removed from the Library. The file on your computer is not touched.', ok: 'Remove', danger: true }))) return
+    if (!(await askConfirm({ title: `Remove "${file.filename}"?`, message: 'The file on your computer stays.', ok: 'Remove', danger: true }))) return
     const result = removeFile(file.id)
     setError(result.ok ? null : result.error)
   }

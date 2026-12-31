@@ -11,6 +11,8 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { simulationManager } from './SimulationManager.js'
 import { objectManager } from './ObjectManager.js'
 import { analyzeArduino } from '../utils/arduinoDiagnostics.js'
+import { enterSimForCode } from './simForCode.js'
+import { requestRun } from '../utils/access.js'
 
 const SERIAL_CAP = 8000
 let serial = ''
@@ -23,30 +25,40 @@ export function onSketchOutput(fn) { listeners.add(fn); return () => listeners.d
 export function getSketchOutput() { return { serial, runtimeError } }
 export function clearSketchOutput() { serial = ''; runtimeError = null; emit() }
 
-/** The board a sketch is compiled for: ESP32 › SUBO › Arduino (as the Code panel picks it). */
+/** The board a sketch is compiled for (as the Code panel picks it). */
 export function currentBoard(objects = useSceneStore.getState().objects) {
   if (objects.some((o) => o.type === 'esp32')) return 'esp32'
   if (objects.some((o) => o.type === 'subo')) return 'subo'
+  if (objects.some((o) => o.type === 'arduino')) return 'arduino'
+  if (objects.some((o) => o.type === 'attiny85')) return 'attiny85'
+  if (objects.some((o) => o.type === 'microbit')) return 'microbit'
   return 'arduino'
 }
 
 let starting = false
+/** A run is on its way (the simulator is still opening). */
+export const isSketchStarting = () => starting
 
 /**
  * Compile-check and run `code` (default: the code in the editor).
  * Resolves to { ok, report, error? }. When the analyzer finds blocking errors
  * nothing runs and ok is false — the report carries the diagnostics.
+ * watch: open the simulator for any circuit (an LED too), not only robots that move.
  */
-export async function runSketch(code = useElectronicsStore.getState().code) {
+export async function runSketch(code = useElectronicsStore.getState().code, { watch = false } = {}) {
   if (starting) return { ok: false, error: 'A run is already starting.' }
   serial = ''; runtimeError = null; emit()
-  window.dispatchEvent(new Event('constructa:code-run'))   // → community popup + code_run analytics (App listener)
-
   const report = analyzeArduino(code, { board: currentBoard() })
+  // Code that does not compile never uses up a visitor's run.
+  if (report.ok && !requestRun('code')) return { ok: false }
+  window.dispatchEvent(new Event('constructa:code-run'))   // → community popup + code_run analytics (App listener)
   if (!report.ok) return { ok: false, report }
 
-  // Run ▶ runs ONLY the code. It no longer switches the simulator on: the
-  // header's Simulate button does that (the robot's body only moves under it).
+  // A robot only moves under the simulator — enter it first (no-op when it's
+  // already on, or when the scene has no servos/motors).
+  starting = true
+  try { await enterSimForCode({ always: watch }) } finally { starting = false }
+
   const es = useElectronicsStore.getState()
   simulationManager.configure(
     es.connections,

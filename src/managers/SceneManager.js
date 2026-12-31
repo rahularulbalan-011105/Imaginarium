@@ -203,6 +203,10 @@ class SceneManager {
     this.transformControls = new TransformControls(this.camera, this.renderer.domElement)
     this.transformControls.size = GIZMO_SIZE
     followRotateRing(this.transformControls)
+    // The middle handle still works (drag to move freely) but its pale shape is not
+    // drawn: the black dot (CenterLines) marks the spot, as in every other mode.
+    const { translate } = this.transformControls._gizmo.gizmo
+    for (const h of translate.children.filter((c) => c.name === 'XYZ')) translate.remove(h)
     this.transformControls.addEventListener('dragging-changed', (e) => {
       this.orbitControls.enabled = !e.value
       this.requestRender()

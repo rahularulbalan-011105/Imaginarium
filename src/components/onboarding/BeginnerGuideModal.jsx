@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
 import { useOnboardingStore } from '../../onboarding/onboardingStore.js'
+import Sheet from '../ui/Sheet.jsx'
 
 const SECTIONS = [
   { title: 'Build the shape', body: [
@@ -29,38 +29,19 @@ export default function BeginnerGuideModal() {
   const close = useOnboardingStore((s) => s.closeGuide)
   const startCoach = useOnboardingStore((s) => s.startCoach)
 
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e) => { if (e.key === 'Escape') close() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, close])
-
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center p-4">
-      <div className="absolute inset-0 sheet-dim" onClick={close} />
-      <div className="relative w-full max-w-lg sheet overflow-hidden flex flex-col" style={{ maxHeight: '85vh' }}>
-        <div className="cx-sheet-head">
-          <h2 className="cx-pop-title">Beginner guide</h2>
-          <button onClick={close} aria-label="Close" className="cx-sheet-close">×</button>
-        </div>
-        <ol className="px-5 pb-2 overflow-y-auto">
-          {SECTIONS.map((s, i) => (
-            <li key={s.title} className="cx-step">
-              <span className="cx-step-num">{i + 1}</span>
-              <div>
-                <h3>{s.title}</h3>
-                {s.body.map((line) => <p key={line}>{line}</p>)}
-              </div>
-            </li>
-          ))}
-        </ol>
-        <div className="px-5 pb-5 pt-2 shrink-0">
-          <button onClick={() => { close(); startCoach() }} className="cx-pop-main">Build your first robot</button>
-        </div>
-      </div>
-    </div>
+    <Sheet title="Beginner guide" size="md" onClose={close}
+      foot={<button className="pop-btn pop-btn-primary" onClick={() => { close(); startCoach() }}>Build your first robot</button>}>
+      <ol className="space-y-3">
+        {SECTIONS.map((s, i) => (
+          <li key={s.title}>
+            <h3 className="pop-label">{i + 1}. {s.title}</h3>
+            {s.body.map((line) => <p key={line} className="pop-text">{line}</p>)}
+          </li>
+        ))}
+      </ol>
+    </Sheet>
   )
 }

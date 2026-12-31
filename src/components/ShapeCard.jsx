@@ -137,7 +137,7 @@ function RoundOther({ obj }) {
         <span className="shape-value">{radius.toFixed(2)}</span>
       </label>
       <button className="ui-btn !h-8" onClick={apply}>Apply to edges</button>
-      {error && <div className="text-[11.5px] text-red-500">{error}</div>}
+      {error && <div className="pop-error">{error}</div>}
     </div>
   )
 }
@@ -208,15 +208,15 @@ export default function ShapeCard({ obj }) {
   return (
     <div className="flex flex-col gap-3 p-3">
       <div className="flex items-center justify-between">
-        <span className="text-[14px] font-bold truncate">{obj.name}</span>
-        <button className="shape-close" aria-label="Close settings" title="Close"
+        <span className="pop-title truncate">{obj.name}</span>
+        <button className="pop-close" aria-label="Close settings" title="Close"
           onClick={() => { const ui = useUiStore.getState(); ui.setInspectorMore(false); ui.setCardOpen(false) }}><Icon name="close" size={14} /></button>
       </div>
 
       {at && (
         <div className="shape-note">
           <span className="flex-1 min-w-0 truncate">{at.kind === 'shaft' ? 'On ' : 'Stuck to '}<b>{at.name}</b></span>
-          <button className="ui-btn !h-7 !px-2.5 text-[11.5px]" onClick={() => unstick([obj.id])}>{at.kind === 'shaft' ? 'Detach' : 'Split'}</button>
+          <button className="ui-btn !h-7 !px-2.5 text-[12px]" onClick={() => unstick([obj.id])}>{at.kind === 'shaft' ? 'Detach' : 'Split'}</button>
         </div>
       )}
 
@@ -275,7 +275,7 @@ export default function ShapeCard({ obj }) {
                   <button key={a} role="radio" aria-checked={axis === a} aria-selected={axis === a} onClick={() => { setBend(bend, a); recordSnapshot('Bend') }}>{label}</button>
                 ))}
               </div>
-              <button className="ui-btn !h-7 text-[11.5px]" onClick={() => { setBend(0); recordSnapshot('Bend') }}>Straight</button>
+              <button className="ui-btn !h-7 text-[12px]" onClick={() => { setBend(0); recordSnapshot('Bend') }}>Straight</button>
             </div>
           )}
         </div>
@@ -310,7 +310,7 @@ export default function ShapeCard({ obj }) {
         <label className="flex items-center gap-2 text-[12px] cursor-pointer">
           <input type="checkbox" checked={!!obj.loose} style={{ accentColor: 'rgb(var(--a-600))' }}
             onChange={(e) => pick({ loose: e.target.checked || undefined }, 'Loose')} />
-          <span>Loose — a gripper can pick it up</span>
+          <span>Loose (a gripper can pick it up)</span>
         </label>
       )}
 

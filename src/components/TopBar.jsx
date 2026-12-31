@@ -24,6 +24,7 @@ import {
   attachmentOf, putOnShaft, isShaftMotor, isHorn, partsOn, hasRoom, slotsOn, partsFor, addPartToShaft,
   startShaftPick, shaftTargetsFor,
 } from '../managers/attach.js'
+import { jointOf } from '../managers/attachAdjust.js'
 import { flipOnShaft } from '../managers/shaftAdjust.js'
 import { startCut, cutNow, cancelCut } from '../managers/cutMerge.js'
 import { toggleHoleTool, holeTargetProblem } from '../managers/holeTool.js'
@@ -64,18 +65,18 @@ function ColourMenu({ parts }) {
   const setAll = (color) => { for (const o of parts) updateObject(o.id, { color }) }
   return (
     <ToolPopover id="colour-menu" width={228} button={(open, toggle) => (
-      <Btn swatch={first} label="Color" active={open} onClick={toggle} />
+      <Btn swatch={first} label="Colour" active={open} onClick={toggle} />
     )}>
       <div className="grid grid-cols-6 gap-1.5">
         {SWATCHES.map((c) => (
-          <button key={c} data-close title={c} aria-label={`Color ${c}`} onClick={() => { setAll(c); recordSnapshot('Colour') }}
+          <button key={c} data-close title={c} aria-label={`Colour ${c}`} onClick={() => { setAll(c); recordSnapshot('Colour') }}
             className="h-7 rounded-md" style={{ background: c, boxShadow: 'inset 0 0 0 1px rgb(0 0 0 / 0.12)' }} />
         ))}
       </div>
-      <label className="mt-2 flex items-center gap-2 text-[11px] cursor-pointer">
+      <label className="mt-2 flex items-center gap-2 pop-small cursor-pointer">
         <input type="color" value={first} onChange={(e) => setAll(e.target.value)} onBlur={() => recordSnapshot('Colour')}
           className="w-6 h-6 rounded border-0 p-0 bg-transparent cursor-pointer" />
-        Pick any color
+        Pick any colour
       </label>
     </ToolPopover>
   )
@@ -111,11 +112,12 @@ function TextMenu({ obj }) {
 const MODES = [
   ['translate', 'Move', 'move', 'Drag the arrows, or drag the part itself (W)'],
   ['rotate', 'Spin', 'rotate', 'Drag a ring: red, green or blue spins it a different way (E)'],
-  ['handles', 'Resize', 'scale', 'Drag a white square to make it bigger or smaller (R)'],
+  ['handles', 'Resize', 'scale', 'Drag a dot to make it bigger or smaller (R)'],
 ]
 function ModeSwitch({ part }) {
   const mode = useUiStore((s) => s.transformMode)
   const setMode = useUiStore((s) => s.setTransformMode)
+  const joined = !!jointOf(part.id)
   const fixed = noResize(part)
   // None looks picked while Attach / Slice is working; picking one ends that tool.
   const busy = useUiStore((s) => s.surfaceToolActive || s.sliceToolActive)
@@ -124,10 +126,15 @@ function ModeSwitch({ part }) {
     ui.setSurfaceTool(false); ui.setSliceTool(false)
     setMode(m)
   }
-  const current = busy ? null : mode === 'rotate' ? 'rotate' : mode === 'translate' || fixed ? 'translate' : 'handles'
-  return MODES.filter(([m]) => !(fixed && m === 'handles')).map(([m, label, glyph, title]) => (
-    <Btn key={m} glyph={glyph} label={label} title={title} dataTour={`mode-${m}`} active={current === m} onClick={() => choose(m)} />
-  ))
+  const current = busy ? null : mode === 'rotate' && !joined ? 'rotate' : mode !== 'handles' || fixed ? 'translate' : 'handles'
+  // An attached part always shows its arrows, so only Resize is a choice:
+  // pressing it again brings the arrows back.
+  const modes = (joined ? [MODES[2]] : MODES).filter(([m]) => !(fixed && m === 'handles'))
+  const pick = (m) => choose(joined && current === m ? 'translate' : m)
+  if (!modes.length) return null
+  return <>{modes.map(([m, label, glyph, title]) => (
+    <Btn key={m} glyph={glyph} label={label} title={title} dataTour={`mode-${m}`} active={current === m} onClick={() => pick(m)} />
+  ))}{!joined && <Sep />}</>
 }
 
 /** A selected motor / servo: attach wheels or parts to it, or reach the ones it has. */
@@ -148,14 +155,9 @@ function MotorButton({ motor }) {
     </ToolPopover>
   )
   if (!on.length) return attach
-  // A one-shaft motor holds exactly one thing: its two actions sit on the bar.
+  // A one-shaft motor holds exactly one thing: Detach sits on the bar.
   if (slotsOn(motor) === 1) {
-    return (
-      <>
-        <Btn glyph="edit" label={`Edit ${on[0].name}`} title="Select the part on this shaft" onClick={() => select(on[0].id)} />
-        <Btn glyph="takeoff" label="Detach" onClick={() => unstick([on[0].id])} />
-      </>
-    )
+    return <Btn glyph="takeoff" label="Detach" title={`Take ${on[0].name} off the shaft`} onClick={() => unstick([on[0].id])} />
   }
   return (
     <>
@@ -289,7 +291,6 @@ function TopBar() {
       holeable && holeBtn,
       <Btn key="attach" glyph="attach" label="Attach" dataTour="tool-surface" title="Click a face on each part to stick them together"
         active={surfaceOn} badge={patchCount > 0 ? patchCount : null} onClick={toggleAttach} />,
-      stuck && <Sep key="unstick-sep" />,
       stuck && <Btn key="unstick" glyph="unstick" label="Detach" title="Let go of the other part" onClick={() => unstick([one.id])} />,
       <Btn key="dup" glyph="copy" label="Duplicate" onClick={edit.duplicateSelection} />,
       <Btn key="settings" glyph="sliders" label="Advanced" title="Size, colour and more" active={cardOpen} onClick={toggleCard} />,
@@ -304,7 +305,6 @@ function TopBar() {
       one?.type === 'wheel' && !onShaft && !one.isHole && <WheelButton key={`wheel-${one.id}`} wheel={one} />,
       onShaft && <Btn key="flip" glyph="flip" label="Flip" title="Face it the other way on the shaft" onClick={() => flipOnShaft(one.id)} />,
       onShaft && <Btn key="off" glyph="takeoff" label="Detach" title="Take it off the shaft" onClick={() => unstick([one.id])} />,
-      stuck && <Sep key="unstick-sep" />,
       stuck && <Btn key="unstick" glyph="unstick" label="Detach" onClick={() => unstick([one.id])} />,
     ].filter(Boolean)
   }
@@ -318,7 +318,7 @@ function TopBar() {
     {!empty && (
     <div className="toolrail">
     <div data-tour="toolbar" role="toolbar" aria-label="Edit tools" aria-orientation="vertical" className="topbar">
-      {one && !onShaft && !one.locked && !cutting && <><ModeSwitch part={one} /><Sep /></>}
+      {one && !onShaft && !one.locked && !cutting && <ModeSwitch part={one} />}
       {selection && <>{selection}{!compact && <Sep />}</>}
       {clip > 0 && !n && <Btn glyph="paste" label="Paste" onClick={edit.paste} />}
       {!cutting && !onShaft && !compact && !holeOn && (sliceOn || isShape) && (

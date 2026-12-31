@@ -190,3 +190,25 @@ describe('dashboard analytics', () => {
       .toBe('https://constructa.atumx.in/?app=1&utm_source=qr&utm_campaign=expo')
   })
 })
+
+describe('guest runs', () => {
+  it('are counted apart from users, and never as a user', () => {
+    const ev = resolveIdentities(parseRows(H, [
+      // Trial first, then an account in the same browser.
+      row(0, 'editor', 'editor_open', { vid: 'g', sid: 's1', meta: { access: 'trial' } }),
+      row(1, 'editor', 'sim_started', { vid: 'g', sid: 's1', meta: { access: 'trial' } }),
+      row(2, 'editor', 'session_time', { vid: 'g', sid: 's1', value: 500, meta: { access: 'trial' } }),
+      row(3, 'landing', 'signup', { vid: 'g', sid: 'l1', email: 'new@x.com' }),
+      row(4, 'editor', 'editor_open', { vid: 'g', sid: 's2', email: 'new@x.com', meta: { access: 'account' } }),
+      row(5, 'editor', 'code_run', { vid: 'g', sid: 's2', email: 'new@x.com', meta: { access: 'account' } }),
+      row(6, 'editor', 'session_time', { vid: 'g', sid: 's2', email: 'new@x.com', value: 100, meta: { access: 'account' } }),
+      // A shared-link visitor who never signs up, and an old row without the label.
+      row(7, 'editor', 'code_run', { vid: 'h', sid: 's3', meta: { access: 'shared' } }),
+      row(8, 'editor', 'code_run', { vid: 'i', sid: 's4' }),
+    ]))
+    const { totals: t, users } = analyze(ev)
+    expect(t).toMatchObject({ codeRuns: 1, sims: 0, guestCodeRuns: 2, guestSims: 1, workshopUsers: 1, builders: 1, activeSecs: 100 })
+    expect(users).toHaveLength(1)
+    expect(users[0]).toMatchObject({ codeRuns: 1, sims: 0, sessions: 1, activeSecs: 100 })
+  })
+})

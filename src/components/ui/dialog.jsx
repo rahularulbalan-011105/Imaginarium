@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { Z } from './zIndex.js'
+import Sheet from './Sheet.jsx'
 import { useOverlay } from './overlay.js'
 
 // In-app replacement for window.confirm / window.alert: same look as the rest of
@@ -32,20 +33,33 @@ export function tellUser({ title, message = '', ok = 'OK' }) {
   })
 }
 
+/** Ask for a word (a variable name). Resolves to the text, or null when cancelled. */
+export function askText({ title, message = '', value = '', ok = 'OK', cancel = 'Cancel' }) {
+  return new Promise((resolve) => {
+    useDialogStore.getState().current?.resolve(false)
+    useDialogStore.getState().open({ title, message, ok, cancel, text: value, resolve: (v) => resolve(v === false ? null : v) })
+  })
+}
+
 export default function DialogHost() {
   const d = useDialogStore((s) => s.current)
   const close = useDialogStore((s) => s.close)
   const okRef = useRef(null)
+  const [text, setText] = useState('')
+  const textRef = useRef('')
+  const type = (v) => { textRef.current = v; setText(v) }
+  const asksText = d?.text != null
   useOverlay('app-dialog', !!d)
 
-  const finish = (value) => { d?.resolve(value); close() }
+  const finish = (value) => { d?.resolve(value && asksText ? textRef.current.trim() || false : value); close() }
 
   useEffect(() => {
     if (!d) return
-    okRef.current?.focus()
+    if (asksText) type(d.text)
+    else okRef.current?.focus()
     const onKey = (e) => {
-      if (e.key === 'Escape') { e.stopPropagation(); finish(false) }
-      else if (e.key === 'Enter') { e.stopPropagation(); finish(true) }
+      if (e.key !== 'Enter' || e.target.closest?.('.sheet button')) return   // a focused button handles its own Enter
+      e.stopPropagation(); finish(true)
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
@@ -53,16 +67,12 @@ export default function DialogHost() {
 
   if (!d) return null
   return (
-    <div className="app-dialog-backdrop" style={{ zIndex: Z.modal + 10 }}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) finish(false) }}>
-      <div className="app-dialog" role={d.alert ? 'alertdialog' : 'dialog'} aria-modal="true" aria-labelledby="app-dialog-title">
-        <h2 id="app-dialog-title">{d.title}</h2>
-        {d.message && <div className="app-dialog-body">{d.message}</div>}
-        <div className="app-dialog-actions">
-          {!d.alert && <button className="ui-btn" onClick={() => finish(false)}>{d.cancel}</button>}
-          <button ref={okRef} className={d.danger ? 'ui-btn app-dialog-danger' : 'ui-btn ui-btn-primary'} onClick={() => finish(true)}>{d.ok}</button>
-        </div>
-      </div>
-    </div>
+    <Sheet title={d.title} text={d.message} z={Z.modal + 10} role={d.alert ? 'alertdialog' : 'dialog'} onClose={() => finish(false)}
+      foot={<>
+        {!d.alert && <button className="pop-btn" onClick={() => finish(false)}>{d.cancel}</button>}
+        <button ref={okRef} className={`pop-btn ${d.danger ? 'pop-btn-danger' : 'pop-btn-primary'}`} onClick={() => finish(true)}>{d.ok}</button>
+      </>}>
+      {asksText && <input autoFocus className="pop-input" value={text} maxLength={24} aria-label={d.title} onChange={(e) => type(e.target.value)} />}
+    </Sheet>
   )
 }

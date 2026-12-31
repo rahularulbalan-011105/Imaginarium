@@ -171,19 +171,19 @@ export const FIELDS = {
     label: 'Line track · Oval', group: 'Line following', w: 90, d: 110, mat: 'white',
     paints: [{ kind: 'line', pts: stadium(44, 26), w: LINE_W, ink: 'black', closed: true }],
     walls: [], start: { x: 26, z: -10 },
-    hint: 'Two downward IR sensors either side of the line: steer toward the one that sees black.',
+    hint: 'Put an IR sensor on each side of the line. Turn towards the one that sees black.',
   },
   'line-curvy': {
     label: 'Line track · Curves & corners', group: 'Line following', w: 110, d: 100, mat: 'white',
     paints: [{ kind: 'line', pts: curvyTrack(), w: LINE_W, ink: 'black', closed: true }],
     walls: [], start: { x: 36, z: -16 },
-    hint: 'S-bends and two sharp 90° corners: slow down, or use a third (middle) sensor.',
+    hint: 'It has sharp corners. Slow down, or add a third sensor in the middle.',
   },
   'line-figure8': {
     label: 'Line track · Figure 8', group: 'Line following', w: 80, d: 120, mat: 'white',
     paints: [{ kind: 'line', pts: figure8(48), w: LINE_W, ink: 'black', closed: true }],
     walls: [], start: sideOf(figure8(48)),
-    hint: 'The crossing in the middle: both sensors see black for a moment — keep going straight.',
+    hint: 'At the crossing both sensors see black. Keep going straight.',
   },
   obstacles: {
     label: 'Obstacle course', group: 'Obstacles', w: 110, d: 110, mat: 'floor',
@@ -195,7 +195,7 @@ export const FIELDS = {
       { x: -34, z: 34, w: 6, d: 6, h: WALL_H }, { x: 34, z: -34, w: 8, d: 8, h: WALL_H },   // the start lane (x = 0, z < -20) is clear
     ],
     start: { x: 0, z: -46 },
-    hint: 'A forward IR sensor (LOW = something close) or an ultrasonic: stop, turn, try again.',
+    hint: 'Point an IR or ultrasonic sensor forward. An IR sensor reads LOW when something is close.',
   },
   maze: {
     // 2 m cells (40 su): room for a 2-wheel chassis (≈ 85 × 75 cm) to turn on the spot even a little off-centre
@@ -207,7 +207,7 @@ export const FIELDS = {
     walls: [...perimeter(MAZE_CELL * 5, MAZE_CELL * 5), ...mazeWalls(MAZE_CELL, MAZE)],
     start: { x: -MAZE_CELL * 2, z: -MAZE_CELL * 2 },
     goal: { x: MAZE_CELL * 2, z: MAZE_CELL * 2 },
-    hint: 'Right-hand rule: at each cell turn right if you can, else go straight, else turn left — until the floor is red.',
+    hint: 'Turn right if you can, else go straight, else turn left. Stop when the floor is red.',
   },
   sumo: {
     label: 'Sumo ring', group: 'Sumo', w: 100, d: 100, mat: 'white',
@@ -218,7 +218,7 @@ export const FIELDS = {
       { kind: 'rect', x: 5, z: 0, w: 1, d: 10, ink: 'grey' },
     ],
     walls: [], start: { x: 0, z: -18 },
-    hint: 'Downward IR sensors see the black edge (HIGH) — back off before you fall out.',
+    hint: 'Point an IR sensor down. It reads HIGH on the black edge, so back away.',
   },
   'color-sort': {
     label: 'Colour patches', group: 'Colour & light', w: 90, d: 110, mat: 'white',
@@ -235,7 +235,7 @@ export const FIELDS = {
       { kind: 'rect', x: 30, z: -20,  w: 14, d: 14, ink: 'cRed' },
     ],
     walls: [], start: { x: 0, z: -44 },
-    hint: 'Colour sensor facing the floor (within 15 cm): drive up the lane and call out each patch; stop on the black bar.',
+    hint: 'Point a colour sensor at the floor, within 15 cm. Stop on the black bar.',
   },
   'ldr-greys': {
     label: 'Light & dark (LDR)', group: 'Colour & light', w: 90, d: 110, mat: 'white',
@@ -250,7 +250,7 @@ export const FIELDS = {
       { kind: 'line', pts: stadium(40, 30), w: LINE_W * 2, ink: 'black', closed: true },
     ],
     walls: [], start: { x: 0, z: -44 },
-    hint: 'LDR facing the floor: analogRead() falls as the floor darkens (≈870 white … ≈100 black). Mounted high it just reads room light.',
+    hint: 'Point an LDR at the floor, close to it. It reads about 870 on white and 100 on black.',
   },
 }
 export const FIELD_KINDS = Object.keys(FIELDS)

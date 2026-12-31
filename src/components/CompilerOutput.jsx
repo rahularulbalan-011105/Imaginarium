@@ -86,7 +86,7 @@ export default function CompilerOutput({ result, onJump }) {
     <div style={{ maxHeight: 260, overflowY: 'auto' }} className="mx-3 mb-2 shrink-0">
       {failed ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#f87171', fontWeight: 700, fontSize: 11, marginBottom: 6 }}>
-          <span>✕</span> Compilation failed — {errors.length} error{errors.length === 1 ? '' : 's'}
+          <span>✕</span> Compilation failed: {errors.length} error{errors.length === 1 ? '' : 's'}
           {warnings.length > 0 && <span style={{ color: '#fbbf24' }}>· {warnings.length} warning{warnings.length === 1 ? '' : 's'}</span>}
         </div>
       ) : (

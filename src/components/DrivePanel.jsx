@@ -1,4 +1,6 @@
+import { requestRun } from '../utils/access.js'
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { onSketchOutput, getSketchOutput, isSketchStarting } from '../managers/sketchRunner.js'
 import { simulationManager } from '../managers/SimulationManager.js'
 import { objectManager } from '../managers/ObjectManager.js'
 import { useUiStore } from '../stores/uiStore.js'
@@ -111,11 +113,19 @@ export default function DrivePanel() {
   const btnDown = (id) => { btnsHeld.current.add(id);    applyLeggedControl() }
   const btnUp   = (id) => { btnsHeld.current.delete(id); applyLeggedControl() }
 
+  // A program started from Blocks or C++ prints here too.
+  useEffect(() => {
+    const show = ({ serial, runtimeError }) => { setSerialLog(serial.slice(-2000)); setError(runtimeError) }
+    if (simulationManager.isRunning() || isSketchStarting()) show(getSketchOutput())
+    return onSketchOutput(show)
+  }, [])
+
   // ── Wheeled: code run/stop ───────────────────────────────────────────────────
-  const handleRun = useCallback(() => {
+  const handleRun = useCallback((auto = false) => {
+    if (!requestRun('code')) return
     setError(null)
     setSerialLog('')
-    window.dispatchEvent(new Event('constructa:code-run'))   // count in-sim ▶ Run Code (App listener)
+    window.dispatchEvent(new CustomEvent('constructa:code-run', { detail: { auto } }))   // count in-sim ▶ Run Code (App listener)
     setOledText('')
     setBuzzFreq(0)
     simulationManager.configure(
@@ -168,11 +178,11 @@ export default function DrivePanel() {
   const autoRan = useRef(false)
   useEffect(() => {
     const t = setTimeout(() => {
-      if (autoRan.current || simulationManager.isRunning()) return
+      if (autoRan.current || simulationManager.isRunning() || isSketchStarting()) return
       const hasBoard = objects.some(o => o.type === 'arduino' || o.type === 'subo' || o.type === 'esp32')
       if (!hasBoard || !hasConnections || !code?.trim()) return
       autoRan.current = true
-      handleRun()
+      handleRun(true)
     }, 400)
     return () => clearTimeout(t)
   }, [])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -231,10 +241,12 @@ export default function DrivePanel() {
   useEffect(() => () => stopResize.current?.(), [])
 
   const extended = !pane.minimized && pane.height != null
+  // Clear of the tucked-away code's strip on the left edge (CenterWorkspace COLLAPSED_W).
+  const codeStrip = useUiStore(s => s.codePane.collapsed && (s.activePanel === 'code' || s.activePanel === 'blocks'))
 
   return (
     <div ref={paneRef} className="sim-pane absolute bottom-0 left-0 right-0 z-20 flex flex-col"
-      style={{ height: extended ? pane.height : '', maxHeight: `calc(100% - ${VIEW_LEFT}px)`, background: 'rgb(var(--g-900))', borderTop: '1px solid rgb(var(--g-700))', boxShadow: '0 -4px 16px rgb(0 0 0 / 0.06)' }}>
+      style={{ left: codeStrip ? 40 : 0, height: extended ? pane.height : '', maxHeight: `calc(100% - ${VIEW_LEFT}px)`, background: 'rgb(var(--g-900))', borderTop: '1px solid rgb(var(--g-700))', boxShadow: '0 -4px 16px rgb(0 0 0 / 0.06)' }}>
 
       {/* Bottom-right of the 3D view, riding on the pane's top edge. */}
       <ClearAllButton position="bottom-full mb-2" />
@@ -350,7 +362,7 @@ export default function DrivePanel() {
                 {[['SUBO_BTN_L', 'L (GPIO1)'], ['SUBO_BTN_R', 'R (GPIO47)']].map(([key, label]) => (
                   <button
                     key={key}
-                    title={`Hold to press — digitalRead reads LOW while held (${label})`}
+                    title={`Hold to press: digitalRead reads LOW while held (${label})`}
                     onMouseDown={() => setSensorValue(key, 1)}
                     onMouseUp={() => setSensorValue(key, 0)}
                     onMouseLeave={() => setSensorValue(key, 0)}
@@ -418,8 +430,8 @@ export default function DrivePanel() {
             </div>
             <div className="text-[10px] text-gray-400 space-y-0.5">
               <div>Hold <kbd className="px-1 py-0.5 text-[9px] bg-gray-700 rounded">{canTurn ? '↑↓←→' : '↑↓'}</kbd> arrow keys to walk · buttons above work too</div>
-              {!canTurn && <div className="text-amber-400">Forward / back only — {leggedCaps.reason.replace(/^Can't turn: /, '')}</div>}
-              <div className="text-gray-500">Gait runs automatically when the legs can step — no code needed</div>
+              {!canTurn && <div className="text-amber-400">Forward / back only: {leggedCaps.reason.replace(/^Can't turn: /, '')}</div>}
+              <div className="text-gray-500">Gait runs automatically when the legs can step. No code needed</div>
               {running && (
                 <div className="text-indigo-400">Code running · servos may override gait</div>
               )}
@@ -430,7 +442,7 @@ export default function DrivePanel() {
           <div className="shrink-0 flex flex-col gap-1.5">
             <button
               data-tour="sim-run-code"
-              onClick={running ? handleStop : handleRun}
+              onClick={running ? handleStop : () => handleRun()}
               disabled={!running && !hasConnections}
               className={`${running ? 'ui-btn' : 'ui-btn ui-btn-primary'} disabled:opacity-40 disabled:cursor-not-allowed`}
               style={running ? { color: '#b91c1c', borderColor: 'rgb(220 38 38 / 0.45)' } : undefined}
@@ -447,7 +459,7 @@ export default function DrivePanel() {
         <div className="flex items-center gap-5 px-4 py-2.5">
           <button
             data-tour="sim-run-code"
-            onClick={running ? handleStop : handleRun}
+            onClick={running ? handleStop : () => handleRun()}
             disabled={!running && !hasConnections && !hasMotors}
             className={`shrink-0 ${running ? 'ui-btn' : 'ui-btn ui-btn-primary'} disabled:opacity-40 disabled:cursor-not-allowed`}
             style={{ height: 36, padding: '0 18px', ...(running ? { color: '#b91c1c', borderColor: 'rgb(220 38 38 / 0.45)' } : null) }}

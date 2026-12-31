@@ -21,7 +21,7 @@ export default definePart({
   category: 'power',
   icon: '🔋',
   desc: '6LR61 alkaline · 9 V · ≈1.7 Ω',
-  purpose: 'A 9 V source for circuits with no Arduino, or to power one through VIN. Wire + (round stud) and − (hexagonal socket). It has ≈1.7 Ω inside, so its voltage sags under heavy load and a short circuit draws ≈5 A — the simulator flags that.',
+  purpose: 'A 9 V source for circuits with no Arduino, or to power one through VIN. Wire + (round stud) and − (hexagonal socket). It has ≈1.7 Ω inside, so its voltage sags under heavy load and a short circuit draws ≈5 A. The simulator warns you about that.',
   usage: 'stand-alone LED / motor circuits · Arduino VIN · 555 timers',
   spec: {
     dims_mm: { w: 26.5, h: 48.5, d: 17.5 }, mass_kg: 0.045,

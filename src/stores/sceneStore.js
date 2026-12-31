@@ -1,3 +1,4 @@
+import { guestBlocked } from '../utils/access.js'
 import { create } from 'zustand'
 import { Matrix4, Vector3, Quaternion, Euler } from 'three'
 import { useUiStore } from './uiStore.js'
@@ -79,6 +80,7 @@ export const useSceneStore = create((set, get) => ({
   // component variants (utils/componentVariants.js) to stamp an SG90's name,
   // size and physics onto a plain `servo`. id/type are never overridden.
   addObject: (type, position, overrides) => {
+    if (guestBlocked('build')) return null
     // Sensors/peripherals are electronics too — they must be on this list so they
     // get an electronics spawn offset (NOT the {0,1,0} default, which buries every
     // one inside the object already at the origin) + the electronics grey colour.
@@ -215,6 +217,7 @@ export const useSceneStore = create((set, get) => ({
   clearSecondaryId: () => set({ secondaryId: null }),
 
   duplicateObject: (id) => {
+    if (guestBlocked('build')) return null
     const obj = get().objects.find((o) => o.id === id)
     if (!obj) return null
     const dupe = {
@@ -236,6 +239,7 @@ export const useSceneStore = create((set, get) => ({
   // Add a CSG result object (stores serialized geometry). unionMembers (optional)
   // records the flat leaf members so a union can be de-unioned later.
   addCSGObject: (name, geometryJSON, color, position, rotation, scale, unionMembers) => {
+    if (guestBlocked('build')) return null
     const obj = {
       id: uuidv4(),
       name,
@@ -256,6 +260,7 @@ export const useSceneStore = create((set, get) => ({
 
   // Insert a fully-formed object (used by paste)
   insertObject: (obj) => {
+    if (guestBlocked('build')) return null
     set((state) => ({ objects: [...state.objects, obj], selectedId: obj.id }))
   },
 

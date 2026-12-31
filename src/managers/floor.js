@@ -84,17 +84,18 @@ export function lowestPoint(ids) {
 }
 
 /** How far these parts must rise to clear the floor (0 when they already do). */
-export function floorLift(ids) {
+export function floorLift(ids, floor = FLOOR_Y) {
   const low = lowestPoint(ids)
-  return Number.isFinite(low) && low < FLOOR_Y - EPS ? FLOOR_Y - low : 0
+  return Number.isFinite(low) && low < floor - EPS ? floor - low : 0
 }
 
 /**
  * Raise `id` (and its welded assembly) so nothing of it is below the grid.
  * Reads the poses from the store, so call it after the store holds the new
- * pose. Returns the lift applied (0 = it was already clear).
+ * pose. Returns the lift applied (0 = it was already clear). `floor`: a lower
+ * limit, for parts that were already under the grid before the edit.
  */
-export function keepAboveFloor(id) {
+export function keepAboveFloor(id, floor = FLOOR_Y) {
   if (!id || useUiStore.getState().simActive) return 0
   const self = byId(id)
   if (!self || self.isHole || onShaft(id)) return 0
@@ -108,7 +109,7 @@ export function keepAboveFloor(id) {
     m.scale.set(o.scale.x, o.scale.y, o.scale.z)
     m.updateMatrixWorld(true)
   }
-  const dy = floorLift(members.map((o) => o.id))
+  const dy = floorLift(members.map((o) => o.id), floor)
   if (!dy) return 0
   const s = useSceneStore.getState()
   for (const o of members) {

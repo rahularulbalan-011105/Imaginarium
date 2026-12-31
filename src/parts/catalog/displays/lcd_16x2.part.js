@@ -177,7 +177,7 @@ void loop() {
   },
   tests: [
     {
-      name: 'end to end: classic 4-bit wiring — the sketch shows "Hello" in row 0 and a float + int in row 1',
+      name: 'end to end: classic 4-bit wiring, the sketch shows "Hello" in row 0 and a float + int in row 1',
       async run(kit, { runSketch }) {
         kit.scene({ U: 'arduino', L: 'lcd_16x2' }, classicWires())
         const s = runSketch(kit, `#include <LiquidCrystal.h>

@@ -88,8 +88,9 @@ class AlignmentManager {
     if (this._group.parent !== scene) scene.add(this._group)
   }
 
-  /** The parts a drag can line up with: [{ id (mesh uuid), center, half }]. Empty when idle. */
-  targets() { return this._others }
+  /** The parts a drag can line up with: [{ id (mesh uuid), center, half }]. Empty when idle,
+   *  and while placing a new part: that only follows the grid, so it has no centers to line up with. */
+  targets() { return this._placing ? [] : this._others }
 
   // ── Drag lifecycle ─────────────────────────────────────────────────────────
 

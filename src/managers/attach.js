@@ -21,7 +21,7 @@ import { sceneManager } from './SceneManager.js'
 import { recordSnapshot } from './history/editorDispatch.js'
 import { PIN_DEFS } from '../utils/electronicsFactory.js'
 import { saveShaftPose } from './shaftAdjust.js'
-import { startAttachAdjust, startShaftAdjust } from './attachAdjust.js'
+import { startAttachAdjust } from './attachAdjust.js'
 import { bondGroup } from './floor.js'
 import { carryBonded, isPinned, rerootAssembly, moveAssemblyTo } from './bondCarry.js'
 import { isShapeType } from '../components/selectionKinds.js'
@@ -162,7 +162,8 @@ const REACH = { wheel: 3.0 }  // how close (scene units) to the shaft tip counts
 // many parts as you like; a BO motor has two shaft ends (one wheel on each);
 // every other motor has one shaft.
 const SLOTS = { servo: Infinity, stepper: Infinity, motor_bo: 2 }
-export const slotsOn = (motor) => (SHAFT_MOTORS.has(motor?.type) ? SLOTS[motor.type] ?? 1 : 0)
+const ONE_SHAFT = new Set(['bo_single', 'n20', 'metal_gear'])   // BO variants with a shaft on one side only
+export const slotsOn = (motor) => (!SHAFT_MOTORS.has(motor?.type) ? 0 : ONE_SHAFT.has(motor.variant) ? 1 : SLOTS[motor.type] ?? 1)
 /** Ids of everything on this motor's shaft(s). */
 export const idsOn = (motorId) => {
   const att = useElectronicsStore.getState().attachments
@@ -614,7 +615,7 @@ function mountOnShaft(wheel, motor) {
   }
   saveShaftPose(wheel.id)   // in this undo step, so undoing a later slide lands here
   recordSnapshot('Mount')
-  startShaftAdjust(motor.id, wheel.id)
+  useSceneStore.getState().selectObject(wheel.id)   // its slide arrow and spin ring show
   return true
 }
 
@@ -778,7 +779,6 @@ export function confirmShaftPick() {
   useSceneStore.getState().selectObject(part.id)
   sceneManager.requestRender?.(400)
   recordSnapshot('Attach to shaft')
-  startShaftAdjust(motorId, part.id)
   return true
 }
 

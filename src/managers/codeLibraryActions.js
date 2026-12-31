@@ -20,8 +20,8 @@ export async function importCodeFiles(picked) {
     const existing = findByFilename(useCodeLibraryStore.getState().files, read.filename)
     if (existing && existing.content !== read.content && !(await askConfirm({
       title: `Replace "${existing.filename}"?`,
-      message: 'The Library already has a file with this name and different content.',
-      ok: 'Replace', cancel: 'Keep the old one', danger: true,
+      message: 'The Library already has a different file with this name.',
+      ok: 'Replace', cancel: 'Keep old file', danger: true,
     }))) continue
     const result = useCodeLibraryStore.getState().addFile(read)
     if (result.ok) imported.push(result.file)
@@ -41,8 +41,8 @@ export async function openInEditor(file) {
     useCodeLibraryStore.getState().files.some((f) => forEditor(f.content) === current)
   if (!kept && !(await askConfirm({
     title: `Open "${file.filename}"?`,
-    message: 'It replaces the program in the C++ editor.',
-    ok: 'Replace program', danger: true,
+    message: 'It replaces the code in the C++ editor.',
+    ok: 'Replace code', danger: true,
   }))) return false
   useElectronicsStore.getState().setCode(next)
   const ui = useUiStore.getState()

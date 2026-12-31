@@ -155,12 +155,12 @@ export const STEPPER_EXAMPLE_SKETCH = `// 28BYJ-48 stepper motor + ULN2003 drive
 
 const int STEPS_PER_REV = 2048;   // one turn of the output shaft (1:64 gearbox)
 
-// Pin order is IN1, IN3, IN2, IN4 — the order this motor's coils need.
+// Pin order is IN1, IN3, IN2, IN4, the order this motor's coils need.
 // (8, 9, 10, 11 makes it hum and jitter instead of turning.)
 Stepper stepper(STEPS_PER_REV, 8, 10, 9, 11);
 
 void setup() {
-  stepper.setSpeed(12);           // RPM — the 28BYJ-48 tops out near 15
+  stepper.setSpeed(12);           // RPM, the 28BYJ-48 tops out near 15
   Serial.begin(9600);
 }
 

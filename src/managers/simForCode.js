@@ -15,13 +15,13 @@ const entered = () => !!(driveManager.rootGroup || driveManager._useRapierFreefa
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()))
 
 /**
- * Enter simulation mode if the scene has actuators and it isn't on yet.
+ * Enter simulation mode if the scene has actuators (or `always`) and it isn't on yet.
  * Resolves once driveManager has actually entered (App's simActive effect
  * calls enter() after React commits), so the sketch starts on a live robot.
  */
-export async function enterSimForCode() {
+export async function enterSimForCode({ always = false } = {}) {
   if (useUiStore.getState().simActive) return
-  if (!useSceneStore.getState().objects.some((o) => ACTUATORS.has(o.type))) return
+  if (!always && !useSceneStore.getState().objects.some((o) => ACTUATORS.has(o.type))) return
   trackEvent('sim_started', { from: 'code_run' })
   await preparePhysics()
   useUiStore.getState().setSimActive(true)

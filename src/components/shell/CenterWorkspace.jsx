@@ -49,7 +49,7 @@ function NoControllerNote() {
 function EdgeTab({ collapsed, onClick }) {
   return (
     <button type="button" onClick={onClick}
-      title={collapsed ? 'Show code' : 'Hide code — full 3D view'}
+      title={collapsed ? 'Show code' : 'Hide code: full 3D view'}
       aria-label={collapsed ? 'Show code panel' : 'Hide code panel'}
       className="absolute top-1/2 -translate-y-1/2 flex items-center justify-center rounded-r-md shadow-md transition-colors"
       style={{ right: -18, width: 18, height: 56, zIndex: 2, background: 'rgb(var(--g-800))', border: '1px solid rgb(var(--g-700))', borderLeft: 'none', color: 'rgb(var(--g-300))' }}>

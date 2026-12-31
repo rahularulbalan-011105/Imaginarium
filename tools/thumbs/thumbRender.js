@@ -34,7 +34,7 @@ for (const variant of Object.keys(COMPONENT_VARIANTS)) {
     BUILDERS[variant] = () => {
       const group = variant.includes('servo') || ['sg90', 'mg996r', 'ds3218', 'ds3235', 'fs90r'].includes(variant)
         ? (def.base === 'servo_cr' ? F.createContinuousServoGroup() : F.createServoGroup())
-        : variant.endsWith('_enc') ? F.createEncoderMotorGroup() : F.createMotorBOGroup()
+        : variant.endsWith('_enc') ? F.createEncoderMotorGroup() : F.createMotorBOGroup({ single: variant === 'bo_single' })
       const s = def.scale ?? 1
       group.scale.setScalar(s)
       return group
@@ -82,6 +82,7 @@ const WEAPONS = ['weapon_autocannon', 'weapon_shotgun', 'weapon_rocket', 'weapon
 // variants, or the same MPU6050 board). Use different true three-quarter views
 // so the picker does not repeat the exact same thumbnail for each entry.
 const VIEW_DIRECTIONS = {
+  motor_bo: [1, 0.12, -1.25], bo_single: [1, 0.12, -1.25],   // side on: one shaft or two
   sg90: [1, 0.85, -1.25], mg996r: [-1, 0.95, 1.2],
   ds3218: [1, 1.0, 1.0], ds3235: [-1, 0.8, -1.2], fs90r: [-1, 0.9, 1.25],
   accelerometer: [-1, 0.9, 1.25], gyroscope: [1, 0.9, -1.25],

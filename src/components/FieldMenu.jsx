@@ -32,8 +32,8 @@ export default function FieldMenu() {
   const kind = useFieldStore((s) => s.kind)
   const [note, setNote] = useState('')
   return (
-    <div className="field-menu" role="dialog" aria-label="Test field">
-      <div className="field-menu-title">Test field</div>
+    <div className="menu menu-drop field-menu" role="dialog" aria-label="Test field">
+      <div className="pop-title menu-title">Test field</div>
       <div className="field-grid">
         {[null, ...FIELD_KINDS].map((k) => (
           <button key={k ?? 'none'} className="field-tile" aria-pressed={kind === k} data-field={k ?? 'none'} data-tour={`field-${k ?? 'none'}`}
@@ -45,8 +45,8 @@ export default function FieldMenu() {
       </div>
       {kind && (
         <div className="field-foot">
-          <p>{FIELDS[kind].hint}</p>
-          <button data-tour="field-start" onClick={() => setNote(robotToStart() ? 'Your robot is at the start.' : 'Build a robot first.')}>Robot to start</button>
+          <p className="pop-small">{FIELDS[kind].hint}</p>
+          <button className="pop-btn pop-btn-primary" data-tour="field-start" onClick={() => setNote(robotToStart() ? 'Your robot is at the start.' : 'Build a robot first.')}>Robot to start</button>
         </div>
       )}
       {note && <div className="field-note" role="status">{note}</div>}

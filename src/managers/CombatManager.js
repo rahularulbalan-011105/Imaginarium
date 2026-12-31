@@ -1,4 +1,5 @@
 import { weaponById } from '../combat/weaponCatalogue.js'
+import { guestBlocked } from '../utils/access.js'
 import * as THREE from 'three'
 import { physicsManager } from './physics/PhysicsManager.js'
 import { objectManager } from './ObjectManager.js'
@@ -194,6 +195,7 @@ class CombatManager {
   // opts.difficulty: 'easy' | 'normal' | 'hard' (AI tier). opts.stock: when the
   // list holds only the player's robot, fight a built-in stock AI opponent.
   startArena(robotIds, opts = {}) {
+    if (guestBlocked('build')) return
     let ids = (robotIds || []).filter(Boolean)
     // opts.opponentData: a robot/project JSON (parsed) to fight as the AI —
     // spawned for this match only, like the stock bot (transient parts).

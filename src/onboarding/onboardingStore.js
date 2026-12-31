@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { guestBlocked } from '../utils/access.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Onboarding store — 100% UI/presentation state. It is INTENTIONALLY separate
@@ -63,14 +64,15 @@ export const useOnboardingStore = create((set) => ({
   dismissedHints: loadHints(),
 
   // ── Welcome ────────────────────────────────────────────────────────────────
-  openWelcome:  () => set({ welcomeOpen: true }),
+  openWelcome:  () => { if (!guestBlocked('build')) set({ welcomeOpen: true }) },
   closeWelcome: () => { safeSet(LS.welcome, '1'); set({ welcomeOpen: false }) },
 
   // ── Guided interactive coach ─────────────────────────────────────────────
-  startCoach:       () => set({ coachActive: true, coachMission: 'build', coachStep: 0, coachSuccess: false, welcomeOpen: false, tourActive: false, missionsActive: false, robotTutorialActive: false }),
-  restartCoach:     () => set({ coachActive: true, coachMission: 'build', coachStep: 0, coachSuccess: false, welcomeOpen: false, tourActive: false, missionsActive: false, robotTutorialActive: false }),
+  startCoach:       () => guestBlocked('build') || set({ coachActive: true, coachMission: 'build', coachStep: 0, coachSuccess: false, welcomeOpen: false, tourActive: false, missionsActive: false, robotTutorialActive: false }),
+  restartCoach:     () => guestBlocked('build') || set({ coachActive: true, coachMission: 'build', coachStep: 0, coachSuccess: false, welcomeOpen: false, tourActive: false, missionsActive: false, robotTutorialActive: false }),
   // Debug mission: load the buggy PUPPY ROBOT, then run the debug walkthrough.
   startDebugMission: async () => {
+    if (guestBlocked('build')) return
     try {
       const res = await fetch(`${import.meta.env.BASE_URL}projects/puppy-robot.json`)
       const data = await res.json()
@@ -94,15 +96,15 @@ export const useOnboardingStore = create((set) => ({
   endRobotTutorial: () => set({ robotTutorialActive: false }),
 
   // ── Product tour ─────────────────────────────────────────────────────────
-  startTour:     () => set({ tourActive: true, tourStep: 0, welcomeOpen: false, missionsActive: false, coachActive: false, robotTutorialActive: false }),
+  startTour:     () => guestBlocked('build') || set({ tourActive: true, tourStep: 0, welcomeOpen: false, missionsActive: false, coachActive: false, robotTutorialActive: false }),
   nextTourStep:  () => set((s) => ({ tourStep: s.tourStep + 1 })),
   prevTourStep:  () => set((s) => ({ tourStep: Math.max(0, s.tourStep - 1) })),
   goToTourStep:  (i) => set({ tourStep: i }),
   endTour:       () => set({ tourActive: false }),
 
   // ── Missions ─────────────────────────────────────────────────────────────
-  startMissions:   () => set({ missionsActive: true, missionIndex: 0, missionFlash: null, welcomeOpen: false, tourActive: false }),
-  restartMissions: () => set({ missionsActive: true, missionIndex: 0, missionFlash: null, welcomeOpen: false, tourActive: false }),
+  startMissions:   () => guestBlocked('build') || set({ missionsActive: true, missionIndex: 0, missionFlash: null, welcomeOpen: false, tourActive: false }),
+  restartMissions: () => guestBlocked('build') || set({ missionsActive: true, missionIndex: 0, missionFlash: null, welcomeOpen: false, tourActive: false }),
   advanceMission:  (flash) => set((s) => ({ missionIndex: s.missionIndex + 1, missionFlash: flash || null })),
   clearMissionFlash: () => set({ missionFlash: null }),
   endMissions:     () => set({ missionsActive: false, missionFlash: null }),

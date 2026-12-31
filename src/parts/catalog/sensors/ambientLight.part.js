@@ -63,7 +63,7 @@ export default definePart({
       if (vce < -0.3) api.issue('reversed', 'warning', `${api.obj.name} is wired backwards`,
         'The emitter is more positive than the collector, so the phototransistor barely responds. Collector (flat side, short leg) goes to the positive supply.')
       else api.clearIssue('reversed')
-      if (vce > 6) api.issue('vceo', 'error', `${api.obj.name}: ${vce.toFixed(1)} V across C–E`, 'VCEO is 6 V — it would break down.')
+      if (vce > 6) api.issue('vceo', 'error', `${api.obj.name}: ${vce.toFixed(1)} V across C–E`, 'VCEO is 6 V. It would break down.')
       else api.clearIssue('vceo')
       return { current: ic, vce, saturated: vce < 0.3 && ic > 0 }
     },
