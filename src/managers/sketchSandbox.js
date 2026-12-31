@@ -77,6 +77,9 @@ var delayMicroseconds = function () {};
 var millis = function () { return Math.round(performance.now()) };
 var micros = function () { return Math.round(performance.now() * 1000) };
 
+// Arduino.h maths constants (a sketch that declares its own shadows these).
+var PI = Math.PI, HALF_PI = Math.PI / 2, TWO_PI = Math.PI * 2, DEG_TO_RAD = Math.PI / 180, RAD_TO_DEG = 180 / Math.PI;
+
 // ── pins: writes go out, reads come from the snapshot ─────────────────────
 // pinMode reaches the circuit solver: OUTPUT drives, INPUT floats, INPUT_PULLUP
 // switches the ~35 kΩ internal pull-up in (a button to GND then reads LOW).

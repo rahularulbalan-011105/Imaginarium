@@ -1,0 +1,1106 @@
+{
+ "name": "Rover Base",
+ "version": "1.1",
+ "settings": {
+  "gridVisible": true,
+  "axesVisible": false
+ },
+ "objects": [
+  {
+   "id": "rover-plate",
+   "name": "Rover plate",
+   "type": "box",
+   "position": {
+    "x": 0,
+    "y": 4.75,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 6,
+    "y": 0.3,
+    "z": 10
+   },
+   "color": "#2f6fed",
+   "material": "standard",
+   "visible": true,
+   "front": "+z",
+   "mountPoints": {
+    "nose": [
+     0,
+     1,
+     1
+    ],
+    "rear": [
+     0,
+     1,
+     -1
+    ],
+    "belly": [
+     0,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "id": "rover-spacer0",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -9.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "rover-spacer1",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -9.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "rover-spacer2",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -5.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "rover-spacer3",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -5.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "rover-uno",
+   "name": "Arduino Uno",
+   "type": "arduino",
+   "position": {
+    "x": -2.4,
+    "y": 5.89,
+    "z": -7.3
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "rover-driver",
+   "name": "Motor driver (L298N)",
+   "type": "l298n",
+   "position": {
+    "x": 3.65,
+    "y": 5.13,
+    "z": -7.3
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "rover-fl-motor",
+   "name": "Front left motor",
+   "type": "motor_bo",
+   "position": {
+    "x": 4.3,
+    "y": 3.25,
+    "z": 6.16
+   },
+   "rotation": {
+    "x": 1.5708,
+    "y": 0,
+    "z": -1.5708
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true,
+   "gearRatio": 120
+  },
+  {
+   "id": "rover-fl-wheel",
+   "name": "Front left wheel",
+   "type": "wheel",
+   "position": {
+    "x": 7.78,
+    "y": 3.25,
+    "z": 3.6
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#facc15",
+   "material": "standard",
+   "visible": true,
+   "wheelDiameter": 6.5,
+   "wheelWidth": 2.6,
+   "attach": {
+    "motorId": "rover-fl-motor",
+    "position": {
+     "x": 0,
+     "y": 1.4,
+     "z": 0.05
+    },
+    "quaternion": {
+     "x": 0.5,
+     "y": 0.5,
+     "z": -0.5,
+     "w": -0.5
+    },
+    "scale": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "rover-fr-motor",
+   "name": "Front right motor",
+   "type": "motor_bo",
+   "position": {
+    "x": -4.3,
+    "y": 3.25,
+    "z": 6.16
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": 1.5708
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true,
+   "gearRatio": 120
+  },
+  {
+   "id": "rover-fr-wheel",
+   "name": "Front right wheel",
+   "type": "wheel",
+   "position": {
+    "x": -7.78,
+    "y": 3.25,
+    "z": 3.6
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#facc15",
+   "material": "standard",
+   "visible": true,
+   "wheelDiameter": 6.5,
+   "wheelWidth": 2.6,
+   "attach": {
+    "motorId": "rover-fr-motor",
+    "position": {
+     "x": 0,
+     "y": 1.4,
+     "z": 0.05
+    },
+    "quaternion": {
+     "x": -0.5,
+     "y": 0.5,
+     "z": 0.5,
+     "w": -0.5
+    },
+    "scale": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "rover-bl-motor",
+   "name": "Back left motor",
+   "type": "motor_bo",
+   "position": {
+    "x": 4.3,
+    "y": 3.25,
+    "z": -6.16
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": -1.5708
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true,
+   "gearRatio": 120
+  },
+  {
+   "id": "rover-bl-wheel",
+   "name": "Back left wheel",
+   "type": "wheel",
+   "position": {
+    "x": 7.78,
+    "y": 3.25,
+    "z": -3.6
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#facc15",
+   "material": "standard",
+   "visible": true,
+   "wheelDiameter": 6.5,
+   "wheelWidth": 2.6,
+   "attach": {
+    "motorId": "rover-bl-motor",
+    "position": {
+     "x": 0,
+     "y": 1.4,
+     "z": 0.05
+    },
+    "quaternion": {
+     "x": 0.5,
+     "y": 0.5,
+     "z": 0.5,
+     "w": 0.5
+    },
+    "scale": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "rover-br-motor",
+   "name": "Back right motor",
+   "type": "motor_bo",
+   "position": {
+    "x": -4.3,
+    "y": 3.25,
+    "z": -6.16
+   },
+   "rotation": {
+    "x": 1.5708,
+    "y": 0,
+    "z": 1.5708
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true,
+   "gearRatio": 120
+  },
+  {
+   "id": "rover-br-wheel",
+   "name": "Back right wheel",
+   "type": "wheel",
+   "position": {
+    "x": -7.78,
+    "y": 3.25,
+    "z": -3.6
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#facc15",
+   "material": "standard",
+   "visible": true,
+   "wheelDiameter": 6.5,
+   "wheelWidth": 2.6,
+   "attach": {
+    "motorId": "rover-br-motor",
+    "position": {
+     "x": 0,
+     "y": 1.4,
+     "z": 0.05
+    },
+    "quaternion": {
+     "x": -0.5,
+     "y": 0.5,
+     "z": -0.5,
+     "w": 0.5
+    },
+    "scale": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "rover-rail-l",
+   "name": "Left rail",
+   "type": "box",
+   "position": {
+    "x": 5.75,
+    "y": 5.35,
+    "z": 3
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.3,
+    "z": 6.8
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "rover-rail-r",
+   "name": "Right rail",
+   "type": "box",
+   "position": {
+    "x": -5.75,
+    "y": 5.35,
+    "z": 3
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.3,
+    "z": 6.8
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  }
+ ],
+ "electronics": {
+  "connections": {
+   "rover-wire-0": {
+    "fromPinId": "rover-uno:D5",
+    "toPinId": "rover-driver:ENA"
+   },
+   "rover-wire-1": {
+    "fromPinId": "rover-uno:D7",
+    "toPinId": "rover-driver:IN1"
+   },
+   "rover-wire-2": {
+    "fromPinId": "rover-uno:D8",
+    "toPinId": "rover-driver:IN2"
+   },
+   "rover-wire-3": {
+    "fromPinId": "rover-uno:D6",
+    "toPinId": "rover-driver:ENB"
+   },
+   "rover-wire-4": {
+    "fromPinId": "rover-uno:D9",
+    "toPinId": "rover-driver:IN3"
+   },
+   "rover-wire-5": {
+    "fromPinId": "rover-uno:D10",
+    "toPinId": "rover-driver:IN4"
+   },
+   "rover-wire-6": {
+    "fromPinId": "rover-uno:VIN",
+    "toPinId": "rover-driver:12V"
+   },
+   "rover-wire-7": {
+    "fromPinId": "rover-uno:GND1",
+    "toPinId": "rover-driver:GND"
+   },
+   "rover-wire-8": {
+    "fromPinId": "rover-driver:OUT1",
+    "toPinId": "rover-fl-motor:TERM_A"
+   },
+   "rover-wire-9": {
+    "fromPinId": "rover-driver:OUT2",
+    "toPinId": "rover-fl-motor:TERM_B"
+   },
+   "rover-wire-10": {
+    "fromPinId": "rover-driver:OUT3",
+    "toPinId": "rover-fr-motor:TERM_A"
+   },
+   "rover-wire-11": {
+    "fromPinId": "rover-driver:OUT4",
+    "toPinId": "rover-fr-motor:TERM_B"
+   },
+   "rover-wire-12": {
+    "fromPinId": "rover-driver:OUT1",
+    "toPinId": "rover-bl-motor:TERM_A"
+   },
+   "rover-wire-13": {
+    "fromPinId": "rover-driver:OUT2",
+    "toPinId": "rover-bl-motor:TERM_B"
+   },
+   "rover-wire-14": {
+    "fromPinId": "rover-driver:OUT3",
+    "toPinId": "rover-br-motor:TERM_A"
+   },
+   "rover-wire-15": {
+    "fromPinId": "rover-driver:OUT4",
+    "toPinId": "rover-br-motor:TERM_B"
+   }
+  },
+  "code": "#include <Arduino.h>\n\nint left = 0;\nint right = 0;\n// L298N: ENA 5, IN1 7, IN2 8 (left) · ENB 6, IN3 9, IN4 10 (right). -255…255 per side.\nvoid l298nDrive(int left, int right) {\n  pinMode(5, OUTPUT); pinMode(7, OUTPUT); pinMode(8, OUTPUT);\n  pinMode(6, OUTPUT); pinMode(9, OUTPUT); pinMode(10, OUTPUT);\n  digitalWrite(7, left > 0);  digitalWrite(8, left < 0);\n  digitalWrite(9, right > 0); digitalWrite(10, right < 0);\n  analogWrite(5, constrain(abs(left), 0, 255));\n  analogWrite(6, constrain(abs(right), 0, 255));\n}\n\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((millis() % 4500) < 3000) {\n    left = 200;\n    right = 200;\n  } else {\n    left = 200;\n    right = -200;\n  }\n  l298nDrive(left, right);\n  delay(20);\n}\n",
+  "attachments": {
+   "rover-fl-wheel": "rover-fl-motor",
+   "rover-fr-wheel": "rover-fr-motor",
+   "rover-bl-wheel": "rover-bl-motor",
+   "rover-br-wheel": "rover-br-motor"
+  },
+  "blocksJson": {
+   "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+     {
+      "type": "arduino_setup_loop",
+      "x": 40,
+      "y": 40,
+      "inputs": {
+       "SETUP": {
+        "block": {
+         "type": "arduino_serial_begin",
+         "fields": {
+          "BAUD": "9600"
+         },
+         "data": "module:build-rover-base:0"
+        }
+       },
+       "LOOP": {
+        "block": {
+         "type": "controls_if",
+         "inputs": {
+          "IF0": {
+           "block": {
+            "type": "logic_compare",
+            "fields": {
+             "OP": "LT"
+            },
+            "inputs": {
+             "A": {
+              "block": {
+               "type": "math_modulo",
+               "inputs": {
+                "DIVIDEND": {
+                 "block": {
+                  "type": "arduino_millis"
+                 }
+                },
+                "DIVISOR": {
+                 "block": {
+                  "type": "math_number",
+                  "fields": {
+                   "NUM": 4500
+                  }
+                 }
+                }
+               }
+              }
+             },
+             "B": {
+              "block": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 3000
+               }
+              }
+             }
+            }
+           }
+          },
+          "DO0": {
+           "block": {
+            "type": "variables_set",
+            "fields": {
+             "VAR": {
+              "id": "left"
+             }
+            },
+            "inputs": {
+             "VALUE": {
+              "block": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 200
+               }
+              }
+             }
+            },
+            "next": {
+             "block": {
+              "type": "variables_set",
+              "fields": {
+               "VAR": {
+                "id": "right"
+               }
+              },
+              "inputs": {
+               "VALUE": {
+                "block": {
+                 "type": "math_number",
+                 "fields": {
+                  "NUM": 200
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          },
+          "ELSE": {
+           "block": {
+            "type": "variables_set",
+            "fields": {
+             "VAR": {
+              "id": "left"
+             }
+            },
+            "inputs": {
+             "VALUE": {
+              "block": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 200
+               }
+              }
+             }
+            },
+            "next": {
+             "block": {
+              "type": "variables_set",
+              "fields": {
+               "VAR": {
+                "id": "right"
+               }
+              },
+              "inputs": {
+               "VALUE": {
+                "block": {
+                 "type": "math_number",
+                 "fields": {
+                  "NUM": -200
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         },
+         "extraState": {
+          "hasElse": true
+         },
+         "data": "module:build-rover-base:0",
+         "next": {
+          "block": {
+           "type": "part_l298n_drive",
+           "inputs": {
+            "LEFT": {
+             "block": {
+              "type": "variables_get",
+              "fields": {
+               "VAR": {
+                "id": "left"
+               }
+              }
+             }
+            },
+            "RIGHT": {
+             "block": {
+              "type": "variables_get",
+              "fields": {
+               "VAR": {
+                "id": "right"
+               }
+              }
+             }
+            }
+           },
+           "data": "module:build-rover-base:90",
+           "next": {
+            "block": {
+             "type": "arduino_delay",
+             "inputs": {
+              "MS": {
+               "block": {
+                "type": "math_number",
+                "fields": {
+                 "NUM": 20
+                }
+               }
+              }
+             },
+             "data": "module:build-rover-base:99"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   },
+   "variables": [
+    {
+     "name": "left",
+     "id": "left"
+    },
+    {
+     "name": "right",
+     "id": "right"
+    }
+   ]
+  },
+  "blocksCode": "#include <Arduino.h>\n\nint left = 0;\nint right = 0;\n// L298N: ENA 5, IN1 7, IN2 8 (left) · ENB 6, IN3 9, IN4 10 (right). -255…255 per side.\nvoid l298nDrive(int left, int right) {\n  pinMode(5, OUTPUT); pinMode(7, OUTPUT); pinMode(8, OUTPUT);\n  pinMode(6, OUTPUT); pinMode(9, OUTPUT); pinMode(10, OUTPUT);\n  digitalWrite(7, left > 0);  digitalWrite(8, left < 0);\n  digitalWrite(9, right > 0); digitalWrite(10, right < 0);\n  analogWrite(5, constrain(abs(left), 0, 255));\n  analogWrite(6, constrain(abs(right), 0, 255));\n}\n\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((millis() % 4500) < 3000) {\n    left = 200;\n    right = 200;\n  } else {\n    left = 200;\n    right = -200;\n  }\n  l298nDrive(left, right);\n  delay(20);\n}\n"
+ },
+ "surface": {
+  "patches": {}
+ },
+ "rigid": {
+  "bonds": {
+   "rover-weld-spacer0": {
+    "id": "rover-weld-spacer0",
+    "parentId": "rover-plate",
+    "childId": "rover-spacer0",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.025,
+     0,
+     -0.8833,
+     1.5,
+     -0.92,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "rover-weld-spacer1": {
+    "id": "rover-weld-spacer1",
+    "parentId": "rover-plate",
+    "childId": "rover-spacer1",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.025,
+     0,
+     0.0833,
+     1.5,
+     -0.92,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "rover-weld-spacer2": {
+    "id": "rover-weld-spacer2",
+    "parentId": "rover-plate",
+    "childId": "rover-spacer2",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.025,
+     0,
+     -0.8833,
+     1.5,
+     -0.54,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "rover-weld-spacer3": {
+    "id": "rover-weld-spacer3",
+    "parentId": "rover-plate",
+    "childId": "rover-spacer3",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.025,
+     0,
+     0.0833,
+     1.5,
+     -0.54,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "rover-weld-uno": {
+    "id": "rover-weld-uno",
+    "parentId": "rover-plate",
+    "childId": "rover-uno",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     0,
+     -0.1,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     -0.4,
+     3.8,
+     -0.73,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "rover-weld-driver": {
+    "id": "rover-weld-driver",
+    "parentId": "rover-plate",
+    "childId": "rover-driver",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     0.6083,
+     1.2667,
+     -0.73,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "rover-weld-fl-motor": {
+    "id": "rover-weld-fl-motor",
+    "parentId": "rover-plate",
+    "childId": "rover-fl-motor",
+    "relativeMatrix": [
+     0,
+     0,
+     -0.1,
+     0,
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     -3.3333,
+     0,
+     0,
+     0.7167,
+     -5,
+     0.616,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "rover-weld-fr-motor": {
+    "id": "rover-weld-fr-motor",
+    "parentId": "rover-plate",
+    "childId": "rover-fr-motor",
+    "relativeMatrix": [
+     0,
+     0,
+     -0.1,
+     0,
+     -0.1667,
+     0,
+     0,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     -0.7167,
+     -5,
+     0.616,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "rover-weld-bl-motor": {
+    "id": "rover-weld-bl-motor",
+    "parentId": "rover-plate",
+    "childId": "rover-bl-motor",
+    "relativeMatrix": [
+     0,
+     0,
+     0.1,
+     0,
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     0.7167,
+     -5,
+     -0.616,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "rover-weld-br-motor": {
+    "id": "rover-weld-br-motor",
+    "parentId": "rover-plate",
+    "childId": "rover-br-motor",
+    "relativeMatrix": [
+     0,
+     0,
+     0.1,
+     0,
+     -0.1667,
+     0,
+     0,
+     0,
+     0,
+     -3.3333,
+     0,
+     0,
+     -0.7167,
+     -5,
+     -0.616,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "rover-weld-rail-l": {
+    "id": "rover-weld-rail-l",
+    "parentId": "rover-plate",
+    "childId": "rover-rail-l",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0.68,
+     0,
+     0.9583,
+     2,
+     0.3,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "rover-weld-rail-r": {
+    "id": "rover-weld-rail-r",
+    "parentId": "rover-plate",
+    "childId": "rover-rail-r",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0.68,
+     0,
+     -0.9583,
+     2,
+     0.3,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   }
+  }
+ },
+ "joints": {
+  "joints": {}
+ },
+ "robots": {
+  "blueprints": {}
+ },
+ "physics": {
+  "version": 1,
+  "customGravity": -9.80665
+ }
+}

@@ -1,0 +1,1150 @@
+{
+ "name": "Measuring Wheel",
+ "version": "1.1",
+ "settings": {
+  "gridVisible": true,
+  "axesVisible": false
+ },
+ "objects": [
+  {
+   "id": "measure-plate",
+   "name": "Test stand",
+   "type": "box",
+   "position": {
+    "x": 0,
+    "y": 4.75,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 6,
+    "y": 0.3,
+    "z": 7
+   },
+   "color": "#f3efe4",
+   "material": "standard",
+   "visible": true,
+   "front": "+z",
+   "mountPoints": {
+    "nose": [
+     0,
+     1,
+     1
+    ],
+    "rear": [
+     0,
+     1,
+     -1
+    ],
+    "belly": [
+     0,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "id": "measure-spacer0",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "measure-spacer1",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "measure-spacer2",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "measure-spacer3",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "measure-uno",
+   "name": "Arduino Uno",
+   "type": "arduino",
+   "position": {
+    "x": -2.4,
+    "y": 5.89,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "measure-driver",
+   "name": "Motor driver (L298N)",
+   "type": "l298n",
+   "position": {
+    "x": 3.65,
+    "y": 5.13,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "measure-l-motor",
+   "name": "Left motor",
+   "type": "motor_bo",
+   "position": {
+    "x": 4.3,
+    "y": 3.25,
+    "z": -0.06
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": -1.5708
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "measure-l-wheel",
+   "name": "Left wheel",
+   "type": "wheel",
+   "position": {
+    "x": 7.78,
+    "y": 3.25,
+    "z": 2.5
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#facc15",
+   "material": "standard",
+   "visible": true,
+   "wheelDiameter": 6.5,
+   "wheelWidth": 2.6,
+   "attach": {
+    "motorId": "measure-l-motor",
+    "position": {
+     "x": 0,
+     "y": 1.4,
+     "z": 0.05
+    },
+    "quaternion": {
+     "x": 0.5,
+     "y": 0.5,
+     "z": 0.5,
+     "w": 0.5
+    },
+    "scale": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "measure-r-motor",
+   "name": "Right motor",
+   "type": "motor_bo",
+   "position": {
+    "x": -4.3,
+    "y": 3.25,
+    "z": -0.06
+   },
+   "rotation": {
+    "x": 1.5708,
+    "y": 0,
+    "z": 1.5708
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "measure-r-wheel",
+   "name": "Right wheel",
+   "type": "wheel",
+   "position": {
+    "x": -7.78,
+    "y": 3.25,
+    "z": 2.5
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#facc15",
+   "material": "standard",
+   "visible": true,
+   "wheelDiameter": 6.5,
+   "wheelWidth": 2.6,
+   "attach": {
+    "motorId": "measure-r-motor",
+    "position": {
+     "x": 0,
+     "y": 1.4,
+     "z": 0.05
+    },
+    "quaternion": {
+     "x": -0.5,
+     "y": 0.5,
+     "z": -0.5,
+     "w": 0.5
+    },
+    "scale": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "measure-encoder",
+   "name": "Encoder motor",
+   "type": "motor_enc",
+   "position": {
+    "x": -1.4,
+    "y": 3.2,
+    "z": -8.64
+   },
+   "rotation": {
+    "x": 1.5708,
+    "y": 0,
+    "z": -1.5708
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true,
+   "gearRatio": 48
+  },
+  {
+   "id": "measure-wheel",
+   "name": "Measuring wheel",
+   "type": "wheel",
+   "position": {
+    "x": 2.08,
+    "y": 3.2,
+    "z": -11.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#14b8a6",
+   "material": "standard",
+   "visible": true,
+   "wheelDiameter": 6.5,
+   "wheelWidth": 2.6,
+   "physics": {
+    "material": "plastic"
+   },
+   "attach": {
+    "motorId": "measure-encoder",
+    "position": {
+     "x": 0,
+     "y": 1.4,
+     "z": 0.05
+    },
+    "quaternion": {
+     "x": 0.5,
+     "y": 0.5,
+     "z": -0.5,
+     "w": -0.5
+    },
+    "scale": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "measure-clamp",
+   "name": "Motor clamp",
+   "type": "box",
+   "position": {
+    "x": -1.4,
+    "y": 5.19,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1.7,
+    "y": 0.14,
+    "z": 0.8
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  }
+ ],
+ "electronics": {
+  "connections": {
+   "measure-wire-0": {
+    "fromPinId": "measure-uno:D5",
+    "toPinId": "measure-driver:ENA"
+   },
+   "measure-wire-1": {
+    "fromPinId": "measure-uno:D7",
+    "toPinId": "measure-driver:IN1"
+   },
+   "measure-wire-2": {
+    "fromPinId": "measure-uno:D8",
+    "toPinId": "measure-driver:IN2"
+   },
+   "measure-wire-3": {
+    "fromPinId": "measure-uno:D6",
+    "toPinId": "measure-driver:ENB"
+   },
+   "measure-wire-4": {
+    "fromPinId": "measure-uno:D9",
+    "toPinId": "measure-driver:IN3"
+   },
+   "measure-wire-5": {
+    "fromPinId": "measure-uno:D10",
+    "toPinId": "measure-driver:IN4"
+   },
+   "measure-wire-6": {
+    "fromPinId": "measure-uno:VIN",
+    "toPinId": "measure-driver:12V"
+   },
+   "measure-wire-7": {
+    "fromPinId": "measure-uno:GND1",
+    "toPinId": "measure-driver:GND"
+   },
+   "measure-wire-8": {
+    "fromPinId": "measure-driver:OUT1",
+    "toPinId": "measure-l-motor:TERM_A"
+   },
+   "measure-wire-9": {
+    "fromPinId": "measure-driver:OUT2",
+    "toPinId": "measure-l-motor:TERM_B"
+   },
+   "measure-wire-10": {
+    "fromPinId": "measure-driver:OUT3",
+    "toPinId": "measure-r-motor:TERM_A"
+   },
+   "measure-wire-11": {
+    "fromPinId": "measure-driver:OUT4",
+    "toPinId": "measure-r-motor:TERM_B"
+   },
+   "measure-wire-12": {
+    "fromPinId": "measure-uno:D2",
+    "toPinId": "measure-encoder:ENC_A"
+   },
+   "measure-wire-13": {
+    "fromPinId": "measure-uno:D4",
+    "toPinId": "measure-encoder:ENC_B"
+   },
+   "measure-wire-14": {
+    "fromPinId": "measure-uno:5V",
+    "toPinId": "measure-encoder:VCC"
+   },
+   "measure-wire-15": {
+    "fromPinId": "measure-uno:GND2",
+    "toPinId": "measure-encoder:GND"
+   }
+  },
+  "code": "#include <Arduino.h>\n\nint wheelCm = 0;\nint left = 0;\nint right = 0;\nEncoder enc_2_4(2, 4);\n// L298N: ENA 5, IN1 7, IN2 8 (left) · ENB 6, IN3 9, IN4 10 (right). -255…255 per side.\nvoid l298nDrive(int left, int right) {\n  pinMode(5, OUTPUT); pinMode(7, OUTPUT); pinMode(8, OUTPUT);\n  pinMode(6, OUTPUT); pinMode(9, OUTPUT); pinMode(10, OUTPUT);\n  digitalWrite(7, left > 0);  digitalWrite(8, left < 0);\n  digitalWrite(9, right > 0); digitalWrite(10, right < 0);\n  analogWrite(5, constrain(abs(left), 0, 255));\n  analogWrite(6, constrain(abs(right), 0, 255));\n}\n\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  wheelCm = (enc_2_4.read() * 20.42) / 2112;\n  Serial.println(wheelCm);\n  if (wheelCm < 50) {\n    left = 140;\n    right = 140;\n  } else {\n    left = 0;\n    right = 0;\n  }\n  l298nDrive(left, right);\n  delay(20);\n}\n",
+  "attachments": {
+   "measure-l-wheel": "measure-l-motor",
+   "measure-r-wheel": "measure-r-motor",
+   "measure-wheel": "measure-encoder"
+  },
+  "blocksJson": {
+   "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+     {
+      "type": "arduino_setup_loop",
+      "x": 40,
+      "y": 40,
+      "inputs": {
+       "SETUP": {
+        "block": {
+         "type": "arduino_serial_begin",
+         "fields": {
+          "BAUD": "9600"
+         },
+         "data": "module:build-measuring-wheel:5"
+        }
+       },
+       "LOOP": {
+        "block": {
+         "type": "variables_set",
+         "fields": {
+          "VAR": {
+           "id": "wheelCm"
+          }
+         },
+         "inputs": {
+          "VALUE": {
+           "block": {
+            "type": "math_arithmetic",
+            "fields": {
+             "OP": "DIVIDE"
+            },
+            "inputs": {
+             "A": {
+              "block": {
+               "type": "math_arithmetic",
+               "fields": {
+                "OP": "MULTIPLY"
+               },
+               "inputs": {
+                "A": {
+                 "block": {
+                  "type": "part_encoder_count",
+                  "fields": {
+                   "A": 2,
+                   "B": 4
+                  }
+                 }
+                },
+                "B": {
+                 "block": {
+                  "type": "math_number",
+                  "fields": {
+                   "NUM": 20.42
+                  }
+                 }
+                }
+               }
+              }
+             },
+             "B": {
+              "block": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 2112
+               }
+              }
+             }
+            }
+           }
+          }
+         },
+         "data": "module:build-measuring-wheel:5",
+         "next": {
+          "block": {
+           "type": "arduino_serial_print",
+           "inputs": {
+            "VALUE": {
+             "block": {
+              "type": "variables_get",
+              "fields": {
+               "VAR": {
+                "id": "wheelCm"
+               }
+              }
+             }
+            }
+           },
+           "data": "module:build-measuring-wheel:5",
+           "next": {
+            "block": {
+             "type": "controls_if",
+             "inputs": {
+              "IF0": {
+               "block": {
+                "type": "logic_compare",
+                "fields": {
+                 "OP": "LT"
+                },
+                "inputs": {
+                 "A": {
+                  "block": {
+                   "type": "variables_get",
+                   "fields": {
+                    "VAR": {
+                     "id": "wheelCm"
+                    }
+                   }
+                  }
+                 },
+                 "B": {
+                  "block": {
+                   "type": "math_number",
+                   "fields": {
+                    "NUM": 50
+                   }
+                  }
+                 }
+                }
+               }
+              },
+              "DO0": {
+               "block": {
+                "type": "variables_set",
+                "fields": {
+                 "VAR": {
+                  "id": "left"
+                 }
+                },
+                "inputs": {
+                 "VALUE": {
+                  "block": {
+                   "type": "math_number",
+                   "fields": {
+                    "NUM": 140
+                   }
+                  }
+                 }
+                },
+                "next": {
+                 "block": {
+                  "type": "variables_set",
+                  "fields": {
+                   "VAR": {
+                    "id": "right"
+                   }
+                  },
+                  "inputs": {
+                   "VALUE": {
+                    "block": {
+                     "type": "math_number",
+                     "fields": {
+                      "NUM": 140
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              },
+              "ELSE": {
+               "block": {
+                "type": "variables_set",
+                "fields": {
+                 "VAR": {
+                  "id": "left"
+                 }
+                },
+                "inputs": {
+                 "VALUE": {
+                  "block": {
+                   "type": "math_number",
+                   "fields": {
+                    "NUM": 0
+                   }
+                  }
+                 }
+                },
+                "next": {
+                 "block": {
+                  "type": "variables_set",
+                  "fields": {
+                   "VAR": {
+                    "id": "right"
+                   }
+                  },
+                  "inputs": {
+                   "VALUE": {
+                    "block": {
+                     "type": "math_number",
+                     "fields": {
+                      "NUM": 0
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             },
+             "extraState": {
+              "hasElse": true
+             },
+             "data": "module:build-measuring-wheel:5",
+             "next": {
+              "block": {
+               "type": "part_l298n_drive",
+               "inputs": {
+                "LEFT": {
+                 "block": {
+                  "type": "variables_get",
+                  "fields": {
+                   "VAR": {
+                    "id": "left"
+                   }
+                  }
+                 }
+                },
+                "RIGHT": {
+                 "block": {
+                  "type": "variables_get",
+                  "fields": {
+                   "VAR": {
+                    "id": "right"
+                   }
+                  }
+                 }
+                }
+               },
+               "data": "module:build-measuring-wheel:90",
+               "next": {
+                "block": {
+                 "type": "arduino_delay",
+                 "inputs": {
+                  "MS": {
+                   "block": {
+                    "type": "math_number",
+                    "fields": {
+                     "NUM": 20
+                    }
+                   }
+                  }
+                 },
+                 "data": "module:build-measuring-wheel:99"
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   },
+   "variables": [
+    {
+     "name": "wheelCm",
+     "id": "wheelCm"
+    },
+    {
+     "name": "left",
+     "id": "left"
+    },
+    {
+     "name": "right",
+     "id": "right"
+    }
+   ]
+  },
+  "blocksCode": "#include <Arduino.h>\n\nint wheelCm = 0;\nint left = 0;\nint right = 0;\nEncoder enc_2_4(2, 4);\n// L298N: ENA 5, IN1 7, IN2 8 (left) · ENB 6, IN3 9, IN4 10 (right). -255…255 per side.\nvoid l298nDrive(int left, int right) {\n  pinMode(5, OUTPUT); pinMode(7, OUTPUT); pinMode(8, OUTPUT);\n  pinMode(6, OUTPUT); pinMode(9, OUTPUT); pinMode(10, OUTPUT);\n  digitalWrite(7, left > 0);  digitalWrite(8, left < 0);\n  digitalWrite(9, right > 0); digitalWrite(10, right < 0);\n  analogWrite(5, constrain(abs(left), 0, 255));\n  analogWrite(6, constrain(abs(right), 0, 255));\n}\n\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  wheelCm = (enc_2_4.read() * 20.42) / 2112;\n  Serial.println(wheelCm);\n  if (wheelCm < 50) {\n    left = 140;\n    right = 140;\n  } else {\n    left = 0;\n    right = 0;\n  }\n  l298nDrive(left, right);\n  delay(20);\n}\n"
+ },
+ "surface": {
+  "patches": {}
+ },
+ "rigid": {
+  "bonds": {
+   "measure-weld-spacer0": {
+    "id": "measure-weld-spacer0",
+    "parentId": "measure-plate",
+    "childId": "measure-spacer0",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "measure-weld-spacer1": {
+    "id": "measure-weld-spacer1",
+    "parentId": "measure-plate",
+    "childId": "measure-spacer1",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "measure-weld-spacer2": {
+    "id": "measure-weld-spacer2",
+    "parentId": "measure-plate",
+    "childId": "measure-spacer2",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "measure-weld-spacer3": {
+    "id": "measure-weld-spacer3",
+    "parentId": "measure-plate",
+    "childId": "measure-spacer3",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "measure-weld-uno": {
+    "id": "measure-weld-uno",
+    "parentId": "measure-plate",
+    "childId": "measure-uno",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     0,
+     -0.1429,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     -0.4,
+     3.8,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "measure-weld-driver": {
+    "id": "measure-weld-driver",
+    "parentId": "measure-plate",
+    "childId": "measure-driver",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     0,
+     0,
+     0.1429,
+     0,
+     0.6083,
+     1.2667,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "measure-weld-l-motor": {
+    "id": "measure-weld-l-motor",
+    "parentId": "measure-plate",
+    "childId": "measure-l-motor",
+    "relativeMatrix": [
+     0,
+     0,
+     0.1429,
+     0,
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     0.7167,
+     -5,
+     -0.0086,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "measure-weld-r-motor": {
+    "id": "measure-weld-r-motor",
+    "parentId": "measure-plate",
+    "childId": "measure-r-motor",
+    "relativeMatrix": [
+     0,
+     0,
+     0.1429,
+     0,
+     -0.1667,
+     0,
+     0,
+     0,
+     0,
+     -3.3333,
+     0,
+     0,
+     -0.7167,
+     -5,
+     -0.0086,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "measure-weld-clamp": {
+    "id": "measure-weld-clamp",
+    "parentId": "measure-plate",
+    "childId": "measure-clamp",
+    "relativeMatrix": [
+     0.2833,
+     0,
+     0,
+     0,
+     0,
+     0.4667,
+     0,
+     0,
+     0,
+     0,
+     0.1143,
+     0,
+     -0.2333,
+     1.4667,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "measure-weld-encoder": {
+    "id": "measure-weld-encoder",
+    "parentId": "measure-clamp",
+    "childId": "measure-encoder",
+    "relativeMatrix": [
+     0,
+     0,
+     -1.25,
+     0,
+     0.5882,
+     0,
+     0,
+     0,
+     0,
+     -7.1429,
+     0,
+     0,
+     0,
+     -14.2143,
+     -3.05,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   }
+  }
+ },
+ "joints": {
+  "joints": {}
+ },
+ "robots": {
+  "blueprints": {}
+ },
+ "physics": {
+  "version": 1,
+  "customGravity": -9.80665
+ },
+ "module": {
+  "parts": [
+   "measure-encoder",
+   "measure-wheel",
+   "measure-clamp"
+  ],
+  "hub": "measure-clamp",
+  "mount": "rear",
+  "at": [
+   0,
+   5.05,
+   -7
+  ],
+  "onDeck": false,
+  "slots": [
+   [
+    0,
+    0,
+    0
+   ]
+  ],
+  "pins": {
+   "A": {
+    "to": "measure-encoder:ENC_A",
+    "want": 2,
+    "use": "interrupt"
+   },
+   "B": {
+    "to": "measure-encoder:ENC_B",
+    "want": 4,
+    "use": "digital"
+   }
+  },
+  "standWires": [],
+  "program": {
+   "rank": 5,
+   "setup": [
+    {
+     "type": "arduino_serial_begin",
+     "fields": {
+      "BAUD": "9600"
+     }
+    }
+   ],
+   "loop": [
+    {
+     "type": "variables_set",
+     "fields": {
+      "VAR": "$wheelCm"
+     },
+     "inputs": {
+      "VALUE": {
+       "block": {
+        "type": "math_arithmetic",
+        "fields": {
+         "OP": "DIVIDE"
+        },
+        "inputs": {
+         "A": {
+          "block": {
+           "type": "math_arithmetic",
+           "fields": {
+            "OP": "MULTIPLY"
+           },
+           "inputs": {
+            "A": {
+             "block": {
+              "type": "part_encoder_count",
+              "fields": {
+               "A": "@A",
+               "B": "@B"
+              }
+             }
+            },
+            "B": {
+             "block": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 20.42
+              }
+             }
+            }
+           }
+          }
+         },
+         "B": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 2112
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "arduino_serial_print",
+     "inputs": {
+      "VALUE": {
+       "block": {
+        "type": "variables_get",
+        "fields": {
+         "VAR": "$wheelCm"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "drive": []
+  }
+ }
+}

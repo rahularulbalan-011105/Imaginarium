@@ -10,6 +10,7 @@ import { useSceneStore } from '../stores/sceneStore.js'
 import { useElectronicsStore } from '../stores/electronicsStore.js'
 import { useUiStore } from '../stores/uiStore.js'
 import { createFieldGroup } from '../utils/fieldMesh.js'
+import { baseFront } from '../utils/mountPoints.js'
 import { FIELDS, INKS, MAT_TOP, BLACK_BELOW, SENSE_MAX_HEIGHT, inkAt, colorSeen, ldrSeen } from '../utils/fields.js'
 
 const KEY = 'constructa.testField'
@@ -109,6 +110,8 @@ const EYE_TYPES = new Set(['ir_sensor', 'ultrasonic'])
  * the side its sensors (IR / ultrasonic) are on. Null when that can't be told.
  */
 function robotForward(robot) {
+  const front = baseFront(robot, (id) => objectManager.getMesh(id))   // a base says which way it faces
+  if (front) return new THREE.Vector3(front.x, 0, front.z)
   const at = (o) => { const m = objectManager.getMesh(o.id); if (!m) return null; m.updateMatrixWorld(true); return m.getWorldPosition(new THREE.Vector3()) }
   const motors = robot.filter((o) => MOTOR_TYPES.has(o.type)).map(at).filter(Boolean)
   const eyes = robot.filter((o) => EYE_TYPES.has(o.type)).map(at).filter(Boolean)

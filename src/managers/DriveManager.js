@@ -21,6 +21,7 @@ import { execPathFor } from '../robot/RobotBlueprint.js'
 import { autoBlueprintForObjects } from '../robot/autoBlueprint.js'
 import { resolveRobotConfig } from './physics/robotics/config.js'
 import { frontFromView, inferForward } from './physics/robotics/forwardAxis.js'
+import { baseFront } from '../utils/mountPoints.js'
 import { servoWiring, servoWiringIssues, engineIssue, makeIssue } from './physics/robotics/diagnosis.js'
 import { sideSpeedScale, rollingLoadNm, loadFactor, driveRating, hasGearbox, DEFAULT_WHEEL_RADIUS_M } from '../utils/gearMotor.js'
 import { CONTINUOUS_MOTOR_TYPES, gaitPace, motorSpeedMul } from '../utils/motors.js'
@@ -864,6 +865,8 @@ class DriveManager {
       const f = resolveRobotConfig(rootObj, this._blueprint).forwardVector
       if (f) return toOffset(f.x, f.z)
     }
+    const front = this._baseFront()
+    if (front) return toOffset(front.x, front.z)
     const legs = legSys.legs
     if (legs.length < 2) return 0
     const cx = legs.reduce((s, l) => s + l.mountX, 0) / legs.length
@@ -955,7 +958,7 @@ class DriveManager {
     }
     const cx = motorWorldPos.reduce((s, m) => s + m.x, 0) / motorWorldPos.length
     const cz = motorWorldPos.reduce((s, m) => s + m.z, 0) / motorWorldPos.length
-    let f = inferForward(axles, { x: cx, z: cz }, this._eyePositions(), this._viewDir())
+    let f = this._baseFront() ?? inferForward(axles, { x: cx, z: cz }, this._eyePositions(), this._viewDir())
     if (!f) return null
     // The author's Forward axis wins when the wheels can roll that way.
     const cfgObj = useSceneStore.getState().objects.find(o => o.physics?.robot?.forward)
@@ -979,6 +982,12 @@ class DriveManager {
       pivotX: (L.x + R.x) / 2, pivotZ: (L.z + R.z) / 2,
       wheelbase: Math.max(0.5, Math.abs((L.x - R.x) * lx + (L.z - R.z) * lz)),
     }
+  }
+
+  /** The way the base under the robot faces (utils/mountPoints.js), or null. */
+  _baseFront() {
+    const { objects, standaloneIds } = useSceneStore.getState()
+    return baseFront(objects.filter(o => !standaloneIds.includes(o.id)), (id) => this.objectMgr.getMesh(id))
   }
 
   /** World XZ positions of the robot's distance sensors ("eyes"). */
@@ -1353,7 +1362,9 @@ class DriveManager {
         if (body) this._rapierBodies.set(obj.id, { body, mesh, halfY: hy, lCtr, compound: false })
       }
 
-      physicsManager.step(dt)
+      // A slow frame is taken in short steps: one long step drops things through the floor.
+      const n = Math.max(1, Math.ceil(dt * 120 - 0.01))
+      for (let i = 0; i < n; i++) physicsManager.step(dt / n)
 
       for (const [, { body, mesh, halfY, lCtr }] of this._rapierBodies) {
         const pos = body.translation()

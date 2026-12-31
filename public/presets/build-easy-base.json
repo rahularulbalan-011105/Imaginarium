@@ -1,0 +1,1000 @@
+{
+ "name": "Easy Base",
+ "version": "1.1",
+ "settings": {
+  "gridVisible": true,
+  "axesVisible": false
+ },
+ "objects": [
+  {
+   "id": "easy-plate",
+   "name": "Easy plate",
+   "type": "box",
+   "position": {
+    "x": 0,
+    "y": 4.75,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 6,
+    "y": 0.3,
+    "z": 7
+   },
+   "color": "#14b8a6",
+   "material": "standard",
+   "visible": true,
+   "front": "+z",
+   "mountPoints": {
+    "nose": [
+     0,
+     1,
+     1
+    ],
+    "rear": [
+     0,
+     1,
+     -1
+    ],
+    "belly": [
+     0,
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "id": "easy-spacer0",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "easy-spacer1",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "easy-spacer2",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "easy-spacer3",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "easy-uno",
+   "name": "Arduino Uno",
+   "type": "arduino",
+   "position": {
+    "x": -2.4,
+    "y": 5.89,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "easy-driver",
+   "name": "Motor driver (L298N)",
+   "type": "l298n",
+   "position": {
+    "x": 3.65,
+    "y": 5.13,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "easy-l-motor",
+   "name": "Left motor",
+   "type": "motor_bo",
+   "position": {
+    "x": 4.3,
+    "y": 3.25,
+    "z": -2.56
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": -1.5708
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "easy-l-wheel",
+   "name": "Left wheel",
+   "type": "wheel",
+   "position": {
+    "x": 7.78,
+    "y": 3.25,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#facc15",
+   "material": "standard",
+   "visible": true,
+   "wheelDiameter": 6.5,
+   "wheelWidth": 2.6,
+   "attach": {
+    "motorId": "easy-l-motor",
+    "position": {
+     "x": 0,
+     "y": 1.4,
+     "z": 0.05
+    },
+    "quaternion": {
+     "x": 0.5,
+     "y": 0.5,
+     "z": 0.5,
+     "w": 0.5
+    },
+    "scale": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "easy-r-motor",
+   "name": "Right motor",
+   "type": "motor_bo",
+   "position": {
+    "x": -4.3,
+    "y": 3.25,
+    "z": -2.56
+   },
+   "rotation": {
+    "x": 1.5708,
+    "y": 0,
+    "z": 1.5708
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "easy-r-wheel",
+   "name": "Right wheel",
+   "type": "wheel",
+   "position": {
+    "x": -7.78,
+    "y": 3.25,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#facc15",
+   "material": "standard",
+   "visible": true,
+   "wheelDiameter": 6.5,
+   "wheelWidth": 2.6,
+   "attach": {
+    "motorId": "easy-r-motor",
+    "position": {
+     "x": 0,
+     "y": 1.4,
+     "z": 0.05
+    },
+    "quaternion": {
+     "x": -0.5,
+     "y": 0.5,
+     "z": -0.5,
+     "w": 0.5
+    },
+    "scale": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "easy-front-pad",
+   "name": "Front caster pad",
+   "type": "box",
+   "position": {
+    "x": 0,
+    "y": 4.025,
+    "z": 4.1
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1.8,
+    "y": 0.425,
+    "z": 1.8
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "easy-front-caster",
+   "name": "Front caster",
+   "type": "caster",
+   "position": {
+    "x": 0,
+    "y": 1.86,
+    "z": 4.1
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#b4bfcb",
+   "material": "standard",
+   "visible": true,
+   "casterHeight": 3.48,
+   "casterBall": 1.6
+  },
+  {
+   "id": "easy-back-pad",
+   "name": "Back caster pad",
+   "type": "box",
+   "position": {
+    "x": 0,
+    "y": 4.025,
+    "z": -4.1
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1.8,
+    "y": 0.425,
+    "z": 1.8
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "easy-back-caster",
+   "name": "Back caster",
+   "type": "caster",
+   "position": {
+    "x": 0,
+    "y": 1.83,
+    "z": -4.1
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#b4bfcb",
+   "material": "standard",
+   "visible": true,
+   "casterHeight": 3.54,
+   "casterBall": 1.6
+  }
+ ],
+ "electronics": {
+  "connections": {
+   "easy-wire-0": {
+    "fromPinId": "easy-uno:D5",
+    "toPinId": "easy-driver:ENA"
+   },
+   "easy-wire-1": {
+    "fromPinId": "easy-uno:D7",
+    "toPinId": "easy-driver:IN1"
+   },
+   "easy-wire-2": {
+    "fromPinId": "easy-uno:D8",
+    "toPinId": "easy-driver:IN2"
+   },
+   "easy-wire-3": {
+    "fromPinId": "easy-uno:D6",
+    "toPinId": "easy-driver:ENB"
+   },
+   "easy-wire-4": {
+    "fromPinId": "easy-uno:D9",
+    "toPinId": "easy-driver:IN3"
+   },
+   "easy-wire-5": {
+    "fromPinId": "easy-uno:D10",
+    "toPinId": "easy-driver:IN4"
+   },
+   "easy-wire-6": {
+    "fromPinId": "easy-uno:VIN",
+    "toPinId": "easy-driver:12V"
+   },
+   "easy-wire-7": {
+    "fromPinId": "easy-uno:GND1",
+    "toPinId": "easy-driver:GND"
+   },
+   "easy-wire-8": {
+    "fromPinId": "easy-driver:OUT1",
+    "toPinId": "easy-l-motor:TERM_A"
+   },
+   "easy-wire-9": {
+    "fromPinId": "easy-driver:OUT2",
+    "toPinId": "easy-l-motor:TERM_B"
+   },
+   "easy-wire-10": {
+    "fromPinId": "easy-driver:OUT3",
+    "toPinId": "easy-r-motor:TERM_A"
+   },
+   "easy-wire-11": {
+    "fromPinId": "easy-driver:OUT4",
+    "toPinId": "easy-r-motor:TERM_B"
+   }
+  },
+  "code": "#include <Arduino.h>\n\nint left = 0;\nint right = 0;\n// L298N: ENA 5, IN1 7, IN2 8 (left) · ENB 6, IN3 9, IN4 10 (right). -255…255 per side.\nvoid l298nDrive(int left, int right) {\n  pinMode(5, OUTPUT); pinMode(7, OUTPUT); pinMode(8, OUTPUT);\n  pinMode(6, OUTPUT); pinMode(9, OUTPUT); pinMode(10, OUTPUT);\n  digitalWrite(7, left > 0);  digitalWrite(8, left < 0);\n  digitalWrite(9, right > 0); digitalWrite(10, right < 0);\n  analogWrite(5, constrain(abs(left), 0, 255));\n  analogWrite(6, constrain(abs(right), 0, 255));\n}\n\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((millis() % 3400) < 2500) {\n    left = 130;\n    right = 130;\n  } else {\n    left = 130;\n    right = -130;\n  }\n  l298nDrive(left, right);\n  delay(20);\n}\n",
+  "attachments": {
+   "easy-l-wheel": "easy-l-motor",
+   "easy-r-wheel": "easy-r-motor"
+  },
+  "blocksJson": {
+   "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+     {
+      "type": "arduino_setup_loop",
+      "x": 40,
+      "y": 40,
+      "inputs": {
+       "SETUP": {
+        "block": {
+         "type": "arduino_serial_begin",
+         "fields": {
+          "BAUD": "9600"
+         },
+         "data": "module:build-easy-base:0"
+        }
+       },
+       "LOOP": {
+        "block": {
+         "type": "controls_if",
+         "inputs": {
+          "IF0": {
+           "block": {
+            "type": "logic_compare",
+            "fields": {
+             "OP": "LT"
+            },
+            "inputs": {
+             "A": {
+              "block": {
+               "type": "math_modulo",
+               "inputs": {
+                "DIVIDEND": {
+                 "block": {
+                  "type": "arduino_millis"
+                 }
+                },
+                "DIVISOR": {
+                 "block": {
+                  "type": "math_number",
+                  "fields": {
+                   "NUM": 3400
+                  }
+                 }
+                }
+               }
+              }
+             },
+             "B": {
+              "block": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 2500
+               }
+              }
+             }
+            }
+           }
+          },
+          "DO0": {
+           "block": {
+            "type": "variables_set",
+            "fields": {
+             "VAR": {
+              "id": "left"
+             }
+            },
+            "inputs": {
+             "VALUE": {
+              "block": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 130
+               }
+              }
+             }
+            },
+            "next": {
+             "block": {
+              "type": "variables_set",
+              "fields": {
+               "VAR": {
+                "id": "right"
+               }
+              },
+              "inputs": {
+               "VALUE": {
+                "block": {
+                 "type": "math_number",
+                 "fields": {
+                  "NUM": 130
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          },
+          "ELSE": {
+           "block": {
+            "type": "variables_set",
+            "fields": {
+             "VAR": {
+              "id": "left"
+             }
+            },
+            "inputs": {
+             "VALUE": {
+              "block": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 130
+               }
+              }
+             }
+            },
+            "next": {
+             "block": {
+              "type": "variables_set",
+              "fields": {
+               "VAR": {
+                "id": "right"
+               }
+              },
+              "inputs": {
+               "VALUE": {
+                "block": {
+                 "type": "math_number",
+                 "fields": {
+                  "NUM": -130
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         },
+         "extraState": {
+          "hasElse": true
+         },
+         "data": "module:build-easy-base:0",
+         "next": {
+          "block": {
+           "type": "part_l298n_drive",
+           "inputs": {
+            "LEFT": {
+             "block": {
+              "type": "variables_get",
+              "fields": {
+               "VAR": {
+                "id": "left"
+               }
+              }
+             }
+            },
+            "RIGHT": {
+             "block": {
+              "type": "variables_get",
+              "fields": {
+               "VAR": {
+                "id": "right"
+               }
+              }
+             }
+            }
+           },
+           "data": "module:build-easy-base:90",
+           "next": {
+            "block": {
+             "type": "arduino_delay",
+             "inputs": {
+              "MS": {
+               "block": {
+                "type": "math_number",
+                "fields": {
+                 "NUM": 20
+                }
+               }
+              }
+             },
+             "data": "module:build-easy-base:99"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   },
+   "variables": [
+    {
+     "name": "left",
+     "id": "left"
+    },
+    {
+     "name": "right",
+     "id": "right"
+    }
+   ]
+  },
+  "blocksCode": "#include <Arduino.h>\n\nint left = 0;\nint right = 0;\n// L298N: ENA 5, IN1 7, IN2 8 (left) · ENB 6, IN3 9, IN4 10 (right). -255…255 per side.\nvoid l298nDrive(int left, int right) {\n  pinMode(5, OUTPUT); pinMode(7, OUTPUT); pinMode(8, OUTPUT);\n  pinMode(6, OUTPUT); pinMode(9, OUTPUT); pinMode(10, OUTPUT);\n  digitalWrite(7, left > 0);  digitalWrite(8, left < 0);\n  digitalWrite(9, right > 0); digitalWrite(10, right < 0);\n  analogWrite(5, constrain(abs(left), 0, 255));\n  analogWrite(6, constrain(abs(right), 0, 255));\n}\n\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((millis() % 3400) < 2500) {\n    left = 130;\n    right = 130;\n  } else {\n    left = 130;\n    right = -130;\n  }\n  l298nDrive(left, right);\n  delay(20);\n}\n"
+ },
+ "surface": {
+  "patches": {}
+ },
+ "rigid": {
+  "bonds": {
+   "easy-weld-spacer0": {
+    "id": "easy-weld-spacer0",
+    "parentId": "easy-plate",
+    "childId": "easy-spacer0",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "easy-weld-spacer1": {
+    "id": "easy-weld-spacer1",
+    "parentId": "easy-plate",
+    "childId": "easy-spacer1",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "easy-weld-spacer2": {
+    "id": "easy-weld-spacer2",
+    "parentId": "easy-plate",
+    "childId": "easy-spacer2",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "easy-weld-spacer3": {
+    "id": "easy-weld-spacer3",
+    "parentId": "easy-plate",
+    "childId": "easy-spacer3",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "easy-weld-uno": {
+    "id": "easy-weld-uno",
+    "parentId": "easy-plate",
+    "childId": "easy-uno",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     0,
+     -0.1429,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     -0.4,
+     3.8,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "easy-weld-driver": {
+    "id": "easy-weld-driver",
+    "parentId": "easy-plate",
+    "childId": "easy-driver",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     0,
+     0,
+     0.1429,
+     0,
+     0.6083,
+     1.2667,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "easy-weld-l-motor": {
+    "id": "easy-weld-l-motor",
+    "parentId": "easy-plate",
+    "childId": "easy-l-motor",
+    "relativeMatrix": [
+     0,
+     0,
+     0.1429,
+     0,
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     0.7167,
+     -5,
+     -0.3657,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "easy-weld-r-motor": {
+    "id": "easy-weld-r-motor",
+    "parentId": "easy-plate",
+    "childId": "easy-r-motor",
+    "relativeMatrix": [
+     0,
+     0,
+     0.1429,
+     0,
+     -0.1667,
+     0,
+     0,
+     0,
+     0,
+     -3.3333,
+     0,
+     0,
+     -0.7167,
+     -5,
+     -0.3657,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "easy-weld-front-pad": {
+    "id": "easy-weld-front-pad",
+    "parentId": "easy-plate",
+    "childId": "easy-front-pad",
+    "relativeMatrix": [
+     0.3,
+     0,
+     0,
+     0,
+     0,
+     1.4167,
+     0,
+     0,
+     0,
+     0,
+     0.2571,
+     0,
+     0,
+     -2.4167,
+     0.5857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "easy-weld-front-caster": {
+    "id": "easy-weld-front-caster",
+    "parentId": "easy-front-pad",
+    "childId": "easy-front-caster",
+    "relativeMatrix": [
+     0.5556,
+     0,
+     0,
+     0,
+     0,
+     2.3529,
+     0,
+     0,
+     0,
+     0,
+     0.5556,
+     0,
+     0,
+     -5.0941,
+     0,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "easy-weld-back-pad": {
+    "id": "easy-weld-back-pad",
+    "parentId": "easy-plate",
+    "childId": "easy-back-pad",
+    "relativeMatrix": [
+     0.3,
+     0,
+     0,
+     0,
+     0,
+     1.4167,
+     0,
+     0,
+     0,
+     0,
+     0.2571,
+     0,
+     0,
+     -2.4167,
+     -0.5857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "easy-weld-back-caster": {
+    "id": "easy-weld-back-caster",
+    "parentId": "easy-back-pad",
+    "childId": "easy-back-caster",
+    "relativeMatrix": [
+     0.5556,
+     0,
+     0,
+     0,
+     0,
+     2.3529,
+     0,
+     0,
+     0,
+     0,
+     0.5556,
+     0,
+     0,
+     -5.1647,
+     0,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   }
+  }
+ },
+ "joints": {
+  "joints": {}
+ },
+ "robots": {
+  "blueprints": {}
+ },
+ "physics": {
+  "version": 1,
+  "customGravity": -9.80665
+ }
+}

@@ -1,0 +1,1287 @@
+{
+ "name": "Floor Colour Reader",
+ "version": "1.1",
+ "settings": {
+  "gridVisible": true,
+  "axesVisible": false
+ },
+ "objects": [
+  {
+   "id": "colour-plate",
+   "name": "Test stand",
+   "type": "box",
+   "position": {
+    "x": 0,
+    "y": 4.75,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 6,
+    "y": 0.3,
+    "z": 7
+   },
+   "color": "#f3efe4",
+   "material": "standard",
+   "visible": true,
+   "front": "+z",
+   "mountPoints": {
+    "nose": [
+     0,
+     1,
+     1
+    ],
+    "rear": [
+     0,
+     1,
+     -1
+    ],
+    "belly": [
+     0,
+     1,
+     0
+    ]
+   },
+   "physics": {
+    "mass": 0.5
+   }
+  },
+  {
+   "id": "colour-leg0",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 2.375,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-foot0",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 0.15,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-leg1",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 2.375,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-foot1",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 0.15,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-leg2",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 2.375,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-foot2",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 0.15,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-leg3",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 2.375,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-foot3",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 0.15,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-spacer0",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-spacer1",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-spacer2",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-spacer3",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-uno",
+   "name": "Arduino Uno",
+   "type": "arduino",
+   "position": {
+    "x": -2.4,
+    "y": 5.89,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-hanger",
+   "name": "Sensor hanger",
+   "type": "box",
+   "position": {
+    "x": 0,
+    "y": 4.25,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 2,
+    "y": 0.2,
+    "z": 1.5
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-rod0",
+   "name": "Hanger rod",
+   "type": "cylinder",
+   "position": {
+    "x": -1.6,
+    "y": 3.05,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.22,
+    "y": 1.2,
+    "z": 0.22
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-rod1",
+   "name": "Hanger rod",
+   "type": "cylinder",
+   "position": {
+    "x": 1.6,
+    "y": 3.05,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.22,
+    "y": 1.2,
+    "z": 0.22
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-sensor",
+   "name": "Colour sensor (TCS3200)",
+   "type": "color_sensor",
+   "position": {
+    "x": 0,
+    "y": 1.75,
+    "z": 0
+   },
+   "rotation": {
+    "x": 3.1416,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-screen-back",
+   "name": "Screen holder",
+   "type": "box",
+   "position": {
+    "x": 3.6,
+    "y": 6.55,
+    "z": -5.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1.5,
+    "y": 1.5,
+    "z": 0.15
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "colour-screen",
+   "name": "Screen (OLED)",
+   "type": "oled",
+   "position": {
+    "x": 3.6,
+    "y": 6.75,
+    "z": -5.15
+   },
+   "rotation": {
+    "x": 1.5708,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  }
+ ],
+ "electronics": {
+  "connections": {
+   "colour-wire-0": {
+    "fromPinId": "colour-uno:D4",
+    "toPinId": "colour-sensor:S0"
+   },
+   "colour-wire-1": {
+    "fromPinId": "colour-uno:D11",
+    "toPinId": "colour-sensor:S1"
+   },
+   "colour-wire-2": {
+    "fromPinId": "colour-uno:D12",
+    "toPinId": "colour-sensor:S2"
+   },
+   "colour-wire-3": {
+    "fromPinId": "colour-uno:A0",
+    "toPinId": "colour-sensor:S3"
+   },
+   "colour-wire-4": {
+    "fromPinId": "colour-uno:A1",
+    "toPinId": "colour-sensor:OUT"
+   },
+   "colour-wire-5": {
+    "fromPinId": "colour-uno:5V",
+    "toPinId": "colour-sensor:VCC"
+   },
+   "colour-wire-6": {
+    "fromPinId": "colour-uno:GND2",
+    "toPinId": "colour-sensor:GND"
+   },
+   "colour-wire-7": {
+    "fromPinId": "colour-uno:5V",
+    "toPinId": "colour-screen:VCC"
+   },
+   "colour-wire-8": {
+    "fromPinId": "colour-uno:GND1",
+    "toPinId": "colour-screen:GND"
+   },
+   "colour-wire-9": {
+    "fromPinId": "colour-uno:A4",
+    "toPinId": "colour-screen:SDA"
+   },
+   "colour-wire-10": {
+    "fromPinId": "colour-uno:A5",
+    "toPinId": "colour-screen:SCL"
+   }
+  },
+  "code": "#include <Arduino.h>\n#include <ColorSensor.h>\n#include <Wire.h>\n#include <Adafruit_SSD1306.h>\n\nColorSensor colour_pin15(4, 11, 12, 14, 15);   // S0, S1, S2, S3, OUT\nAdafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT);\nbool oledReady = false;\nvoid oledStart() {\n  if (!oledReady) { display.begin(SSD1306_SWITCHCAPVCC, 0x3C); display.clearDisplay(); display.setTextColor(SSD1306_WHITE); oledReady = true; }\n}\n\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  Serial.println(colour_pin15.readColor());\n  oledStart();\n  display.clearDisplay();\n  oledStart();\n  display.setTextSize(1);\n  display.setCursor(0, 0);\n  display.println(\"Floor colour\");\n  oledStart();\n  display.setTextSize(2);\n  display.setCursor(0, 16);\n  display.println(colour_pin15.readColor());\n  oledStart();\n  display.display();\n  delay(100);\n}\n",
+  "attachments": {},
+  "blocksJson": {
+   "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+     {
+      "type": "arduino_setup_loop",
+      "x": 40,
+      "y": 40,
+      "inputs": {
+       "SETUP": {
+        "block": {
+         "type": "arduino_serial_begin",
+         "fields": {
+          "BAUD": "9600"
+         },
+         "data": "module:build-floor-colour-reader:45"
+        }
+       },
+       "LOOP": {
+        "block": {
+         "type": "arduino_serial_print",
+         "inputs": {
+          "VALUE": {
+           "block": {
+            "type": "part_floor_color_name",
+            "fields": {
+             "S0": 4,
+             "S1": 11,
+             "S2": 12,
+             "S3": 14,
+             "OUT": 15
+            }
+           }
+          }
+         },
+         "data": "module:build-floor-colour-reader:45",
+         "next": {
+          "block": {
+           "type": "part_oled_clear",
+           "data": "module:build-floor-colour-reader:45",
+           "next": {
+            "block": {
+             "type": "part_oled_text",
+             "fields": {
+              "LINE": 0,
+              "SIZE": "1"
+             },
+             "inputs": {
+              "TEXT": {
+               "block": {
+                "type": "text",
+                "fields": {
+                 "TEXT": "Floor colour"
+                }
+               }
+              }
+             },
+             "data": "module:build-floor-colour-reader:45",
+             "next": {
+              "block": {
+               "type": "part_oled_text",
+               "fields": {
+                "LINE": 2,
+                "SIZE": "2"
+               },
+               "inputs": {
+                "TEXT": {
+                 "block": {
+                  "type": "part_floor_color_name",
+                  "fields": {
+                   "S0": 4,
+                   "S1": 11,
+                   "S2": 12,
+                   "S3": 14,
+                   "OUT": 15
+                  }
+                 }
+                }
+               },
+               "data": "module:build-floor-colour-reader:45",
+               "next": {
+                "block": {
+                 "type": "part_oled_show",
+                 "data": "module:build-floor-colour-reader:45",
+                 "next": {
+                  "block": {
+                   "type": "arduino_delay",
+                   "inputs": {
+                    "MS": {
+                     "block": {
+                      "type": "math_number",
+                      "fields": {
+                       "NUM": 100
+                      }
+                     }
+                    }
+                   },
+                   "data": "module:build-floor-colour-reader:99"
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  "blocksCode": "#include <Arduino.h>\n#include <ColorSensor.h>\n#include <Wire.h>\n#include <Adafruit_SSD1306.h>\n\nColorSensor colour_pin15(4, 11, 12, 14, 15);   // S0, S1, S2, S3, OUT\nAdafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT);\nbool oledReady = false;\nvoid oledStart() {\n  if (!oledReady) { display.begin(SSD1306_SWITCHCAPVCC, 0x3C); display.clearDisplay(); display.setTextColor(SSD1306_WHITE); oledReady = true; }\n}\n\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  Serial.println(colour_pin15.readColor());\n  oledStart();\n  display.clearDisplay();\n  oledStart();\n  display.setTextSize(1);\n  display.setCursor(0, 0);\n  display.println(\"Floor colour\");\n  oledStart();\n  display.setTextSize(2);\n  display.setCursor(0, 16);\n  display.println(colour_pin15.readColor());\n  oledStart();\n  display.display();\n  delay(100);\n}\n"
+ },
+ "surface": {
+  "patches": {}
+ },
+ "rigid": {
+  "bonds": {
+   "colour-weld-leg0": {
+    "id": "colour-weld-leg0",
+    "parentId": "colour-plate",
+    "childId": "colour-leg0",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     -0.8667,
+     -7.9167,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-foot0": {
+    "id": "colour-weld-foot0",
+    "parentId": "colour-plate",
+    "childId": "colour-foot0",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     -0.8667,
+     -15.3333,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-leg1": {
+    "id": "colour-weld-leg1",
+    "parentId": "colour-plate",
+    "childId": "colour-leg1",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.8667,
+     -7.9167,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-foot1": {
+    "id": "colour-weld-foot1",
+    "parentId": "colour-plate",
+    "childId": "colour-foot1",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     0.8667,
+     -15.3333,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-leg2": {
+    "id": "colour-weld-leg2",
+    "parentId": "colour-plate",
+    "childId": "colour-leg2",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     -0.8667,
+     -7.9167,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-foot2": {
+    "id": "colour-weld-foot2",
+    "parentId": "colour-plate",
+    "childId": "colour-foot2",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     -0.8667,
+     -15.3333,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-leg3": {
+    "id": "colour-weld-leg3",
+    "parentId": "colour-plate",
+    "childId": "colour-leg3",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.8667,
+     -7.9167,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-foot3": {
+    "id": "colour-weld-foot3",
+    "parentId": "colour-plate",
+    "childId": "colour-foot3",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     0.8667,
+     -15.3333,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-spacer0": {
+    "id": "colour-weld-spacer0",
+    "parentId": "colour-plate",
+    "childId": "colour-spacer0",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-spacer1": {
+    "id": "colour-weld-spacer1",
+    "parentId": "colour-plate",
+    "childId": "colour-spacer1",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-spacer2": {
+    "id": "colour-weld-spacer2",
+    "parentId": "colour-plate",
+    "childId": "colour-spacer2",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-spacer3": {
+    "id": "colour-weld-spacer3",
+    "parentId": "colour-plate",
+    "childId": "colour-spacer3",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-uno": {
+    "id": "colour-weld-uno",
+    "parentId": "colour-plate",
+    "childId": "colour-uno",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     0,
+     -0.1429,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     -0.4,
+     3.8,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-hanger": {
+    "id": "colour-weld-hanger",
+    "parentId": "colour-plate",
+    "childId": "colour-hanger",
+    "relativeMatrix": [
+     0.3333,
+     0,
+     0,
+     0,
+     0,
+     0.6667,
+     0,
+     0,
+     0,
+     0,
+     0.2143,
+     0,
+     0,
+     -1.6667,
+     0,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-rod0": {
+    "id": "colour-weld-rod0",
+    "parentId": "colour-hanger",
+    "childId": "colour-rod0",
+    "relativeMatrix": [
+     0.11,
+     0,
+     0,
+     0,
+     0,
+     6,
+     0,
+     0,
+     0,
+     0,
+     0.1467,
+     0,
+     -0.8,
+     -6,
+     0,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-rod1": {
+    "id": "colour-weld-rod1",
+    "parentId": "colour-hanger",
+    "childId": "colour-rod1",
+    "relativeMatrix": [
+     0.11,
+     0,
+     0,
+     0,
+     0,
+     6,
+     0,
+     0,
+     0,
+     0,
+     0.1467,
+     0,
+     0.8,
+     -6,
+     0,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-sensor": {
+    "id": "colour-weld-sensor",
+    "parentId": "colour-hanger",
+    "childId": "colour-sensor",
+    "relativeMatrix": [
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     -5,
+     0,
+     0,
+     0,
+     0,
+     -0.6667,
+     0,
+     0,
+     -12.5,
+     0,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-screen-back": {
+    "id": "colour-weld-screen-back",
+    "parentId": "colour-plate",
+    "childId": "colour-screen-back",
+    "relativeMatrix": [
+     0.25,
+     0,
+     0,
+     0,
+     0,
+     5,
+     0,
+     0,
+     0,
+     0,
+     0.0214,
+     0,
+     0.6,
+     6,
+     -0.7714,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "colour-weld-screen": {
+    "id": "colour-weld-screen",
+    "parentId": "colour-screen-back",
+    "childId": "colour-screen",
+    "relativeMatrix": [
+     0.6667,
+     0,
+     0,
+     0,
+     0,
+     0,
+     6.6667,
+     0,
+     0,
+     -0.6667,
+     0,
+     0,
+     0,
+     0.1333,
+     1.6667,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   }
+  }
+ },
+ "joints": {
+  "joints": {}
+ },
+ "robots": {
+  "blueprints": {}
+ },
+ "physics": {
+  "version": 1,
+  "customGravity": -9.80665
+ },
+ "module": {
+  "parts": [
+   "colour-hanger",
+   "colour-rod0",
+   "colour-rod1",
+   "colour-sensor"
+  ],
+  "hub": "colour-hanger",
+  "mount": "belly",
+  "at": [
+   0,
+   5.05,
+   0
+  ],
+  "onDeck": false,
+  "slots": [
+   [
+    0,
+    0,
+    0
+   ]
+  ],
+  "pins": {
+   "S0": {
+    "to": "colour-sensor:S0",
+    "want": 4,
+    "use": "digital"
+   },
+   "S1": {
+    "to": "colour-sensor:S1",
+    "want": 11,
+    "use": "digital"
+   },
+   "S2": {
+    "to": "colour-sensor:S2",
+    "want": 12,
+    "use": "digital"
+   },
+   "S3": {
+    "to": "colour-sensor:S3",
+    "want": 14,
+    "use": "digital"
+   },
+   "OUT": {
+    "to": "colour-sensor:OUT",
+    "want": 15,
+    "use": "digital"
+   }
+  },
+  "standWires": [],
+  "program": {
+   "rank": 45,
+   "setup": [
+    {
+     "type": "arduino_serial_begin",
+     "fields": {
+      "BAUD": "9600"
+     }
+    }
+   ],
+   "loop": [
+    {
+     "type": "arduino_serial_print",
+     "inputs": {
+      "VALUE": {
+       "block": {
+        "type": "part_floor_color_name",
+        "fields": {
+         "S0": "@S0",
+         "S1": "@S1",
+         "S2": "@S2",
+         "S3": "@S3",
+         "OUT": "@OUT"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "drive": [
+    {
+     "type": "controls_if",
+     "inputs": {
+      "IF0": {
+       "block": {
+        "type": "part_floor_color_is",
+        "fields": {
+         "S0": "@S0",
+         "S1": "@S1",
+         "S2": "@S2",
+         "S3": "@S3",
+         "OUT": "@OUT",
+         "COLOR": "Red"
+        }
+       }
+      },
+      "DO0": {
+       "block": {
+        "type": "variables_set",
+        "fields": {
+         "VAR": "$left"
+        },
+        "inputs": {
+         "VALUE": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 0
+           }
+          }
+         }
+        },
+        "next": {
+         "block": {
+          "type": "variables_set",
+          "fields": {
+           "VAR": "$right"
+          },
+          "inputs": {
+           "VALUE": {
+            "block": {
+             "type": "math_number",
+             "fields": {
+              "NUM": 0
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "extraState": {}
+    }
+   ]
+  }
+ }
+}

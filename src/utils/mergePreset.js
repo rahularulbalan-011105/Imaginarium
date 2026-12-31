@@ -400,7 +400,7 @@ function centroid(parts) {
  * time the meshes do not exist yet — the parts have only just been added to
  * the store. The editor's bond propagation reads exactly this matrix.
  */
-function relativeMatrixBetween(parent, child) {
+export function relativeMatrixBetween(parent, child) {
   if (!parent || !child) return null
   const m = (o) => new THREE.Matrix4().compose(
     new THREE.Vector3(o.position.x, o.position.y, o.position.z),

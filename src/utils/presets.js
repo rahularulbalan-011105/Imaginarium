@@ -43,6 +43,31 @@ export const BATTLE_ROBOT_PRESETS = [
   battleRobot('four-wheel', 'Four-Wheel Battle Bot', 'Eggbeater, grabber claws'),
 ]
 
+// Build blocks: bases that drive, and the movers, senses and doers that bolt onto
+// them. Each opens as a working project; with a robot on screen a module joins it
+// instead (utils/buildModules.js). Written by tools/presets/make-build-modules.mjs.
+export const BUILD_PRESETS = [
+  { group: 'Bases', items: [
+    { file: 'build-rover-base', label: 'Rover Base', blurb: 'Four driven wheels, an Arduino and a motor driver. Room for every module.' },
+    { file: 'build-easy-base',  label: 'Easy Base',  blurb: 'Two driven wheels and two casters. Turns on the spot.' },
+  ] },
+  { group: 'Movers', items: [
+    { file: 'build-two-joint-leg',   label: 'Two-joint Leg',   module: true, blurb: 'A hip servo and a knee servo that step together.' },
+    { file: 'build-lift-arm',        label: 'Lift Arm',        module: true, blurb: 'A strong servo that lifts and lowers a tray.' },
+    { file: 'build-measuring-wheel', label: 'Measuring Wheel', module: true, blurb: 'A wheel with an encoder that counts how many centimetres it rolled.' },
+  ] },
+  { group: 'Senses', items: [
+    { file: 'build-look-around-eye',     label: 'Look-around Eye',     module: true, blurb: 'A distance sensor that turns its head to find obstacles.' },
+    { file: 'build-line-reader',         label: 'Line Reader',         module: true, blurb: 'Two infrared eyes that keep the robot on a black line.' },
+    { file: 'build-edge-guard',          label: 'Edge Guard',          module: true, blurb: 'Two corner eyes that back the robot away from an edge.' },
+    { file: 'build-floor-colour-reader', label: 'Floor Colour Reader', module: true, blurb: 'Reads the colour of the floor. Red means stop.' },
+  ] },
+  { group: 'Doers', items: [
+    { file: 'build-front-claw',   label: 'Front Claw',   module: true, blurb: 'A claw that closes when something is in front of it.' },
+    { file: 'build-auto-lid-box', label: 'Auto Lid Box', module: true, blurb: 'A box that opens its lid when your hand comes near.' },
+  ] },
+]
+
 // The robots a new visitor is offered: one is opened from the landing page, the
 // other four are what the trial shows in Starter projects (RobotTutorial).
 const TRIAL_FILES = ['robot-dog', 'mars-rover', 'humanoid', 'solarvision-rover', '2-wheel-chassis', 'k-1000']
@@ -80,7 +105,7 @@ export const presetThumb = (file) => `${import.meta.env.BASE_URL}thumbs/preset_$
 /** Look a preset up by its file slug. Only listed presets can be opened. */
 export function findPreset(file) {
   if (!file) return null
-  return [...PRESETS, ...BATTLE_ROBOT_PRESETS, ...WEAPON_PRESETS].find((p) => p.file === file) || null
+  return [...PRESETS, ...BATTLE_ROBOT_PRESETS, ...BUILD_PRESETS.flatMap((g) => g.items), ...WEAPON_PRESETS].find((p) => p.file === file) || null
 }
 
 /**

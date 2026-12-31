@@ -1,0 +1,1608 @@
+{
+ "name": "Auto Lid Box",
+ "version": "1.1",
+ "settings": {
+  "gridVisible": true,
+  "axesVisible": false
+ },
+ "objects": [
+  {
+   "id": "lid-plate",
+   "name": "Test stand",
+   "type": "box",
+   "position": {
+    "x": 0,
+    "y": 4.75,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 6,
+    "y": 0.3,
+    "z": 7
+   },
+   "color": "#f3efe4",
+   "material": "standard",
+   "visible": true,
+   "front": "+z",
+   "mountPoints": {
+    "nose": [
+     0,
+     1,
+     1
+    ],
+    "rear": [
+     0,
+     1,
+     -1
+    ],
+    "belly": [
+     0,
+     1,
+     0
+    ]
+   },
+   "physics": {
+    "mass": 0.5
+   }
+  },
+  {
+   "id": "lid-leg0",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 2.375,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-foot0",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 0.15,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-leg1",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 2.375,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-foot1",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 0.15,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-leg2",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 2.375,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-foot2",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 0.15,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-leg3",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 2.375,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-foot3",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 0.15,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-spacer0",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-spacer1",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-spacer2",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-spacer3",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-uno",
+   "name": "Arduino Uno",
+   "type": "arduino",
+   "position": {
+    "x": -2.4,
+    "y": 5.89,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-floor",
+   "name": "Box floor",
+   "type": "box",
+   "position": {
+    "x": 3,
+    "y": 5.2,
+    "z": 0.85
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 2.8,
+    "y": 0.15,
+    "z": 2.45
+   },
+   "color": "#14b8a6",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-front",
+   "name": "Box front",
+   "type": "box",
+   "position": {
+    "x": 3,
+    "y": 7.3,
+    "z": 3.15
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 2.8,
+    "y": 2.25,
+    "z": 0.15
+   },
+   "color": "#14b8a6",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-back",
+   "name": "Box back",
+   "type": "box",
+   "position": {
+    "x": 3,
+    "y": 7.3,
+    "z": -1.45
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 2.8,
+    "y": 2.25,
+    "z": 0.15
+   },
+   "color": "#14b8a6",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-side-l",
+   "name": "Box side",
+   "type": "box",
+   "position": {
+    "x": 5.65,
+    "y": 7.3,
+    "z": 0.85
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.15,
+    "y": 2.25,
+    "z": 2.15
+   },
+   "color": "#14b8a6",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-side-r",
+   "name": "Box side",
+   "type": "box",
+   "position": {
+    "x": 0.35,
+    "y": 7.3,
+    "z": 0.85
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.15,
+    "y": 2.25,
+    "z": 2.15
+   },
+   "color": "#14b8a6",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-servo-post",
+   "name": "Servo post",
+   "type": "box",
+   "position": {
+    "x": -0.95,
+    "y": 6.6,
+    "z": -1.5
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.9,
+    "y": 1.55,
+    "z": 0.5
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "lid-hinge",
+   "name": "Lid servo",
+   "type": "servo",
+   "position": {
+    "x": -1,
+    "y": 9.75,
+    "z": -1.5
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": -1.5708
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true,
+   "variant": "sg90",
+   "physics": {
+    "mass": 0.009,
+    "servo": {
+     "preset": "sg90"
+    }
+   }
+  },
+  {
+   "id": "lid-lid",
+   "name": "Lid",
+   "type": "box",
+   "position": {
+    "x": 2.95,
+    "y": 9.75,
+    "z": 0.9
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 2.95,
+    "y": 0.175,
+    "z": 2.6
+   },
+   "color": "#f97316",
+   "material": "standard",
+   "visible": true,
+   "attach": {
+    "motorId": "lid-hinge",
+    "position": {
+     "x": 2.4,
+     "y": 2.94,
+     "z": -0.11
+    },
+    "quaternion": {
+     "x": 0.5,
+     "y": 0.5,
+     "z": 0.5,
+     "w": 0.5
+    },
+    "scale": {
+     "x": 2.95,
+     "y": 0.175,
+     "z": 2.6
+    }
+   }
+  },
+  {
+   "id": "lid-sonar",
+   "name": "Hand sensor",
+   "type": "ultrasonic",
+   "position": {
+    "x": 3,
+    "y": 7.65,
+    "z": 4.15
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  }
+ ],
+ "electronics": {
+  "connections": {
+   "lid-wire-0": {
+    "fromPinId": "lid-uno:D12",
+    "toPinId": "lid-hinge:SIGNAL"
+   },
+   "lid-wire-1": {
+    "fromPinId": "lid-uno:5V",
+    "toPinId": "lid-hinge:VCC"
+   },
+   "lid-wire-2": {
+    "fromPinId": "lid-uno:GND2",
+    "toPinId": "lid-hinge:GND"
+   },
+   "lid-wire-3": {
+    "fromPinId": "lid-uno:A2",
+    "toPinId": "lid-sonar:TRIG"
+   },
+   "lid-wire-4": {
+    "fromPinId": "lid-uno:A3",
+    "toPinId": "lid-sonar:ECHO"
+   },
+   "lid-wire-5": {
+    "fromPinId": "lid-uno:5V",
+    "toPinId": "lid-sonar:VCC"
+   },
+   "lid-wire-6": {
+    "fromPinId": "lid-uno:GND2",
+    "toPinId": "lid-sonar:GND"
+   }
+  },
+  "code": "#include <Arduino.h>\n#include <Servo.h>\n\nint lidHold = 0;\nServo servo_pin12;\n// HC-SR04: a 10 µs pulse on TRIG, then time the echo (58 µs per cm).\nlong readDistanceCm(int trig, int echo) {\n  pinMode(trig, OUTPUT); pinMode(echo, INPUT);\n  digitalWrite(trig, LOW);  delayMicroseconds(2);\n  digitalWrite(trig, HIGH); delayMicroseconds(10);\n  digitalWrite(trig, LOW);\n  return pulseIn(echo, HIGH) / 58;\n}\n\nvoid setup() {\n  servo_pin12.attach(12);\n}\n\nvoid loop() {\n  if ((readDistanceCm(16, 17) >= 1 && readDistanceCm(16, 17) <= 15)) {\n    lidHold = 90;\n  }\n  if (lidHold > 0) {\n    lidHold = lidHold - 1;\n    servo_pin12.write(15);\n  } else {\n    servo_pin12.write(90);\n  }\n  delay(20);\n}\n",
+  "attachments": {
+   "lid-lid": "lid-hinge"
+  },
+  "blocksJson": {
+   "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+     {
+      "type": "arduino_setup_loop",
+      "x": 40,
+      "y": 40,
+      "inputs": {
+       "SETUP": {
+        "block": {
+         "type": "arduino_servo_attach",
+         "fields": {
+          "PIN": 12
+         },
+         "data": "module:build-auto-lid-box:50"
+        }
+       },
+       "LOOP": {
+        "block": {
+         "type": "controls_if",
+         "inputs": {
+          "IF0": {
+           "block": {
+            "type": "logic_between",
+            "inputs": {
+             "X": {
+              "block": {
+               "type": "part_ultrasonic_cm",
+               "fields": {
+                "TRIG": 16,
+                "ECHO": 17
+               }
+              }
+             },
+             "LO": {
+              "block": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 1
+               }
+              }
+             },
+             "HI": {
+              "block": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 15
+               }
+              }
+             }
+            }
+           }
+          },
+          "DO0": {
+           "block": {
+            "type": "variables_set",
+            "fields": {
+             "VAR": {
+              "id": "lidHold"
+             }
+            },
+            "inputs": {
+             "VALUE": {
+              "block": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 90
+               }
+              }
+             }
+            }
+           }
+          }
+         },
+         "extraState": {},
+         "data": "module:build-auto-lid-box:50",
+         "next": {
+          "block": {
+           "type": "controls_if",
+           "inputs": {
+            "IF0": {
+             "block": {
+              "type": "logic_compare",
+              "fields": {
+               "OP": "GT"
+              },
+              "inputs": {
+               "A": {
+                "block": {
+                 "type": "variables_get",
+                 "fields": {
+                  "VAR": {
+                   "id": "lidHold"
+                  }
+                 }
+                }
+               },
+               "B": {
+                "block": {
+                 "type": "math_number",
+                 "fields": {
+                  "NUM": 0
+                 }
+                }
+               }
+              }
+             }
+            },
+            "DO0": {
+             "block": {
+              "type": "variables_set",
+              "fields": {
+               "VAR": {
+                "id": "lidHold"
+               }
+              },
+              "inputs": {
+               "VALUE": {
+                "block": {
+                 "type": "math_arithmetic",
+                 "fields": {
+                  "OP": "MINUS"
+                 },
+                 "inputs": {
+                  "A": {
+                   "block": {
+                    "type": "variables_get",
+                    "fields": {
+                     "VAR": {
+                      "id": "lidHold"
+                     }
+                    }
+                   }
+                  },
+                  "B": {
+                   "block": {
+                    "type": "math_number",
+                    "fields": {
+                     "NUM": 1
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              },
+              "next": {
+               "block": {
+                "type": "arduino_servo_write",
+                "fields": {
+                 "PIN": 12
+                },
+                "inputs": {
+                 "ANGLE": {
+                  "block": {
+                   "type": "math_number",
+                   "fields": {
+                    "NUM": 15
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            },
+            "ELSE": {
+             "block": {
+              "type": "arduino_servo_write",
+              "fields": {
+               "PIN": 12
+              },
+              "inputs": {
+               "ANGLE": {
+                "block": {
+                 "type": "math_number",
+                 "fields": {
+                  "NUM": 90
+                 }
+                }
+               }
+              }
+             }
+            }
+           },
+           "extraState": {
+            "hasElse": true
+           },
+           "data": "module:build-auto-lid-box:50",
+           "next": {
+            "block": {
+             "type": "arduino_delay",
+             "inputs": {
+              "MS": {
+               "block": {
+                "type": "math_number",
+                "fields": {
+                 "NUM": 20
+                }
+               }
+              }
+             },
+             "data": "module:build-auto-lid-box:99"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   },
+   "variables": [
+    {
+     "name": "lidHold",
+     "id": "lidHold"
+    }
+   ]
+  },
+  "blocksCode": "#include <Arduino.h>\n#include <Servo.h>\n\nint lidHold = 0;\nServo servo_pin12;\n// HC-SR04: a 10 µs pulse on TRIG, then time the echo (58 µs per cm).\nlong readDistanceCm(int trig, int echo) {\n  pinMode(trig, OUTPUT); pinMode(echo, INPUT);\n  digitalWrite(trig, LOW);  delayMicroseconds(2);\n  digitalWrite(trig, HIGH); delayMicroseconds(10);\n  digitalWrite(trig, LOW);\n  return pulseIn(echo, HIGH) / 58;\n}\n\nvoid setup() {\n  servo_pin12.attach(12);\n}\n\nvoid loop() {\n  if ((readDistanceCm(16, 17) >= 1 && readDistanceCm(16, 17) <= 15)) {\n    lidHold = 90;\n  }\n  if (lidHold > 0) {\n    lidHold = lidHold - 1;\n    servo_pin12.write(15);\n  } else {\n    servo_pin12.write(90);\n  }\n  delay(20);\n}\n"
+ },
+ "surface": {
+  "patches": {}
+ },
+ "rigid": {
+  "bonds": {
+   "lid-weld-leg0": {
+    "id": "lid-weld-leg0",
+    "parentId": "lid-plate",
+    "childId": "lid-leg0",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     -0.8667,
+     -7.9167,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-foot0": {
+    "id": "lid-weld-foot0",
+    "parentId": "lid-plate",
+    "childId": "lid-foot0",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     -0.8667,
+     -15.3333,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-leg1": {
+    "id": "lid-weld-leg1",
+    "parentId": "lid-plate",
+    "childId": "lid-leg1",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.8667,
+     -7.9167,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-foot1": {
+    "id": "lid-weld-foot1",
+    "parentId": "lid-plate",
+    "childId": "lid-foot1",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     0.8667,
+     -15.3333,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-leg2": {
+    "id": "lid-weld-leg2",
+    "parentId": "lid-plate",
+    "childId": "lid-leg2",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     -0.8667,
+     -7.9167,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-foot2": {
+    "id": "lid-weld-foot2",
+    "parentId": "lid-plate",
+    "childId": "lid-foot2",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     -0.8667,
+     -15.3333,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-leg3": {
+    "id": "lid-weld-leg3",
+    "parentId": "lid-plate",
+    "childId": "lid-leg3",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.8667,
+     -7.9167,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-foot3": {
+    "id": "lid-weld-foot3",
+    "parentId": "lid-plate",
+    "childId": "lid-foot3",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     0.8667,
+     -15.3333,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-spacer0": {
+    "id": "lid-weld-spacer0",
+    "parentId": "lid-plate",
+    "childId": "lid-spacer0",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-spacer1": {
+    "id": "lid-weld-spacer1",
+    "parentId": "lid-plate",
+    "childId": "lid-spacer1",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-spacer2": {
+    "id": "lid-weld-spacer2",
+    "parentId": "lid-plate",
+    "childId": "lid-spacer2",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-spacer3": {
+    "id": "lid-weld-spacer3",
+    "parentId": "lid-plate",
+    "childId": "lid-spacer3",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-uno": {
+    "id": "lid-weld-uno",
+    "parentId": "lid-plate",
+    "childId": "lid-uno",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     0,
+     -0.1429,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     -0.4,
+     3.8,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-floor": {
+    "id": "lid-weld-floor",
+    "parentId": "lid-plate",
+    "childId": "lid-floor",
+    "relativeMatrix": [
+     0.4667,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.35,
+     0,
+     0.5,
+     1.5,
+     0.1214,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-front": {
+    "id": "lid-weld-front",
+    "parentId": "lid-floor",
+    "childId": "lid-front",
+    "relativeMatrix": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     15,
+     0,
+     0,
+     0,
+     0,
+     0.0612,
+     0,
+     0,
+     14,
+     0.9388,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-back": {
+    "id": "lid-weld-back",
+    "parentId": "lid-floor",
+    "childId": "lid-back",
+    "relativeMatrix": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     15,
+     0,
+     0,
+     0,
+     0,
+     0.0612,
+     0,
+     0,
+     14,
+     -0.9388,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-side-l": {
+    "id": "lid-weld-side-l",
+    "parentId": "lid-floor",
+    "childId": "lid-side-l",
+    "relativeMatrix": [
+     0.0536,
+     0,
+     0,
+     0,
+     0,
+     15,
+     0,
+     0,
+     0,
+     0,
+     0.8776,
+     0,
+     0.9464,
+     14,
+     0,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-side-r": {
+    "id": "lid-weld-side-r",
+    "parentId": "lid-floor",
+    "childId": "lid-side-r",
+    "relativeMatrix": [
+     0.0536,
+     0,
+     0,
+     0,
+     0,
+     15,
+     0,
+     0,
+     0,
+     0,
+     0.8776,
+     0,
+     -0.9464,
+     14,
+     0,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-servo-post": {
+    "id": "lid-weld-servo-post",
+    "parentId": "lid-floor",
+    "childId": "lid-servo-post",
+    "relativeMatrix": [
+     0.3214,
+     0,
+     0,
+     0,
+     0,
+     10.3333,
+     0,
+     0,
+     0,
+     0,
+     0.2041,
+     0,
+     -1.4107,
+     9.3333,
+     -0.9592,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-hinge": {
+    "id": "lid-weld-hinge",
+    "parentId": "lid-servo-post",
+    "childId": "lid-hinge",
+    "relativeMatrix": [
+     0,
+     0,
+     2,
+     0,
+     1.1111,
+     0,
+     0,
+     0,
+     0,
+     0.6452,
+     0,
+     0,
+     -0.0556,
+     2.0323,
+     0,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "lid-weld-sonar": {
+    "id": "lid-weld-sonar",
+    "parentId": "lid-front",
+    "childId": "lid-sonar",
+    "relativeMatrix": [
+     0.3571,
+     0,
+     0,
+     0,
+     0,
+     0.4444,
+     0,
+     0,
+     0,
+     0,
+     6.6667,
+     0,
+     0,
+     0.1556,
+     6.6667,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   }
+  }
+ },
+ "joints": {
+  "joints": {}
+ },
+ "robots": {
+  "blueprints": {}
+ },
+ "physics": {
+  "version": 1,
+  "customGravity": -9.80665
+ },
+ "module": {
+  "parts": [
+   "lid-floor",
+   "lid-front",
+   "lid-back",
+   "lid-side-l",
+   "lid-side-r",
+   "lid-servo-post",
+   "lid-hinge",
+   "lid-lid",
+   "lid-sonar"
+  ],
+  "hub": "lid-floor",
+  "mount": "nose",
+  "at": [
+   0,
+   5.05,
+   7
+  ],
+  "onDeck": true,
+  "slots": [
+   [
+    0,
+    0,
+    0
+   ]
+  ],
+  "pins": {
+   "LID": {
+    "to": "lid-hinge:SIGNAL",
+    "want": 12,
+    "use": "digital"
+   },
+   "TRIG": {
+    "to": "lid-sonar:TRIG",
+    "want": 16,
+    "use": "digital"
+   },
+   "ECHO": {
+    "to": "lid-sonar:ECHO",
+    "want": 17,
+    "use": "digital"
+   }
+  },
+  "standWires": [],
+  "program": {
+   "rank": 50,
+   "setup": [
+    {
+     "type": "arduino_servo_attach",
+     "fields": {
+      "PIN": "@LID"
+     }
+    }
+   ],
+   "loop": [
+    {
+     "type": "controls_if",
+     "inputs": {
+      "IF0": {
+       "block": {
+        "type": "logic_between",
+        "inputs": {
+         "X": {
+          "block": {
+           "type": "part_ultrasonic_cm",
+           "fields": {
+            "TRIG": "@TRIG",
+            "ECHO": "@ECHO"
+           }
+          }
+         },
+         "LO": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 1
+           }
+          }
+         },
+         "HI": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 15
+           }
+          }
+         }
+        }
+       }
+      },
+      "DO0": {
+       "block": {
+        "type": "variables_set",
+        "fields": {
+         "VAR": "$lidHold"
+        },
+        "inputs": {
+         "VALUE": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 90
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "extraState": {}
+    },
+    {
+     "type": "controls_if",
+     "inputs": {
+      "IF0": {
+       "block": {
+        "type": "logic_compare",
+        "fields": {
+         "OP": "GT"
+        },
+        "inputs": {
+         "A": {
+          "block": {
+           "type": "variables_get",
+           "fields": {
+            "VAR": "$lidHold"
+           }
+          }
+         },
+         "B": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 0
+           }
+          }
+         }
+        }
+       }
+      },
+      "DO0": {
+       "block": {
+        "type": "variables_set",
+        "fields": {
+         "VAR": "$lidHold"
+        },
+        "inputs": {
+         "VALUE": {
+          "block": {
+           "type": "math_arithmetic",
+           "fields": {
+            "OP": "MINUS"
+           },
+           "inputs": {
+            "A": {
+             "block": {
+              "type": "variables_get",
+              "fields": {
+               "VAR": "$lidHold"
+              }
+             }
+            },
+            "B": {
+             "block": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 1
+              }
+             }
+            }
+           }
+          }
+         }
+        },
+        "next": {
+         "block": {
+          "type": "arduino_servo_write",
+          "fields": {
+           "PIN": "@LID"
+          },
+          "inputs": {
+           "ANGLE": {
+            "block": {
+             "type": "math_number",
+             "fields": {
+              "NUM": 15
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      },
+      "ELSE": {
+       "block": {
+        "type": "arduino_servo_write",
+        "fields": {
+         "PIN": "@LID"
+        },
+        "inputs": {
+         "ANGLE": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 90
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "extraState": {
+      "hasElse": true
+     }
+    }
+   ],
+   "drive": []
+  }
+ }
+}

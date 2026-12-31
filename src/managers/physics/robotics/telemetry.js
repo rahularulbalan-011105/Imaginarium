@@ -46,6 +46,15 @@ export const roboticsHardware = {
     return { deg: radToServoDeg(A.encoder.angle), degPerSec: A.encoder.velocity * 180 / Math.PI }
   },
 
+  /**
+   * How fast the wheel on motor `componentId` is really turning (output-shaft
+   * rpm, positive = rolling the way that drives the robot forward), or null.
+   */
+  wheelRpm(componentId) { return _robot?.wheelRpm?.(componentId) ?? null },
+
+  /** Turns that wheel has really made, counted in physics time, or null. */
+  wheelTurns(componentId) { return _robot?.wheelTurns?.(componentId) ?? null },
+
   battery() {
     const b = _robot?.battery
     if (!b) return null

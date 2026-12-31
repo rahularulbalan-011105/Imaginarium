@@ -470,8 +470,36 @@ export class ArticulatedRobot {
       const sign = this._fwdSigns.get(cid) ?? 1
       const c = torqueToSU(M.model.stallNm / M.model.omega0)
       // Driven: follow the line. Released (speed 0): coast with a little back-EMF drag.
-      J.joint.configureMotor(0, sign * u * M.model.omega0, 0, u === 0 ? c * 0.15 : c)
+      // A measuring wheel's motor has no power wires: an open circuit has no back-EMF drag, only its bearings.
+      const coast = this._wheelTurns?.has(cid) ? 0.01 : 0.15
+      J.joint.configureMotor(0, sign * u * M.model.omega0, 0, u === 0 ? c * coast : c)
     }
+  }
+
+  /** Output-shaft rpm of the wheel on motor `componentId` from the bodies' own spin (+ = forward), or null. */
+  wheelRpm(componentId) {
+    const M = this.motors.get(componentId)
+    const child = M && this.links.get(M.joint.spec.child), parent = M && this.links.get(M.joint.spec.parent)
+    if (!child || !parent) return null
+    if (!this._fwdSigns) this._fwdSigns = this._motorForwardSigns()
+    const a = M.joint.spec.axis, q = parent.body.rotation()      // the axle, turned with the robot
+    const axis = new THREE.Vector3(a.x, a.y, a.z).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w))
+    const w = child.body.angvel(), wp = parent.body.angvel()
+    const rate = (w.x - wp.x) * axis.x + (w.y - wp.y) * axis.y + (w.z - wp.z) * axis.z
+    return (rate * (this._fwdSigns.get(componentId) ?? 1) * 60) / (2 * Math.PI)
+  }
+
+  /**
+   * Turns the wheel on motor `componentId` has really made since this was first
+   * asked (+ = forward), or null. Only asked for measuring wheels, whose motor
+   * has no power wires. Added up every physics step, so it stays right
+   * when the simulation runs slower than the clock.
+   */
+  wheelTurns(componentId) {
+    if (!this.motors.has(componentId)) return null
+    if (!this._wheelTurns) this._wheelTurns = new Map()
+    if (!this._wheelTurns.has(componentId)) this._wheelTurns.set(componentId, 0)
+    return this._wheelTurns.get(componentId)
   }
 
   /**
@@ -666,6 +694,7 @@ export class ArticulatedRobot {
     this._updateSensors(h)
     this._updateStability()
     this._updatePower(h)
+    if (this._wheelTurns) for (const [id, n] of this._wheelTurns) this._wheelTurns.set(id, n + ((this.wheelRpm(id) ?? 0) / 60) * h)
     for (const Lk of this.links.values()) {
       const t = Lk.body.translation(), q = Lk.body.rotation()
       const pv = Lk.prev, cu = Lk.curr

@@ -1,0 +1,1529 @@
+{
+ "name": "Two-joint Leg",
+ "version": "1.1",
+ "settings": {
+  "gridVisible": true,
+  "axesVisible": false
+ },
+ "objects": [
+  {
+   "id": "leg-plate",
+   "name": "Test stand",
+   "type": "box",
+   "position": {
+    "x": 0,
+    "y": 4.75,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 6,
+    "y": 0.3,
+    "z": 7
+   },
+   "color": "#f3efe4",
+   "material": "standard",
+   "visible": true,
+   "front": "+z",
+   "mountPoints": {
+    "nose": [
+     0,
+     1,
+     1
+    ],
+    "rear": [
+     0,
+     1,
+     -1
+    ],
+    "belly": [
+     0,
+     1,
+     0
+    ]
+   },
+   "physics": {
+    "mass": 0.5
+   }
+  },
+  {
+   "id": "leg-leg0",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 2.375,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-foot0",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 0.15,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-leg1",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 2.375,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-foot1",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 0.15,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-leg2",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 2.375,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-foot2",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 0.15,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-leg3",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 2.375,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-foot3",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 0.15,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-spacer0",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-spacer1",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-spacer2",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-spacer3",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-uno",
+   "name": "Arduino Uno",
+   "type": "arduino",
+   "position": {
+    "x": -2.4,
+    "y": 5.89,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-post",
+   "name": "Hip post",
+   "type": "box",
+   "position": {
+    "x": 4.2,
+    "y": 7.8,
+    "z": -7.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1.2,
+    "y": 3.35,
+    "z": 0.4
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-beam",
+   "name": "Hip beam",
+   "type": "box",
+   "position": {
+    "x": 4.2,
+    "y": 11.4,
+    "z": -9.9
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 0.25,
+    "z": 2.9
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "leg-hip",
+   "name": "Hip servo",
+   "type": "servo",
+   "position": {
+    "x": 4.2,
+    "y": 9.6,
+    "z": -12
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": -1.5708
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true,
+   "variant": "sg90",
+   "physics": {
+    "mass": 0.009,
+    "servo": {
+     "preset": "sg90"
+    }
+   }
+  },
+  {
+   "id": "leg-thigh",
+   "name": "Thigh",
+   "type": "box",
+   "position": {
+    "x": 5.55,
+    "y": 7.5,
+    "z": -12
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 2.8,
+    "z": 0.65
+   },
+   "color": "#f97316",
+   "material": "standard",
+   "visible": true,
+   "attach": {
+    "motorId": "leg-hip",
+    "position": {
+     "x": 0,
+     "y": 0.34,
+     "z": -2.21
+    },
+    "quaternion": {
+     "x": 0.5,
+     "y": 0.5,
+     "z": 0.5,
+     "w": 0.5
+    },
+    "scale": {
+     "x": 0.25,
+     "y": 2.8,
+     "z": 0.65
+    }
+   }
+  },
+  {
+   "id": "leg-knee",
+   "name": "Knee servo",
+   "type": "servo",
+   "position": {
+    "x": 4.75,
+    "y": 5.4,
+    "z": -12
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": -1.5708
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true,
+   "variant": "sg90",
+   "physics": {
+    "mass": 0.009,
+    "servo": {
+     "preset": "sg90"
+    }
+   },
+   "attach": {
+    "motorId": "leg-hip",
+    "position": {
+     "x": 0,
+     "y": -0.46,
+     "z": -4.31
+    },
+    "quaternion": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "scale": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "leg-shin",
+   "name": "Shin",
+   "type": "box",
+   "position": {
+    "x": 6.1,
+    "y": 3.7,
+    "z": -12
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 2.2,
+    "z": 0.55
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true,
+   "attach": {
+    "motorId": "leg-knee",
+    "position": {
+     "x": 0,
+     "y": 0.34,
+     "z": -1.81
+    },
+    "quaternion": {
+     "x": 0.5,
+     "y": 0.5,
+     "z": 0.5,
+     "w": 0.5
+    },
+    "scale": {
+     "x": 0.25,
+     "y": 2.2,
+     "z": 0.55
+    }
+   }
+  },
+  {
+   "id": "leg-shoe",
+   "name": "Foot",
+   "type": "box",
+   "position": {
+    "x": 6.1,
+    "y": 1.3,
+    "z": -11.7
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.65,
+    "y": 0.3,
+    "z": 1.1
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true,
+   "attach": {
+    "motorId": "leg-knee",
+    "position": {
+     "x": 0.3,
+     "y": 0.34,
+     "z": -4.21
+    },
+    "quaternion": {
+     "x": 0.5,
+     "y": 0.5,
+     "z": 0.5,
+     "w": 0.5
+    },
+    "scale": {
+     "x": 0.65,
+     "y": 0.3,
+     "z": 1.1
+    }
+   }
+  }
+ ],
+ "electronics": {
+  "connections": {
+   "leg-wire-0": {
+    "fromPinId": "leg-uno:D11",
+    "toPinId": "leg-hip:SIGNAL"
+   },
+   "leg-wire-1": {
+    "fromPinId": "leg-uno:5V",
+    "toPinId": "leg-hip:VCC"
+   },
+   "leg-wire-2": {
+    "fromPinId": "leg-uno:GND2",
+    "toPinId": "leg-hip:GND"
+   },
+   "leg-wire-3": {
+    "fromPinId": "leg-uno:D12",
+    "toPinId": "leg-knee:SIGNAL"
+   },
+   "leg-wire-4": {
+    "fromPinId": "leg-uno:5V",
+    "toPinId": "leg-knee:VCC"
+   },
+   "leg-wire-5": {
+    "fromPinId": "leg-uno:GND2",
+    "toPinId": "leg-knee:GND"
+   }
+  },
+  "code": "#include <Arduino.h>\n#include <Servo.h>\n\nServo servo_pin11;\nServo servo_pin12;\n\nvoid setup() {\n  servo_pin11.attach(11);\n  servo_pin12.attach(12);\n}\n\nvoid loop() {\n  servo_pin11.write(90 + 25 * sin((millis() / 6) * PI / 180.0));\n  servo_pin12.write(90 + constrain(-45 * cos((millis() / 6) * PI / 180.0), 0, 45));\n  delay(20);\n}\n",
+  "attachments": {
+   "leg-thigh": "leg-hip",
+   "leg-knee": "leg-hip",
+   "leg-shin": "leg-knee",
+   "leg-shoe": "leg-knee"
+  },
+  "blocksJson": {
+   "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+     {
+      "type": "arduino_setup_loop",
+      "x": 40,
+      "y": 40,
+      "inputs": {
+       "SETUP": {
+        "block": {
+         "type": "arduino_servo_attach",
+         "fields": {
+          "PIN": 11
+         },
+         "data": "module:build-two-joint-leg:50",
+         "next": {
+          "block": {
+           "type": "arduino_servo_attach",
+           "fields": {
+            "PIN": 12
+           },
+           "data": "module:build-two-joint-leg:50"
+          }
+         }
+        }
+       },
+       "LOOP": {
+        "block": {
+         "type": "arduino_servo_write",
+         "fields": {
+          "PIN": 11
+         },
+         "inputs": {
+          "ANGLE": {
+           "block": {
+            "type": "math_arithmetic",
+            "fields": {
+             "OP": "ADD"
+            },
+            "inputs": {
+             "A": {
+              "block": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 90
+               }
+              }
+             },
+             "B": {
+              "block": {
+               "type": "math_arithmetic",
+               "fields": {
+                "OP": "MULTIPLY"
+               },
+               "inputs": {
+                "A": {
+                 "block": {
+                  "type": "math_number",
+                  "fields": {
+                   "NUM": 25
+                  }
+                 }
+                },
+                "B": {
+                 "block": {
+                  "type": "math_trig3",
+                  "fields": {
+                   "OP": "sin"
+                  },
+                  "inputs": {
+                   "NUM": {
+                    "block": {
+                     "type": "math_arithmetic",
+                     "fields": {
+                      "OP": "DIVIDE"
+                     },
+                     "inputs": {
+                      "A": {
+                       "block": {
+                        "type": "arduino_millis"
+                       }
+                      },
+                      "B": {
+                       "block": {
+                        "type": "math_number",
+                        "fields": {
+                         "NUM": 6
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         },
+         "data": "module:build-two-joint-leg:50",
+         "next": {
+          "block": {
+           "type": "arduino_servo_write",
+           "fields": {
+            "PIN": 12
+           },
+           "inputs": {
+            "ANGLE": {
+             "block": {
+              "type": "math_arithmetic",
+              "fields": {
+               "OP": "ADD"
+              },
+              "inputs": {
+               "A": {
+                "block": {
+                 "type": "math_number",
+                 "fields": {
+                  "NUM": 90
+                 }
+                }
+               },
+               "B": {
+                "block": {
+                 "type": "math_constrain_range",
+                 "inputs": {
+                  "X": {
+                   "block": {
+                    "type": "math_arithmetic",
+                    "fields": {
+                     "OP": "MULTIPLY"
+                    },
+                    "inputs": {
+                     "A": {
+                      "block": {
+                       "type": "math_number",
+                       "fields": {
+                        "NUM": -45
+                       }
+                      }
+                     },
+                     "B": {
+                      "block": {
+                       "type": "math_trig3",
+                       "fields": {
+                        "OP": "cos"
+                       },
+                       "inputs": {
+                        "NUM": {
+                         "block": {
+                          "type": "math_arithmetic",
+                          "fields": {
+                           "OP": "DIVIDE"
+                          },
+                          "inputs": {
+                           "A": {
+                            "block": {
+                             "type": "arduino_millis"
+                            }
+                           },
+                           "B": {
+                            "block": {
+                             "type": "math_number",
+                             "fields": {
+                              "NUM": 6
+                             }
+                            }
+                           }
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  },
+                  "LO": {
+                   "block": {
+                    "type": "math_number",
+                    "fields": {
+                     "NUM": 0
+                    }
+                   }
+                  },
+                  "HI": {
+                   "block": {
+                    "type": "math_number",
+                    "fields": {
+                     "NUM": 45
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           },
+           "data": "module:build-two-joint-leg:50",
+           "next": {
+            "block": {
+             "type": "arduino_delay",
+             "inputs": {
+              "MS": {
+               "block": {
+                "type": "math_number",
+                "fields": {
+                 "NUM": 20
+                }
+               }
+              }
+             },
+             "data": "module:build-two-joint-leg:99"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  "blocksCode": "#include <Arduino.h>\n#include <Servo.h>\n\nServo servo_pin11;\nServo servo_pin12;\n\nvoid setup() {\n  servo_pin11.attach(11);\n  servo_pin12.attach(12);\n}\n\nvoid loop() {\n  servo_pin11.write(90 + 25 * sin((millis() / 6) * PI / 180.0));\n  servo_pin12.write(90 + constrain(-45 * cos((millis() / 6) * PI / 180.0), 0, 45));\n  delay(20);\n}\n"
+ },
+ "surface": {
+  "patches": {}
+ },
+ "rigid": {
+  "bonds": {
+   "leg-weld-leg0": {
+    "id": "leg-weld-leg0",
+    "parentId": "leg-plate",
+    "childId": "leg-leg0",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     -0.8667,
+     -7.9167,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-foot0": {
+    "id": "leg-weld-foot0",
+    "parentId": "leg-plate",
+    "childId": "leg-foot0",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     -0.8667,
+     -15.3333,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-leg1": {
+    "id": "leg-weld-leg1",
+    "parentId": "leg-plate",
+    "childId": "leg-leg1",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.8667,
+     -7.9167,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-foot1": {
+    "id": "leg-weld-foot1",
+    "parentId": "leg-plate",
+    "childId": "leg-foot1",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     0.8667,
+     -15.3333,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-leg2": {
+    "id": "leg-weld-leg2",
+    "parentId": "leg-plate",
+    "childId": "leg-leg2",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     -0.8667,
+     -7.9167,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-foot2": {
+    "id": "leg-weld-foot2",
+    "parentId": "leg-plate",
+    "childId": "leg-foot2",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     -0.8667,
+     -15.3333,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-leg3": {
+    "id": "leg-weld-leg3",
+    "parentId": "leg-plate",
+    "childId": "leg-leg3",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.8667,
+     -7.9167,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-foot3": {
+    "id": "leg-weld-foot3",
+    "parentId": "leg-plate",
+    "childId": "leg-foot3",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     0.8667,
+     -15.3333,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-spacer0": {
+    "id": "leg-weld-spacer0",
+    "parentId": "leg-plate",
+    "childId": "leg-spacer0",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-spacer1": {
+    "id": "leg-weld-spacer1",
+    "parentId": "leg-plate",
+    "childId": "leg-spacer1",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-spacer2": {
+    "id": "leg-weld-spacer2",
+    "parentId": "leg-plate",
+    "childId": "leg-spacer2",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-spacer3": {
+    "id": "leg-weld-spacer3",
+    "parentId": "leg-plate",
+    "childId": "leg-spacer3",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-uno": {
+    "id": "leg-weld-uno",
+    "parentId": "leg-plate",
+    "childId": "leg-uno",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     0,
+     -0.1429,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     -0.4,
+     3.8,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-post": {
+    "id": "leg-weld-post",
+    "parentId": "leg-plate",
+    "childId": "leg-post",
+    "relativeMatrix": [
+     0.2,
+     0,
+     0,
+     0,
+     0,
+     11.1667,
+     0,
+     0,
+     0,
+     0,
+     0.0571,
+     0,
+     0.7,
+     10.1667,
+     -1.0571,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-beam": {
+    "id": "leg-weld-beam",
+    "parentId": "leg-post",
+    "childId": "leg-beam",
+    "relativeMatrix": [
+     0.8333,
+     0,
+     0,
+     0,
+     0,
+     0.0746,
+     0,
+     0,
+     0,
+     0,
+     7.25,
+     0,
+     0,
+     1.0746,
+     -6.25,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "leg-weld-hip": {
+    "id": "leg-weld-hip",
+    "parentId": "leg-beam",
+    "childId": "leg-hip",
+    "relativeMatrix": [
+     0,
+     0,
+     0.3448,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     4,
+     0,
+     0,
+     0,
+     -7.2,
+     -0.7241,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   }
+  }
+ },
+ "joints": {
+  "joints": {}
+ },
+ "robots": {
+  "blueprints": {}
+ },
+ "physics": {
+  "version": 1,
+  "customGravity": -9.80665
+ },
+ "module": {
+  "parts": [
+   "leg-post",
+   "leg-beam",
+   "leg-hip",
+   "leg-thigh",
+   "leg-knee",
+   "leg-shin",
+   "leg-shoe"
+  ],
+  "hub": "leg-post",
+  "mount": "rear",
+  "at": [
+   0,
+   5.05,
+   -7
+  ],
+  "onDeck": false,
+  "slots": [
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    -10.3,
+    0,
+    0
+   ]
+  ],
+  "pins": {
+   "HIP": {
+    "to": "leg-hip:SIGNAL",
+    "want": 11,
+    "use": "digital"
+   },
+   "KNEE": {
+    "to": "leg-knee:SIGNAL",
+    "want": 12,
+    "use": "digital"
+   }
+  },
+  "standWires": [],
+  "program": {
+   "rank": 50,
+   "setup": [
+    {
+     "type": "arduino_servo_attach",
+     "fields": {
+      "PIN": "@HIP"
+     }
+    },
+    {
+     "type": "arduino_servo_attach",
+     "fields": {
+      "PIN": "@KNEE"
+     }
+    }
+   ],
+   "loop": [
+    {
+     "type": "arduino_servo_write",
+     "fields": {
+      "PIN": "@HIP"
+     },
+     "inputs": {
+      "ANGLE": {
+       "block": {
+        "type": "math_arithmetic",
+        "fields": {
+         "OP": "ADD"
+        },
+        "inputs": {
+         "A": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 90
+           }
+          }
+         },
+         "B": {
+          "block": {
+           "type": "math_arithmetic",
+           "fields": {
+            "OP": "MULTIPLY"
+           },
+           "inputs": {
+            "A": {
+             "block": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 25
+              }
+             }
+            },
+            "B": {
+             "block": {
+              "type": "math_trig3",
+              "fields": {
+               "OP": "sin"
+              },
+              "inputs": {
+               "NUM": {
+                "block": {
+                 "type": "math_arithmetic",
+                 "fields": {
+                  "OP": "DIVIDE"
+                 },
+                 "inputs": {
+                  "A": {
+                   "block": {
+                    "type": "arduino_millis"
+                   }
+                  },
+                  "B": {
+                   "block": {
+                    "type": "math_number",
+                    "fields": {
+                     "NUM": 6
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "arduino_servo_write",
+     "fields": {
+      "PIN": "@KNEE"
+     },
+     "inputs": {
+      "ANGLE": {
+       "block": {
+        "type": "math_arithmetic",
+        "fields": {
+         "OP": "ADD"
+        },
+        "inputs": {
+         "A": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 90
+           }
+          }
+         },
+         "B": {
+          "block": {
+           "type": "math_constrain_range",
+           "inputs": {
+            "X": {
+             "block": {
+              "type": "math_arithmetic",
+              "fields": {
+               "OP": "MULTIPLY"
+              },
+              "inputs": {
+               "A": {
+                "block": {
+                 "type": "math_number",
+                 "fields": {
+                  "NUM": -45
+                 }
+                }
+               },
+               "B": {
+                "block": {
+                 "type": "math_trig3",
+                 "fields": {
+                  "OP": "cos"
+                 },
+                 "inputs": {
+                  "NUM": {
+                   "block": {
+                    "type": "math_arithmetic",
+                    "fields": {
+                     "OP": "DIVIDE"
+                    },
+                    "inputs": {
+                     "A": {
+                      "block": {
+                       "type": "arduino_millis"
+                      }
+                     },
+                     "B": {
+                      "block": {
+                       "type": "math_number",
+                       "fields": {
+                        "NUM": 6
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            },
+            "LO": {
+             "block": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 0
+              }
+             }
+            },
+            "HI": {
+             "block": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 45
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "drive": []
+  }
+ }
+}

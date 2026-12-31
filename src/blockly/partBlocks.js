@@ -56,6 +56,12 @@ export const PART_BLOCKS = [
     tooltip: 'HC-SR04 ultrasonic distance sensor, in centimetres.' },
   { type: 'part_ir_sees', message0: 'IR sensor on pin %1 sees something', args0: [pin('PIN', 2)], output: 'Boolean', colour: C.sensor,
     tooltip: 'True when the IR sensor detects an object close in front of it.' },
+  { type: 'part_floor_color_is', message0: 'colour sensor S0 %1 S1 %2 S2 %3 S3 %4 OUT %5 sees %6',
+    args0: [pin('S0', 4), pin('S1', 5), pin('S2', 6), pin('S3', 7), pin('OUT', 8), { type: 'field_dropdown', name: 'COLOR', options: ['Red', 'Green', 'Blue', 'Yellow', 'White', 'Black'].map((c) => [c.toLowerCase(), c]) }],
+    output: 'Boolean', inputsInline: true, colour: C.sensor, tooltip: 'True when the TCS3200 colour sensor sees this colour. Works on any five pins.' },
+  { type: 'part_floor_color_name', message0: 'colour seen  S0 %1 S1 %2 S2 %3 S3 %4 OUT %5',
+    args0: [pin('S0', 4), pin('S1', 5), pin('S2', 6), pin('S3', 7), pin('OUT', 8)],
+    output: 'String', inputsInline: true, colour: C.sensor, tooltip: 'The name of the colour the TCS3200 colour sensor sees. Works on any five pins.' },
   { type: 'part_gas_level', message0: 'gas level on pin %1', args0: [pin('PIN', 14)], output: 'Number', colour: C.sensor,
     tooltip: 'MQ gas sensor analog reading, 0 (clean air) to 1023. Use an analog pin (A0 = 14).' },
   { type: 'part_imu_tilt', message0: 'robot tilt %1', args0: [{ type: 'field_dropdown', name: 'AXIS', options: [['roll (side)', 'Roll'], ['pitch (front/back)', 'Pitch'], ['yaw (turn)', 'Yaw']] }], output: 'Number', colour: C.sensor,
@@ -163,6 +169,15 @@ long readDistanceCm(int trig, int echo) {
 }
 // In the simulator the IR module reads HIGH while something is within ~30 cm.
 G['part_ir_sees'] = (b) => [`(digitalRead(${b.getFieldValue('PIN')}) == HIGH)`, Order.ATOMIC]
+// TCS3200 on any five pins (arduino_read_color always uses S0–S3 = 4–7, which a motor driver may need).
+const ensureFloorColor = (gen, b) => {
+  const p = ['S0', 'S1', 'S2', 'S3', 'OUT'].map((k) => b.getFieldValue(k)), name = `colour_pin${p[4]}`
+  gen.includes_.add('<ColorSensor.h>')
+  def(gen, name, `ColorSensor ${name}(${p.join(', ')});   // S0, S1, S2, S3, OUT`)
+  return name
+}
+G['part_floor_color_is'] = (b, gen) => [`(${ensureFloorColor(gen, b)}.readColor() == "${b.getFieldValue('COLOR')}")`, Order.ATOMIC]
+G['part_floor_color_name'] = (b, gen) => [`${ensureFloorColor(gen, b)}.readColor()`, Order.ATOMIC]
 G['part_gas_level'] = (b) => [`analogRead(${b.getFieldValue('PIN')})`, Order.ATOMIC]
 G['part_imu_tilt'] = (b, gen) => {
   def(gen, 'imu', `IMU imu;
@@ -265,7 +280,7 @@ export const SERVO_EXTRAS = [
   label('PCA9685 (16 servos)'), b('part_pca_servo', { ANGLE: n(90) }),
 ]
 export const SENSOR_EXTRAS = [
-  b('part_ultrasonic_cm'), b('part_ir_sees'), b('part_gas_level'), b('part_imu_tilt'),
+  b('part_ultrasonic_cm'), b('part_ir_sees'), b('part_floor_color_is'), b('part_floor_color_name'), b('part_gas_level'), b('part_imu_tilt'),
 ]
 export const LIGHTS_CATEGORY = {
   kind: 'category', name: 'Lights & Sound', ...trixCategory('lights'),

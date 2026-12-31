@@ -19,6 +19,7 @@ import { inferForward } from './forwardAxis.js'
 import { walkabilityIssue, stuckIssue, idleCodeIssue, fallenIssue, tiltDeg, MotionWatchdog,
   servoLoads, weightIssues, looseIssue, graphWarningIssue, collapsedIssue } from './diagnosis.js'
 import { L as SU_TO_M } from './units.js'
+import { baseFront } from '../../../utils/mountPoints.js'
 
 const PUBLISH_INTERVAL = 0.1   // s — telemetry snapshots for the UI (10 Hz)
 
@@ -80,13 +81,21 @@ export class ArticulatedSession {
     // Face the way the robot is BUILT unless the author chose a Forward axis
     // (forwardAxis.js): the default −Z sent a robot built facing ±X stepping
     // sideways against its own hinges until it fell.
-    if (!allObjects.some(o => o.physics?.robot?.forward)) {
+    // A robot on a base (utils/mountPoints.js) faces the way its base does.
+    const front = baseFront(objects, (oid) => this.objectMgr.getMesh(oid))
+    if (allObjects.some(o => o.physics?.robot?.forward)) { /* the author's choice */ }
+    else if (front) graph.forward = front
+    else {
       const acts = new Set(graph.actuators.map(a => a.jointId))
       let hinges = graph.joints.filter(j => acts.has(j.id) && j.type === 'revolute')
       // A wheeled robot has no servo hinges: its wheel axles run side to side the
       // same way, so they give the axis, and the eyes pick the front. (Without
       // this a car always drove toward world −Z, backwards when turned around.)
-      if (!hinges.length) hinges = graph.joints.filter(j => acts.has(j.id) && j.type === 'continuous')
+      // Servos that only turn about the vertical (a sensor looking around) say nothing either.
+      if (!hinges.some(j => Math.abs(j.axis.y) < 0.7)) {
+        const axles = graph.joints.filter(j => acts.has(j.id) && j.type === 'continuous')
+        if (axles.length) hinges = axles
+      }
       if (hinges.length) {
         const center = { x: 0, z: 0 }
         for (const j of hinges) { center.x += j.anchor.x / hinges.length; center.z += j.anchor.z / hinges.length }
@@ -339,7 +348,10 @@ export class ArticulatedSession {
     let stalled = false, slipping = false
     for (const A of r.actuators.values()) if (A.servo.stalled) { stalled = true; break }
     for (const f of r.feet.values()) if (f.contact && f.slipping) { slipping = true; break }
-    const ev = this._watch.update(dt, wantsWalk || directCmd, b && { x: b.p.x, z: b.p.z, yaw }, { stalled, slipping })
+    // Servo.write() only has to move the BODY of a robot that stands on servo legs:
+    // an arm, a lid or a turning sensor on a base that stays put is working fine.
+    const legsMove = directCmd && r.legs.length >= 2 && !this.walk.wheeled
+    const ev = this._watch.update(dt, wantsWalk || legsMove, b && { x: b.p.x, z: b.p.z, yaw }, { stalled, slipping })
     if (ev === 'stuck') {
       this.onIssue?.(stuckIssue(r.telemetry(), {
         mode: directCmd && !wantsWalk ? 'direct' : 'gait', walkable: this.walk.ok,

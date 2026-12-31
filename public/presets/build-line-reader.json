@@ -1,0 +1,1332 @@
+{
+ "name": "Line Reader",
+ "version": "1.1",
+ "settings": {
+  "gridVisible": true,
+  "axesVisible": false
+ },
+ "objects": [
+  {
+   "id": "line-plate",
+   "name": "Test stand",
+   "type": "box",
+   "position": {
+    "x": 0,
+    "y": 4.75,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 6,
+    "y": 0.3,
+    "z": 7
+   },
+   "color": "#f3efe4",
+   "material": "standard",
+   "visible": true,
+   "front": "+z",
+   "mountPoints": {
+    "nose": [
+     0,
+     1,
+     1
+    ],
+    "rear": [
+     0,
+     1,
+     -1
+    ],
+    "belly": [
+     0,
+     1,
+     0
+    ]
+   },
+   "physics": {
+    "mass": 0.5
+   }
+  },
+  {
+   "id": "line-leg0",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 2.375,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-foot0",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 0.15,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-leg1",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 2.375,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-foot1",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 0.15,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-leg2",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 2.375,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-foot2",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 0.15,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-leg3",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 2.375,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-foot3",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 0.15,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-spacer0",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-spacer1",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-spacer2",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-spacer3",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-uno",
+   "name": "Arduino Uno",
+   "type": "arduino",
+   "position": {
+    "x": -2.4,
+    "y": 5.89,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-lamp",
+   "name": "Light holder",
+   "type": "cylinder",
+   "position": {
+    "x": 3.6,
+    "y": 5.45,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 0.4,
+    "z": 0.45
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-led",
+   "name": "Signal light",
+   "type": "led",
+   "position": {
+    "x": 3.6,
+    "y": 6.35,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#ef4444",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-bar",
+   "name": "Sensor bar",
+   "type": "box",
+   "position": {
+    "x": 0,
+    "y": 5.25,
+    "z": 6.5
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 2.05,
+    "y": 0.2,
+    "z": 0.5
+   },
+   "color": "#14b8a6",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-left-arm",
+   "name": "Sensor arm",
+   "type": "box",
+   "position": {
+    "x": 1.6,
+    "y": 3.36,
+    "z": 7.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.09,
+    "z": 0.2
+   },
+   "color": "#14b8a6",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-left",
+   "name": "Left line eye",
+   "type": "ir_sensor",
+   "position": {
+    "x": 1.6,
+    "y": 1.1,
+    "z": 8.55
+   },
+   "rotation": {
+    "x": 1.5708,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-right-arm",
+   "name": "Sensor arm",
+   "type": "box",
+   "position": {
+    "x": -1.6,
+    "y": 3.36,
+    "z": 7.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.09,
+    "z": 0.2
+   },
+   "color": "#14b8a6",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "line-right",
+   "name": "Right line eye",
+   "type": "ir_sensor",
+   "position": {
+    "x": -1.6,
+    "y": 1.1,
+    "z": 8.55
+   },
+   "rotation": {
+    "x": 1.5708,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  }
+ ],
+ "electronics": {
+  "connections": {
+   "line-wire-0": {
+    "fromPinId": "line-uno:D13",
+    "toPinId": "line-led:ANODE"
+   },
+   "line-wire-1": {
+    "fromPinId": "line-uno:GND3",
+    "toPinId": "line-led:CATHODE"
+   },
+   "line-wire-2": {
+    "fromPinId": "line-uno:A2",
+    "toPinId": "line-left:OUT"
+   },
+   "line-wire-3": {
+    "fromPinId": "line-uno:5V",
+    "toPinId": "line-left:VCC"
+   },
+   "line-wire-4": {
+    "fromPinId": "line-uno:GND2",
+    "toPinId": "line-left:GND"
+   },
+   "line-wire-5": {
+    "fromPinId": "line-uno:A3",
+    "toPinId": "line-right:OUT"
+   },
+   "line-wire-6": {
+    "fromPinId": "line-uno:5V",
+    "toPinId": "line-right:VCC"
+   },
+   "line-wire-7": {
+    "fromPinId": "line-uno:GND2",
+    "toPinId": "line-right:GND"
+   }
+  },
+  "code": "#include <Arduino.h>\n\nvoid setup() {\n}\n\nvoid loop() {\n  if ((digitalRead(16) == HIGH) || (digitalRead(17) == HIGH)) {\n    pinMode(13, OUTPUT);\n    digitalWrite(13, HIGH);\n  } else {\n    pinMode(13, OUTPUT);\n    digitalWrite(13, LOW);\n  }\n  delay(20);\n}\n",
+  "attachments": {},
+  "blocksJson": {
+   "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+     {
+      "type": "arduino_setup_loop",
+      "x": 40,
+      "y": 40,
+      "inputs": {
+       "LOOP": {
+        "block": {
+         "type": "controls_if",
+         "inputs": {
+          "IF0": {
+           "block": {
+            "type": "logic_operation",
+            "fields": {
+             "OP": "OR"
+            },
+            "inputs": {
+             "A": {
+              "block": {
+               "type": "part_ir_sees",
+               "fields": {
+                "PIN": 16
+               }
+              }
+             },
+             "B": {
+              "block": {
+               "type": "part_ir_sees",
+               "fields": {
+                "PIN": 17
+               }
+              }
+             }
+            }
+           }
+          },
+          "DO0": {
+           "block": {
+            "type": "part_led_set",
+            "fields": {
+             "PIN": 13,
+             "STATE": "HIGH"
+            }
+           }
+          },
+          "ELSE": {
+           "block": {
+            "type": "part_led_set",
+            "fields": {
+             "PIN": 13,
+             "STATE": "LOW"
+            }
+           }
+          }
+         },
+         "extraState": {
+          "hasElse": true
+         },
+         "data": "module:build-line-reader:10",
+         "next": {
+          "block": {
+           "type": "arduino_delay",
+           "inputs": {
+            "MS": {
+             "block": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 20
+              }
+             }
+            }
+           },
+           "data": "module:build-line-reader:99"
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  "blocksCode": "#include <Arduino.h>\n\nvoid setup() {\n}\n\nvoid loop() {\n  if ((digitalRead(16) == HIGH) || (digitalRead(17) == HIGH)) {\n    pinMode(13, OUTPUT);\n    digitalWrite(13, HIGH);\n  } else {\n    pinMode(13, OUTPUT);\n    digitalWrite(13, LOW);\n  }\n  delay(20);\n}\n"
+ },
+ "surface": {
+  "patches": {}
+ },
+ "rigid": {
+  "bonds": {
+   "line-weld-leg0": {
+    "id": "line-weld-leg0",
+    "parentId": "line-plate",
+    "childId": "line-leg0",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     -0.8667,
+     -7.9167,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-foot0": {
+    "id": "line-weld-foot0",
+    "parentId": "line-plate",
+    "childId": "line-foot0",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     -0.8667,
+     -15.3333,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-leg1": {
+    "id": "line-weld-leg1",
+    "parentId": "line-plate",
+    "childId": "line-leg1",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.8667,
+     -7.9167,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-foot1": {
+    "id": "line-weld-foot1",
+    "parentId": "line-plate",
+    "childId": "line-foot1",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     0.8667,
+     -15.3333,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-leg2": {
+    "id": "line-weld-leg2",
+    "parentId": "line-plate",
+    "childId": "line-leg2",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     -0.8667,
+     -7.9167,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-foot2": {
+    "id": "line-weld-foot2",
+    "parentId": "line-plate",
+    "childId": "line-foot2",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     -0.8667,
+     -15.3333,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-leg3": {
+    "id": "line-weld-leg3",
+    "parentId": "line-plate",
+    "childId": "line-leg3",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.8667,
+     -7.9167,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-foot3": {
+    "id": "line-weld-foot3",
+    "parentId": "line-plate",
+    "childId": "line-foot3",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     0.8667,
+     -15.3333,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-spacer0": {
+    "id": "line-weld-spacer0",
+    "parentId": "line-plate",
+    "childId": "line-spacer0",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-spacer1": {
+    "id": "line-weld-spacer1",
+    "parentId": "line-plate",
+    "childId": "line-spacer1",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-spacer2": {
+    "id": "line-weld-spacer2",
+    "parentId": "line-plate",
+    "childId": "line-spacer2",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-spacer3": {
+    "id": "line-weld-spacer3",
+    "parentId": "line-plate",
+    "childId": "line-spacer3",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-uno": {
+    "id": "line-weld-uno",
+    "parentId": "line-plate",
+    "childId": "line-uno",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     0,
+     -0.1429,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     -0.4,
+     3.8,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-lamp": {
+    "id": "line-weld-lamp",
+    "parentId": "line-plate",
+    "childId": "line-lamp",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     1.3333,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.6,
+     2.3333,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-led": {
+    "id": "line-weld-led",
+    "parentId": "line-plate",
+    "childId": "line-led",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     0,
+     0,
+     0.1429,
+     0,
+     0.6,
+     5.3333,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-bar": {
+    "id": "line-weld-bar",
+    "parentId": "line-plate",
+    "childId": "line-bar",
+    "relativeMatrix": [
+     0.3417,
+     0,
+     0,
+     0,
+     0,
+     0.6667,
+     0,
+     0,
+     0,
+     0,
+     0.0714,
+     0,
+     0,
+     1.6667,
+     0.9286,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-left-arm": {
+    "id": "line-weld-left-arm",
+    "parentId": "line-bar",
+    "childId": "line-left-arm",
+    "relativeMatrix": [
+     0.2195,
+     0,
+     0,
+     0,
+     0,
+     10.45,
+     0,
+     0,
+     0,
+     0,
+     0.4,
+     0,
+     0.7805,
+     -9.45,
+     1.4,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-right-arm": {
+    "id": "line-weld-right-arm",
+    "parentId": "line-bar",
+    "childId": "line-right-arm",
+    "relativeMatrix": [
+     0.2195,
+     0,
+     0,
+     0,
+     0,
+     10.45,
+     0,
+     0,
+     0,
+     0,
+     0.4,
+     0,
+     -0.7805,
+     -9.45,
+     1.4,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-left": {
+    "id": "line-weld-left",
+    "parentId": "line-left-arm",
+    "childId": "line-left",
+    "relativeMatrix": [
+     2.2222,
+     0,
+     0,
+     0,
+     0,
+     0,
+     5,
+     0,
+     0,
+     -0.4785,
+     0,
+     0,
+     0,
+     -1.0813,
+     6.75,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "line-weld-right": {
+    "id": "line-weld-right",
+    "parentId": "line-right-arm",
+    "childId": "line-right",
+    "relativeMatrix": [
+     2.2222,
+     0,
+     0,
+     0,
+     0,
+     0,
+     5,
+     0,
+     0,
+     -0.4785,
+     0,
+     0,
+     0,
+     -1.0813,
+     6.75,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   }
+  }
+ },
+ "joints": {
+  "joints": {}
+ },
+ "robots": {
+  "blueprints": {}
+ },
+ "physics": {
+  "version": 1,
+  "customGravity": -9.80665
+ },
+ "module": {
+  "parts": [
+   "line-bar",
+   "line-left-arm",
+   "line-left",
+   "line-right-arm",
+   "line-right"
+  ],
+  "hub": "line-bar",
+  "mount": "nose",
+  "at": [
+   0,
+   5.05,
+   7
+  ],
+  "onDeck": false,
+  "slots": [
+   [
+    0,
+    0,
+    0
+   ]
+  ],
+  "pins": {
+   "L": {
+    "to": "line-left:OUT",
+    "want": 16,
+    "use": "digital"
+   },
+   "R": {
+    "to": "line-right:OUT",
+    "want": 17,
+    "use": "digital"
+   }
+  },
+  "standWires": [],
+  "program": {
+   "rank": 10,
+   "setup": [],
+   "loop": [],
+   "drive": [
+    {
+     "type": "controls_if",
+     "inputs": {
+      "IF0": {
+       "block": {
+        "type": "part_ir_sees",
+        "fields": {
+         "PIN": "@L"
+        }
+       }
+      },
+      "DO0": {
+       "block": {
+        "type": "variables_set",
+        "fields": {
+         "VAR": "$left"
+        },
+        "inputs": {
+         "VALUE": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": -60
+           }
+          }
+         }
+        },
+        "next": {
+         "block": {
+          "type": "variables_set",
+          "fields": {
+           "VAR": "$right"
+          },
+          "inputs": {
+           "VALUE": {
+            "block": {
+             "type": "math_number",
+             "fields": {
+              "NUM": 130
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      },
+      "IF1": {
+       "block": {
+        "type": "part_ir_sees",
+        "fields": {
+         "PIN": "@R"
+        }
+       }
+      },
+      "DO1": {
+       "block": {
+        "type": "variables_set",
+        "fields": {
+         "VAR": "$left"
+        },
+        "inputs": {
+         "VALUE": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 130
+           }
+          }
+         }
+        },
+        "next": {
+         "block": {
+          "type": "variables_set",
+          "fields": {
+           "VAR": "$right"
+          },
+          "inputs": {
+           "VALUE": {
+            "block": {
+             "type": "math_number",
+             "fields": {
+              "NUM": -60
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      },
+      "ELSE": {
+       "block": {
+        "type": "variables_set",
+        "fields": {
+         "VAR": "$left"
+        },
+        "inputs": {
+         "VALUE": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 110
+           }
+          }
+         }
+        },
+        "next": {
+         "block": {
+          "type": "variables_set",
+          "fields": {
+           "VAR": "$right"
+          },
+          "inputs": {
+           "VALUE": {
+            "block": {
+             "type": "math_number",
+             "fields": {
+              "NUM": 110
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "extraState": {
+      "elseIfCount": 1,
+      "hasElse": true
+     }
+    }
+   ]
+  }
+ }
+}

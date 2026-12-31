@@ -35,11 +35,12 @@ const CHASSIS = [
   { type: 'box',   label: 'Wide',  thumb: 'chassis_wide',  scale: { x: 2.2, y: 0.6, z: 1.6 }, blurb: 'Stands steady on a wide base.' },
 ]
 import ScribblePad from './ScribblePad.jsx'
-import { PRESETS, BATTLE_ROBOT_PRESETS, trialPresets, presetThumb, openPreset as loadPreset } from '../utils/presets.js'
+import { PRESETS, BATTLE_ROBOT_PRESETS, BUILD_PRESETS, trialPresets, presetThumb, fetchPresetData, openPreset as loadPreset } from '../utils/presets.js'
+import { moduleTarget, addModuleToRobot } from '../utils/buildModules.js'
 import { useOnboardingStore } from '../onboarding/onboardingStore.js'
 import { isCloudMode } from '../managers/CloudProjectManager.js'
 import { usePlacement, placeCardProps } from '../managers/placement.js'
-import { askConfirm } from './ui/dialog.jsx'
+import { askConfirm, tellUser } from './ui/dialog.jsx'
 
 const SHAPE_GROUPS = [
   {
@@ -262,12 +263,33 @@ export default function AssetLibrary() {
     setPresetBusy(null)
   }
 
+  // A Build blocks module joins the robot on screen; with no robot it opens on its own stand.
+  const pickModule = async (p) => {
+    const robot = moduleTarget()
+    if (!robot) return openPreset(p)
+    setPresetBusy(p.file)
+    setImportErr(null)
+    try {
+      const out = await addModuleToRobot({ ...(await fetchPresetData(p)), file: p.file }, robot, p.label)
+      if (!out.ok) await tellUser({ title: `${p.label} was not added`, message: out.reason })
+      else {
+        trackEvent('module_added', { preset: p.file })
+        if (out.notes.length) await tellUser({ title: `${p.label} added`, message: out.notes.join(' ') })
+      }
+    } catch (e) {
+      setImportErr(`Could not add "${p.label}": ${e.message}`)
+    }
+    setPresetBusy(null)
+  }
+
   const starterCard = (p) => (
     <button
       key={p.file}
-      onClick={() => openPreset(p)}
+      onClick={() => (p.module ? pickModule(p) : openPreset(p))}
       disabled={presetBusy !== null}
-      title={`${p.blurb} Opens the ${p.label} project (replaces what is on screen).`}
+      title={p.module
+        ? `${p.blurb} Adds it to your robot, or opens it on a stand when there is no robot yet.`
+        : `${p.blurb} Opens the ${p.label} project (replaces what is on screen).`}
       className="starter-card"
     >
       <img src={presetThumb(p.file)} alt="" loading="lazy" decoding="async" draggable={false} />
@@ -305,10 +327,13 @@ export default function AssetLibrary() {
   const shownStarters = starters.filter((p) => has(p.label, 'starter project'))
   // The trial keeps to its four robots.
   const shownBattleRobots = trialRobot !== null ? [] : BATTLE_ROBOT_PRESETS.filter((p) => has(p.label, 'battle robots starter project'))
+  const shownBuilds = trialRobot !== null ? [] : BUILD_PRESETS
+    .map((g) => ({ ...g, items: g.items.filter((p) => has(p.label, g.group, 'build blocks starter project')) }))
+    .filter((g) => g.items.length)
   const shownAssets = assets.filter((x) => has(x.name, 'my parts'))
   const chassis = CHASSIS.filter((c) => has(c.label, 'battle bot chassis body make your strong'))
   const weapons = matchingWeapons(q)
-  const nothing = q && !groups.length && !shownStarters.length && !shownBattleRobots.length && !shownAssets.length && !chassis.length && !weapons.length
+  const nothing = q && !groups.length && !shownStarters.length && !shownBattleRobots.length && !shownBuilds.length && !shownAssets.length && !chassis.length && !weapons.length
 
   return (
     <div className="flex flex-col h-full overflow-y-auto px-2 pb-4">
@@ -348,7 +373,7 @@ export default function AssetLibrary() {
       <MechanicalLibrary query={q} />
 
       {/* ── Starter projects (ready-made projects) ───────────────────────── */}
-      <section data-tour="starter-projects" hidden={!shownStarters.length && !shownBattleRobots.length}>
+      <section data-tour="starter-projects" hidden={!shownStarters.length && !shownBattleRobots.length && !shownBuilds.length}>
         {shownStarters.length > 0 && (
           <>
             <div className="ui-lib-head">Starter projects</div>
@@ -361,6 +386,12 @@ export default function AssetLibrary() {
             <div className="grid grid-cols-2 gap-2">{shownBattleRobots.map(starterCard)}</div>
           </div>
         )}
+        {shownBuilds.map((g) => (
+          <div key={g.group} data-testid={`build-${g.group.toLowerCase()}`}>
+            <div className="ui-lib-head">{g.group}</div>
+            <div className="grid grid-cols-2 gap-2">{g.items.map(starterCard)}</div>
+          </div>
+        ))}
       </section>
 
       {/* ── Battle: bodies that make the bot strong, then weapons ──────────── */}

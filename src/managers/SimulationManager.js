@@ -308,6 +308,8 @@ class SimulationManager {
     this.encoders = {}
     for (const id of Object.keys(this._encWire)) this.encoders[id] = { revs: 0, rpm: 0 }
     this._encT = null
+    const wiredPins = new Set(Object.values(this._connections ?? {}).flatMap(c => [c.fromPinId, c.toPinId]))
+    this._encFree = new Set(Object.keys(this._encWire).filter(id => !wiredPins.has(`${id}:TERM_A`) && !wiredPins.has(`${id}:TERM_B`)))
     this._reportEncoderIssues(code)
 
     // ── PCA9685 servo drivers (utils/pca9685.js) ──────────────────────────────
@@ -957,8 +959,12 @@ class SimulationManager {
     for (const [id, st] of Object.entries(this.encoders)) {
       const o = this._objects.find(x => x.id === id)
       const ratio = ratioOf(o)
-      st.rpm = stepRpm(st.rpm, outputRpm(this.motorSpeeds[id] ?? 0, ratio, this.motorLoad[id] ?? 1, motorSpeedMul(o)), dt)
-      st.revs += (st.rpm / 60) * dt * ratio                 // motor shaft turns
+      // A motor with no power wires is a measuring wheel: the floor turns it.
+      const rolled = this._encFree?.has(id) ? roboticsHardware.wheelRpm(id) : null
+      st.rpm = rolled ?? stepRpm(st.rpm, outputRpm(this.motorSpeeds[id] ?? 0, ratio, this.motorLoad[id] ?? 1, motorSpeedMul(o)), dt)
+      const turns = rolled == null ? null : roboticsHardware.wheelTurns(id)
+      if (turns == null) st.revs += (st.rpm / 60) * dt * ratio   // motor shaft turns
+      else { st.revs += (turns - (st.turns ?? turns)) * ratio; st.turns = turns }
       const w = this._encWire[id]
       if (!w?.powered || (w.pinA == null && w.pinB == null)) continue   // unpowered encoder: no pulses
       quad[id] = { a: w.pinA ?? -1, b: w.pinB ?? -1, count: quadCount(st.revs) }

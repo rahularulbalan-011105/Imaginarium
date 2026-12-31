@@ -1,0 +1,1762 @@
+{
+ "name": "Look-around Eye",
+ "version": "1.1",
+ "settings": {
+  "gridVisible": true,
+  "axesVisible": false
+ },
+ "objects": [
+  {
+   "id": "eye-plate",
+   "name": "Test stand",
+   "type": "box",
+   "position": {
+    "x": 0,
+    "y": 4.75,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 6,
+    "y": 0.3,
+    "z": 7
+   },
+   "color": "#f3efe4",
+   "material": "standard",
+   "visible": true,
+   "front": "+z",
+   "mountPoints": {
+    "nose": [
+     0,
+     1,
+     1
+    ],
+    "rear": [
+     0,
+     1,
+     -1
+    ],
+    "belly": [
+     0,
+     1,
+     0
+    ]
+   },
+   "physics": {
+    "mass": 0.5
+   }
+  },
+  {
+   "id": "eye-leg0",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 2.375,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-foot0",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 0.15,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-leg1",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 2.375,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-foot1",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 0.15,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-leg2",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 2.375,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-foot2",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 0.15,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-leg3",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 2.375,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-foot3",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 0.15,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-spacer0",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-spacer1",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-spacer2",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-spacer3",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-uno",
+   "name": "Arduino Uno",
+   "type": "arduino",
+   "position": {
+    "x": -2.4,
+    "y": 5.89,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-lamp",
+   "name": "Light holder",
+   "type": "cylinder",
+   "position": {
+    "x": 3.6,
+    "y": 5.45,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 0.4,
+    "z": 0.45
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-led",
+   "name": "Signal light",
+   "type": "led",
+   "position": {
+    "x": 3.6,
+    "y": 6.35,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#ef4444",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-foot",
+   "name": "Eye foot",
+   "type": "box",
+   "position": {
+    "x": 4.2,
+    "y": 5.2,
+    "z": 6.05
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1.7,
+    "y": 0.15,
+    "z": 0.85
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "eye-neck",
+   "name": "Neck servo",
+   "type": "servo",
+   "position": {
+    "x": 4.2,
+    "y": 6.58,
+    "z": 6.05
+   },
+   "rotation": {
+    "x": 0,
+    "y": 1.5708,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true,
+   "variant": "sg90",
+   "physics": {
+    "mass": 0.009,
+    "servo": {
+     "preset": "sg90"
+    }
+   }
+  },
+  {
+   "id": "eye-head",
+   "name": "Head plate",
+   "type": "box",
+   "position": {
+    "x": 4.31,
+    "y": 7.91,
+    "z": 6.25
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1.5,
+    "y": 0.15,
+    "z": 1.1
+   },
+   "color": "#f97316",
+   "material": "standard",
+   "visible": true,
+   "attach": {
+    "motorId": "eye-neck",
+    "position": {
+     "x": -0.2,
+     "y": 0.32,
+     "z": 0
+    },
+    "quaternion": {
+     "x": 0,
+     "y": -0.7071,
+     "z": 0,
+     "w": 0.7071
+    },
+    "scale": {
+     "x": 1.5,
+     "y": 0.15,
+     "z": 1.1
+    }
+   }
+  },
+  {
+   "id": "eye-eyes",
+   "name": "Distance eyes",
+   "type": "ultrasonic",
+   "position": {
+    "x": 4.31,
+    "y": 9.37,
+    "z": 6.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true,
+   "attach": {
+    "motorId": "eye-neck",
+    "position": {
+     "x": -0.35,
+     "y": 1.78,
+     "z": 0
+    },
+    "quaternion": {
+     "x": 0,
+     "y": -0.7071,
+     "z": 0,
+     "w": 0.7071
+    },
+    "scale": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   }
+  }
+ ],
+ "electronics": {
+  "connections": {
+   "eye-wire-0": {
+    "fromPinId": "eye-uno:D13",
+    "toPinId": "eye-led:ANODE"
+   },
+   "eye-wire-1": {
+    "fromPinId": "eye-uno:GND3",
+    "toPinId": "eye-led:CATHODE"
+   },
+   "eye-wire-2": {
+    "fromPinId": "eye-uno:D12",
+    "toPinId": "eye-neck:SIGNAL"
+   },
+   "eye-wire-3": {
+    "fromPinId": "eye-uno:5V",
+    "toPinId": "eye-neck:VCC"
+   },
+   "eye-wire-4": {
+    "fromPinId": "eye-uno:GND2",
+    "toPinId": "eye-neck:GND"
+   },
+   "eye-wire-5": {
+    "fromPinId": "eye-uno:A0",
+    "toPinId": "eye-eyes:TRIG"
+   },
+   "eye-wire-6": {
+    "fromPinId": "eye-uno:A1",
+    "toPinId": "eye-eyes:ECHO"
+   },
+   "eye-wire-7": {
+    "fromPinId": "eye-uno:5V",
+    "toPinId": "eye-eyes:VCC"
+   },
+   "eye-wire-8": {
+    "fromPinId": "eye-uno:GND2",
+    "toPinId": "eye-eyes:GND"
+   }
+  },
+  "code": "#include <Arduino.h>\n#include <Servo.h>\n\nint eyePan = 0;\nint eyeCm = 0;\nServo servo_pin12;\n// HC-SR04: a 10 µs pulse on TRIG, then time the echo (58 µs per cm).\nlong readDistanceCm(int trig, int echo) {\n  pinMode(trig, OUTPUT); pinMode(echo, INPUT);\n  digitalWrite(trig, LOW);  delayMicroseconds(2);\n  digitalWrite(trig, HIGH); delayMicroseconds(10);\n  digitalWrite(trig, LOW);\n  return pulseIn(echo, HIGH) / 58;\n}\n\nvoid setup() {\n  Serial.begin(9600);\n  servo_pin12.attach(12);\n}\n\nvoid loop() {\n  eyePan = 90 + 35 * sin((millis() / 5) * PI / 180.0);\n  servo_pin12.write(eyePan);\n  eyeCm = readDistanceCm(14, 15);\n  Serial.println(eyeCm);\n  if ((eyeCm >= 1 && eyeCm <= 25)) {\n    pinMode(13, OUTPUT);\n    digitalWrite(13, HIGH);\n  } else {\n    pinMode(13, OUTPUT);\n    digitalWrite(13, LOW);\n  }\n  delay(20);\n}\n",
+  "attachments": {
+   "eye-head": "eye-neck",
+   "eye-eyes": "eye-neck"
+  },
+  "blocksJson": {
+   "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+     {
+      "type": "arduino_setup_loop",
+      "x": 40,
+      "y": 40,
+      "inputs": {
+       "SETUP": {
+        "block": {
+         "type": "arduino_serial_begin",
+         "fields": {
+          "BAUD": "9600"
+         },
+         "data": "module:build-look-around-eye:20",
+         "next": {
+          "block": {
+           "type": "arduino_servo_attach",
+           "fields": {
+            "PIN": 12
+           },
+           "data": "module:build-look-around-eye:20"
+          }
+         }
+        }
+       },
+       "LOOP": {
+        "block": {
+         "type": "variables_set",
+         "fields": {
+          "VAR": {
+           "id": "eyePan"
+          }
+         },
+         "inputs": {
+          "VALUE": {
+           "block": {
+            "type": "math_arithmetic",
+            "fields": {
+             "OP": "ADD"
+            },
+            "inputs": {
+             "A": {
+              "block": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 90
+               }
+              }
+             },
+             "B": {
+              "block": {
+               "type": "math_arithmetic",
+               "fields": {
+                "OP": "MULTIPLY"
+               },
+               "inputs": {
+                "A": {
+                 "block": {
+                  "type": "math_number",
+                  "fields": {
+                   "NUM": 35
+                  }
+                 }
+                },
+                "B": {
+                 "block": {
+                  "type": "math_trig3",
+                  "fields": {
+                   "OP": "sin"
+                  },
+                  "inputs": {
+                   "NUM": {
+                    "block": {
+                     "type": "math_arithmetic",
+                     "fields": {
+                      "OP": "DIVIDE"
+                     },
+                     "inputs": {
+                      "A": {
+                       "block": {
+                        "type": "arduino_millis"
+                       }
+                      },
+                      "B": {
+                       "block": {
+                        "type": "math_number",
+                        "fields": {
+                         "NUM": 5
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         },
+         "data": "module:build-look-around-eye:20",
+         "next": {
+          "block": {
+           "type": "arduino_servo_write",
+           "fields": {
+            "PIN": 12
+           },
+           "inputs": {
+            "ANGLE": {
+             "block": {
+              "type": "variables_get",
+              "fields": {
+               "VAR": {
+                "id": "eyePan"
+               }
+              }
+             }
+            }
+           },
+           "data": "module:build-look-around-eye:20",
+           "next": {
+            "block": {
+             "type": "variables_set",
+             "fields": {
+              "VAR": {
+               "id": "eyeCm"
+              }
+             },
+             "inputs": {
+              "VALUE": {
+               "block": {
+                "type": "part_ultrasonic_cm",
+                "fields": {
+                 "TRIG": 14,
+                 "ECHO": 15
+                }
+               }
+              }
+             },
+             "data": "module:build-look-around-eye:20",
+             "next": {
+              "block": {
+               "type": "arduino_serial_print",
+               "inputs": {
+                "VALUE": {
+                 "block": {
+                  "type": "variables_get",
+                  "fields": {
+                   "VAR": {
+                    "id": "eyeCm"
+                   }
+                  }
+                 }
+                }
+               },
+               "data": "module:build-look-around-eye:20",
+               "next": {
+                "block": {
+                 "type": "controls_if",
+                 "inputs": {
+                  "IF0": {
+                   "block": {
+                    "type": "logic_between",
+                    "inputs": {
+                     "X": {
+                      "block": {
+                       "type": "variables_get",
+                       "fields": {
+                        "VAR": {
+                         "id": "eyeCm"
+                        }
+                       }
+                      }
+                     },
+                     "LO": {
+                      "block": {
+                       "type": "math_number",
+                       "fields": {
+                        "NUM": 1
+                       }
+                      }
+                     },
+                     "HI": {
+                      "block": {
+                       "type": "math_number",
+                       "fields": {
+                        "NUM": 25
+                       }
+                      }
+                     }
+                    }
+                   }
+                  },
+                  "DO0": {
+                   "block": {
+                    "type": "part_led_set",
+                    "fields": {
+                     "PIN": 13,
+                     "STATE": "HIGH"
+                    }
+                   }
+                  },
+                  "ELSE": {
+                   "block": {
+                    "type": "part_led_set",
+                    "fields": {
+                     "PIN": 13,
+                     "STATE": "LOW"
+                    }
+                   }
+                  }
+                 },
+                 "extraState": {
+                  "hasElse": true
+                 },
+                 "data": "module:build-look-around-eye:20",
+                 "next": {
+                  "block": {
+                   "type": "arduino_delay",
+                   "inputs": {
+                    "MS": {
+                     "block": {
+                      "type": "math_number",
+                      "fields": {
+                       "NUM": 20
+                      }
+                     }
+                    }
+                   },
+                   "data": "module:build-look-around-eye:99"
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   },
+   "variables": [
+    {
+     "name": "eyePan",
+     "id": "eyePan"
+    },
+    {
+     "name": "eyeCm",
+     "id": "eyeCm"
+    }
+   ]
+  },
+  "blocksCode": "#include <Arduino.h>\n#include <Servo.h>\n\nint eyePan = 0;\nint eyeCm = 0;\nServo servo_pin12;\n// HC-SR04: a 10 µs pulse on TRIG, then time the echo (58 µs per cm).\nlong readDistanceCm(int trig, int echo) {\n  pinMode(trig, OUTPUT); pinMode(echo, INPUT);\n  digitalWrite(trig, LOW);  delayMicroseconds(2);\n  digitalWrite(trig, HIGH); delayMicroseconds(10);\n  digitalWrite(trig, LOW);\n  return pulseIn(echo, HIGH) / 58;\n}\n\nvoid setup() {\n  Serial.begin(9600);\n  servo_pin12.attach(12);\n}\n\nvoid loop() {\n  eyePan = 90 + 35 * sin((millis() / 5) * PI / 180.0);\n  servo_pin12.write(eyePan);\n  eyeCm = readDistanceCm(14, 15);\n  Serial.println(eyeCm);\n  if ((eyeCm >= 1 && eyeCm <= 25)) {\n    pinMode(13, OUTPUT);\n    digitalWrite(13, HIGH);\n  } else {\n    pinMode(13, OUTPUT);\n    digitalWrite(13, LOW);\n  }\n  delay(20);\n}\n"
+ },
+ "surface": {
+  "patches": {}
+ },
+ "rigid": {
+  "bonds": {
+   "eye-weld-leg0": {
+    "id": "eye-weld-leg0",
+    "parentId": "eye-plate",
+    "childId": "eye-leg0",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     -0.8667,
+     -7.9167,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-foot0": {
+    "id": "eye-weld-foot0",
+    "parentId": "eye-plate",
+    "childId": "eye-foot0",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     -0.8667,
+     -15.3333,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-leg1": {
+    "id": "eye-weld-leg1",
+    "parentId": "eye-plate",
+    "childId": "eye-leg1",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.8667,
+     -7.9167,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-foot1": {
+    "id": "eye-weld-foot1",
+    "parentId": "eye-plate",
+    "childId": "eye-foot1",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     0.8667,
+     -15.3333,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-leg2": {
+    "id": "eye-weld-leg2",
+    "parentId": "eye-plate",
+    "childId": "eye-leg2",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     -0.8667,
+     -7.9167,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-foot2": {
+    "id": "eye-weld-foot2",
+    "parentId": "eye-plate",
+    "childId": "eye-foot2",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     -0.8667,
+     -15.3333,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-leg3": {
+    "id": "eye-weld-leg3",
+    "parentId": "eye-plate",
+    "childId": "eye-leg3",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.8667,
+     -7.9167,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-foot3": {
+    "id": "eye-weld-foot3",
+    "parentId": "eye-plate",
+    "childId": "eye-foot3",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     0.8667,
+     -15.3333,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-spacer0": {
+    "id": "eye-weld-spacer0",
+    "parentId": "eye-plate",
+    "childId": "eye-spacer0",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-spacer1": {
+    "id": "eye-weld-spacer1",
+    "parentId": "eye-plate",
+    "childId": "eye-spacer1",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-spacer2": {
+    "id": "eye-weld-spacer2",
+    "parentId": "eye-plate",
+    "childId": "eye-spacer2",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-spacer3": {
+    "id": "eye-weld-spacer3",
+    "parentId": "eye-plate",
+    "childId": "eye-spacer3",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-uno": {
+    "id": "eye-weld-uno",
+    "parentId": "eye-plate",
+    "childId": "eye-uno",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     0,
+     -0.1429,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     -0.4,
+     3.8,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-lamp": {
+    "id": "eye-weld-lamp",
+    "parentId": "eye-plate",
+    "childId": "eye-lamp",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     1.3333,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.6,
+     2.3333,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-led": {
+    "id": "eye-weld-led",
+    "parentId": "eye-plate",
+    "childId": "eye-led",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     0,
+     0,
+     0.1429,
+     0,
+     0.6,
+     5.3333,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-foot": {
+    "id": "eye-weld-foot",
+    "parentId": "eye-plate",
+    "childId": "eye-foot",
+    "relativeMatrix": [
+     0.2833,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1214,
+     0,
+     0.7,
+     1.5,
+     0.8643,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "eye-weld-neck": {
+    "id": "eye-weld-neck",
+    "parentId": "eye-foot",
+    "childId": "eye-neck",
+    "relativeMatrix": [
+     0,
+     0,
+     -1.1765,
+     0,
+     0,
+     6.6667,
+     0,
+     0,
+     0.5882,
+     0,
+     0,
+     0,
+     0,
+     9.2,
+     0,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   }
+  }
+ },
+ "joints": {
+  "joints": {}
+ },
+ "robots": {
+  "blueprints": {}
+ },
+ "physics": {
+  "version": 1,
+  "customGravity": -9.80665
+ },
+ "module": {
+  "parts": [
+   "eye-foot",
+   "eye-neck",
+   "eye-head",
+   "eye-eyes"
+  ],
+  "hub": "eye-foot",
+  "mount": "nose",
+  "at": [
+   0,
+   5.05,
+   7
+  ],
+  "onDeck": true,
+  "slots": [
+   [
+    0,
+    0,
+    0
+   ]
+  ],
+  "pins": {
+   "PAN": {
+    "to": "eye-neck:SIGNAL",
+    "want": 12,
+    "use": "digital"
+   },
+   "TRIG": {
+    "to": "eye-eyes:TRIG",
+    "want": 14,
+    "use": "digital"
+   },
+   "ECHO": {
+    "to": "eye-eyes:ECHO",
+    "want": 15,
+    "use": "digital"
+   }
+  },
+  "standWires": [],
+  "program": {
+   "rank": 20,
+   "setup": [
+    {
+     "type": "arduino_serial_begin",
+     "fields": {
+      "BAUD": "9600"
+     }
+    },
+    {
+     "type": "arduino_servo_attach",
+     "fields": {
+      "PIN": "@PAN"
+     }
+    }
+   ],
+   "loop": [
+    {
+     "type": "variables_set",
+     "fields": {
+      "VAR": "$eyePan"
+     },
+     "inputs": {
+      "VALUE": {
+       "block": {
+        "type": "math_arithmetic",
+        "fields": {
+         "OP": "ADD"
+        },
+        "inputs": {
+         "A": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 90
+           }
+          }
+         },
+         "B": {
+          "block": {
+           "type": "math_arithmetic",
+           "fields": {
+            "OP": "MULTIPLY"
+           },
+           "inputs": {
+            "A": {
+             "block": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 35
+              }
+             }
+            },
+            "B": {
+             "block": {
+              "type": "math_trig3",
+              "fields": {
+               "OP": "sin"
+              },
+              "inputs": {
+               "NUM": {
+                "block": {
+                 "type": "math_arithmetic",
+                 "fields": {
+                  "OP": "DIVIDE"
+                 },
+                 "inputs": {
+                  "A": {
+                   "block": {
+                    "type": "arduino_millis"
+                   }
+                  },
+                  "B": {
+                   "block": {
+                    "type": "math_number",
+                    "fields": {
+                     "NUM": 5
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "arduino_servo_write",
+     "fields": {
+      "PIN": "@PAN"
+     },
+     "inputs": {
+      "ANGLE": {
+       "block": {
+        "type": "variables_get",
+        "fields": {
+         "VAR": "$eyePan"
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "variables_set",
+     "fields": {
+      "VAR": "$eyeCm"
+     },
+     "inputs": {
+      "VALUE": {
+       "block": {
+        "type": "part_ultrasonic_cm",
+        "fields": {
+         "TRIG": "@TRIG",
+         "ECHO": "@ECHO"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "drive": [
+    {
+     "type": "controls_if",
+     "inputs": {
+      "IF0": {
+       "block": {
+        "type": "logic_operation",
+        "fields": {
+         "OP": "AND"
+        },
+        "inputs": {
+         "A": {
+          "block": {
+           "type": "logic_compare",
+           "fields": {
+            "OP": "LTE"
+           },
+           "inputs": {
+            "A": {
+             "block": {
+              "type": "variables_get",
+              "fields": {
+               "VAR": "$eyeHold"
+              }
+             }
+            },
+            "B": {
+             "block": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 0
+              }
+             }
+            }
+           }
+          }
+         },
+         "B": {
+          "block": {
+           "type": "logic_between",
+           "inputs": {
+            "X": {
+             "block": {
+              "type": "variables_get",
+              "fields": {
+               "VAR": "$eyeCm"
+              }
+             }
+            },
+            "LO": {
+             "block": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 1
+              }
+             }
+            },
+            "HI": {
+             "block": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 20
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      },
+      "DO0": {
+       "block": {
+        "type": "variables_set",
+        "fields": {
+         "VAR": "$eyeHold"
+        },
+        "inputs": {
+         "VALUE": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 25
+           }
+          }
+         }
+        },
+        "next": {
+         "block": {
+          "type": "controls_if",
+          "inputs": {
+           "IF0": {
+            "block": {
+             "type": "logic_compare",
+             "fields": {
+              "OP": "GTE"
+             },
+             "inputs": {
+              "A": {
+               "block": {
+                "type": "variables_get",
+                "fields": {
+                 "VAR": "$eyePan"
+                }
+               }
+              },
+              "B": {
+               "block": {
+                "type": "math_number",
+                "fields": {
+                 "NUM": 90
+                }
+               }
+              }
+             }
+            }
+           },
+           "DO0": {
+            "block": {
+             "type": "variables_set",
+             "fields": {
+              "VAR": "$eyeTurn"
+             },
+             "inputs": {
+              "VALUE": {
+               "block": {
+                "type": "math_number",
+                "fields": {
+                 "NUM": 1
+                }
+               }
+              }
+             }
+            }
+           },
+           "ELSE": {
+            "block": {
+             "type": "variables_set",
+             "fields": {
+              "VAR": "$eyeTurn"
+             },
+             "inputs": {
+              "VALUE": {
+               "block": {
+                "type": "math_number",
+                "fields": {
+                 "NUM": -1
+                }
+               }
+              }
+             }
+            }
+           }
+          },
+          "extraState": {
+           "hasElse": true
+          }
+         }
+        }
+       }
+      }
+     },
+     "extraState": {}
+    },
+    {
+     "type": "controls_if",
+     "inputs": {
+      "IF0": {
+       "block": {
+        "type": "logic_compare",
+        "fields": {
+         "OP": "GT"
+        },
+        "inputs": {
+         "A": {
+          "block": {
+           "type": "variables_get",
+           "fields": {
+            "VAR": "$eyeHold"
+           }
+          }
+         },
+         "B": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 0
+           }
+          }
+         }
+        }
+       }
+      },
+      "DO0": {
+       "block": {
+        "type": "variables_set",
+        "fields": {
+         "VAR": "$eyeHold"
+        },
+        "inputs": {
+         "VALUE": {
+          "block": {
+           "type": "math_arithmetic",
+           "fields": {
+            "OP": "MINUS"
+           },
+           "inputs": {
+            "A": {
+             "block": {
+              "type": "variables_get",
+              "fields": {
+               "VAR": "$eyeHold"
+              }
+             }
+            },
+            "B": {
+             "block": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 1
+              }
+             }
+            }
+           }
+          }
+         }
+        },
+        "next": {
+         "block": {
+          "type": "variables_set",
+          "fields": {
+           "VAR": "$left"
+          },
+          "inputs": {
+           "VALUE": {
+            "block": {
+             "type": "math_arithmetic",
+             "fields": {
+              "OP": "MULTIPLY"
+             },
+             "inputs": {
+              "A": {
+               "block": {
+                "type": "math_number",
+                "fields": {
+                 "NUM": 200
+                }
+               }
+              },
+              "B": {
+               "block": {
+                "type": "variables_get",
+                "fields": {
+                 "VAR": "$eyeTurn"
+                }
+               }
+              }
+             }
+            }
+           }
+          },
+          "next": {
+           "block": {
+            "type": "variables_set",
+            "fields": {
+             "VAR": "$right"
+            },
+            "inputs": {
+             "VALUE": {
+              "block": {
+               "type": "math_arithmetic",
+               "fields": {
+                "OP": "MULTIPLY"
+               },
+               "inputs": {
+                "A": {
+                 "block": {
+                  "type": "math_number",
+                  "fields": {
+                   "NUM": -200
+                  }
+                 }
+                },
+                "B": {
+                 "block": {
+                  "type": "variables_get",
+                  "fields": {
+                   "VAR": "$eyeTurn"
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "extraState": {}
+    }
+   ]
+  }
+ }
+}

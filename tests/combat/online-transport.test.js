@@ -2,10 +2,21 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { resolveIce, lastIce, checkConnectivity, STUN_ONLY, _resetIceCache } from '../../src/managers/iceConfig.js'
 import { useGameStore } from '../../src/stores/gameStore.js'
 
+// The cloud settings come from the gitignored .env, which a fresh checkout or CI
+// does not have, and resolveIce() rightly never calls the credential service
+// without them. The tests bring their own, so they run the same everywhere and
+// can never reach a real project.
+const cloud = vi.hoisted(() => ({ url: '', key: '' }))
+vi.mock('../../src/lib/supabaseClient.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  get SUPABASE_FUNCTIONS() { return cloud.url ? `${cloud.url}/functions/v1` : null },
+  get SUPABASE_APIKEY() { return cloud.key || undefined },
+}))
+
 const origFetch = globalThis.fetch
 
 afterEach(() => { globalThis.fetch = origFetch; _resetIceCache(); vi.restoreAllMocks() })
-beforeEach(() => { _resetIceCache() })
+beforeEach(() => { _resetIceCache(); cloud.url = 'https://project.invalid'; cloud.key = 'test-key' })
 
 // The whole point of the rewrite: the old config hardcoded a TURN host that was
 // later retired and blackholed, which failed silently forever.
@@ -34,6 +45,28 @@ describe('ICE configuration', () => {
     expect(ice.relay).toBe(true)
     expect(ice.provider).toBe('cloudflare')
     expect(ice.iceServers.some(s => String(s.urls).includes('turn:'))).toBe(true)
+  })
+
+  it('asks the turn-credentials function, with the publishable key', async () => {
+    globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ relay: false, iceServers: STUN_ONLY }) }))
+    await resolveIce({ force: true })
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1)
+    const [url, opts] = globalThis.fetch.mock.calls[0]
+    expect(url).toBe('https://project.invalid/functions/v1/turn-credentials')
+    expect(opts.method).toBe('POST')
+    expect(opts.headers.apikey).toBe('test-key')
+  })
+
+  // A build without the cloud settings (a fresh checkout) must still play directly.
+  it.each([['URL', 'url'], ['key', 'key']])('uses STUN without any request when the cloud %s is not set', async (_name, field) => {
+    cloud[field] = ''
+    globalThis.fetch = vi.fn()
+    const ice = await resolveIce({ force: true })
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+    expect(ice.relay).toBe(false)
+    expect(ice.iceServers).toEqual(STUN_ONLY)
+    expect(ice.source).toBe('unconfigured')
+    expect(ice.reason).toMatch(/not configured/i)
   })
 
   // An unconfigured provider is a WARNING, not a failure: direct play still works.

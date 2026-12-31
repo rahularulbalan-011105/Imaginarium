@@ -1,0 +1,1287 @@
+{
+ "name": "Lift Arm",
+ "version": "1.1",
+ "settings": {
+  "gridVisible": true,
+  "axesVisible": false
+ },
+ "objects": [
+  {
+   "id": "arm-plate",
+   "name": "Test stand",
+   "type": "box",
+   "position": {
+    "x": 0,
+    "y": 4.75,
+    "z": 0
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 6,
+    "y": 0.3,
+    "z": 7
+   },
+   "color": "#f3efe4",
+   "material": "standard",
+   "visible": true,
+   "front": "+z",
+   "mountPoints": {
+    "nose": [
+     0,
+     1,
+     1
+    ],
+    "rear": [
+     0,
+     1,
+     -1
+    ],
+    "belly": [
+     0,
+     1,
+     0
+    ]
+   },
+   "physics": {
+    "mass": 0.5
+   }
+  },
+  {
+   "id": "arm-leg0",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 2.375,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-foot0",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 0.15,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-leg1",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 2.375,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-foot1",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 0.15,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-leg2",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 2.375,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-foot2",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": -5.2,
+    "y": 0.15,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-leg3",
+   "name": "Stand leg",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 2.375,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.45,
+    "y": 2.075,
+    "z": 0.45
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-foot3",
+   "name": "Rubber foot",
+   "type": "cylinder",
+   "position": {
+    "x": 5.2,
+    "y": 0.15,
+    "z": 6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.7,
+    "y": 0.15,
+    "z": 0.7
+   },
+   "color": "#1f2328",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-spacer0",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-spacer1",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -6.2
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-spacer2",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": -5.3,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-spacer3",
+   "name": "Board spacer",
+   "type": "cylinder",
+   "position": {
+    "x": 0.5,
+    "y": 5.2,
+    "z": -2.4
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.25,
+    "y": 0.15,
+    "z": 0.25
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-uno",
+   "name": "Arduino Uno",
+   "type": "arduino",
+   "position": {
+    "x": -2.4,
+    "y": 5.89,
+    "z": -4.3
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-foot",
+   "name": "Arm foot",
+   "type": "box",
+   "position": {
+    "x": -3.4,
+    "y": 5.25,
+    "z": 1.7
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 2,
+    "y": 0.2,
+    "z": 2.5
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-cheek-f",
+   "name": "Servo bracket",
+   "type": "box",
+   "position": {
+    "x": -3.1,
+    "y": 7.55,
+    "z": 2.75
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1.6,
+    "y": 2.1,
+    "z": 0.2
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-cheek-b",
+   "name": "Servo bracket",
+   "type": "box",
+   "position": {
+    "x": -3.1,
+    "y": 7.55,
+    "z": 0.65
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1.6,
+    "y": 2.1,
+    "z": 0.2
+   },
+   "color": "#2b303a",
+   "material": "standard",
+   "visible": true
+  },
+  {
+   "id": "arm-lift",
+   "name": "Lift servo (MG996R)",
+   "type": "servo",
+   "position": {
+    "x": -3.2,
+    "y": 8.15,
+    "z": 1.7
+   },
+   "rotation": {
+    "x": -1.5708,
+    "y": 0,
+    "z": 1.5708
+   },
+   "scale": {
+    "x": 1.69,
+    "y": 1.69,
+    "z": 1.69
+   },
+   "color": "#556677",
+   "material": "standard",
+   "visible": true,
+   "variant": "mg996r",
+   "physics": {
+    "mass": 0.055,
+    "servo": {
+     "preset": "mg996r"
+    }
+   }
+  },
+  {
+   "id": "arm-beam",
+   "name": "Arm beam",
+   "type": "box",
+   "position": {
+    "x": -5.3,
+    "y": 8.34,
+    "z": 6.1
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 0.3,
+    "y": 0.7,
+    "z": 5.2
+   },
+   "color": "#f97316",
+   "material": "standard",
+   "visible": true,
+   "attach": {
+    "motorId": "arm-lift",
+    "position": {
+     "x": -2.6035,
+     "y": 0.2326,
+     "z": 0.0024
+    },
+    "quaternion": {
+     "x": -0.5,
+     "y": 0.5,
+     "z": 0.5,
+     "w": -0.5
+    },
+    "scale": {
+     "x": 0.1775,
+     "y": 0.4142,
+     "z": 3.0769
+    }
+   }
+  },
+  {
+   "id": "arm-tray",
+   "name": "Lift tray",
+   "type": "box",
+   "position": {
+    "x": -3.6,
+    "y": 7.79,
+    "z": 12.9
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1.4,
+    "y": 0.15,
+    "z": 1.8
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true,
+   "attach": {
+    "motorId": "arm-lift",
+    "position": {
+     "x": -6.6272,
+     "y": -0.7733,
+     "z": -0.323
+    },
+    "quaternion": {
+     "x": -0.5,
+     "y": 0.5,
+     "z": 0.5,
+     "w": -0.5
+    },
+    "scale": {
+     "x": 0.8284,
+     "y": 0.0888,
+     "z": 1.0651
+    }
+   }
+  },
+  {
+   "id": "arm-tray-back",
+   "name": "Tray back",
+   "type": "box",
+   "position": {
+    "x": -3.6,
+    "y": 8.54,
+    "z": 11.1
+   },
+   "rotation": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "scale": {
+    "x": 1.4,
+    "y": 0.9,
+    "z": 0.15
+   },
+   "color": "#c3cad3",
+   "material": "standard",
+   "visible": true,
+   "attach": {
+    "motorId": "arm-lift",
+    "position": {
+     "x": -5.5621,
+     "y": -0.7733,
+     "z": 0.1207
+    },
+    "quaternion": {
+     "x": -0.5,
+     "y": 0.5,
+     "z": 0.5,
+     "w": -0.5
+    },
+    "scale": {
+     "x": 0.8284,
+     "y": 0.5325,
+     "z": 0.0888
+    }
+   }
+  }
+ ],
+ "electronics": {
+  "connections": {
+   "arm-wire-0": {
+    "fromPinId": "arm-uno:D11",
+    "toPinId": "arm-lift:SIGNAL"
+   },
+   "arm-wire-1": {
+    "fromPinId": "arm-uno:5V",
+    "toPinId": "arm-lift:VCC"
+   },
+   "arm-wire-2": {
+    "fromPinId": "arm-uno:GND2",
+    "toPinId": "arm-lift:GND"
+   }
+  },
+  "code": "#include <Arduino.h>\n#include <Servo.h>\n\nServo servo_pin11;\n\nvoid setup() {\n  servo_pin11.attach(11);\n}\n\nvoid loop() {\n  servo_pin11.write(110 + 35 * sin((millis() / 15) * PI / 180.0));\n  delay(20);\n}\n",
+  "attachments": {
+   "arm-beam": "arm-lift",
+   "arm-tray": "arm-lift",
+   "arm-tray-back": "arm-lift"
+  },
+  "blocksJson": {
+   "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+     {
+      "type": "arduino_setup_loop",
+      "x": 40,
+      "y": 40,
+      "inputs": {
+       "SETUP": {
+        "block": {
+         "type": "arduino_servo_attach",
+         "fields": {
+          "PIN": 11
+         },
+         "data": "module:build-lift-arm:50"
+        }
+       },
+       "LOOP": {
+        "block": {
+         "type": "arduino_servo_write",
+         "fields": {
+          "PIN": 11
+         },
+         "inputs": {
+          "ANGLE": {
+           "block": {
+            "type": "math_arithmetic",
+            "fields": {
+             "OP": "ADD"
+            },
+            "inputs": {
+             "A": {
+              "block": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 110
+               }
+              }
+             },
+             "B": {
+              "block": {
+               "type": "math_arithmetic",
+               "fields": {
+                "OP": "MULTIPLY"
+               },
+               "inputs": {
+                "A": {
+                 "block": {
+                  "type": "math_number",
+                  "fields": {
+                   "NUM": 35
+                  }
+                 }
+                },
+                "B": {
+                 "block": {
+                  "type": "math_trig3",
+                  "fields": {
+                   "OP": "sin"
+                  },
+                  "inputs": {
+                   "NUM": {
+                    "block": {
+                     "type": "math_arithmetic",
+                     "fields": {
+                      "OP": "DIVIDE"
+                     },
+                     "inputs": {
+                      "A": {
+                       "block": {
+                        "type": "arduino_millis"
+                       }
+                      },
+                      "B": {
+                       "block": {
+                        "type": "math_number",
+                        "fields": {
+                         "NUM": 15
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         },
+         "data": "module:build-lift-arm:50",
+         "next": {
+          "block": {
+           "type": "arduino_delay",
+           "inputs": {
+            "MS": {
+             "block": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 20
+              }
+             }
+            }
+           },
+           "data": "module:build-lift-arm:99"
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  "blocksCode": "#include <Arduino.h>\n#include <Servo.h>\n\nServo servo_pin11;\n\nvoid setup() {\n  servo_pin11.attach(11);\n}\n\nvoid loop() {\n  servo_pin11.write(110 + 35 * sin((millis() / 15) * PI / 180.0));\n  delay(20);\n}\n"
+ },
+ "surface": {
+  "patches": {}
+ },
+ "rigid": {
+  "bonds": {
+   "arm-weld-leg0": {
+    "id": "arm-weld-leg0",
+    "parentId": "arm-plate",
+    "childId": "arm-leg0",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     -0.8667,
+     -7.9167,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-foot0": {
+    "id": "arm-weld-foot0",
+    "parentId": "arm-plate",
+    "childId": "arm-foot0",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     -0.8667,
+     -15.3333,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-leg1": {
+    "id": "arm-weld-leg1",
+    "parentId": "arm-plate",
+    "childId": "arm-leg1",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.8667,
+     -7.9167,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-foot1": {
+    "id": "arm-weld-foot1",
+    "parentId": "arm-plate",
+    "childId": "arm-foot1",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     0.8667,
+     -15.3333,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-leg2": {
+    "id": "arm-weld-leg2",
+    "parentId": "arm-plate",
+    "childId": "arm-leg2",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     -0.8667,
+     -7.9167,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-foot2": {
+    "id": "arm-weld-foot2",
+    "parentId": "arm-plate",
+    "childId": "arm-foot2",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     -0.8667,
+     -15.3333,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-leg3": {
+    "id": "arm-weld-leg3",
+    "parentId": "arm-plate",
+    "childId": "arm-leg3",
+    "relativeMatrix": [
+     0.075,
+     0,
+     0,
+     0,
+     0,
+     6.9167,
+     0,
+     0,
+     0,
+     0,
+     0.0643,
+     0,
+     0.8667,
+     -7.9167,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-foot3": {
+    "id": "arm-weld-foot3",
+    "parentId": "arm-plate",
+    "childId": "arm-foot3",
+    "relativeMatrix": [
+     0.1167,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.1,
+     0,
+     0.8667,
+     -15.3333,
+     0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-spacer0": {
+    "id": "arm-weld-spacer0",
+    "parentId": "arm-plate",
+    "childId": "arm-spacer0",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-spacer1": {
+    "id": "arm-weld-spacer1",
+    "parentId": "arm-plate",
+    "childId": "arm-spacer1",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.8857,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-spacer2": {
+    "id": "arm-weld-spacer2",
+    "parentId": "arm-plate",
+    "childId": "arm-spacer2",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     -0.8833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-spacer3": {
+    "id": "arm-weld-spacer3",
+    "parentId": "arm-plate",
+    "childId": "arm-spacer3",
+    "relativeMatrix": [
+     0.0417,
+     0,
+     0,
+     0,
+     0,
+     0.5,
+     0,
+     0,
+     0,
+     0,
+     0.0357,
+     0,
+     0.0833,
+     1.5,
+     -0.3429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-uno": {
+    "id": "arm-weld-uno",
+    "parentId": "arm-plate",
+    "childId": "arm-uno",
+    "relativeMatrix": [
+     0.1667,
+     0,
+     0,
+     0,
+     0,
+     0,
+     -0.1429,
+     0,
+     0,
+     3.3333,
+     0,
+     0,
+     -0.4,
+     3.8,
+     -0.6143,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-foot": {
+    "id": "arm-weld-foot",
+    "parentId": "arm-plate",
+    "childId": "arm-foot",
+    "relativeMatrix": [
+     0.3333,
+     0,
+     0,
+     0,
+     0,
+     0.6667,
+     0,
+     0,
+     0,
+     0,
+     0.3571,
+     0,
+     -0.5667,
+     1.6667,
+     0.2429,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-cheek-f": {
+    "id": "arm-weld-cheek-f",
+    "parentId": "arm-foot",
+    "childId": "arm-cheek-f",
+    "relativeMatrix": [
+     0.8,
+     0,
+     0,
+     0,
+     0,
+     10.5,
+     0,
+     0,
+     0,
+     0,
+     0.08,
+     0,
+     0.15,
+     11.5,
+     0.42,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-cheek-b": {
+    "id": "arm-weld-cheek-b",
+    "parentId": "arm-foot",
+    "childId": "arm-cheek-b",
+    "relativeMatrix": [
+     0.8,
+     0,
+     0,
+     0,
+     0,
+     10.5,
+     0,
+     0,
+     0,
+     0,
+     0.08,
+     0,
+     0.15,
+     11.5,
+     -0.42,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   },
+   "arm-weld-lift": {
+    "id": "arm-weld-lift",
+    "parentId": "arm-foot",
+    "childId": "arm-lift",
+    "relativeMatrix": [
+     0,
+     0,
+     -0.676,
+     0,
+     -0.845,
+     0,
+     0,
+     0,
+     0,
+     8.45,
+     0,
+     0,
+     0.1,
+     14.5,
+     0,
+     1
+    ],
+    "contactLocalNormal": null,
+    "contactLocalCenter": null
+   }
+  }
+ },
+ "joints": {
+  "joints": {}
+ },
+ "robots": {
+  "blueprints": {}
+ },
+ "physics": {
+  "version": 1,
+  "customGravity": -9.80665
+ },
+ "module": {
+  "parts": [
+   "arm-foot",
+   "arm-cheek-f",
+   "arm-cheek-b",
+   "arm-lift",
+   "arm-beam",
+   "arm-tray",
+   "arm-tray-back"
+  ],
+  "hub": "arm-foot",
+  "mount": "nose",
+  "at": [
+   0,
+   5.05,
+   7
+  ],
+  "onDeck": true,
+  "slots": [
+   [
+    0,
+    0,
+    0
+   ]
+  ],
+  "pins": {
+   "LIFT": {
+    "to": "arm-lift:SIGNAL",
+    "want": 11,
+    "use": "digital"
+   }
+  },
+  "standWires": [],
+  "program": {
+   "rank": 50,
+   "setup": [
+    {
+     "type": "arduino_servo_attach",
+     "fields": {
+      "PIN": "@LIFT"
+     }
+    }
+   ],
+   "loop": [
+    {
+     "type": "arduino_servo_write",
+     "fields": {
+      "PIN": "@LIFT"
+     },
+     "inputs": {
+      "ANGLE": {
+       "block": {
+        "type": "math_arithmetic",
+        "fields": {
+         "OP": "ADD"
+        },
+        "inputs": {
+         "A": {
+          "block": {
+           "type": "math_number",
+           "fields": {
+            "NUM": 110
+           }
+          }
+         },
+         "B": {
+          "block": {
+           "type": "math_arithmetic",
+           "fields": {
+            "OP": "MULTIPLY"
+           },
+           "inputs": {
+            "A": {
+             "block": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 35
+              }
+             }
+            },
+            "B": {
+             "block": {
+              "type": "math_trig3",
+              "fields": {
+               "OP": "sin"
+              },
+              "inputs": {
+               "NUM": {
+                "block": {
+                 "type": "math_arithmetic",
+                 "fields": {
+                  "OP": "DIVIDE"
+                 },
+                 "inputs": {
+                  "A": {
+                   "block": {
+                    "type": "arduino_millis"
+                   }
+                  },
+                  "B": {
+                   "block": {
+                    "type": "math_number",
+                    "fields": {
+                     "NUM": 15
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "drive": []
+  }
+ }
+}
